@@ -4492,7 +4492,7 @@ a.button.primary { color:var(--on-accent,#fff); }
 .agent-panel .execution-summary > .icon-button { width:27px; height:27px; padding:5px; color:var(--muted); }
 .agent-panel .message-execution { margin-top:-16px; margin-bottom:19px; }
 .agent-panel .message-execution:has(.feedback) { margin-top:0; }
-.agent-panel .chat-stop { width:34px; height:34px; border:1px solid var(--control-border); border-radius:8px; color:var(--muted); flex:none; }
+.agent-panel .chat-stop { width:34px; height:34px; border:0; border-radius:8px; background:transparent; color:var(--muted); flex:none; }
 .agent-panel .chat-stop[aria-busy=true] > svg { opacity:.5; }
 .agent-panel .send-button { width:34px; height:34px; flex:none; }
 @keyframes chat-send-spin { to { transform:rotate(360deg); } }
@@ -4930,6 +4930,11 @@ a.button.primary { color:var(--on-accent,#fff); }
 }
 .agent-panel .send-button:hover:not(:disabled) {
   background: #175dcc;
+}
+.agent-panel .send-button:disabled {
+  background: #edf1f5;
+  color: #64748b;
+  opacity: 1;
 }
 .agent-panel .send-button.stop-and-send {
   background: #25364b;

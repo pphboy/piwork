@@ -3262,8 +3262,8 @@ test('Controls active read failure stays unconfirmed; empty, unknown commands an
   if(r.path.endsWith('/runs/active'))return fail?{status:503,json:{message:'Active status unavailable'}}:{json:{run:controlRun()}};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();await expect(button(page,'send-message')).toBeDisabled();await expect(button(page,'check-active-run')).toBeVisible();fail=false;await button(page,'check-active-run').click();await expect(button(page,'send-message')).toHaveAttribute('aria-label','Stop and send');
- await page.locator('#composer').fill('');await expect(button(page,'send-message')).toBeDisabled();await page.locator('#composer').press('Enter');await page.locator('#composer').fill('/unknown');await page.locator('#composer').press('Escape');await button(page,'send-message').click();
+ await button(page,'tab-Chat').click();await expect(button(page,'send-message')).toBeDisabled();await expect(button(page,'check-active-run')).toBeVisible();fail=false;await button(page,'check-active-run').click();await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');
+ await page.locator('#composer').fill('');await expect(button(page,'send-message')).toBeDisabled();await page.locator('#composer').press('Enter');await page.locator('#composer').fill('/unknown');await page.locator('#composer').press('Escape');await expect(button(page,'send-message')).toHaveAccessibleName('Send message');await button(page,'send-message').click();
  await page.locator('#composer').fill('A valid message');await page.locator('#composer').evaluate(input=>{input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true}));});assert.equal(chatWrites(requests).length,0);assert.equal(requests.filter(r=>r.path.endsWith('/cancel')).length,0);
  for(const command of ['model','thinking','resume','settings']){await page.locator('#composer').fill('/'+command);await page.locator('#composer').press('Escape');await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');}
 });
@@ -3328,7 +3328,7 @@ test('Controls recovery: another active Run does not hide the current Chat failu
   if(r.path.endsWith('/runs/active'))return{json:{run:controlRun('background-active',2)}};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();await expect(button(page,'send-message')).toHaveAttribute('aria-label','Stop and send');
+ await button(page,'tab-Chat').click();await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');
  await api(page,"const w=adapter.getWork('work-1');w.run={id:'failed-manual',sessionId:'session-1',status:'failed',created:'2026-10-12T00:00:00Z',cursor:0,error:'The manual answer failed',source:{kind:'chat'}};w.sessions[0].runs=[w.run];await adapter.loadModels('work-1');");
  await expect(page.locator('.message-execution').filter({has:page.locator('[data-run-id=failed-manual]')})).toContainText('The manual answer failed');
 });
@@ -4055,6 +4055,65 @@ test('Chat composer owns the input focus outline while toolbar controls keep the
   await button(page, 'focus-chat').click();
   await check('focus', 1440);
   await check('focus', 360);
+});
+
+for (const width of [1440, 360]) test(`Chat linear stop acceptance at ${width}px`, async t => {
+  let releaseCancel!: () => void, releaseEvents!: () => void;
+  const cancelGate = new Promise<void>(done => releaseCancel = done);
+  const eventGate = new Promise<void>(done => releaseEvents = done);
+  t.after(async () => { releaseCancel(); releaseEvents(); });
+  let ended = false;
+  const run = () => controlRun('run-original', ended ? 6 : 2, 'session-1', { kind: 'chat' });
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path.endsWith('/runs/active')) return { json: { run: ended ? null : run() } };
+    if (r.path === 'works/work-1/sessions/session-1') return { json: { session: { workId: 'work-1', sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' } }, messages: [], runs: [run()] } };
+    if (r.path.endsWith('/run-original/events')) { await eventGate; return { body: JSON.stringify({ sequence: '1', kind: { $case: 'state', state: { state: 6 } } }) + '\n', headers: { 'Content-Type': 'application/x-ndjson' } }; }
+    if (r.path.endsWith('/run-original/cancel')) { await cancelGate; return { json: run() }; }
+    if (r.path.endsWith('/run-original')) return { json: run() };
+    return controlFixture(r);
+  });
+  await page.setViewportSize({ width, height: 900 });
+  await button(page, 'tab-Chat').click();
+  const stop = button(page, 'cancel-run'), send = button(page, 'send-message'), composer = page.locator('#composer');
+  await expect(stop).toBeVisible();
+  await expect(stop).toHaveAccessibleName('Cancel run');
+  await expect(stop).toHaveAttribute('title', 'Cancel run');
+  await expect(stop).toHaveText('');
+  await expect(stop).toHaveAttribute('data-run-id', 'run-original');
+  await expect(stop.locator('svg rect[rx]')).toHaveCount(1);
+  const style = await stop.evaluate(node => { const s = getComputedStyle(node); return { background: s.backgroundColor, border: s.borderTopWidth, color: s.color }; });
+  assert.equal(style.background, 'rgba(0, 0, 0, 0)'); assert.equal(style.border, '0px'); assert.notEqual(style.color, 'rgba(0, 0, 0, 0)');
+  await expect(send).toBeDisabled(); await expect(send).toHaveAccessibleName('Send message');
+  await expect(send.locator('svg path')).toHaveCount(1); await expect(send.locator('svg rect')).toHaveCount(0);
+  assert.notEqual(await send.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
+  const evidence = async (state: string) => { if (process.env.PIWORK_LINEAR_STOP_EVIDENCE) { await mkdir(process.env.PIWORK_LINEAR_STOP_EVIDENCE, { recursive: true }); await page.screenshot({ path: join(process.env.PIWORK_LINEAR_STOP_EVIDENCE, `${width}-${state}.png`) }); } };
+  const noOverflow = async () => { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); for (const node of [stop, send]) { const box = await node.boundingBox(); assert.ok(box && box.x >= 0 && box.x + box.width <= width); } };
+  await noOverflow(); await evidence('empty');
+  await button(page, 'chat-input-options').focus(); await page.keyboard.press('Tab'); await expect(stop).toBeFocused();
+  assert.notEqual(await stop.evaluate(node => getComputedStyle(node).outlineStyle), 'none');
+  await composer.fill('Draft kept while cancelling'); await expect(send).toBeEnabled(); await expect(send).toHaveAccessibleName('Stop and send');
+  await expect(send.locator('svg rect[fill="currentColor"]')).toHaveCount(1); await noOverflow(); await evidence('draft');
+  await stop.click(); await expect.poll(() => requests.filter(r => r.path.endsWith('/run-original/cancel') && r.method === 'POST').length).toBe(1);
+  await expect(stop).toBeDisabled(); await expect(stop).toHaveAttribute('aria-busy', 'true'); await expect(composer).toHaveValue('Draft kept while cancelling');
+  await expect(send).toHaveAccessibleName('Send message'); await expect(send.locator('svg rect')).toHaveCount(0);
+  assert.equal(requests.filter(r => r.path.endsWith('/runs') && r.method === 'POST').length, 0); await evidence('cancelling');
+  ended = true; releaseCancel(); releaseEvents();
+  await expect(stop).toHaveCount(0); await expect(composer).toHaveValue('Draft kept while cancelling');
+  await expect(send).toHaveAccessibleName('Send message'); await expect(send).toBeEnabled(); await evidence('ended');
+});
+
+test('Chat unsupported image draft does not advertise Stop and send', async t => {
+  const { page } = await fixture(t, r => {
+    if (r.path.endsWith('/chat-image-capabilities')) return { json: { profile: 'chat-images-v1', defaultModel: { modelRef: null, availability: 'unsupported' }, models: [] } };
+    if (r.path.endsWith('/runs/active')) return { json: { run: controlRun('old-run', 2, 'session-1', { kind: 'chat' }) } };
+    return controlFixture(r);
+  });
+  await button(page, 'tab-Chat').click();
+  await expect(button(page, 'cancel-run')).toBeVisible();
+  await page.locator('#chat-image-input').setInputFiles(new URL('../../../../fixtures/chat-images/png.png', import.meta.url).pathname);
+  await expect(page.locator('.chat-image-draft')).toHaveCount(1);
+  await expect(button(page, 'send-message')).toHaveAccessibleName('Send message');
+  await expect(button(page, 'send-message').locator('svg rect')).toHaveCount(0);
 });
 
 test('Chat composer keeps a long model name and Stop and send reachable at 360px', async t => {
