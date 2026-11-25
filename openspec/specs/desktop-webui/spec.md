@@ -1165,7 +1165,6 @@ Work 列表、Work、Services、Files、Settings、Session、详情和深链接�
 
 Modal footer SHALL 按DUL-007统一同类按钮几何与角色，正文按钮、菜单行保持各自职责。开关 SHALL 即时完成且不使用Modal动画、退场快照或延迟清理，同时保持原模态/非模态、Escape/外部关闭白名单、dirty guard与提交保护；旧异步结果不得影响新对象、新身份或新弹层。焦点恢复一次，背景无遗留遮罩；普通与减少动态效果设置一致。
 
-
 普通提交、读取及任务等待 SHALL 附着发起控件或所属对象的固定状态位，不在 Work 列表行、Work 标题与导航间、Service 列表、Settings、Files 工具栏、Pi Requests 或 Session 列表之前插入推动已有内容的普通状态块。完整确认后的普通成功不保留冗余的 Create Work succeeded、Operation details 与 Check progress 常驻组合；原任务仍按所属对象可查，未确认和失败不被隐藏。
 
 #### Scenario: 多目录正常读取后不堆积
@@ -1260,7 +1259,6 @@ Model 与 Thinking 的当前值 SHALL 在对应入口或设置区域可辨认；
 面板 SHALL 将当前展开列表的已选项作为初始焦点，未选中时使用首个可用项；从设置入口打开时焦点进入当前列表的已选项或当前值行，若不可编辑则进入可用的恢复入口或关闭动作。上下键及 Home/End 只移动当前列表的焦点，不改变设置；Enter/Space 明确选择，Tab/Shift+Tab 按面板焦点顺序导航。不可编辑项 SHALL 紧邻说明原因，不在浏览器自行构造 Thinking 档位。直接摘要打开的面板关闭后焦点返回摘要，网页命令打开的面板关闭后返回 Composer；输入法组合期间 Enter 不选择或发送，Esc 只关闭面板而不同时退出专注布局。
 
 面板状态 SHALL 归属打开时的 Core/账号、Work 和 Session。切换身份、Work、Session 或离开相应 Chat 时 SHALL 关闭原面板；晚结果只更新原对象，不重开旧面板或覆盖新对象草稿。/model 与 /thinking 保留 DWUI-COMMAND-001 的成功消费、取消/失败保留与原草稿比对规则；不接收额外参数，不提交 Run。Input options、Service identity 与资源命令参数边界继续遵循原规则。
-
 
 当前 Work 声明 chat contract 5 时，Response settings 与 `/thinking` SHALL 为当前准入模型始终提供后端声明的协议兼容选择，不以 SDK 是否收录、SDK 档位数量或 SDK 是否仅支持 Off 作为显示及可编辑条件；原 SDK 档位及未知模型的普通模式继续可选。Thinking SHALL 合并后端声明的 SDK 和协议映射等级为单一列表，每个等级只显示一次，不以来源或方式重复显示。自适应、预算及 SDK 映射 SHALL 由内部选择规则处理。选项只显示普通等级名称，不显示 Compatible、Adaptive、Budget、token 预算或能力未确认注释；明确选择等级才保存对应完整设置，不要求用户配置映射。
 
@@ -1372,7 +1370,6 @@ Model 与 Thinking 的当前值 SHALL 在对应入口或设置区域可辨认；
 - **WHEN** 用户在中英文、360px 及桌面视口中用鼠标或键盘选择兼容方式与档位
 - **THEN** 选中状态和必要恢复入口可达，普通等级列表无重复模式，沿用既有焦点/关闭行为，不产生整页横向滚动或额外管理员步骤
 
-
 #### Scenario: 刷新后选择可继续的用户会话
 - **WHEN** 页面首次进入或刷新，未恢复明确会话选择，Work 存在发送资格不同的用户会话
 - **THEN** 以只读聊天设置核对发送资格，先保留可继续的原默认用户会话，否则选择最近可继续的用户会话；不按历史投影的模型可用性猜测，不选 Service 自动会话，不自动创建 Session 或发送消息；手动选择的旧会话仍可阅读且不被晚结果切走；schema 7 中仅创建环境不同不使原会话失效或要求切换会话
@@ -1397,11 +1394,9 @@ Model 与 Thinking 的当前值 SHALL 在对应入口或设置区域可辨认；
 - **WHEN** SDK 后续收录原未知型号或扩大其档位，用户重开 Thinking 列表
 - **THEN** 同一协议的等级集合保持唯一，已选等级和历史内部映射保持，初始默认行为不自动改写已有偏好
 
-
 #### Scenario: 单一等级列表不暴露内部模式
 - **WHEN** SDK High、Messages 自适应 High 和预算 High 同时可用，用户打开 Thinking 或查看 Run
 - **THEN** 只显示一个 High，选项、摘要及详情没有 Compatible、Adaptive、Budget、token 数或能力未确认说明；选择使用确定的内部映射，重复选择当前等级不切换映射或重新保存
-
 
 #### Scenario: 不可用旧档位通过同级选择恢复
 - **WHEN** 旧 Session 保存 High，但缺少合法 profile、原 profile 不匹配当前模型或偏好标为不可用，而当前目录提供合法 High
@@ -2082,7 +2077,6 @@ Desktop SHALL 在 Work 列表行和 Work 面板、Service 详情及管理区域�
 
 原 ID 查询 SHALL 在相关任务上下文中可达；Export SHALL 仍能按 snapshot ID 找回该 Work 的原快照并核验归属，不另建全局 Operation 列表、搜索页面或操作中心。操作详情、手动查询、重新登录及页面重载恢复 SHALL 只观察已知原对象，不因查看、关闭或重查自动提交业务操作。相关 Work 或 Service 读取失败 SHALL 与已确认的 Operation 终态分别呈现，并继续按既有同步和有界重试规则收敛。
 
-
 Work 和 Service 的普通操作 SHALL 在原对象单一状态位表达提交、真实进行阶段或未确认状态；原 ID、详细阶段及只读检查归所属对象的现有菜单／详情，不默认堆叠多行 Operation 信息。原 Operation、对应最新目标、本地记录和 Work/列表读回均确认收敛后，普通成功 SHALL 自动结束进度呈现，只显示真实对象状态；一项尚未确认不能被另一项成功覆盖。
 
 #### Scenario: Work 启动接受后对象尚未就绪
@@ -2429,7 +2423,7 @@ Agent 所属 Run 真实 accepted/running 时 SHALL 在原回复位置表达进�
 
 ### Requirement: 停止并发送使用停止图标并保留组合动作语义
 
-输入区 SHALL 区分独立停止按钮与原主发送按钮：独立停止使用居中方块图标，可访问名称及悬停说明明确表示取消已确认的目标 Run；原主发送按钮在空闲时表达 Send，在已确认支持 Stop and send 且存在合法新输入及可取消目标时以含停止方块和发送含义的组合图标表达 Stop and send。两个动作的目的 SHALL 通过形状、完整提示及可访问名称区分，不能让一个无说明的方块同时承担两个动作。
+输入区 SHALL 区分独立停止按钮与原主发送按钮：独立停止使用居中的灰蓝色细线圆角方块，不显示常驻底色、按钮外描边或可见文字，保留键盘焦点反馈；可访问名称及悬停说明明确表示取消已确认的目标 Run；原主发送按钮在空闲时表达 Send；可停止的回复中，空草稿且无其他可提交输入时使用浅灰底上的简单上箭头并保持禁用；在已确认支持 Stop and send 且存在合法新输入及可取消目标时以含停止方块和发送含义的组合图标表达 Stop and send。两个动作的目的 SHALL 通过形状、完整提示及可访问名称区分，不能让一个无说明的方块同时承担两个动作。
 
 用户点击主动作或在该主动作明确可用时按 Enter 才执行 CONV-CANCEL-SEND-001，不能仅取消或在本地等待后另发普通提交。独立停止不要求非空输入、不发新 Run，也不改变新草稿及模型／图片。Shift+Enter、输入法组合、重复按键、网页 slash 动作、未支持组合能力的旧客户端与旧 Agent 均遵循原准入和恢复规则。独立停止不因组合能力缺失而退化为不可用。
 
@@ -2450,6 +2444,10 @@ Agent 所属 Run 真实 accepted/running 时 SHALL 在原回复位置表达进�
 #### Scenario: 取消失败及目标竞争
 - **WHEN** 取消请求失败、成功终态先提交，或所见 Run 被另一个 Run 取代
 - **THEN** 显示原对象的失败／实际成功／目标变化，不假称已停止、不取消新出现的 Run，保留原正文与新草稿
+
+#### Scenario: 可停止的回复中空草稿
+- **WHEN** 常规或窄屏 Chat 中回复可停止，无草稿或其他可提交输入，且未在核对状态
+- **THEN** 独立停止显示无常驻底色的线性圆角方块；主发送按钮以浅灰底及简单上箭头表达不可用的 Send，而非 Stop and send
 
 ### Requirement: Chat 一轮消息统一层级并保留阅读连续性
 
