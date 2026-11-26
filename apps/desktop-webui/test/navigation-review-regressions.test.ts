@@ -195,7 +195,7 @@ test('late confirmed save callback after identity change cannot mutate editor or
 
 test('first route chooses Chat only after confirmed reads and never overrides a newer area choice',async()=>{
  for(const chooseLater of [false,true]){
-  const {c,work}=fixture(),gate=deferred();c.selectionWorkId='';work.services=[];work.sessions=[];work.resourceChecked={services:'now',agent:'now'};c.workReadErrors=new Map();c.adapter.modelReady=()=>true;c.adapter.loadWork=async()=>{await gate.promise;return work;};
+  const {c,work}=fixture(),gate=deferred();c.selectionWorkId='';work.services=[];work.sessions=[];work.resourceChecked={services:'now',agent:'now'};c.workReadErrors=new Map();c.adapter.modelReady=()=>true;c.adapter.loadWork=async(_id:string,_includeChat:boolean,decide:(work:any,stage:string)=>Promise<void>)=>{await gate.promise;await decide(work,'services');await decide(work,'agent');return work;};
   vm.runInContext(extract(['loadRoute']),c);const loading=c.loadRoute();if(chooseLater){c.areaChoice++;c.view.tab='Files';}gate.resolve();await loading;assert.equal(c.view.tab,chooseLater?'Files':'Chat');
  }
 });
@@ -210,8 +210,17 @@ for(const action of ['select-service','open-controlled-service'])test(`independe
 });
 
 test('late first route cannot change area under a newly opened overlay',async()=>{
- const {c,work}=fixture(),gate=deferred();c.selectionWorkId='';work.services=[];work.sessions=[];work.resourceChecked={services:'now',agent:'now'};c.workReadErrors=new Map();c.adapter.modelReady=()=>true;c.adapter.loadWork=async()=>{await gate.promise;return work;};
+ const {c,work}=fixture(),gate=deferred();c.selectionWorkId='';work.services=[];work.sessions=[];work.resourceChecked={services:'now',agent:'now'};c.workReadErrors=new Map();c.adapter.modelReady=()=>true;c.adapter.loadWork=async(_id:string,_includeChat:boolean,decide:(work:any,stage:string)=>Promise<void>)=>{await gate.promise;await decide(work,'services');await decide(work,'agent');return work;};
  vm.runInContext(extract(['loadRoute']),c);const loading=c.loadRoute();c.modalChoice++;c.view.modal='work-menu';gate.resolve();await loading;assert.equal(c.view.tab,'Services');assert.equal(c.view.modal,'work-menu');
+ assert.ok(c.pendingWorkArea?.resume, 'the unresolved area remains pending under the overlay');
+ c.view.modal='';c.modalChoice++;const resume=c.pendingWorkArea.resume;c.pendingWorkArea.resume=undefined;resume();await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(c.view.tab,'Chat');assert.equal(c.pendingWorkArea,undefined);
+});
+
+test('a user area choice while an overlay defers routing wins on close',async()=>{
+ const {c,work}=fixture(),gate=deferred();c.selectionWorkId='';work.services=[];work.sessions=[];work.resourceChecked={services:'now',agent:'now'};c.adapter.modelReady=()=>true;c.adapter.loadWork=async(_id:string,_includeChat:boolean,decide:(work:any,stage:string)=>Promise<void>)=>{await gate.promise;await decide(work,'agent');return work;};
+ vm.runInContext(extract(['loadRoute']),c);const loading=c.loadRoute();c.modalChoice++;c.view.modal='work-menu';gate.resolve();await loading;
+ const resume=c.pendingWorkArea.resume;c.areaChoice++;c.view.tab='Files';c.view.modal='';resume();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(c.view.tab,'Files');
 });
 for(const action of ['focus-chat','reset-workspace-split'])test(`independent window rejects inapplicable ${action} dispatch`,async()=>{
  const {c}=fixture();c.location.hash='#/app/one/first/80';c.view.layout='workspace';c.enterWorkspaceFocus=()=>assert.fail('No Chat focus in independent application');c.workspacePanels={get:()=>assert.fail('No split in independent application')};

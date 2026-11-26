@@ -1350,8 +1350,15 @@ function navigate(hash: string) {
 }
 const workSelections = new Map<string, WorkSelection>();
 let selectionWorkId = '', fileChoice = 0, filesRestoreNotice = '';
+let pendingWorkArea: { workId: string; choice: number; resume?: () => void } | undefined;
+function workAreaPending(workId: string): boolean {
+  const r = route();
+  if (r[0] !== 'work' || r[1] !== workId || r[2]) return false;
+  if (pendingWorkArea?.workId === workId) return pendingWorkArea.choice === areaChoice;
+  return selectionWorkId !== workId && !workSelections.has(workId);
+}
 function rememberWork() {
-  if (selectionWorkId && adapter.getWork(selectionWorkId)) workSelections.set(selectionWorkId, {
+  if (selectionWorkId && !workAreaPending(selectionWorkId) && adapter.getWork(selectionWorkId)) workSelections.set(selectionWorkId, {
     area: view.tab, path: view.path, file: view.file,
     service: view.service, port: view.port, session: view.session,
   });
@@ -1676,11 +1683,13 @@ function workHeader(w: Work, standalone = false, navigation = '') {
     : badge(adapter.project(w).label);
   return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", 19), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.png" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}<div class="actions header-actions">${quickAction(w)}${btn(icon("more"), "work-menu", "icon-button quiet", `data-menu-scope="work-header" data-id="${w.id}" aria-label="${esc(t('work.optionsAria'))}"`)}</div></header>`;
 }
-function workTabs(settings: boolean) {
-  return `<nav class="work-tabs" aria-label="${esc(t('work.areasAria'))}"><div>${([['Services', t('work.tabServices')], ['Files', t('work.tabFiles')], ['Chat', t('work.tabChat')]] as const).map(([value, label]) => btn(`${icon(`nav-${value.toLowerCase()}`, 18)}<span>${label}</span>`, `tab-${value}`, !settings && view.tab === value ? "tab active" : "tab")).join("")}</div></nav>`;
+function workTabs(settings: boolean, pending = false) {
+  return `<nav class="work-tabs" aria-label="${esc(t('work.areasAria'))}"><div>${([['Services', t('work.tabServices')], ['Files', t('work.tabFiles')], ['Chat', t('work.tabChat')]] as const).map(([value, label]) => btn(`${icon(`nav-${value.toLowerCase()}`, 18)}<span>${label}</span>`, `tab-${value}`, !settings && !pending && view.tab === value ? "tab active" : "tab")).join("")}</div></nav>`;
 }
 function workPage(w: Work) {
   const settings = route()[2] === "settings", panels = workspacePanels.get(w.id);
+  const pending = workAreaPending(w.id);
+  if (pending) return `${workHeader(w, false, workTabs(settings, true))}<main class="work-loading">${readPlaceholder(t('work.loading'), 'service')}</main>`;
   const serviceArea = view.tab === 'Services', narrow = innerWidth < 900;
   const hiddenChat = view.layout === 'service-only' || serviceArea && view.layout === 'workspace' && (narrow ? !panels.narrowChat : panels.collapsed);
   const narrowChat = serviceArea && narrow && !hiddenChat && view.layout !== 'chat-only';
@@ -3938,6 +3947,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       } else { importSignInSuspended = false;
         closeModal();
       } toast(new LocalizedMessage('action.signedIn'));
+      if (['work', 'app'].includes(route()[0])) await loadRoute();
         break;
     }
     case "import-sign-in": importSignInSuspended = true;
@@ -5274,6 +5284,13 @@ function closeFileActions(restore = false) {
   if(restore)root.querySelector<HTMLElement>('#file-add-trigger')?.focus({preventScroll:true});
 }
 function render() {
+  // Keep the neutral placeholder under a newly opened overlay, then resolve it
+  // when the overlay closes rather than changing the area beneath the user.
+  if (!view.modal && pendingWorkArea?.resume) {
+    const resume = pendingWorkArea.resume;
+    pendingWorkArea.resume = undefined;
+    resume();
+  }
   renderedChatForm = undefined;
   if(fileActionsContext && (fileActionsContext!==fileActionsKey() || view.modal || view.selected.length && !filesUploadState() || !adapter.state.signedIn))fileActionsContext='';
   if (current()?.id === selectionWorkId) rememberWork();
@@ -6211,7 +6228,7 @@ adapter.subscribe(() => {
     serviceControls.clear();
     importStarts.clear();
     workSelections.clear();
-    selectionWorkId = '';
+    selectionWorkId = ''; pendingWorkArea = undefined;
     fileChoice++;
     filesRestoreNotice = '';
     workReadErrors.clear();
@@ -6300,6 +6317,8 @@ async function loadRoute() {
   if (!['work', 'app'].includes(r[0]) || !r[1]) { selectionWorkId = ''; render(); await adapter.listWorks().catch(() => undefined); return; }
   const savedSelection = workSelections.get(r[1]);
   const previous = restoreSelection(savedSelection);
+  if (r[0] !== 'work' || r[2]) pendingWorkArea = undefined;
+  else if (!savedSelection && (entering || !pendingWorkArea)) pendingWorkArea = { workId: r[1], choice: areaChoice };
   if (entering) {
     selectionWorkId = r[1]; fileChoice++; filesRestoreNotice = ''; fileSourceReturn = undefined;
     view.tab = filesRoute ? 'Files' : previous.area; view.path = filesRoute && filesTarget ? parentDirectory(filesTarget.path) : previous.path;
@@ -6311,7 +6330,30 @@ async function loadRoute() {
   const record = actions.begin({ key: `route:${r[1]}:${version}`, kind: 'read', work: r[1], label: t('actions.loadingWork'), target: r[1], view: location.hash });
   render();
   try {
-    const work = await adapter.loadWork(r[1], r[0] !== 'app'); if (!valid()) return; workReadErrors.delete(r[1]);
+    const decide = async (work: Work, stage: 'services' | 'agent') => {
+      if (!valid() || pendingWorkArea?.workId !== work.id || pendingWorkArea.choice !== areaChoice) return;
+      if (view.modal && choices.modal !== modalChoice) {
+        pendingWorkArea.resume = () => { void decide(work, stage).catch(() => undefined); };
+        return;
+      }
+      const service = work.services.find(item => item.enabled && item.observed === 'Ready' && item.ports.length);
+      const hasService = !!service;
+      if (service && choices.service === serviceChoice) { view.service = service.id; view.port = service.ports[0] || 0; }
+      if (stage === 'services' && !hasService && !work.resourceErrors?.services && adapter.project(work).usable) return;
+      if (stage === 'agent' && choices.session === sessionChoice) {
+        const preferred = work.sessions.find(s => s.id === requestedSession)?.id ?? await adapter.defaultSession(work.id);
+        if (!valid() || pendingWorkArea?.workId !== work.id || pendingWorkArea.choice !== areaChoice) return;
+        if (view.modal && choices.modal !== modalChoice) {
+          pendingWorkArea.resume = () => { void decide(work, stage).catch(() => undefined); };
+          return;
+        }
+        if (choices.session === sessionChoice) view.session = preferred;
+      }
+      view.tab = initialWorkArea(savedSelection, work, adapter.project(work).usable, adapter.modelReady(work.id, view.session));
+      pendingWorkArea = undefined;
+      render();
+    };
+    const work = await adapter.loadWork(r[1], r[0] !== 'app', decide); if (!valid()) return; workReadErrors.delete(r[1]);
     const serviceId = r[0] === 'app' ? r[2] : view.service;
     const port = r[0] === 'app' ? Number(r[3]) : view.port;
     const service = work.services.find(s => s.id === serviceId) ?? work.services.find(s => s.enabled && s.observed === 'Ready' && s.ports.length);
@@ -6320,7 +6362,7 @@ async function loadRoute() {
       view.port = r[0] === 'app' ? port : service?.ports.includes(port) ? port : service?.ports[0] ?? 0;
     }
     if (choices.session === sessionChoice) {
-      const preferred=work.sessions.find(s=>s.id===requestedSession)?.id ?? await adapter.defaultSession(work.id);
+      const preferred=work.sessions.find(s=>s.id===requestedSession)?.id ?? (view.session && work.sessions.some(s => s.id === view.session) ? view.session : await adapter.defaultSession(work.id));
       if(!valid())return;
       if(choices.session===sessionChoice)view.session=preferred;
     }
@@ -6345,8 +6387,7 @@ async function loadRoute() {
         if (adapter.project(work).usable) await adapter.loadDirectory(work.id, '/').catch(() => undefined);
         if (!valid()) return;
       }
-    } else if (entering && r[0] === 'work' && r[2] !== 'settings' && choices.area === areaChoice && choices.modal === modalChoice)
-      view.tab = initialWorkArea(savedSelection, work, adapter.project(work).usable, adapter.modelReady(work.id, view.session));
+    }
     if (r[2] === 'settings' && view.configWorkId !== work.id && !view.configDirty) {
       view.config = settingsConfiguration(work.config);
       view.configWorkId = work.id;
@@ -6359,7 +6400,7 @@ async function loadRoute() {
       await adapter.ensureServiceEntry(work.id, selectedService.id, view.port).catch(() => undefined);
     if (valid()) render();
   } catch (error) {
-    if (valid() && record && actions.current(record)) { actions.fail(record, error); workReadErrors.set(r[1], { message: error instanceof Error ? error.message : String(error), missing: error instanceof DesktopError && error.httpStatus === 404 }); }
+    if (valid() && record && actions.current(record)) { pendingWorkArea = undefined; actions.fail(record, error); workReadErrors.set(r[1], { message: error instanceof Error ? error.message : String(error), missing: error instanceof DesktopError && error.httpStatus === 404 }); }
   } finally { if (record) { actions.finish(record); actions.records.delete(record.key); render(); } }
 }
 window.addEventListener('popstate', handleRouteNavigation);

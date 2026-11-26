@@ -83,10 +83,132 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
 }
 const api = (page: Page, code: string): Promise<any> => page.evaluate(`(async () => { const { adapter } = await import('/desktop/browser/adapter.js'); ${code} })()`);
 const button = (page: Page, action: string) => page.locator(`[data-action="${action}"]:visible`).first();
+async function hostedFrames(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.route(base + '/', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace('<head>', '<head><meta name="piwork-mode" content="hosted">') });
+  });
+  await page.addInitScript(() => {
+    const frames: any[] = []; (window as any).__workFrames = frames;
+    const sample = () => {
+      const header = document.querySelector('.work-header');
+      if (header) {
+        const rect = (selector: string) => {
+          const node = document.querySelector(selector); if (!node) return null;
+          const r = node.getBoundingClientRect();
+          return { x: r.x, y: r.y, width: r.width, height: r.height };
+        };
+        frames.push({ header: rect('.work-header'), tabs: rect('.work-tabs'), active: document.querySelector('.work-tabs .active')?.getAttribute('data-action') || '', layout: document.querySelector('.work-layout')?.className || '', composer: rect('#composer'), loading: !!document.querySelector('main.work-loading') });
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+}
 async function openWorkSettings(page: Page) {
   await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
   await page.locator('#modal [data-action="settings"]').click();
 }
+
+for (const width of [1440, 390]) for (const reload of [false, true]) test(`hosted first Work frames: ${width}px ${reload ? 'refresh' : 'direct'}`, async t => {
+  let gate = deferred(t), block = true;
+  const { page } = await fixture(t, async r => {
+    if (r.path === 'works/work-1/services' && block) await gate.promise;
+  }, false, false, page => hostedFrames(page, width));
+  if (reload) {
+    block = false; gate.release();
+    await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Chat');
+    gate = deferred(t); block = true;
+    await page.reload();
+  }
+  await expect(page.locator('.work-header')).toBeVisible();
+  await expect(page.locator('main.work-loading')).toBeVisible();
+  await expect(page.locator('.work-tabs .active')).toHaveCount(0);
+  await page.waitForTimeout(150);
+  block = false; gate.release();
+  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Chat');
+  await expect(page.locator('#composer')).toBeVisible();
+  await page.waitForTimeout(150);
+  const frames = await page.evaluate(() => (window as any).__workFrames as Array<any>);
+  assert(frames.length > 3);
+  assert(frames.some(f => f.loading));
+  assert(frames.some(f => f.active === 'tab-Chat'));
+  for (const frame of frames) {
+    assert(!frame.active || frame.active === 'tab-Chat', JSON.stringify(frame));
+    assert(!frame.layout || frame.layout.includes('chat-main'), JSON.stringify(frame));
+    if (frame.loading) assert(!frame.composer && !frame.layout, JSON.stringify(frame));
+  }
+  const coords = (key: string) => frames.map(f => f[key]).filter(Boolean);
+  for (const key of ['header', 'tabs']) {
+    const rects = coords(key), first = rects[0];
+    assert(rects.every(r => Math.abs(r.x-first.x)<1 && Math.abs(r.y-first.y)<1 && Math.abs(r.width-first.width)<1 && Math.abs(r.height-first.height)<1), `${key}: ${JSON.stringify(rects)}`);
+  }
+  const composers = coords('composer'), first = composers[0];
+  assert(composers.every(r => Math.abs(r.x-first.x)<1 && Math.abs(r.width-first.width)<1), JSON.stringify(composers));
+  console.log(JSON.stringify({ scenario: 'hosted-first-work', width, reload, frames: frames.length, loadingFrames: frames.filter(f => f.loading).length, header: frames[0].header, tabs: frames[0].tabs, composer: first }));
+});
+
+test('hosted available Service appears before delayed session reads and is restored on same-page reentry', async t => {
+  const gate = deferred(t);
+  const { page } = await fixture(t, async r => {
+    if (r.path === 'works/work-1/sessions') await gate.promise;
+    return appFixture(r);
+  }, false, false, page => hostedFrames(page, 1440));
+  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Services');
+  await expect(page.locator('.service-workspace')).toBeVisible();
+  await expect(page.locator('main.work-loading')).toHaveCount(0);
+  gate.release();
+  await page.locator('.work-header [data-action="back-works"]').click();
+  await expect(page.locator('.works-page')).toBeVisible();
+  await page.locator('.work-name[data-id="work-1"]').click();
+  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Services');
+});
+
+test('hosted explicit Files choice wins while automatic Service read is blocked', async t => {
+  const gate = deferred(t);
+  const { page } = await fixture(t, async r => {
+    if (r.path === 'works/work-1/services') await gate.promise;
+    return filesFixture(r);
+  }, false, false, page => hostedFrames(page, 390));
+  await expect(page.locator('main.work-loading')).toBeVisible();
+  await page.locator('.work-tabs [data-action="tab-Files"]').click();
+  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Files');
+  gate.release();
+  await expect.poll(() => api(page, "return !!adapter.getWork('work-1')?.resourceChecked?.agent")).toBe(true);
+  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Files');
+  const frames = await page.evaluate(() => (window as any).__workFrames as Array<any>);
+  const chosen = frames.findIndex(f => f.active === 'tab-Files');
+  assert(chosen >= 0 && frames.slice(chosen).every(f => f.active === 'tab-Files'));
+});
+
+test('hosted Chat remains selected while conversation detail is delayed', async t => {
+  const gate = deferred(t);
+  const { page } = await fixture(t, async r => {
+    if (r.path === 'works/work-1/sessions/session-1') await gate.promise;
+  }, false, false, page => hostedFrames(page, 390));
+  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Chat');
+  await expect(page.locator('#composer')).toBeVisible();
+  await expect(page.locator('main.work-loading')).toHaveCount(0);
+  await page.waitForTimeout(150);
+  gate.release();
+  await expect(page.locator('#messages').getByText('original prompt')).toBeVisible();
+  const frames = await page.evaluate(() => (window as any).__workFrames as Array<any>);
+  const chosen = frames.findIndex(f => f.active === 'tab-Chat');
+  assert(chosen >= 0 && frames.slice(chosen).every(f => f.active === 'tab-Chat' && !f.loading));
+});
+
+test('hosted Service read failure exposes retry instead of a false empty state', async t => {
+  let fail = true;
+  const { page } = await fixture(t, r => {
+    if (r.path === 'works/work-1/services' && fail) return { status: 503, json: { message: 'synthetic service outage' } };
+  }, false, false, page => hostedFrames(page, 1440));
+  await expect(page.locator('[data-action="retry-services"]')).toBeVisible();
+  await expect(page.locator('main.work-loading')).toHaveCount(0);
+  fail = false;
+  await page.locator('[data-action="retry-services"]').click();
+  await expect(page.locator('[data-action="retry-services"]')).toHaveCount(0);
+});
 
 // Only the remaining browser evidence is added here. Existing acceptance is reused:
 // - recovery: “UX revision late Work defaults…”, “UX revision Files and ordinary Chat…”;
