@@ -325,6 +325,7 @@ for(const width of [1440,360])test(`default Chat keeps its own area without a Se
  c.controlMarkup=()=>'';
  c.workHeader=()=>'';
  c.workTabs=()=>'';
+ c.workAreaPending=()=>false;
  c.adapter.project=()=>({usable:true,retainWorkspace:true});
  vm.runInContext(extract('workPage'),c);
  const html=c.workPage(work);assert.match(html,/chat-main/);

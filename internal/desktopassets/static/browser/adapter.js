@@ -1834,28 +1834,36 @@ export class DesktopAdapter {
             throw error;
         }
     }
-    async loadWork(id, includeChat = true) {
+    async loadWork(id, includeChat = true, onDecisionRead) {
         const work = await this.refreshWorkStatus(id);
         if (!work)
             throw failure('NOT_FOUND', 'd.error.workUnavailable', undefined, 404);
         work.resourceErrors = {};
-        const tasks = [['services', () => this.loadServices(id)], ['configuration', () => this.loadConfiguration(id)], ['packages', () => this.loadPackages(id)]];
-        for (const [name, action] of tasks) {
-            try {
-                await action();
+        const extras = (async () => {
+            for (const [name, action] of [['configuration', () => this.loadConfiguration(id)], ['packages', () => this.loadPackages(id)]]) {
+                try {
+                    await action();
+                }
+                catch (error) {
+                    (work.resourceErrors ??= {})[name] = errorText(error);
+                }
             }
-            catch (error) {
-                work.resourceErrors[name] = errorText(error);
-            }
+        })();
+        try {
+            await this.loadServices(id);
         }
+        catch (error) {
+            work.resourceErrors.services = errorText(error);
+        }
+        await onDecisionRead?.(work, 'services');
         if (includeChat && ['Ready', 'Degraded'].includes(work.status)) {
-            try {
-                await Promise.all([this.loadSessions(id), this.loadModels(id)]);
-            }
-            catch (error) {
-                work.resourceErrors.agent = errorText(error);
-            }
+            const results = await Promise.allSettled([this.loadSessions(id, false), this.loadModels(id)]);
+            const failure = results.find(result => result.status === 'rejected');
+            if (failure?.status === 'rejected')
+                (work.resourceErrors ??= {}).agent = errorText(failure.reason);
         }
+        await onDecisionRead?.(work, 'agent');
+        await extras;
         this.emit();
         return work;
     }
@@ -2681,7 +2689,7 @@ export class DesktopAdapter {
             }
         return candidates[0]?.id ?? '';
     }
-    async loadSessions(id) {
+    async loadSessions(id, loadHistory = true) {
         const work = this.getWork(id), version = this.sessionVersions.get(id) || 0;
         (work.resourceLoading ??= {}).agent = true;
         this.emit();
@@ -2748,7 +2756,7 @@ export class DesktopAdapter {
                         current.thinkingProfile = previous.thinkingProfile;
                     }
                 }
-            if (work.sessions[0] && !this.streams.has(id))
+            if (loadHistory && work.sessions[0] && !this.streams.has(id))
                 await this.loadSession(id, work.sessions[0].id);
             if (work.resourceErrors)
                 delete work.resourceErrors.agent;

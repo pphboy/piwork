@@ -3947,6 +3947,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       } else { importSignInSuspended = false;
         closeModal();
       } toast(new LocalizedMessage('action.signedIn'));
+      if (['work', 'app'].includes(route()[0])) await loadRoute();
         break;
     }
     case "import-sign-in": importSignInSuspended = true;
