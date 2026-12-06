@@ -53,7 +53,7 @@ Core 自带管理 UI、工作台和首次设置。只接受 `--ui-port`（17891�
 ./dist/go/piwork-core --ui-port 17991 --core-port 17971 --data-dir /var/lib/piwork/custom/core
 ```
 
-打开 `http://127.0.0.1:17891`。已有配置直接进入 Works。首次打开时，在 Desktop 填写或选择模型，再点 **保存并继续**。Core 自动绑定 Runtime 并准备依赖。模型 Test 可选，保存不调用模型。后续从 Works 首页的 **··· → 设置** 管理模型、Runtime、能力库和新 Work 默认。
+打开 `http://127.0.0.1:17891`。已有配置直接进入 Works。首次打开时，在 Desktop 填写或选择模型，再点 **保存并继续**。Core 自动绑定 Runtime 并准备依赖。模型 Test 可选，保存不调用模型。从 Works 首页打开 **··· → 设置**，默认进入**运行环境**。其余设置可从**模型库**、**能力库**和**新 Work 默认配置**进入。
 
 UI 默认 `127.0.0.1:17891`，Core 默认 `127.0.0.1:17871`，供单所有者主机或私有 VM 使用。远程访问须经部署者授权的转发。回环地址不能区分同一共享主机的系统用户。浏览器只连接 UI，文件、事件及 `/services/<workId>/<serviceId>/<port>/` 使用同一入口。Core 后端经回环连接，Host、Origin 和 CSRF 在实际入口校验。内部 Agent 使用 7172 mTLS，用户 Service 不发布宿主端口。
 
