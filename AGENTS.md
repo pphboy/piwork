@@ -33,14 +33,14 @@
 
 ## 当前架构
 
-- Go Linux 应用由 cmd/piwork-core/ 和 internal/app/ 无子命令启动，只提供 --ui-port、--core-port、--data-dir 三项运行配置。UI 默认 0.0.0.0:17891，Core 默认 0.0.0.0:17871，均为 HTTP；后端固定通过 127.0.0.1 访问 Core，浏览器只连接 UI。Host/Origin 由本机地址校验，不使用客户端 Forwarded。内部 Agent 7172 mTLS 保留。三个 listener 和存储锁由统一生命周期管理。
-- 宿主只交付 Linux amd64 的 piwork-core、piwork-cli。Core 内嵌管理、工作台和引导；CLI 独立提供用户命令、本机代理与 Desktop，可连接本机或远程 Core，不控制 Core 进程。operator 凭证、元数据和受保护管理 API 保留，命令适配已删除。托管浏览器会话不读取 CLI 凭证。
+- Go Linux 应用由 cmd/piwork-core/ 和 internal/app/ 无子命令启动，只提供 --ui-port、--core-port、--data-dir 三项运行配置。UI 默认 127.0.0.1:17891，Core 默认 127.0.0.1:17871，均为 HTTP；后端固定通过 127.0.0.1 访问 Core，浏览器只连接 UI。Host/Origin 由本机地址校验，不使用客户端 Forwarded。内部 Agent 7172 mTLS 保留。三个 listener 和存储锁由统一生命周期管理。
+- 宿主只交付 Linux amd64 的 piwork-core、piwork-cli。Core 内嵌 Desktop 工作台、Core 设置和模型首设；CLI 独立提供用户命令、本机代理与 Desktop，可经本机或受控转发连接 Core，不控制 Core 进程。operator 凭证、元数据和受保护管理 API 保留，命令适配已删除。托管浏览器会话不读取 CLI 凭证。
 - Service MCP、package-helper、file-helper、snapshot-helper 均由 cmd/ 中对应的 Go 程序实现，随 Agent 或 helper 镜像交付。
 - apps/agentd/ 是容器内完整的 TypeScript Pi Agent SDK harness，包含 RPC、Session/Run、历史、模型/工具执行与资源加载。
 - packages/contracts/、pi-adapter/、pi-package/、work-store/ 保留 Agent 所需的契约、SDK 适配、包加载和私有历史依赖，不能按“Core 已改 Go”整体删除。
-- apps/desktop-webui/、console-webui/ 保留浏览器 TypeScript；构建后的资源嵌入 Go 程序。
+- apps/desktop-webui/ 提供生产浏览器 TypeScript；构建后的单套 Desktop 资源嵌入 Go 程序。旧 Console 素材仅供 v1 开发夹具使用。
 - Core、CLI 和 Go helper 关闭 CGo。宿主平台运行时不依赖 Node、npm、Python、Go 工具链、Docker CLI 或 OpenSSL；镜像内 harness/Pi 生态及用户 Service 的语言依赖按各自职责保留。
-- Core 使用本机 Docker Engine Unix API，仅部署在 Linux；Windows/Linux 浏览器可通过服务器 IP 直接使用，原生 Core/CLI 仅支持 Linux amd64。默认无业务环境变量，仅可选成对 ADMIN 测试初始化；模型及 Agent/helper 的旧初始化环境变量不再读取。托管 Service 使用同一浏览器 origin 的 /services/<workId>/<serviceId>/<port>/ 路径，应用须支持动态前缀并视为当前用户信任的同源应用；服务端响应 Cookie 分区保留，脚本 Cookie 不同步。独立 CLI Desktop 的本机 Host 入口保留。Agent 7172 mTLS 回连独立于浏览器/Core HTTP。构建工具依赖与用户运行依赖分开描述。
+- Core 使用本机 Docker Engine Unix API，仅部署在 Linux；Windows/Linux 浏览器可经本机或部署者授权的转发使用，原生 Core/CLI 仅支持 Linux amd64。私有安装使用单所有者，默认无业务环境变量，旧 ADMIN、模型与镜像初始化环境变量不再读取。托管 Service 使用同一浏览器 origin 的 /services/<workId>/<serviceId>/<port>/ 路径，应用须支持动态前缀并视为当前用户信任的同源应用；服务端响应 Cookie 分区保留，脚本 Cookie 不同步。独立 CLI Desktop 的本机 Host 入口保留。Agent 7172 mTLS 回连独立于浏览器/Core HTTP。构建工具依赖与用户运行依赖分开描述。
 - 当前生产入口使用 Go 平台。旧 TS Core 分支和提交历史保持现状，除非用户另有明确要求，不改写历史或继续处理旧分支。
 
 ## 目录约定
@@ -59,8 +59,8 @@
 
 ## 运行与数据边界
 
-- operator 身份与用户 CLI 身份分离；用户 CLI 不读取 operator 凭证，管理员控制权限不等于读取他人 Work 内容的权限。
-- CLI 与 Desktop 共用用户凭证，但 Desktop 的默认 Core 偏好独立于业务 CLI 的地址选择。调整入口时核对 control-cli、desktop-webui 及 cli-runtime-portability 的有效主规格/变更中的优先级和恢复规则。
+- operator 凭证与安装所有者访问边界独立；CLI 不读取 operator 凭证，operator 控制权限不能取得 Work 内容。
+- CLI 与 Desktop 经受控入口连接。Desktop 的默认 Core 偏好独立于业务 CLI 的地址选择。调整入口时核对 control-cli、desktop-webui 及 cli-runtime-portability 的有效主规格/变更中的优先级和恢复规则。
 - Core 正常退出会停止本安装全部受管 Work 运行容器，保留持久意图、配置、历史和数据，供重启恢复。CLI 或浏览器退出不停止 Work。
 - Work workspace 是受管共享卷。导出前须确认 Work stopped；导入得到 stopped Work，随后由用户显式 Start。
 - 为开发或测试使用独立安装和数据目录。Docker 清理只针对本次创建的精确 installation ID/标签，不执行全局 prune 或删除其他安装资源。
