@@ -46,6 +46,8 @@ Core 设置提供 Quick setup，路径与准入遵守 ONBOARD-002/004。完整 R
 
 已配置Runtime页面 SHALL 以当前模型安全摘要、配置影响范围、编辑与维护状态组织内容，不常驻 Make this Core ready 或 Configure runtime / Confirm readiness 首次部署轨道。模型名称/ID、协议、地址摘要、Key是否可用、modelRef和更新时间 SHALL 可读取；长技术身份按需披露，不回显Key。Edit runtime、显式状态检查、只读诊断及返回工作台/管理导航 SHALL 保留；未配置安装仍提供真实下一步，不删减 Default Work 的Skills、Packages和AGENTS能力。保存和读取采用统一局部三点与连续性规则，不混淆保存确认与Ready。
 
+已配置时，运行环境首屏 SHALL 显示已确认的默认模型和 Core 就绪状态，并提供独立的「更换默认模型」与「检查就绪状态」。更换默认模型 SHALL 只更新后续新 Work 的默认模型并保留已保存 Agent 镜像。显式「保存运行环境」继续采用当前服务端发行版 Agent 镜像并检查就绪状态，提交前 SHALL 说明此影响。未配置时 SHALL 提供现有的完整配置路径。
+
 #### Scenario: 首次选择自定义模型
 - **WHEN** 用户在 AI models 添加 SDK 未收录的模型，回到 Runtime
 - **THEN** Choose model 可直接选择，服务端自动使用同版发行 Agent image 保存/准备运行时，页面不出现镜像配置或高级覆盖，不需要其他配置步骤
@@ -94,13 +96,23 @@ Core 设置提供 Quick setup，路径与准入遵守 ONBOARD-002/004。完整 R
 - **WHEN** Overview 仍缺 Runtime 或等待 readiness 确认
 - **THEN** SHALL 将未完成项表述为 Save runtime 或 Confirm readiness，不在该项未确认时显示 Runtime saved 或 Readiness confirmed
 
+#### Scenario: 更换默认模型时保留已保存的镜像
+- **WHEN** 运行环境已配置、当前发行镜像与已保存镜像有差异，用户选择另一个可用模型并明确设为默认
+- **THEN** 模型确认后，运行环境、模型库和新 Work 默认配置显示同一个新默认。已保存镜像和已有 Work 的模型保持原值。
+
+#### Scenario: 显式保存运行环境后确认其结果
+- **WHEN** 用户选择「保存运行环境」并提交允许的配置
+- **THEN** Core 使用当前发行镜像。页面分别表达配置已保存和后续就绪检查的确认、失败或未确认，并提供适用的只读检查。
+
 ### Requirement: 按编辑字段更新默认 Work
 
 **Identifier:** SUI-CFG-003
 
 默认 Work 页 SHALL 查看完整公开 configuration，并为 Skills、packages、AGENTS 内容提供编辑。base image SHALL 遵守 SUI-CFG-002 的发行镜像行为，在按需只读诊断中展示已保存引用，不作为常驻配置行或编辑项；不提供镜像输入框、选择器或高级覆盖，网页保存端 MUST 拒绝通过 baseImage 修改镜像。其他公开字段可以只读展示。Skills SHALL 按名称从启用项中选择并保持用户顺序，支持调整顺序及显式清空；packages SHALL 从启用 Core catalog 中多选、最多 64 个、可显式清空。当前选择若已不可用 SHALL 显示其名称和无效原因，不静默丢弃。Default Skills 没有选择时 SHALL 明确显示空状态，不能仅显示排序标题；选中项 SHALL 在本行提供可读取或可复制的完整名称、选中顺序及其可用状态。名称过长时 SHALL 在本行换行或提供紧邻的完整名称访问方式，不因溢出遮挡排序、移除或保存。重复的排序动作 SHALL 使用简短可见标签，并以包含完整 Skill 名称及方向的无障碍名称区分目标；不可用项的原因 SHALL 紧邻该项，且在用户处理前继续保留在草稿中。
 
-保存 SHALL 只提交相对加载基线实际编辑的字段；服务端原子合并，未编辑字段及并发的无关修改 SHALL 保留，不提交 revision。请求内任一字段无效 SHALL 整体拒绝。无更改时保存禁用；成功后用返回结果重置基线。未初始化默认配置时 SHALL 引导先配置运行时并禁用保存，不猜测一份配置。页面 SHALL 说明修改只影响后续新 Work，不触发已有 Work apply。
+保存 SHALL 只提交相对加载基线实际编辑的字段；服务端原子合并，未编辑字段及并发的无关修改 SHALL 保留，不提交 revision。请求内任一字段无效 SHALL 整体拒绝。无更改时保存不可提交；成功后用返回结果重置基线。未初始化默认配置时 SHALL 引导先配置运行时并禁用保存，不猜测一份配置。页面 SHALL 说明修改只影响后续新 Work，不触发已有 Work apply。
+
+新 Work 默认配置 SHALL 在同页展示当前默认模型及 Skills、Pi Packages、工作指令（AGENTS.md），并在对应行就地展开编辑。默认模型行提供前往运行环境的入口。编辑项共用一份草稿，保存动作旁 SHALL 展示相对已保存配置的实际更改，用户可就地核对并直接保存。字段冲突、已保存基线变化与结果未知继续使用各自的核对和恢复流程。
 
 #### Scenario: 仅修改默认 packages
 - **WHEN** 管理员编辑 packages，另一管理员同时修改 AGENTS 或模型
@@ -130,6 +142,10 @@ Core 设置提供 Quick setup，路径与准入遵守 ONBOARD-002/004。完整 R
 - **WHEN** 管理员打开默认 Work 页面或其诊断，或浏览器试图提交 baseImage 修改
 - **THEN** 默认页面不出现镜像配置行，诊断可只读查看完整已保存镜像，覆盖请求被拒绝且持久配置保持；Skills、packages 和 AGENTS.md 仍按各自编辑与保存规则工作
 
+#### Scenario: 多项编辑后在同页保存
+- **WHEN** 用户展开一行修改 Skills，再展开另一行修改 AGENTS.md
+- **THEN** 两项更改均保留在原草稿中，保存前能看到改动概况。一次「保存默认配置」提交实际改动字段。保存确认后清除对应草稿，并说明新设定用于之后新建的 Work。
+
 ### Requirement: 从文件或编辑器保存 AGENTS 内容
 
 **Identifier:** SUI-CFG-004
@@ -152,7 +168,7 @@ AGENTS 编辑区 SHALL 允许选择本地 UTF-8 文本文件或直接编辑现�
 
 **Identifier:** SUI-MODEL-001
 
-Desktop 的 Core 设置 SHALL 提供 AI models 可发现导航、平铺模型列表及新增/编辑模型表单。主流程为“添加模型 → Test（可选）→ 保存 → Choose model”，不出现 Provider 创建/详情/分组或能力模板/Capabilities JSON 配置步骤。
+Desktop 的 Core 设置 SHALL 提供 可发现的「模型库」导航、平铺模型列表及新增/编辑模型表单。主流程为“添加模型 → Test（可选）→ 保存 → Choose model”，不出现 Provider 创建/详情/分组或能力模板/Capabilities JSON 配置步骤。
 
 新增表单 SHALL 只要求 Model ID、API type（Responses/Messages）、Base URL、API Key；显示名称可选，留空使用 Model ID。新模型 Model ID 与显示名称的输入上限均为 256 个字符，与创建、编辑及读取契约一致；长名称可编辑，不因旧 Provider 的 128 字符限制被截断或误拒绝。模型保存成功直接成为完整条目，不需要再添加子模型。Key 编辑不回填，留空保留；其他字段预填。每条模型独立管理连接、启停、Key 和删除依赖。
 
@@ -163,6 +179,8 @@ Test SHALL 在模型表单直接检查草稿，名称不是必填项；Modal 展
 本地校验说明字段及修改方向，明确请求未外发；实际请求失败与结果未确认分别表达，不只显示通用错误/category。返回表单可定位字段，修正或新检查清除已不适用错误。保留非敏感草稿，Key 不进入持久存储；供应商认证失败只影响 Test，真正准入失效清理敏感内存并恢复普通入口。Test 失败不禁用保存/启用，未知写入仍先读回，不自动重提。
 
 Read current data 与 Configure runtime SHALL 仍位于统一标题栏操作区；模型详情使用 All models 返回导航。移除旧 All providers/Provider connection 操作。加载、空列表、失败和真实不可用状态分开，360px 可访问完整目标、操作与恢复入口。
+
+模型库 SHALL 根据已确认的新 Work 默认模型标记对应条目。新增、编辑和测试模型与设为默认使用区分的动作与反馈；目录读取成功本身不得作为默认模型已变更的依据。
 
 #### Scenario: 一个表单完成添加
 - **WHEN** 管理员填写四项连接字段、可选 Test 后保存
@@ -191,3 +209,7 @@ Read current data 与 Configure runtime SHALL 仍位于统一标题栏操作区�
 #### Scenario: 长名称模型可管理
 - **WHEN** 管理员在新增/编辑表单填写 129 或 256 字符名称，或读取由长 Model ID 生成的默认名称
 - **THEN** 表单与 API 使用一致上限，完整值可保存、回读和继续编辑，360px 下可访问完整值与操作，超过 256 的值不能提交为成功
+
+#### Scenario: 保存模型与设为默认的反馈不同
+- **WHEN** 用户保存或测试模型 B，而已确认默认模型为 A
+- **THEN** 模型库保留 A 的默认标记。用户显式指定 B 并取得确认后，才标记 B 为新 Work 默认模型。
