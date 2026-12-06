@@ -76,7 +76,7 @@ Core 与 Work SHALL 同时接受 npm spec、Git spec、本地目录和 `.zip` �
 
 准备 helper 的临时工作卷 SHALL 监测总用量，并以每个 helper 4 GiB 为终止阈值，计入下载缓存、Git checkout、依赖安装及 staging 副本；检测到超限 SHALL 终止准备，以 `PI_PACKAGE_LIMIT_EXCEEDED` 使 Operation 失败并清理临时资源，不发布制品或改变原 catalog/desired/active。该运行期监测不宣称为 Docker volume 的硬磁盘配额；来源树和最终制品的上述静态限额仍须独立验证。
 
-Core scope 的 actor SHALL 为 operator 或实际已登录管理员 userId；Work scope 继续沿用既有 Work 授权。上传接受和安装引用都 SHALL 验证 actor/scope；普通 user 不得创建 Core scope 上传。有效管理员会话在上传期间失效时，完成提交 SHALL 拒绝。上传由同一账号重新登录后仍可在有效期内使用，不授予其他管理员消费权限。
+Core scope 的 actor SHALL 为 operator 或已获准的安装所有者。Work scope 沿用 Work 所有权。上传受理和引用同时校验准入、actor 与 scope。失效时拒绝发布或重新授权消费，合法同 actor 的未过期已完成上传沿用既有恢复。
 
 #### Scenario: Use another scope's upload
 - **WHEN** 调用者将另一 actor 或另一 Work 的 uploadId 用于安装

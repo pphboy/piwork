@@ -6,43 +6,15 @@
 
 ## Requirements
 
-### Requirement: 以登录管理员身份授权管理 API
-
-**Identifier:** CADM-001
-
-Core SHALL 在 `/api/v1/admin/*` 提供 bearer 管理 API。所有路由 SHALL 先验证当前启用用户的有效登录会话，再检查 role=admin；未认证或失效返回 401，已认证普通 user 返回 403 `PERMISSION_DENIED`。operator credential SHALL 不替代该 bearer；`/control/*` 继续使用 operator credential，不接受 admin bearer。管理 API SHALL 不接收浏览器 Cookie 或实现页面、Origin、CSRF、面板会话存储；这些属于调用客户端。
-
-授权 SHALL 在读取上传内容前完成；对于接收长上传、密码哈希或异步环境检查后才提交的操作，Core SHALL 在持久提交前重新验证同一会话。Core 已接受的持久 Operation 在会话随后失效时 SHALL 继续遵守其既有生命周期。admin 管理权限 SHALL 不扩展用户 Work 的内容访问，首管理员 bootstrap 不在该 API 中提供。
-
-#### Scenario: 有效管理员访问
-- **WHEN** 启用管理员使用有效 bearer 查询或提交管理动作
-- **THEN** Core 以该用户身份处理并返回公开结果，不能把其 actor 改写为 operator
-
-#### Scenario: 保持两种凭证隔离
-- **WHEN** 普通 user 或 operator credential 请求 admin API，或者 admin bearer 请求受保护 control API
-- **THEN** user 得到 403，错误类型凭证得到 401，不产生状态变更
-
-#### Scenario: 上传期间撤销会话
-- **WHEN** 上传开始后管理员会话被撤销，完整内容到达但尚未发布
-- **THEN** Core 在提交前拒绝并清理暂存，不发布 Skill 或可安装的 package upload
-
-#### Scenario: 接受后账号禁用
-- **WHEN** package Operation 已持久接受，之后请求者被禁用
-- **THEN** 原任务继续，失效会话不能再查询，其他启用管理员仍可凭 ID 查询该 Core 任务
-
 ### Requirement: 暴露完整且受限的管理资源契约
 
 **Identifier:** CADM-002
 
-Core SHALL 提供下表中的 API；name 和 userId/operationId 均为经过单次 URI 编码的一个路径段，含 slash 的 scoped package name SHALL 正确解码而不扩展路由。JSON 请求 SHALL 拒绝未知字段和非法类型，正文上限 2 MiB；任何文本 secret SHALL 不在返回值或日志回显。成功的删除 SHALL 返回 204，其余使用表中状态。JSON 错误 SHALL 使用 `{code,message,correlationId,field?,retryAfterMs?}`，message 为公开安全提示，field 为公开字段名。客户端无需导入 Core 内部实现。
+Core SHALL 提供下表中的 API；name 和 operationId 均为经过单次 URI 编码的一个路径段，含 slash 的 scoped package name SHALL 正确解码而不扩展路由。JSON 请求 SHALL 拒绝未知字段和非法类型，正文上限 2 MiB；任何文本 secret SHALL 不在返回值或日志回显。成功的删除 SHALL 返回 204，其余使用表中状态。JSON 错误 SHALL 使用 `{code,message,correlationId,field?,retryAfterMs?}`，message 为公开安全提示，field 为公开字段名。客户端无需导入 Core 内部实现。
 
 | 方法与路径（均在 /api/v1/admin 下） | 输入 | 成功响应 |
 | --- | --- | --- |
-| GET /status | 无 | 200 `{adminApiVersion:1,state,ready,checks}`，checks 含 administrator/runtimeConfigured/runtimeAvailable/filesystemMigrationReady |
-| GET /users | 无 | 200 `{users:User[]}` |
-| POST /users | `{account,password,role?}` | 201 `User`；省略 role 为 user |
-| POST /users/:id/enable 或 disable | 空正文或 `{}` | 200 `{userId,enabled}` |
-| POST /users/:id/reset-credential | `{password}` | 200 `{userId,credentialReset:true}` |
+| GET /status | 无 | 200 `{adminApiVersion:2,state,ready,checks}`，checks 含 runtimeConfigured/runtimeAvailable/filesystemMigrationReady |
 | GET /runtime | 无 | 200 `RuntimeView` |
 | PUT /runtime | `{modelRef}` 或 `{provider,model,baseUrl?,credential}`；旧 agentImage 字段仅按 CADM-004 验证同版固定值 | 200 `{runtime:RuntimeView,status:AdminStatus}` |
 | GET /default-work | 无 | 200 `{configuration:PublicWorkConfig|null,baseImage:string|null}` |
@@ -62,13 +34,13 @@ Core SHALL 提供下表中的 API；name 和 userId/operationId 均为经过单�
 | DELETE /packages/:name | 无 | 204 |
 | GET /operations/:id | 无 | 200 仅 Core package Operation 的公开详情 |
 
-`User` SHALL 含 id/account/role/enabled/createdAt/updatedAt；`ManagedSkill` SHALL 含 name/enabled/fileCount/totalBytes/createdAt/updatedAt。`RuntimeView` 未配置为 `{configured:false}`，已配置包含 `configured:true,agentImage,model:{provider,id,baseUrl?,credentialAvailable},updatedAt`，不含 credentialRef、credential 或内部 revision。`PublicWorkConfig` 使用当前公开 WorkConfig 字段且不含 revision；baseImage 为当前 image catalog 的公开引用，未配置或无法解析为 null。packages patch SHALL 为唯一 name 字符串数组，提交后选择项 enabled=true；省略 packages 不修改原选择。
+`ManagedSkill` SHALL 含 name/enabled/fileCount/totalBytes/createdAt/updatedAt。`RuntimeView` 未配置为 `{configured:false}`，已配置包含 `configured:true,agentImage,model:{provider,id,baseUrl?,credentialAvailable},updatedAt`，不含 credentialRef、credential 或内部 revision。`PublicWorkConfig` 使用当前公开 WorkConfig 字段且不含 revision；baseImage 为当前 image catalog 的公开引用，未配置或无法解析为 null。packages patch SHALL 为唯一 name 字符串数组，提交后选择项 enabled=true；省略 packages 不修改原选择。
 
-Core package source SHALL 为 `{kind:"npm",spec}`、`{kind:"git",spec}` 或 `{kind:"upload",uploadId}`，拒绝 Work 专用 kind=core；idempotencyKey 为 1–256 字符。acceptance SHALL 使用现有公开字段 operationId/workId=null/correlationId/reused/scope=core/kind/name，Operation 详情含 operationId/workId=null/kind/state/packagePhase/name/result/error/createdAt/updatedAt。name 在接受时尚未解析可以为 null。状态读取 SHALL 不以运行时 ready 作为授权或查询前提；未配置/不可用时仍可管理用户和查询 catalog。依赖默认 agent 环境的 package install/update SHALL 使用既有运行依赖错误，不使 Core 退出。API 本身 SHALL 不提供 Work 路由、上传内容下载、任意服务器路径读取或任务取消。
+Core package source SHALL 为 `{kind:"npm",spec}`、`{kind:"git",spec}` 或 `{kind:"upload",uploadId}`，拒绝 Work 专用 kind=core；idempotencyKey 为 1–256 字符。acceptance SHALL 使用现有公开字段 operationId/workId=null/correlationId/reused/scope=core/kind/name，Operation 详情含 operationId/workId=null/kind/state/packagePhase/name/result/error/createdAt/updatedAt。name 在接受时尚未解析可以为 null。状态读取 SHALL 不以运行时 ready 作为授权或查询前提；未配置/不可用时仍可读取管理数据和查询 catalog。依赖默认 agent 环境的 package install/update SHALL 使用既有运行依赖错误，不使 Core 退出。API 本身 SHALL 不提供 Work 路由、上传内容下载、任意服务器路径读取或任务取消。
 
 #### Scenario: 未 ready 时管理用户
-- **WHEN** Core 的运行时未配置或 Docker 不可用，管理员查询状态和创建用户
-- **THEN** 状态如实反映原因，用户操作可成功，安装 package 则返回依赖错误
+- **WHEN** Runtime 未配置或 Docker 不可用，安装所有者查询状态、模型和 catalog
+- **THEN** 状态如实反映原因，读取仍可成功，依赖 Runtime 的包操作返回实际依赖错误
 
 #### Scenario: Scoped 包名与非法 JSON
 - **WHEN** 查询 URI 编码的 @team/tools，或发送未知字段/超限 JSON
@@ -78,31 +50,13 @@ Core package source SHALL 为 `{kind:"npm",spec}`、`{kind:"git",spec}` 或 `{ki
 - **WHEN** 查询管理资源或某动作失败
 - **THEN** 返回规定 DTO 或稳定错误、可选字段及 correlationId，不返回 SQL、堆栈、宿主路径、secret 或未经处理的脚本输出
 
-### Requirement: 管理用户时沿用身份与撤销规则
-
-**Identifier:** CADM-003
-
-管理员 API SHALL 复用账号唯一性、密码校验、默认 user 角色、最后启用管理员保护及禁用/重置撤销全部登录会话的行为。重复账号 SHALL 返回 409 `CONFLICT`，最后管理员保护为 409 `LAST_ADMINISTRATOR`，无效输入为 400，未知用户为 404 `NOT_FOUND`。用户列表 SHALL 使用账号、再 userId 的稳定升序；不包含密码摘要。enable/disable 相同目标状态 SHALL 成功返回当前状态。重置自身密码或禁用自身的成功响应 SHALL 可返回，但之后该 bearer 必须失效。该 API 不提供改名、角色修改或删除用户。
-
-#### Scenario: 两名管理员并发禁用
-- **WHEN** 并发操作可能使启用管理员数降到零
-- **THEN** Core 在提交时保证至少保留一名启用管理员，其中违反规则的操作返回 LAST_ADMINISTRATOR
-
-#### Scenario: 管理员创建普通用户
-- **WHEN** POST users 省略 role 并提供有效数据
-- **THEN** 创建启用 user，该用户的 bearer 可使用授权的用户 API，但不能使用 admin API
-
-#### Scenario: 密码重置后撤销
-- **WHEN** 管理员成功重置某账号密码
-- **THEN** 该账号全部旧会话不可再认证，新密码可用于新登录，已接受的工作不因重置而取消
-
 ### Requirement: 区分全局运行时持久化和可用性
 
 **Identifier:** CADM-004
 
 PUT runtime SHALL 接受两种互斥完整模型输入：引用式 `{modelRef}`，或既有 `{provider,model,baseUrl?,credential}`，均不要求镜像参数。引用式解析完整模型配置，不要求重填 Key 或创建 Provider；自定义 Model ID/Thinking 未确认本身不构成无效引用。既有模型输入继续完整提供 credential，provider 仅保留协议逻辑语义，转为稳定模型配置；省略 baseUrl 不设自定义地址，空 credential 不表示保留。混合输入和真实不可用引用在持久化前拒绝。
 
-全局 Runtime 的 Agent 引用 SHALL 在 Core 写入边界由该服务端同版内嵌发行配置取得，管理员 API、operator 在线/离线和 Console 适配遵守同一规则。兼容旧输入中的 agentImage 字段时，省略或等于内嵌值均采用内嵌引用；不同值 SHALL 返回 400 INVALID_REQUEST、field=agentImage，原子保留 Runtime、模型及默认配置。发行引用缺失/无效 SHALL 返回安全的 RELEASE_DEFAULTS_UNAVAILABLE 错误且不修改配置，不回退客户端、旧 Runtime、业务 env 或手填值。新网页客户端只发送模型引用。
+全局 Runtime 的 Agent 引用 SHALL 在 Core 写入边界由该服务端同版内嵌发行配置取得，管理员 API、受保护 operator 管理入口和 Desktop 适配遵守同一规则。兼容旧输入中的 agentImage 字段时，省略或等于内嵌值均采用内嵌引用；不同值 SHALL 返回 400 INVALID_REQUEST、field=agentImage，原子保留 Runtime、模型及默认配置。发行引用缺失/无效 SHALL 返回安全的 RELEASE_DEFAULTS_UNAVAILABLE 错误且不修改配置，不回退客户端、旧 Runtime、业务 env 或手填值。新网页客户端只发送模型引用。
 
 有效配置持久化后 SHALL 同步新 Work 默认 runtime 字段并刷新 readiness；依赖或旧执行环境不兼容时仍返回 200、已保存 runtime 和真实非 ready 状态，不掩盖提交事实。未知持久化结果返回安全错误，可 GET runtime 核实，不假装回滚。GET 保留原字段与安全模型引用，如实返回已保存镜像，不公开 credential、credentialRef 或内部 revision；服务端升级或读取不自动改写 Runtime，显式保存才采用当前发行引用。
 
@@ -160,27 +114,29 @@ PATCH default-work SHALL 仅接受 baseImage、skills 名称数组、packages �
 
 **Identifier:** CADM-006
 
-Core package 上传和 install/update 的 actor SHALL 使用当前管理员 userId；operator 路由继续使用原 operator actor。上传引用 SHALL 同时匹配 actor 和 core scope，不允许管理员消费其他管理员、operator 或 Work 的 uploadId；同一账号重新登录可继续使用未过期的完成上传。幂等键 SHALL 在 actor/core scope/verb 下隔离，同一 actor 的相同语义重复请求重用原 Operation，不同 actor 的同键不相互重用。目录重复上传的语义比较 SHALL 使用最终上传摘要，沿用已有内容比较规则。
+Core package 的非 operator actor SHALL 使用稳定的安装所有者 ID。读取已知 Core Operation 可返回安全详情；非 Core Operation 与不存在返回统一 404。目录摘要、幂等语义、共同 catalog 门禁及独立 actor/core scope 保持。任务观察权限不能用于消费其他 actor 或 Work 的 uploadId。
 
-Core catalog 并发门禁 SHALL 跨 operator 和所有管理员共同生效。任一启用管理员与 operator SHALL 可以按已知 ID 读取任意 Core package Operation 的安全详情；不存在或非 Core package Operation SHALL 返回相同 404 `PI_PACKAGE_NOT_FOUND`。这种可观察性不得授予其他 actor 上传的使用权限或 Work 内容访问权。
+#### Scenario: 升级后继续观察
+- **WHEN** 原安装所有者打开旧链接并查询已接受的 Core 包任务
+- **THEN** 返回原 Operation ID、真实阶段和结果。合法同 actor、同 key、同来源的显式恢复遵守原契约，旧登录材料不能取得访问
 
 #### Scenario: 上传不能跨管理员使用
-- **WHEN** 管理员 B 提交管理员 A 或 operator 的 uploadId
-- **THEN** 返回与不存在上传相同的不可用错误，不能安装或获知上传内容
+- **WHEN** 安装所有者尝试提交 operator、另一旧 actor 或 Work 的 uploadId
+- **THEN** Core 返回与不存在上传同样的不可用
 
 #### Scenario: 幂等键隔离与共同门禁
-- **WHEN** 两个管理员使用相同 key 安装包，A 的任务仍非终态
-- **THEN** B 不会取得 A 的幂等结果而是受到 Core catalog busy 门禁；同 actor 重放仍取得原 Operation
+- **WHEN** operator 和安装所有者使用同一个 key 发起 Core 包操作，前一任务仍占用门禁
+- **THEN** 不共享幂等结果，遵守共同 catalog 门禁。同 actor 重放仍取得原结果
 
 #### Scenario: 按已知 ID 观察其他管理员任务
-- **WHEN** 启用管理员查询另一个管理员创建的 Core package Operation
-- **THEN** 返回同一安全状态和 packagePhase；把 ID 换成 Work Operation 则得到统一不可用结果
+- **WHEN** 当前所有者或 operator 查询归属合法的已知 Core package Operation，随后换成 Work Operation ID
+- **THEN** 前者获得安全投影和 packagePhase，后者与不存在等同
 
 ### Requirement: 直接管理模型配置与消息 Test
 
 **Identifier:** CADM-MODEL-001
 
-Core SHALL 以 CADM-001 的登录管理员身份提供模型直接管理与 Test API，保持既有 JSON、Content-Type、方法、大小和公开错误规则；新客户端 SHALL 不需要调用 Provider 管理接口。
+Core SHALL 以 CADM-001 的安装所有者身份提供模型直接管理与 Test API，保持既有 JSON、Content-Type、方法、大小和公开错误规则；新客户端 SHALL 不需要调用 Provider 管理接口。
 
 | 方法与路径（均在 /api/v1/admin 下） | 行为 | 成功响应 |
 | --- | --- | --- |
@@ -200,7 +156,7 @@ Test SHALL 接受完整草稿，或 `{modelId,api?,baseUrl?,model?,credential?}`
 
 ModelTestResult SHALL 保留 success/category/httpStatus（可选）/durationMs/checkedAt/api/model/testMessage，成功含非空 replyText/replyTruncated，失败含固定安全 reason/message/recovery，不附带回复正文。固定短消息、20 秒/64 KiB/8 KiB UTF-8 上限、Key 屏蔽和安全错误分类保留；不能仅凭 2xx、空数组、推理/工具内容伪造成功。
 
-本地校验/授权失败继续用正常 API 错误，保留可确认 field/code/correlationId，不猜测未知字段。写入提交前、Test 外发前及返回前 SHALL 重验管理员身份；目录与 Test 不要求 Docker、ready Work 或 SDK 收录。供应商认证失败只作为目标请求失败，不注销管理员。
+本地校验/授权失败继续用正常 API 错误，保留可确认 field/code/correlationId，不猜测未知字段。写入提交前、Test 外发前及返回前 SHALL 重验私有安装准入；目录与 Test 不要求 Docker、ready Work 或 SDK 收录。供应商认证失败只作为目标请求失败。
 
 旧 Provider 路由仅可用于既有客户端的受控兼容/迁移，不得作为新模型 API/UI 的创建、Key、启停或删除前置步骤。迁移不得使其他模型受某条模型编辑影响，不读取他人 Work 内容；删除冲突仅返回安全依赖类别或数量。
 
@@ -213,8 +169,8 @@ ModelTestResult SHALL 保留 success/category/httpStatus（可选）/durationMs/
 - **THEN** 请求使用该目标及明确覆盖，省略 Key 可使用保存值，实际回复/失败安全返回，不发布草稿或更改默认
 
 #### Scenario: 无效字段与权限
-- **WHEN** 普通用户访问模型管理，或管理员提交混合旧 Provider 字段、非法协议、空 Key
-- **THEN** 普通用户得到 403，结构错误原子拒绝并保留可确认字段；Key、内部路径和原始外部错误不进入公开响应
+- **WHEN** 无准入的请求访问模型管理，或管理员提交混合旧 Provider 字段、非法协议、空 Key
+- **THEN** 无准入请求被拒绝，结构错误原子拒绝并保留可确认字段；Key、内部路径和原始外部错误不进入公开响应
 
 #### Scenario: Provider 兼容不阻碍直接模型管理
 - **WHEN** 旧目录映射完成后新客户端编辑、轮换或删除一个模型
@@ -223,3 +179,21 @@ ModelTestResult SHALL 保留 success/category/httpStatus（可选）/durationMs/
 #### Scenario: 新模型长度边界与兼容投影
 - **WHEN** 新模型创建/编辑使用 129 或 256 字符名称，或使用同长度 Model ID 并省略/清空名称，再通过新旧管理读取接口查询
 - **THEN** 新模型原始名称完整保留，新旧响应各自符合 DTO；超过 256 字符的新输入原子拒绝，兼容别名不改身份、引用、Key 或其他模型
+
+### Requirement: 以获准安装所有者身份授权管理 API
+
+**Identifier:** CADM-001
+
+Core SHALL 以通过私有安装准入的安装所有者处理 /api/v1/admin/*。Core 自行核验准入、方法和对象范围。operator 不替代所有者，所有者不能取得 operator 权限。校验先于接收上传，并在提交、模型 Test 外发及结果交付前重验。已接受的持久 Operation 继续原生命周期。浏览器只经 Desktop 精确适配 API 使用。
+
+#### Scenario: 角色凭证不可互换
+- **WHEN** 未准入客户端、operator 或旧用户 bearer 请求该管理 API，或所有者请求受保护 operator API
+- **THEN** Core 拒绝。请求不会接收大对象、触发业务或写入数据
+
+#### Scenario: 上传期间失去准入
+- **WHEN** 长上传尚未完成持久提交，相应上下文结束
+- **THEN** 发布前拒绝并清理暂存，已受理的其他 Operation 不因该连接关闭而重复或取消
+
+#### Scenario: 安装所有者以真实身份操作
+- **WHEN** 同一变更中获得私有入口授权的所有者执行合法管理写入
+- **THEN** 请求以原内部所有者 ID 记录，已接受后上下文结束仍遵守原生命周期

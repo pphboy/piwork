@@ -36,11 +36,11 @@ Core SHALL 直接通过 Docker Engine API 管理容器、网络、卷、镜像�
 
 统一服务端 SHALL 内嵌管理界面、工作台、引导及其全部资源，并携带同版非敏感 Agent/helper 默认引用；Agent 引用 SHALL 与本二进制的发行元数据绑定，是程序默认值，不依赖用户手填、镜像选择或高级覆盖。从任意工作目录运行不要求旁置 WebUI、发行配置文件或源码。复用页面 SHALL 满足既有 desktop-ui-language/ui-language、任务反馈与组件选型约束，不以整合为由裁减 Work、Chat、Files、Service、配置、包和迁移能力。
 
-托管页面 SHALL 按浏览器会话隔离用户，托管 Service 的同源路径入口、可信应用边界、服务端响应 Cookie 分区及脚本 Cookie 限制遵守 browser-service-access；完整工作台不代表独立 origin 隔离或任意根路径网页的透明兼容。管理区和工作台共用应用入口，页面关闭不影响 Core。独立 piwork-cli desktop SHALL 继续内嵌自己的资源，普通地址自动建立浏览器会话，按共享 CLI 凭据或正常账号登录继续；遵守 desktop-webui 取消 Access 门禁后的初始化、注销和恢复契约，Service origin 隔离及连接恢复保持。平台凭据不得交给页面或 Service。
+托管页面 SHALL 使用稳定安装所有者并按普通浏览器上下文隔离暂存和 Service Cookie，托管 Service 的同源路径入口、可信应用边界、服务端响应 Cookie 分区及脚本 Cookie 限制遵守 browser-service-access；完整工作台不代表独立 origin 隔离或任意根路径网页的透明兼容。管理区和工作台共用应用入口，页面关闭不影响 Core。独立 piwork-cli desktop SHALL 继续内嵌自己的资源，普通地址自动建立浏览器会话，通过已获准的 Core 连接使用；遵守 desktop-webui 取消 Access 门禁后的初始化、注销和恢复契约，Service origin 隔离及连接恢复保持。平台凭据不得交给页面或 Service。
 
 #### Scenario: 从任意工作目录打开 Desktop
 - **WHEN** 在无源码/静态目录的位置启动统一程序
-- **THEN** 登录、管理、引导和工作台资源全部可加载，无需独立 Console 或前端开发服务器
+- **THEN** 同一 Desktop 的首次配置、Core 设置和工作台资源均可加载，无需独立 Console 或前端开发服务器
 
 #### Scenario: Agent 默认值随发行交付
 - **WHEN** 原生二进制或统一 Docker 镜像从空安装创建 CoreRuntime
@@ -48,15 +48,15 @@ Core SHALL 直接通过 Docker Engine API 管理容器、网络、卷、镜像�
 
 #### Scenario: CLI 本机模式继续可用
 - **WHEN** 用户从任意目录运行原生 piwork-cli desktop
-- **THEN** 本机普通地址可直接登录/复用有效共享凭据，资源及已配置 Core 的 Work/Service/Files/Chat/Settings 继续可用，恢复不要求启动授权链接
+- **THEN** 本机普通地址可直接进入有效连接，资源及已配置 Core 的 Work/Service/Files/Chat/Settings 继续可用，恢复不要求启动授权链接
 
 #### Scenario: Console 独立退出
 - **WHEN** 管理员关闭浏览器管理页面
 - **THEN** Core、Work 和已接受 Operation 继续，只有显式停止统一进程才执行 Core 关闭流程
 
 #### Scenario: 无代理配置访问 Service
-- **WHEN** 用户在桌面 Chrome 或 Edge 中登录 Desktop，预览服务并打开独立应用标签页
-- **THEN** 浏览器无须配置 proxy/PAC/hosts 即可交互，受支持应用的认证、SSE、WebSocket 和受限嵌入回退可用；托管 IP 模式按 browser-service-access 明确同源信任、路径前缀和脚本 Cookie 限制，CLI 本机模式保持原行为
+- **WHEN** 用户通过私有入口在桌面 Chrome 或 Edge 中打开 Desktop，预览服务并打开独立应用标签页
+- **THEN** 浏览器经已授权的 UI 入口交互，受支持应用的认证、SSE、WebSocket 和受限嵌入回退可用；托管模式按 browser-service-access 明确同源信任、路径前缀和脚本 Cookie 限制，CLI 本机模式保持原行为
 
 ### Requirement: 保持与容器内 Pi 生态的当前契约
 
@@ -159,7 +159,7 @@ Core SHALL 独立复核固定 Agent 镜像能力，并在 package 标记可导�
 
 **Identifier:** NATIVE-007
 
-最终发布与默认启动入口 SHALL 只使用 Go 平台程序，默认 Linux 服务端使用 NATIVE-001 的统一程序，并核对管理/工作台两套内嵌资源及发行默认引用；被替换的 TS Core、用户 CLI、Desktop/Console 服务端、Service MCP 服务端、旧文件/快照/包 helper 以及仅供它们使用的生产依赖 SHALL 从当前源码与构建入口移除，不能以包装器、备用后端或静默 fallback 留存。保留的生产 TS SHALL 限于完整 pi-agentd harness 及其可证明必要的依赖、复用浏览器 UI；开发或测试工具可继续使用 TS/JS，但不得作为独立 TS 平台服务交付。
+最终发布与默认启动入口 SHALL 只使用 Go 平台程序，默认 Linux 服务端使用 NATIVE-001 的统一程序，并核对单一 Desktop 内嵌资源及发行默认引用；被替换的 TS Core、用户 CLI、Desktop/Console 服务端、Service MCP 服务端、旧文件/快照/包 helper 以及仅供它们使用的生产依赖 SHALL 从当前源码与构建入口移除，不能以包装器、备用后端或静默 fallback 留存。保留的生产 TS SHALL 限于完整 pi-agentd harness 及其可证明必要的依赖、复用浏览器 UI；开发或测试工具可继续使用 TS/JS，但不得作为独立 TS 平台服务交付。
 
 最终构建与发布 SHALL 提供可核对的 TS 保留模块/依赖及其消费者清单，以及统一服务端、独立用户 CLI 和四种镜像内 Go 程序的构建身份。核验 SHALL 同时检查源码 import graph、构建/发布入口、镜像内容/入口及实际进程；不能仅以宿主 PATH 无 Node 判断迁移完成。共享 TS 包 SHALL 裁剪仅供平台准备、上传、归档或旧后端使用的生产代码，同时保留 harness 的 RPC、Session/Run/history 和包加载依赖。
 
@@ -217,7 +217,7 @@ Core SHALL 独立复核固定 Agent 镜像能力，并在 package 标记可导�
 
 系统 SHALL 仅为 Linux 交付 `piwork-core` 和 `piwork-cli` 两个宿主程序，当前发行目标沿用 linux/amd64。Core 无子命令启动完整 Core、管理页面、工作台和首次引导；只提供 core-service-startup 规定的三项运行配置及帮助/版本查询。系统 SHALL 删除 piwork-serve、piwork 别名、独立 piwork-console、serve 子命令和旧 Core 管理命令，不提供转发壳或兼容解析。
 
-piwork-cli SHALL 继续提供默认 Desktop、用户命令、proxy、凭证及原输出/退出契约，可连接本机或远程 Core；不启动、停止或配置 Core 进程。operator 身份、凭证和受保护管理 API SHALL 保留，用户客户端不读取 operator 凭证。浏览器访问不受原生 Linux 平台边界限制，Windows 浏览器仍可访问 Linux Core。
+piwork-cli SHALL 继续提供默认 Desktop、用户命令、proxy、私有连接和既有非登录命令输出/退出契约，可连接本机或远程 Core；不启动、停止或配置 Core 进程。operator 身份、凭证和受保护管理 API SHALL 保留，用户客户端不读取 operator 凭证。浏览器访问不受原生 Linux 平台边界限制，Windows 浏览器仍可访问 Linux Core。
 
 正常运行 SHALL 不依赖宿主 Node、npm、Python、Go、Docker CLI 或 openssl；系统 CA、可写私有数据目录、网络及 Linux 本机 Docker Engine 属于设施。浏览器打开器可选，不可用时输出 HTTP URL 并保持运行。
 
@@ -233,7 +233,7 @@ piwork-cli SHALL 继续提供默认 Desktop、用户命令、proxy、凭证及�
 
 #### Scenario: 外部客户端
 - **WHEN** Linux CLI 指定远程 Core HTTP 地址，或 Windows 浏览器访问服务器 UI
-- **THEN** 分别按用户身份直连 Core 或使用 UI，不要求客户端部署 Core/Docker，不宣称 Windows 原生程序受支持
+- **THEN** 分别经受控私有入口连接 Core 或使用 UI，不要求客户端部署 Core/Docker，不宣称 Windows 原生程序受支持
 
 #### Scenario: 旧命令退出支持
 - **WHEN** 用户查看新发行清单或给 piwork-core 传入 serve、status、admin、config、skills、packages、operation、login 或 chat

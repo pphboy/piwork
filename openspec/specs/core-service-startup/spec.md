@@ -33,19 +33,8 @@ Defines how a local piwork installation is initialized and run as a durable Core
 - **THEN** 分别返回非 ready 的 503 或安全的 400，不暴露秘密、不等待镜像准备
 
 #### Scenario: 未初始化安装的容器健康
-- **WHEN** 网页可访问但首管理员或模型尚未配置
+- **WHEN** 网页可访问但模型或 Runtime 尚未配置
 - **THEN** 应用 liveness 成功，Work readiness 按实际缺项失败，默认镜像不把等待用户配置作为应用存活失败
-
-### Requirement: Authenticate HTTP clients with durable sessions
-Core SHALL expose public login and protected logout and current-identity endpoints. A successful login MUST return an opaque bearer token, expiration, and public identity; Core MUST store only a non-reversible token digest. Missing, invalid, expired, or revoked tokens MUST receive stable authentication errors without revealing whether an account exists.
-
-#### Scenario: Log in and inspect identity
-- **WHEN** an enabled user submits valid credentials and uses the returned token on the current-identity endpoint
-- **THEN** Core returns that user's public identity and session expiration without returning any password material
-
-#### Scenario: Revoke a login session
-- **WHEN** a client logs out with a valid bearer token
-- **THEN** Core revokes the session and rejects subsequent protected requests made with that token
 
 ### Requirement: Expose durable Work lifecycle control
 Core SHALL expose authenticated Work create/list/detail, start, stop, retry, delete, and Operation detail endpoints. Accepted mutations MUST return stable Work and Operation identifiers, execute asynchronously through the configured Docker runtime, enforce Work ownership, and expose preparation, readiness, and failure state without reporting a Work ready before its verified agentd generation accepts Runs.
@@ -79,7 +68,7 @@ For a ready Work, Core SHALL expose authenticated Session create/list/detail and
 
 ### Requirement: Recover Core and Work state across restart
 
-Core 重启时 SHALL 恢复用户、会话、Work 和每个 Work 的 desired/active 配置版本。恢复 MUST 使用 Work 保存的配置，不得用新的全局默认配置替换已有 Work。正常关闭已经停止的 Work 运行容器 SHALL 按持久运行意图恢复；原本期望 stopped 的 Work SHALL 保持停止。用户、Work、Operation、Session、Run 标识和持久历史 SHALL 保留，恢复不得重新提交历史 Run 或创建重复 Work。
+Core 重启时 SHALL 恢复安装所有者、Work 和每个 Work 的 desired/active 配置版本。恢复 MUST 使用 Work 保存的配置，不得用新的全局默认配置替换已有 Work。正常关闭已经停止的 Work 运行容器 SHALL 按持久运行意图恢复；原本期望 stopped 的 Work SHALL 保持停止。安装所有者、Work、Operation、Session、Run 标识和持久历史 SHALL 保留，恢复不得重新提交历史 Run 或创建重复 Work。
 
 Go 安装 SHALL 使用自身支持的持久格式恢复，不接管旧 TS 安装。异常退出后的恢复 SHALL 先核验残留资源及当前代次；Agent、Service 或文件 helper 尚未完成核验时，内容路由与写入准入保持关闭，不创建第二个有效主 daemon。
 
@@ -91,7 +80,7 @@ Go 安装 SHALL 使用自身支持的持久格式恢复，不接管旧 TS 安装
 
 #### Scenario: Continue after Core restart
 - **WHEN** Core 正常退出前确认停止全部受管 Work，随后使用原数据目录和匹配 Work 卷重新启动
-- **THEN** 原有效登录凭证和对象标识保持，期望 running 的 Work 及启用的 Service 恢复，期望 stopped 的 Work 不启动，不要求任何 Work 在 Core 退出期间持续运行
+- **THEN** 原安装所有者和对象标识保持，期望 running 的 Work 及启用的 Service 恢复，期望 stopped 的 Work 不启动，不要求任何 Work 在 Core 退出期间持续运行
 
 #### Scenario: Recover an incomplete create operation
 - **WHEN** Core 在 Docker 已创建 Agent 容器、但 create Operation 尚未终结时异常退出，随后重启
@@ -163,9 +152,9 @@ Core 收到 SIGINT、SIGTERM，或因 Docker Compose stop/down/重建进入正�
 
 **Identifier:** CORE-DOCKER-INIT-001
 
-统一服务端 SHALL 仅保留 PIWORK_ADMIN_ACCOUNT 和 PIWORK_ADMIN_PASSWORD 作为可选业务初始化环境变量，供测试/自动部署在空安装创建持久管理员。两项均未设置时走网页初始化；必须成对且满足原账号/密码校验，不提供默认值，不在日志或响应中输出值。已有身份 SHALL 不被重启时合法 env 改变覆盖；显式部分、空或非法 ADMIN 输入 SHALL 安全拒绝。
+统一服务端 SHALL 从私有安装建立持久所有者，仅通过已授权的在线入口配置业务模型与 Runtime。旧 ADMIN 环境变量与账号引导同时退役。
 
-服务端 SHALL 移除 PIWORK_MODEL_PROVIDER、PIWORK_MODEL、PIWORK_MODEL_ID、PIWORK_API_KEY、PIWORK_MODEL_API_KEY、PIWORK_MODEL_BASE_URL 及镜像 env 的业务初始化入口，不读取、解析、校验或采用其值。检测废弃配置只可提示变量名称，不得形成旧初始化兼容分支或泄漏值；已有持久模型/runtime/Key SHALL 保留。标准 Engine/系统环境、独立 CLI 与用户 Service 环境不因此全局删除。
+服务端 SHALL 忽略 PIWORK_ADMIN_ACCOUNT、PIWORK_ADMIN_PASSWORD，并继续移除 PIWORK_MODEL_PROVIDER、PIWORK_MODEL、PIWORK_MODEL_ID、PIWORK_API_KEY、PIWORK_MODEL_API_KEY、PIWORK_MODEL_BASE_URL 及镜像 env 的业务初始化入口，不读取、解析、校验或采用其值。检测废弃配置只可提示变量名称，不得形成旧初始化兼容分支或泄漏值；已有持久模型/runtime/Key SHALL 保留。标准 Engine/系统环境、独立 CLI 与用户 Service 环境不因此全局删除。
 
 发行默认镜像引用 SHALL 为非敏感、同版可核查配置，随统一程序提供；其中 Agent 引用作为发行默认值由服务端自动使用，统一启动不得提供 `--agent-image` 等手填或高级覆盖入口。端口/数据目录等部署参数通过默认值和显式参数提供，默认使用不需要环境文件。启动不得自动创建 Work，默认上下文仍保持原一次性 seed 规则。网页保存模型的协议/Base URL/secret 校验继续按现有模型契约执行。
 
@@ -173,17 +162,9 @@ Core 收到 SIGINT、SIGTERM，或因 Docker Compose stop/down/重建进入正�
 - **WHEN** 空安装以默认命令启动
 - **THEN** 网页初始化可用，不因模型或镜像 env 缺失退出，不生成默认账号、密码或 Work
 
-#### Scenario: 空数据首次启动
-- **WHEN** 空安装收到成对有效 ADMIN 值
-- **THEN** 创建与网页同性质的持久管理员并进入普通登录，runtime 仍由网页配置
-
 #### Scenario: 重建容器时 env 与持久值不同
-- **WHEN** 已有安装以不同合法 ADMIN 值和包含旧模型变量的环境重启
-- **THEN** 已有用户、模型、Key、runtime 与 Work 保留，旧模型变量不作为配置来源
-
-#### Scenario: 已有安装收到非法输入
-- **WHEN** 只提供一项、显式空值或非法账号/密码
-- **THEN** 在初始化前安全拒绝并标识相关字段名称，不修改原安装，不回显秘密
+- **WHEN** 空安装或已配置安装带旧 ADMIN、模型或镜像业务 env 启动
+- **THEN** 进程按持久 Core 状态继续。旧 env 不创建账号、覆盖模型或替代发行默认，日志和响应不回显值
 
 #### Scenario: 试图使用宿主 HTTP 模型地址
 - **WHEN** 管理员在网页模型表单提供 http://host.docker.internal:8000 为 Base URL
@@ -200,6 +181,14 @@ Core 收到 SIGINT、SIGTERM，或因 Docker Compose stop/down/重建进入正�
 #### Scenario: 可选模型地址的省略与空值
 - **WHEN** 网页或管理 API 保存模型时省略可选地址或显式提交空值
 - **THEN** 按既有模型输入契约区分省略与非法空值，不从旧 env 自动补值
+
+#### Scenario: 空数据首次启动
+- **WHEN** 空安装启动且未配置任何业务 env
+- **THEN** 私有入口显示自动初始化后的模型配置，健康可用
+
+#### Scenario: 已有安装收到非法输入
+- **WHEN** 已有安装收到残留的部分或非法 ADMIN 值
+- **THEN** 退役变量无业务校验副作用，持久配置保留，输出不回显变量值
 
 ### Requirement: 自动准备运行依赖并允许失败后恢复
 
@@ -295,11 +284,11 @@ Core SHALL 将当前实际默认 Work 配置所选 Agent 镜像的能力检查�
 
 piwork-core SHALL 使用三参数启动和网页业务初始化，遵守 NATIVE-001、CORE-DOCKER-INIT-001 和 web-onboarding；Linux 原生 CLI 独立连接，管理 UI 随 Core 内嵌，不交付独立 Console 或 operator 命令。
 
-Core SHALL 使用本机 Docker Engine Unix API。安装保持 piwork-go-core/schema 1、目录 0700、私有文件 0600、固定 owner、拒绝链接及单实例锁；未知格式、无 marker 的非空目录和身份不一致必须在业务与 Docker 资源创建前拒绝，不自动转换或清空。完整备份须在 Core 停止后保存整个数据目录和受管 Docker 卷，不能仅复制 SQLite 主文件。
+Core SHALL 使用本机 Docker Engine Unix API。安装保持 piwork-go-core/schema 2（由受支持的 Go schema 1 可升级）、目录 0700、私有文件 0600、固定 owner、拒绝链接及单实例锁；未知格式、无 marker 的非空目录和身份不一致必须在业务与 Docker 资源创建前拒绝，由 work-access 的显式归属条件限制既有 Go 库的自动升级，未知格式继续拒绝。完整备份须在 Core 停止后保存整个数据目录和受管 Docker 卷，不能仅复制 SQLite 主文件。
 
 Engine 继续按非空 DOCKER_CONTEXT、DOCKER_HOST、Docker config currentContext、默认本机 Unix socket 的顺序选择，只接受本机 Unix endpoint；显式失败不切换 Engine。镜像已存在无需 registry 凭据，拉取使用静态凭据或匿名访问，不调用宿主 Docker CLI/credential helper。镜像身份、协议和能力均须验证，不能回退旧 helper。
 
-health 与 ready SHALL 分离；保留可选成对 ADMIN 首次身份初始化，模型和镜像不读旧业务初始化 env，不新增环境变量或文件替代被删除的启动参数。operator 凭证生命周期和与用户凭据的隔离 SHALL 保留，不删除凭证文件/元数据、不改存储格式或强制重置用户登录。网页单用途委托不替代 operator，管理员和 Work 权限按原边界校验。
+health 与 ready SHALL 分离。安装仅以持久配置与实际可用性报告状态。operator 凭证继续按原机制独立生成、存储和校验，与私有安装的使用入口隔离。
 
 全局 Runtime 保存使用目标 Core 的固定发行引用，已有 Runtime/Work 捕获值保持；Work/default-Work 业务配置不因启动参数删除裁减。旧命令、env-file 解析及离线命令回退 SHALL 删除。
 
@@ -343,7 +332,7 @@ PIWORK_TEST_NATIVE_AGENT_IMAGE=piwork-agentd:go-migration-acceptance \
 
 **Identifier:** CST-NATIVE-001
 
-Go Core SHALL 为全新安装建立明确标识为 `piwork-go-core`、schemaVersion=1 的存储，并原子初始化所需业务表、安装身份和约束。该版本标识与 TS Core schema 8/9/10 及独立的 Agent history 版本分离。已支持的 Go 存储 SHALL 保留安装、用户、登录、Work、Operation、网络身份、文件任务及快照/包状态并按现有规则恢复。
+Go Core SHALL 为全新安装建立明确标识为 `piwork-go-core`、schemaVersion=2 的存储，并原子初始化所需业务表、安装身份和约束。该版本标识与 TS Core schema 8/9/10 及独立的 Agent history 版本分离。已支持的 Go 存储 SHALL 保留安装所有者、历史身份引用、Work、Operation、网络身份、文件任务及快照/包状态并按现有规则恢复。
 
 不支持的格式、未知版本、损坏 marker 或无法识别的非空目录 SHALL 在执行数据库迁移、创建 Docker 资源和开放业务路由前明确失败，不静默重建、清空、降级或猜测转换。首次初始化中断只允许从可证明属于本次 Go 初始化的未完成记录恢复，不能据此接受任意非空目录。存储锁 SHALL 保证单一 Core 所有者，未持锁进程不得修改存储。
 
@@ -357,7 +346,7 @@ Work 与 service 的稳定网络身份 SHALL 在对应创建/导入事务发布�
 
 #### Scenario: 空目录首次启动
 - **WHEN** Core 指向新的空数据目录
-- **THEN** 初始化合法 Go 存储并启动健康接口，未初始化管理员/runtime 时显示相应状态，不创建默认用户或 Work
+- **THEN** 初始化合法 Go 存储并启动健康接口，Runtime 缺配置时可配置模型，Core 已初始化内部所有者并保留空 Work 列表
 
 #### Scenario: 同格式重新启动
 - **WHEN** Go Core 重启并读取支持的完整 Go 存储
@@ -380,7 +369,7 @@ Work 与 service 的稳定网络身份 SHALL 在对应创建/导入事务发布�
 - **THEN** 前者不允许 HTTP/SSE/WebSocket 路由，后者按原栅栏撤销相关准入与连接，不能依赖镜像记录或旧 Ready 继续访问
 
 #### Scenario: 有效 WAL 尚未完全回填主库
-- **WHEN** schemaVersion 1 的安装具有有效已提交 WAL，主库单独检查失败而包含 WAL 的完整快照通过核验
+- **WHEN** 受支持的 Go 存储具有有效已提交 WAL，主库单独检查失败而包含 WAL 的完整快照通过核验
 - **THEN** Core 直接打开并恢复最新已提交数据，保留安装身份和业务记录，不误报存储格式不支持，也不要求手工修复
 
 #### Scenario: 缺少或过期 SHM
@@ -389,7 +378,7 @@ Work 与 service 的稳定网络身份 SHALL 在对应创建/导入事务发布�
 
 #### Scenario: 已提交与未提交事务并存后进程中断
 - **WHEN** 独立 Core 进程提交数据后又在后续未提交事务期间被强制终止
-- **THEN** 下一进程保留并恢复已提交数据，未提交数据不可见，不重新创建安装或更换 schemaVersion
+- **THEN** 下一进程保留并恢复已提交数据，未提交数据不可见，不重新创建安装。已接受所有者升级的重启复用原迁移结果
 
 #### Scenario: WAL 中的身份或 schema 不受支持
 - **WHEN** marker 和主库单独看似受支持，但包含 WAL 的完整快照具有身份不匹配、未知版本或不受支持的 schema
@@ -407,27 +396,23 @@ Work 与 service 的稳定网络身份 SHALL 在对应创建/导入事务发布�
 
 **Identifier:** CST-HTTP-BOUNDARY-001
 
-ControlPlane SHALL 只通过实际 Core HTTP 契约执行用户、管理员及 Service 操作，不以共享内存业务对象、数据库或进程内请求替代。Core SHALL 独立完成所有业务授权和持久提交，不依赖网页层已经检查权限。Core 不接受浏览器 Cookie 作为用户/operator 身份，不为浏览器开放跨源 CORS，也不提供 UI 静态资源。
-
-系统 SHALL 复用已有 Core 路由：`GET /control/status` 提供安全状态、准备信息和精确的持久用户集合非空标志 `hasUsers`；`POST /control/admin/bootstrap` 在原 operator 身份之外，仅允许启动器自动提供的单用途网页初始化委托。该委托 SHALL 只在本次进程存活且用户集合为空时可用，不得访问其他控制/API 路由、取得用户会话或代替完整 operator credential；不进入浏览器、URL、普通输出、日志、持久配置和容器。所有 bootstrap 入口继续共用原子空集合约束，创建后必须普通登录；不新增设置链接或 Access 步骤。
-
-登录、注销、身份、管理配置、发行默认和内容请求 SHALL 复用原 Core API；Service 继续复用 service-access/resolve 与 service-gateway，不另建网关路由。会话观察使用已有身份接口及 Core 内容流撤销能力，每次新受保护请求仍由 Core 鉴权；明确撤销关闭所属内容，短暂断网不能被当作密码错误或自动重放写入。
-
-#### Scenario: 浏览器创建与 operator 并发
-- **WHEN** 空安装收到合法网页创建和有效 operator bootstrap
-- **THEN** Core 原子地至多创建一个管理员，其他提交安全冲突；网页仍无 operator 输入，创建成功后未自动获得登录会话
-
-#### Scenario: 初始化委托不可扩权
-- **WHEN** 使用初始化委托访问非 bootstrap 路由，已有用户后再次创建，或重启后重放旧委托
-- **THEN** Core 拒绝且没有业务变化，不将其当作管理员或用户 token
-
-#### Scenario: 禁用管理员不重开首次创建
-- **WHEN** 持久用户已存在但没有可用管理员会话
-- **THEN** hasUsers 仍为 true，网页及初始化委托不能重新创建首管理员
+ControlPlane SHALL 通过固定回环 HTTP 调用 Core 读取、配置与交互。Core 独立执行安装准入、Work 所有权、operator 权限和持久提交校验。UI 保持精确的浏览器适配 API。健康和准备状态来自真实探针或对应已授权状态 API。`/control/status` 与 readiness 不再返回旧 `hasUsers` 或首管理员相关检查；缺模型或 Runtime 使用既有实际准备状态。旧 bootstrap、登录、注销和浏览器 Cookie 不能成为 Core 请求的凭据。
 
 #### Scenario: 独立网络故障与权限拒绝
-- **WHEN** ControlPlane 到 Core 的 HTTP 连接中断或 Core 明确撤销用户会话
-- **THEN** 分别呈现连接不可达或普通重新登录，不能绕过 HTTP 改查 Core 内部状态，未知修改先读回，不自动重发
+- **WHEN** ControlPlane 到 Core 的 HTTP 中断，或请求缺少受支持的私有入口条件
+- **THEN** 分别报告连接故障或拒绝访问。网页状态、旧会话和客户端指定的上游不能替代 Core 判定，未知写入沿用只读核对
+
+#### Scenario: 浏览器创建与 operator 并发
+- **WHEN** 浏览器与 operator 均试图通过旧首管理员入口创建账号
+- **THEN** 相关路由退役，持久内部所有者由启动事务唯一确定
+
+#### Scenario: 初始化委托不可扩权
+- **WHEN** 旧 Setup 证明、Cookie 或 bearer 被提交给私有管理入口
+- **THEN** 不因旧凭据取得任何所有者或 operator 权限
+
+#### Scenario: 禁用管理员不重开首次创建
+- **WHEN** 遗留安装因管理员禁用而没有合格升级主体
+- **THEN** 按归属规则拒绝启动，原安装不会重新出现账号创建入口
 
 ### Requirement: 启动恢复期间的 Work 状态须有当前代次依据
 
@@ -487,24 +472,6 @@ Core SHALL 在启动恢复期间区分当前进程尚未核实的 Work 状态与
 - **WHEN** 前轮完整性能基线有效，修复候选已集成到 Windows MicroVM 并完成真实启动，所有者明确要求按已有结果收尾
 - **THEN** 保留当前已完成样本，正常关闭当前测试 VM 后停止追加启动，按实际数量与制品身份单独记录增量回归判定；原完整基线和失败保留，不以小样本或旧包结果伪称新候选完整 P95 验收
 
-### Requirement: 通过网页和受保护 API 初始化首管理员
-
-Core SHALL 允许空安装通过普通网页、受保护 operator bootstrap API 或成对可选 ADMIN 环境变量创建首管理员。网页和 env 语义遵守 web-onboarding 与 CORE-DOCKER-INIT-001，所有入口必须原子核验持久用户集合为空，不因管理员被禁用而重新开放，不生成默认账号密码或覆盖已有身份。
-
-Core SHALL 保留 operator 凭证和网页单用途初始化委托的分离；网页不读取 operator 凭证，成功创建后仍须正常登录。旧 admin bootstrap 命令及离线初始化命令 SHALL 删除，不保留兼容入口。
-
-#### Scenario: 网页初始化
-- **WHEN** 空安装通过合法来源及 CSRF 提交账号密码
-- **THEN** 原子创建管理员并关闭首次创建入口，无需重启 Core，随后正常登录
-
-#### Scenario: operator API 初始化
-- **WHEN** 有效 operator credential 对空安装调用 bootstrap API
-- **THEN** 按原鉴权和原子性创建管理员，不输出密码或摘要；普通用户 token 不获此权限
-
-#### Scenario: 重复与并发
-- **WHEN** 已有用户时再次初始化，或多个允许入口并发初始化
-- **THEN** 已有身份保持，并发最多一个成功，不因旧命令删除放宽授权
-
 ### Requirement: 通过在线管理配置全局 Runtime
 
 Core SHALL 通过网页和受保护的在线管理 API 配置全局默认 Runtime，删除离线配置命令。全局 CoreRuntime 的 Agent 引用固定使用保存请求目标 Core 内嵌的发行引用，模型配置无需选择镜像；API 字段校验继续遵守 CADM-004 和 SERVE-RUNTIME-RELEASE-001。引用缺失或无效时安全拒绝，不提示手填。
@@ -531,9 +498,9 @@ Core SHALL 通过网页和受保护的在线管理 API 配置全局默认 Runtim
 
 `piwork-core` SHALL 无子命令启动一个持久 Core 与独立 ControlPlane HTTP 服务，只接受 --ui-port、--core-port、--data-dir 三项运行配置；--help/-h 和 --version 是无数据/网络副作用的信息查询。UI/Core 默认端口为 17891/17871，默认目录为 Linux 用户配置目录下 piwork/server，显式相对路径按启动工作目录解析。端口必须为 1..65535 十进制整数，不能相同或等于内部 RPC 7172。重复、未知、空值、非法参数及额外位置参数 SHALL 在副作用前以 usage exit 2 拒绝，不回显秘密。
 
-UI 和 Core SHALL 分别绑定 0.0.0.0 上的所选端口并使用 HTTP；后端固定通过 127.0.0.1 的 Core HTTP 地址调用。浏览器只使用 UI，外部用户客户端和 operator API 直接使用 Core 端口。系统不提供 HTTPS listener、证书/public-origin 配置、旧 serve/管理子命令、旧监听参数或对应兼容开关。内部 Agent RPC 保留 7172 和容器可达地址及原 mTLS 身份，不增加第四个运行参数。
+UI 和 Core SHALL 分别使用 `127.0.0.1` 上选定的端口提供 HTTP。浏览器访问 UI，托管 Desktop 后端通过固定的回环 Core 地址访问 Core。CLI 与 operator 入口可从私有主机或经部署者已授权的受保护转发访问 Core。Agent RPC 仍使用可从受管容器到达的 7172 mTLS。三项参数覆盖原端口和目录设置。
 
-系统 SHALL 支持通过 loopback、localhost、本机主机名和服务器实际 IPv4 使用 UI。每次请求的 Host 必须属于服务器核验的本机名称/IP 且端口正确；Origin 必须匹配该请求的 HTTP origin，变更仍需 CSRF，拒绝跨站来源及未知 Host。会话绑定其 origin；生成链接、Service 和事件/升级连接沿用当前已验证入口，不信任任意 Forwarded 头，不把浏览器 Host 当作 Core 上游。输出实际地址，不输出 0.0.0.0 作为访问 URL。浏览器打开器不可用不得使启动失败。
+系统 SHALL 在私有主机或 VM 支持 `127.0.0.1`、`localhost` 及同一回环端口的已授权转发。UI SHALL 校验有效 Host、同源 Origin 与变更 CSRF，会话绑定其 origin。Service、下载和事件链接沿用实际已验证入口。客户端 Forwarded 不能决定访问权限、浏览器 origin 或 Core 上游。输出实际地址，启动不依赖可用的浏览器打开器。
 
 空安装和 runtime/Docker 不可用 SHALL 仍提供健康和初始化页面，不创建默认 Work、不伪造 ready。已配置安装完成验证及恢复后报告真实 readiness。UI/Core/RPC listener、存储锁及后台恢复 SHALL 有统一生命周期；冲突、部分启动失败或必需监听异常结束触发有界清理，非零退出且无半启动服务，不换端口或接管其他实例。正常退出遵守本安装 Work 停止及持久意图保留规则。
 
@@ -546,8 +513,8 @@ UI 和 Core SHALL 分别绑定 0.0.0.0 上的所选端口并使用 HTTP；后端
 - **THEN** exit 2 且不创建目录、监听、凭证或 Docker 资源，不静默忽略或转发
 
 #### Scenario: 多网卡与外部 CLI
-- **WHEN** 浏览器分别使用服务器两个实际 IPv4，外部 Linux CLI 使用 Core 端口
-- **THEN** 各 UI origin 都能正常初始化/登录/使用 Service，CLI 按用户身份直连 Core，不借浏览器 Cookie
+- **WHEN** Core 在多网卡主机启动，远程客户端分别直接使用服务器接口地址及已授权的回环转发
+- **THEN** 两个 HTTP 端口均未向服务器非回环网卡提供业务。受控转发成功进入同一 Desktop 或 Core API，无需 Piwork 账号。Agent 仍可经专用 mTLS 回连
 
 #### Scenario: 伪造来源
 - **WHEN** 请求包含未知 Host、错误端口、跨站 Origin 或伪造 Forwarded 上游

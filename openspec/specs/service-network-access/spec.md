@@ -64,14 +64,14 @@ Core SHALL 为已认证且获准的请求流式转发 HTTP 方法、path、query
 
 **Identifier:** SNET-004
 
-仅当 Work 期望 running 且观测 ready/degraded、service enabled 且观测 ready、未删除，并确认当前受管容器 running 时，Core SHALL 建立访问；其他状态 SHALL 返回明确不可用结果，不能隐式启动 Work/service。每次请求和升级重新核验；活动 SSE/WebSocket SHALL 至少每 2 秒复核会话与 service 资格，资格失效即关闭连接。Docker 暂不可用 SHALL 返回上游不可用而非猜测旧 IP。Core 正在恢复但尚未核对实例时 SHALL 拒绝访问。
+仅当 Work 期望 running 且观测 ready/degraded、service enabled 且观测 ready、未删除，并确认当前受管容器 running 时，Core SHALL 建立访问；其他状态 SHALL 返回明确不可用结果，不能隐式启动 Work/service。每次请求和升级重新核验；活动 SSE/WebSocket SHALL 至少每 2 秒复核私有准入及 service 资格，资格失效即关闭连接。Docker 暂不可用 SHALL 返回上游不可用而非猜测旧 IP。Core 正在恢复但尚未核对实例时 SHALL 拒绝访问。
 
 #### Scenario: Work 停止并重新启动
 - **WHEN** 所有者停止 Work，随后显式重新启动且 service 再次 ready
 - **THEN** 停止期间访问失败，恢复后同一域名再次访问新有效容器
 
 #### Scenario: service 删除或用户登出
-- **WHEN** service 被删除或当前登录会话被撤销，已有 SSE/WebSocket 仍在传输
+- **WHEN** service 被删除或当前派生访问上下文失效，已有 SSE/WebSocket 仍在传输
 - **THEN** Core 在 2 秒内关闭该访问流，不允许旧连接继续读取应用内容
 
 #### Scenario: 未确认容器
@@ -84,9 +84,9 @@ Core SHALL 为已认证且获准的请求流式转发 HTTP 方法、path、query
 
 Service SHALL 在同一 Work 的明确 workspace grant 下共享持久字节，应用与数据使用 workspace/apps/<name> 和 data/<name>，容器可写层/tmp 不作持久来源。Work 中文显示名与 Core 分配的 w- 网络身份分离，域名、容器名、私网端点由当前受管身份解析，不写入可移植配置的派生域名。
 
-默认 HTTP 入口 SHALL 优先声明 TCP 80，再选 HTTP probe 端口，从 / 开始，UDP 不产生 URL。Core 的 service-access/resolve 与 service-gateway 只路由声明端口和当前容器，拒绝调用方 IP/任意外部 URL。平台凭据 X-Piwork-Gateway-Token 及保留头不进入应用，应用 Authorization/Cookie/状态/正文保持；仅平台失败标 X-Piwork-Gateway-Error，应用 401 不登出平台。
+默认 HTTP 入口 SHALL 优先声明 TCP 80，再选 HTTP probe 端口，从 / 开始，UDP 不产生 URL。Core 的 service-access/resolve 与 service-gateway 只路由声明端口和当前容器，拒绝调用方 IP/任意外部 URL。私有 Core 转发元数据及保留头不进入应用，应用 Authorization/Cookie/状态/正文保持；仅平台失败标 X-Piwork-Gateway-Error，应用 401 不登出平台。
 
-HTTP/SSE/WebSocket SHALL 流式转发并保留预读首帧；每用户 64/全 Core 256 连接，请求头 32 KiB、建连 10 秒，每两秒复核会话、Work/Service 和 Docker 路由。WorkServices 默认 7172 mTLS，监听/advertise 可显式配置且按安装/Work/generation/instance 重新授权，不使用应用凭据。Service 与 Pi 的 Query/Action/Event/Job 走现有直接交互及稳定原 ID，不经 Core 复制业务状态。
+HTTP/SSE/WebSocket SHALL 流式转发并保留预读首帧；每安装所有者 64/全 Core 256 连接，请求头 32 KiB、建连 10 秒，每两秒复核准入、Work/Service 和 Docker 路由。WorkServices 默认 7172 mTLS，监听/advertise 可显式配置且按安装/Work/generation/instance 重新授权，不使用应用凭据。Service 与 Pi 的 Query/Action/Event/Job 走现有直接交互及稳定原 ID，不经 Core 复制业务状态。
 
 #### Scenario: 按现行契约操作与核对
 - **WHEN** 用户或维护者使用上述现行入口，并满足对应身份、平台与运行条件

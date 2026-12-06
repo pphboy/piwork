@@ -50,11 +50,11 @@ Packages 页 SHALL 列出 enabled 和 disabled 的 Core package，显示 name、
 
 本地来源 SHALL 依次显示浏览器上传进度、服务端校验/传送、提交接受和后台准备；上传成功不等于安装成功。每次新的安装/更新意图 SHALL 生成稳定幂等键；同一次提交在等待响应时禁用重复按钮。得到 acceptance 后 SHALL 显示并可复制 Operation ID，转到可刷新和直接访问的操作详情 URL，串行每 2 秒查询一次，非终态始终沿用同一 ID。显示 state、packagePhase、可用的包名、时间、result 及安全 stage/code/message，不显示原始脚本日志。
 
-观察失败 SHALL 保留 ID 和最后已知状态，标记连接失败并提供恢复查询，不提交新安装。关闭页面、会话到期或面板重启 SHALL 不取消 Core 已接受任务。收到明确 failed/superseded 后，用户可返回表单以新幂等键显式重试；重新选择本地内容后才可重新上传。接受响应丢失时 SHALL 提供所选界面语言的“Resume this submission”对应入口，在当前页保存的同一 actor、source 和 key 下重放，不能自动换 key。本版不提供取消包任务或伪造整体百分比。
+观察失败 SHALL 保留 ID 和最后已知状态，标记连接失败并提供恢复查询，不提交新安装。关闭页面、普通浏览器上下文到期或 Desktop 重启 SHALL 不取消 Core 已接受任务。收到明确 failed/superseded 后，用户可返回表单以新幂等键显式重试；重新选择本地内容后才可重新上传。接受响应丢失时 SHALL 提供所选界面语言的“Resume this submission”对应入口，在当前页保存的同一安装所有者、source 和 key 下重放，不能自动换 key。本版不提供取消包任务或伪造整体百分比。
 
 阶段展示 SHALL 根据真实 `packagePhase` 映射并以所选界面语言呈现（以下为英文版本）：`queued` 为 Accepted、`source` 为 Resolving、`prepare` 为 Preparing、`validate` 为 Validating、`publish` 为 Publishing、`succeeded` 为 Published。SHALL 保留可读取的原始阶段值，阶段条明确当前步骤；仅提交接受时可显示 Submission accepted，但不能捏造 Core 尚未报告的 packagePhase。终态以真实 state 为准，失败或被取代不能标记后续发布步骤成功；`cleanup-pending` 显示 Cleanup pending 及安全说明，不视为 Published。未知阶段 SHALL 显示所选界面语言的未识别提示及原值，按真实 state 决定是否继续观察，不猜测完成比例或成功。
 
-网页 SHALL 不提供输入 Operation ID 的查找页或辅助表单。已知任务入口及受理后取得的详情 URL SHALL 继续可用，详情提供原任务的刷新/观察恢复和返回 Packages；只有一个 ID 而没有已保存详情 URL 或已知任务入口时，网页不承诺找回。不得为替代已移除查找页而新增全局历史、跨设备发现或新的任务存储。原 Operation 查询 API 和权限边界保持。
+网页 SHALL 不提供输入 Operation ID 的查找页或辅助表单。已知任务入口及受理后取得的详情 URL SHALL 转入 Desktop 能力库对应原任务并继续可用，详情提供原任务的刷新/观察恢复和返回 Packages；只有一个 ID 而没有已保存详情 URL 或已知任务入口时，网页不承诺找回。不得为替代已移除查找页而新增全局历史、跨设备发现或新的任务存储。原 Operation 查询 API 和权限边界保持。
 
 #### Scenario: 响应丢失后恢复接受
 - **WHEN** Core 已接受但浏览器未收到 acceptance，当前页面仍保留原提交信息

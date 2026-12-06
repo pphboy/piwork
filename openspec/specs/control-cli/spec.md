@@ -13,7 +13,7 @@ piwork-cli status SHALL 查询用户可见的 Core 健康与 Work runtime 状态
 #### Scenario: Report an empty Core
 
 - **WHEN** Core 正在运行但尚未创建管理员
-- **THEN** 网页显示 ADMIN_REQUIRED，`piwork-cli status` 仍能显示健康但不得假装用户已登录
+- **THEN** 网页显示 RUNTIME_NOT_CONFIGURED，`piwork-cli status` 仍能显示健康但不得宣称运行环境已就绪
 
 #### Scenario: Report a ready Core
 
@@ -24,48 +24,6 @@ piwork-cli status SHALL 查询用户可见的 Core 健康与 Work runtime 状态
 
 - **WHEN** Core is reachable but its Docker dependency is unavailable
 - **THEN** `piwork-cli status` identifies the runtime dependency as unavailable and exits nonzero without a stack trace
-
-### Requirement: Log in and persist credentials safely
-
-`piwork-cli login` SHALL 接受账号，通过隐藏输入或标准输入获取密码；成功后持久保存包含 Core URL、token、到期时间与公开身份的版本化记录。POSIX 凭证父目录 SHALL 仅允许当前用户访问，凭证文件 SHALL 为 `0600`，符号链接等不安全目标 MUST 拒绝。`piwork-core` 不提供用户 login，不读取该用户凭证文件。
-
-凭证读取、保存与删除 SHALL 使用同一安全存储边界。读取现有凭证前 SHALL 核验父目录属于当前有效用户且没有 group/other 访问权限，并核验凭证为当前用户所有的普通 `0600` 文件；路径中的符号链接目录及符号链接文件 MUST 拒绝。新建凭证目录 SHALL 使用当前用户专属权限；已有目录权限或归属不满足要求时 SHALL 明确拒绝，不通过修改不安全目录的权限来继续访问。失败 SHALL 保留原凭证及外部目标，不发送从不安全路径取得的凭证，不输出凭证内容。
-
-上述核验及实际读写删除 SHALL 基于已核验目录身份执行，使用目录句柄与相对路径、不跟随链接的操作，防止检查后替换路径将访问重定向到其他目录或文件。此边界 SHALL 同时用于用户 CLI 和 Desktop 共用的凭证存储，不要求用户配置额外代理或改动 Work。
-
-凭证保存与删除 SHALL 使用同一跨进程互斥边界；按会话清理时，当前凭证身份核验及实际删除 SHALL 在一次持锁操作内完成，不得先比较再无条件删除。锁获取 SHALL 非阻塞，锁忙或获取失败 SHALL 返回安全错误，不降级为无锁操作。远端认证及撤销请求 SHALL 在该锁之外执行。
-
-#### Scenario: Scripted login through standard input
-- **WHEN** 用户运行 `piwork-cli login --account <account> --password-stdin`
-- **THEN** CLI 完成认证并保存凭据，不打印密码或 bearer token
-
-#### Scenario: Failed login preserves an existing credential
-- **WHEN** Core 拒绝后续登录尝试
-- **THEN** CLI 报告公开认证错误，先前保存的有效凭证保持不变
-
-#### Scenario: Wrong command surface
-- **WHEN** 用户执行 `piwork-core login`
-- **THEN** 命令以 usage 错误退出，不读取用户凭据或联系用户登录端点
-
-### Requirement: Show identity and perform server-side logout
-
-`piwork-cli whoami` SHALL 显示保存凭据对应的公开身份。`piwork-cli logout` SHALL 撤销服务端会话，在确认撤销成功或会话已经无效后按该会话身份清理本地凭据；Core 不可达时 MUST 保留凭据以便后续重试。这些命令归属用户 CLI，不使用 operator 凭据。
-
-logout 的成功撤销响应，或所选且与凭证归属匹配的 Core 返回可识别的 `401 AUTHENTICATION_FAILED` 公共错误，SHALL 视为无需继续保留该本地会话凭证。清理 SHALL 绑定请求开始时使用的规范化 Core URL 与 token，并在与保存共用的锁内安全读取和比较当前记录；仅身份仍匹配时删除。若凭证已安全确认不存在，或并发登录已将其替换为不同身份，SHALL 不修改当前记录。完成删除或上述无需删除的安全核验后，命令 SHALL exit 0，并按既有输出契约返回 `loggedOut=true`；该结果仅表示本次请求对应的旧会话已结束，不表示并发建立的新会话已登出。此规则包含会话已过期、已撤销或账号已禁用导致的明确认证失效。
-
-网络故障、观察取消、403、5xx、未知错误代码或畸形响应 SHALL 保留本地凭证并按现有失败语义退出，不仅凭任意 HTTP 401 就宣告会话无效。其他 Core 的凭证及同一 Core 上并发登录取得的新 token SHALL 不被删除。本地安全核验、锁获取或删除失败 SHALL 返回失败，不报告 `loggedOut=true`，也不自动重放远端撤销请求。
-
-#### Scenario: Use whoami in a new process
-- **WHEN** 先前进程保存的凭据仍有效，用户在新进程执行 `piwork-cli whoami`
-- **THEN** 无须重新提示密码即可返回相同账号、角色与用户 ID
-
-#### Scenario: Log out a valid session
-- **WHEN** 用户在 Core 可达时执行 `piwork-cli logout`
-- **THEN** 服务端旧会话被撤销，仍匹配该会话的本地凭据被删除，旧 token 不再有效；若另一进程在请求期间登录同一 Core 获得新 token，或登录其他 Core 并保存凭据，新凭据保持不变；凭据已不存在时安全完成；保存与清理通过跨进程锁避免比较后删除新记录，锁忙或本地核验、删除失败时返回失败，不报告 `loggedOut=true`
-
-#### Scenario: Core unavailable during logout
-- **WHEN** 登出请求无法联系 Core 且撤销结果未确认
-- **THEN** CLI 返回安全网络错误并保留本地凭据，不谎报已经撤销
 
 ### Requirement: Create and control Works from the CLI
 
@@ -157,7 +115,7 @@ work create SHALL 额外支持重复 --package <name> 或互斥 --no-packages，
 
 **Identifier:** CLI-CHAT-001
 
-`piwork-cli` SHALL independently provide login, Session, Run, Work configuration, and chat commands; `piwork-core` MUST NOT provide user conversation commands. The user client's credential file and operator credential file MUST remain separate. A chat request SHALL use the Work's active copied context, including active Skills, AGENTS content, base image, model, and tool policy, and SHALL report `pendingApply` rather than applying desired changes implicitly or exposing a configuration revision.
+`piwork-cli` SHALL independently provide Session, Run, Work configuration, and chat commands; `piwork-core` MUST NOT provide user conversation commands. The client uses the admitted installation owner and does not read the operator credential file. A chat request SHALL use the Work's active copied context, including active Skills, AGENTS content, base image, model, and tool policy, and SHALL report `pendingApply` rather than applying desired changes implicitly or exposing a configuration revision.
 
 #### Scenario: Continue a Work conversation
 - **WHEN** 用户使用 `piwork-cli chat <workId>` 发送消息
@@ -194,7 +152,7 @@ The CLI SHALL provide Session list/show and Run show/watch/cancel commands so a 
 
 **Identifier:** CLI-OUTPUT-001
 
-piwork-cli SHALL 保留稳定帮助和退出码，区分未登录、Core不可用、Skill不可用、Work不可用和Run失败。任何输出不得包含用户登录密码、平台bearer token、operator credential、模型API key、secret path、Skill import path或internal digest。唯一的密码展示例外是统一proxy成功启动时向启动者一次显示本进程随机生成的WebDAV本地临时密码；该值不得进入URL、PAC、普通日志、错误或后续请求输出，不得持久写入平台登录文件或Work。Work配置命令 SHALL 返回稳定Work/Operation身份及active/desired/pending状态，不返回公开revision。
+piwork-cli SHALL 保留稳定帮助和退出码，区分准入被拒、Core不可用、Skill不可用、Work不可用和Run失败。任何输出不得包含用户登录密码、平台bearer token、operator credential、模型API key、secret path、Skill import path或internal digest。唯一的密码展示例外是统一proxy成功启动时向启动者一次显示本进程随机生成的WebDAV本地临时密码；该值不得进入URL、PAC、普通日志、错误或后续请求输出，不得持久写入平台登录文件或Work。Work配置命令 SHALL 返回稳定Work/Operation身份及active/desired/pending状态，不返回公开revision。
 
 #### Scenario: Reject a command on the wrong CLI
 - **WHEN** 用户在`piwork-cli`执行operator Skill mutation或admin users，或用`piwork-core`进行chat
@@ -222,14 +180,14 @@ piwork-cli SHALL 保留稳定帮助和退出码，区分未登录、Core不可�
 
 #### Scenario: 只展示本地临时密码
 - **WHEN** proxy成功启动并显示WebDAV连接信息
-- **THEN** 仅启动输出含本次本地密码，Core登录token和其他平台秘密始终不出现，后续日志不重复记录密码
+- **THEN** 仅启动输出含本次本地密码，旧平台认证资料和其他平台秘密始终不出现，后续日志不重复记录密码
 
 ### Requirement: Retain CLI authentication and conversation access across Core restart
-A saved CLI credential SHALL remain usable after Core restarts with the same data directory while the server session remains valid. The same CLI process contract SHALL let the user query the existing Work and continue an existing Session after Core re-adopts the Work generation.
+客户端通过同一受控 Core 入口重连后 SHALL 可查询原 Work、继续原 Session，并访问已有的运行结果。新 Run 仅由明确用户发送触发。
 
 #### Scenario: Continue after Core restart without logging in again
-- **WHEN** a user logs in, creates a Work and Session, Core restarts with the same data directory, and the user sends another message before login expiration
-- **THEN** the CLI reuses the saved Core URL and token, reaches the recovered Work, and receives a reply in the existing Session
+- **WHEN** 客户端在 Core 重启后重新连接同一私有安装并查询已有 Session 或 Run
+- **THEN** 按原所有者校验并保留原 ID 和历史。只有用户显式发送才创建新 Run
 
 ### Requirement: Discover Skills from the user client
 
@@ -271,7 +229,7 @@ A saved CLI credential SHALL remain usable after Core restarts with the same dat
 
 **Identifier:** CLI-SERVICE-001
 
-`piwork-cli` SHALL expose the following commands for existing services. Global `--core <url>` and `--json` SHALL retain their existing placement before `work` and their existing endpoint and credential resolution rules.
+`piwork-cli` SHALL expose the following commands for existing services. Global `--core <url>` and `--json` SHALL retain their existing placement before `work` and their existing endpoint selection and private access rules.
 
 | Command after `piwork-cli` | Arguments and options |
 | --- | --- |
@@ -284,7 +242,7 @@ A saved CLI credential SHALL remain usable after Core restarts with the same dat
 | `work service remove` | `<workId> <serviceId> [--wait] [--idempotency-key <key>]` |
 | `work service logs` | `<workId> <serviceId> [--tail <lines>]` |
 
-Identifiers SHALL be treated as opaque, nonempty, non-whitespace-only IDs, MUST NOT begin with `-` or contain NUL, and SHALL NOT be resolved by service name. The serviceId SHALL be scoped to the supplied Work. Command options SHALL follow the positional arguments. Each allowed option SHALL occur at most once. Missing arguments or option values, empty keys, whitespace-only keys, extra positionals, unknown options, unsupported actions, and duplicate options SHALL exit 2, print safe usage information on stderr, leave stdout empty, and send no HTTP request. Valid commands without a saved credential SHALL exit 3 without contacting Core. Syntax validation SHALL precede credential loading for this command group.
+Identifiers SHALL be treated as opaque, nonempty, non-whitespace-only IDs, MUST NOT begin with `-` or contain NUL, and SHALL NOT be resolved by service name. The serviceId SHALL be scoped to the supplied Work. Command options SHALL follow the positional arguments. Each allowed option SHALL occur at most once. Missing arguments or option values, empty keys, whitespace-only keys, extra positionals, unknown options, unsupported actions, and duplicate options SHALL exit 2, print safe usage information on stderr, leave stdout empty, and send no HTTP request. 有效命令 SHALL 连接选定 Core；明确准入失败返回 exit 3。 Syntax validation SHALL precede connection for this command group.
 
 Top-level and Work help SHALL advertise `work service`. `work service --help` and `work service <supported-action> --help` (also `-h`) SHALL show service usage and exit 0 before credential loading or HTTP access. `create`, `update`, `config`, `revisions`, `enable`, `disable`, `delete`, bulk/all operations, `--purge-data`, and `--follow` SHALL NOT be accepted by this group. Creating and updating definitions remains in the pi-agentd workflow; existing HTTP/gRPC capabilities SHALL remain available and unchanged. Existing non-service CLI commands SHALL retain their behavior.
 
@@ -424,9 +382,9 @@ JSON output SHALL be one object containing `workId`, `serviceId`, `status`, `tex
 
 **Identifier:** CLI-SERVICE-006
 
-Service commands SHALL use the saved user bearer credential, the selected Core endpoint, and Core's existing authorization. Owners and authorized administrators SHALL be able to read service metadata and control services; only the Work owner SHALL read application logs. Ordinary nonowners and mismatched Work/service ID combinations SHALL remain indistinguishable from missing resources as enforced by Core. The CLI MUST NOT fall back to operator credentials, direct Docker access, agent conversation, or another Work.
+Service commands SHALL use the selected Core endpoint, private installation admission, and ownership checks. The admitted installation owner SHALL be able to read service metadata and control services; only the Work owner SHALL read application logs. Ordinary nonowners and mismatched Work/service ID combinations SHALL remain indistinguishable from missing resources as enforced by Core. The CLI MUST NOT fall back to operator credentials, direct Docker access, agent conversation, or another Work.
 
-Before acceptance, missing login or HTTP 401/403 SHALL exit 3, HTTP 404 SHALL exit 4, network failures and HTTP 502/503/504 SHALL exit 5, HTTP 409 SHALL exit 6, and other errors SHALL retain the existing fallback exit 1. Locally rejected syntax SHALL exit 2. These failures SHALL leave stdout empty, write safe errors on stderr even with --json, and never print a stack trace or credential. Observation failures after acceptance SHALL follow CLI-SERVICE-004 instead. Existing Core redaction of application logs SHALL be preserved; CLI metadata SHALL follow CLI-SERVICE-002 rather than print full definitions.
+Before acceptance, denied private admission or HTTP 401/403 SHALL exit 3, HTTP 404 SHALL exit 4, network failures and HTTP 502/503/504 SHALL exit 5, HTTP 409 SHALL exit 6, and other errors SHALL retain the existing fallback exit 1. Locally rejected syntax SHALL exit 2. These failures SHALL leave stdout empty, write safe errors on stderr even with --json, and never print a stack trace or credential. Observation failures after acceptance SHALL follow CLI-SERVICE-004 instead. Existing Core redaction of application logs SHALL be preserved; CLI metadata SHALL follow CLI-SERVICE-002 rather than print full definitions.
 
 #### Scenario: Administrator controls a service but cannot read its logs
 - **WHEN** a logged-in administrator targets another user's Work
@@ -450,7 +408,7 @@ piwork-cli SHALL 提供以下命令，沿用全局 --core/--json 放在 work 前
 - `work package inspect <file>`
 - `work import <file> [--name <name>] [--wait] [--idempotency-key <key>]`
 
---idempotency-key 缺省由 UUID 补齐；export SHALL 先按 ResourceId 规则验证 workId，未指定 `--output` 时取得该 Work 名称，按 WSNAP-FILENAME-001 生成当前目录的默认输出文件名，并在提交 export 前校验输出目标；不得把未验证的输入或未经文件名转换的 Work 名称拼成路径。名称查询失败 SHALL 按现有错误语义返回，不回退 ID 命名或提交导出。import 缺省使用包内源名称并由 Core 原子处理冲突。`--output` 与 `--name` 可显式覆盖默认值，显式输出路径 SHALL 原样使用，不额外追加 `.work` 或按 Work 名称改写；file/workId 仍必填，snapshot download 继续要求显式 `--output`；`--bindings` 不再接受。禁止空白值、NUL、重复选项、额外位置参数、未知 flag、stdout 目标 "-"、覆盖已有输出、过滤/排除/自动停止/自动启动选项。各级 -h/--help SHALL 在凭证或文件读取前成功返回。syntax 错误 exit 2；inspect 不需登录或 Core，其他命令沿用保存的用户 credential。CLI SHALL 完整校验本地输入包后再上传，服务器独立重验。
+--idempotency-key 缺省由 UUID 补齐；export SHALL 先按 ResourceId 规则验证 workId，未指定 `--output` 时取得该 Work 名称，按 WSNAP-FILENAME-001 生成当前目录的默认输出文件名，并在提交 export 前校验输出目标；不得把未验证的输入或未经文件名转换的 Work 名称拼成路径。名称查询失败 SHALL 按现有错误语义返回，不回退 ID 命名或提交导出。import 缺省使用包内源名称并由 Core 原子处理冲突。`--output` 与 `--name` 可显式覆盖默认值，显式输出路径 SHALL 原样使用，不额外追加 `.work` 或按 Work 名称改写；file/workId 仍必填，snapshot download 继续要求显式 `--output`；`--bindings` 不再接受。禁止空白值、NUL、重复选项、额外位置参数、未知 flag、stdout 目标 "-"、覆盖已有输出、过滤/排除/自动停止/自动启动选项。各级 -h/--help SHALL 在凭证或文件读取前成功返回。syntax 错误 exit 2；inspect 不依赖 Core，其他命令通过受控连接检查当前所有者权限。CLI SHALL 完整校验本地输入包后再上传，服务器独立重验。
 
 export SHALL 提交一次请求并等待最多 120 秒（含每次 poll），串行每 250ms 观察，完成后下载并验证到新文件；超时/观察失败返回 waiting 与 Work/snapshot/Operation ID、恢复命令，exit 5，不取消服务端任务或自动重提。download 对未就绪 snapshot 返回冲突，不隐式新建快照。import 默认上传并提交后输出 acceptance，--wait 使用同样观察期限，只观察导入而不启动 Work。
 
@@ -632,12 +590,12 @@ Core origin SHALL 沿用既有地址语法和规范化规则，拒绝缺失 sche
 
 **Identifier:** CLI-SERVICE-PROXY-001
 
-`piwork-cli [--core <url>] proxy [--port <1..65535>]` SHALL 在 Linux 前台监听`127.0.0.1`，默认17890；启动前核验语法、当前用户凭证和Core service网关能力，并探测独立文件能力。Core URL SHALL 接受合法 HTTP 或 HTTPS origin，遵守 CLI-CORE-PROTOCOL-001，不因远程 HTTP 拒绝启动。启动成功 SHALL 输出代理地址、`/proxy.pac` URL及CLI-FILES-001规定的WebDAV信息；PAC SHALL 仅让符合默认Work域名形状的http/ws目标使用代理，其他目标DIRECT。
+`piwork-cli [--core <url>] proxy [--port <1..65535>]` SHALL 在 Linux 前台监听`127.0.0.1`，默认17890；启动前核验语法、选定 Core 的私有准入和Core service网关能力，并探测独立文件能力。Core URL SHALL 接受合法 HTTP 或 HTTPS origin，遵守 CLI-CORE-PROTOCOL-001，不因远程 HTTP 拒绝启动。启动成功 SHALL 输出代理地址、`/proxy.pac` URL及CLI-FILES-001规定的WebDAV信息；PAC SHALL 仅让符合默认Work域名形状的http/ws目标使用代理，其他目标DIRECT。
 
-service分支 SHALL 拒绝其他域名、HTTPS/wss、未登记域名和未声明端口，不修改系统代理、hosts或公网DNS。WebDAV SHALL 仅通过CLI-FILES-001定义的本地origin-form路径进入独立分支，不扩大service网关可转发目标。帮助无需凭证和网络；`--json`、非法或重复端口为usage错误exit 2，缺登录/确认的Core会话失效exit 3，必需Core service网关不可用exit 5，端口占用exit 6；启动失败不留监听进程。文件能力缺失按CLI-FILES-002降级。Ctrl+C SHALL 关闭两类连接并退出130，不停止Work。应用4xx/5xx及非会话文件错误不结束proxy。
+service分支 SHALL 拒绝其他域名、HTTPS/wss、未登记域名和未声明端口，不修改系统代理、hosts或公网DNS。WebDAV SHALL 仅通过CLI-FILES-001定义的本地origin-form路径进入独立分支，不扩大service网关可转发目标。帮助无需凭证和网络；`--json`、非法或重复端口为usage错误exit 2，明确准入失败exit 3，必需Core service网关不可用exit 5，端口占用exit 6；启动失败不留监听进程。文件能力缺失按CLI-FILES-002降级。Ctrl+C SHALL 关闭两类连接并退出130，不停止Work。应用4xx/5xx及非会话文件错误不结束proxy。
 
 #### Scenario: curl 使用默认域名
-- **WHEN** 所有者已登录，启动`piwork-cli proxy`并执行`curl --proxy http://127.0.0.1:17890 http://notes.w-a1b2c3d4.work/`
+- **WHEN** 安装所有者已获准连接，启动`piwork-cli proxy`并执行`curl --proxy http://127.0.0.1:17890 http://notes.w-a1b2c3d4.work/`
 - **THEN** 返回目标应用HTTP响应，CLI无需本机Docker权限
 
 #### Scenario: 浏览器使用 PAC 和 WebSocket
@@ -645,7 +603,7 @@ service分支 SHALL 拒绝其他域名、HTTPS/wss、未登记域名和未声明
 - **THEN** HTTP与WebSocket均经过代理和Core，其他网站按PAC返回DIRECT
 
 #### Scenario: 无法启动代理
-- **WHEN** 用户未登录、端口已占用或传入非数字端口
+- **WHEN** 准入不成立、端口已占用或传入非数字端口
 - **THEN** CLI返回对应退出码和安全错误，不打印平台token，不改听其他地址或端口
 
 #### Scenario: 拒绝开放 CONNECT
@@ -657,11 +615,11 @@ service分支 SHALL 拒绝其他域名、HTTPS/wss、未登记域名和未声明
 - **THEN** 两者共享一个proxy进程和端口，分别进入Core service网关和文件入口
 
 #### Scenario: HTTP Core 支持原代理网络路径
-- **WHEN** 当前用户已登录 HTTP Core，service 网关能力可用，并启动 proxy
+- **WHEN** 客户端经私有入口连接 HTTP Core，service 网关能力可用，并启动 proxy
 - **THEN** 原 HTTP、WebSocket、PAC 与可用 WebDAV 路径均可通过同一代理访问；仍拒绝非许可 Service 目标和开放 CONNECT，监听及本地临时凭证契约不变
 
 #### Scenario: HTTP 不能绕过鉴权及能力检查
-- **WHEN** HTTP Core 拒绝当前会话或必需 service 网关不可用
+- **WHEN** HTTP Core 拒绝当前私有准入或必需 service 网关不可用
 - **THEN** 分别按原 auth/网络失败契约退出，不留下半启动代理；文件能力缺失仍仅降级文件分支
 
 ### Requirement: 在统一 proxy 上提供多个 Work 的本地 WebDAV
@@ -696,13 +654,13 @@ proxy SHALL 在同一端口提供`http://127.0.0.1:<port>/works/<workId>/files/`
 
 **Identifier:** CLI-DESKTOP-001
 
-`piwork-cli [--core <url>] desktop [--port <1..65535>] [--no-open]` 及全局参数解析成功、无子命令且没有 `--json` 时的默认 Desktop 入口 SHALL 在 Linux 前台启动仅监听 `127.0.0.1` 的本地 WebUI，默认端口 17891；默认打开系统浏览器，`--no-open` 仅输出本地打开地址。地址 SHALL 使用受验证的 localhost 主机名；本机无需 Docker，本地 WebUI 无需代理/PAC、hosts 编辑或安装本地站点证书。Desktop Core 地址 SHALL 按显式 `--core`、`PIWORK_CORE_URL`、保存的 Desktop 默认地址、凭证 Core、`http://127.0.0.1:17871` 的优先级选择；参数与环境仅覆盖本次调用，普通业务命令仍按原地址优先级且不读取 Desktop 偏好；Core 可以使用合法 HTTP 或 HTTPS origin，不按目标位置限制 HTTP，遵守 CLI-CORE-PROTOCOL-001。普通地址 SHALL 不含浏览器入口 ticket 或其他授权片段；来源合法的浏览器自动建立必要会话，复用同 Core 的有效共享 CLI 凭据或进入正常登录。无登录或 Core 暂不可达 SHALL 仍可打开登录/连接页面和本地包 Inspect，不能借用其他 Core 的 token，不要求终端重新授权。
+`piwork-cli [--core <url>] desktop [--port <1..65535>] [--no-open]` 及全局参数解析成功、无子命令且没有 `--json` 时的默认 Desktop 入口 SHALL 在 Linux 前台启动仅监听 `127.0.0.1` 的本地 WebUI，默认端口 17891；默认打开系统浏览器，`--no-open` 仅输出本地打开地址。地址 SHALL 使用受验证的 localhost 主机名；本机无需 Docker，本地 WebUI 无需代理/PAC、hosts 编辑或安装本地站点证书。Desktop Core 地址 SHALL 按显式 `--core`、`PIWORK_CORE_URL`、保存的 Desktop 默认地址、可承接的原保存地址、`http://127.0.0.1:17871` 的优先级选择；参数与环境仅覆盖本次调用，普通业务命令仍按原地址优先级且不读取 Desktop 偏好；Core 可以使用合法 HTTP 或 HTTPS origin，不按目标位置限制 HTTP，遵守 CLI-CORE-PROTOCOL-001。普通地址 SHALL 不含浏览器入口 ticket 或其他授权片段；来源合法的浏览器自动建立必要会话，通过选定 Core 的私有接入条件连接；Core 暂不可达时仍可打开连接页面和本地包 Inspect。
 
-启动前 SHALL 校验参数；未知参数、重复或非法端口、显式 Desktop 的 `--json` 返回 exit 2；端口占用返回 exit 6，资源缺失或监听失败返回 exit 5，不自动换端口或遗留半启动监听器。浏览器打开失败 SHALL 保持服务并打印手动打开地址；`--help` 不读取凭证或偏好、不启动监听、不访问网络。Ctrl+C SHALL 关闭本地连接、清理本次临时资源并退出 130，不停止 Work、不取消已经接受的 Core Operation/Run。平台会话失效 SHALL 回到登录状态而不退出 WebUI。既有 `proxy` 默认 17890、PAC、临时 WebDAV 密码及退出语义 SHALL 不变；Desktop 不要求先启动 proxy。
+启动前 SHALL 校验参数；未知参数、重复或非法端口、显式 Desktop 的 `--json` 返回 exit 2；端口占用返回 exit 6，资源缺失或监听失败返回 exit 5，不自动换端口或遗留半启动监听器。浏览器打开失败 SHALL 保持服务并打印手动打开地址；`--help` 不读取已保存地址或偏好、不启动监听、不访问网络。Ctrl+C SHALL 关闭本地连接、清理本次临时资源并退出 130，不停止 Work、不取消已经接受的 Core Operation/Run。普通上下文失效 SHALL 恢复连接状态而不退出 WebUI。既有 `proxy` 默认 17890、PAC、临时 WebDAV 密码及退出语义 SHALL 不变；Desktop 不要求先启动 proxy。
 
 #### Scenario: 无登录的一键启动
-- **WHEN** 原生用户首次运行默认入口或显式 desktop 且没有保存凭证
-- **THEN** 浏览器打开登录/连接页面，可以配置默认 Core 和本地 Inspect；输入有效用户凭据后进入自己的 Work List
+- **WHEN** 原生用户首次运行默认入口或显式 desktop 且没有已选 Core
+- **THEN** 浏览器可通过普通地址进入已连接的 Works，或在未连接时选择 Core、配置默认偏好和本地 Inspect
 
 #### Scenario: 打开浏览器失败
 - **WHEN** 本地监听已成功但系统没有可用的打开浏览器命令
@@ -714,7 +672,7 @@ proxy SHALL 在同一端口提供`http://127.0.0.1:<port>/works/<workId>/files/`
 
 #### Scenario: 关闭窗口和退出 CLI
 - **WHEN** 用户关闭浏览器窗口，随后终止 Desktop 进程
-- **THEN** 关闭浏览器不停止监听；进程退出只终止本地入口，Core 上已接受的工作继续，可在下次登录后查询
+- **THEN** 关闭浏览器不停止监听；进程退出只终止本地入口，Core 上已接受的工作继续，可在下次连接后按原 ID 查询
 
 #### Scenario: 两种访问命令并存
 - **WHEN** 用户同时运行默认 Desktop 与 proxy
@@ -736,7 +694,7 @@ open SHALL 只是可选的地址发现/浏览器打开操作，不签发、轮�
 
 #### Scenario: 运行中的实例重新打开
 - **WHEN** 当前 Desktop 已运行，用户执行 open 并打开输出地址
-- **THEN** 原 PID、端口、Core 和平台身份保持，普通地址直接进入正常登录或工作区，已有浏览器可继续访问，不需要平台凭据才能执行命令
+- **THEN** 原 PID、端口、Core 和平台身份保持，普通地址进入当前可用的连接页或 Works，已有浏览器可继续访问，不需要平台凭据才能执行命令
 
 #### Scenario: 自定义端口且环境配置不同
 - **WHEN** 从不同目录及不同凭证/Core 环境执行 open --port 指向既有实例
@@ -753,30 +711,6 @@ open SHALL 只是可选的地址发现/浏览器打开操作，不签发、轮�
 #### Scenario: 浏览器会话容量边界
 - **WHEN** 有效普通会话达到 128 个，或注册时存在已过期会话
 - **THEN** 分别拒绝新增并保留有效会话，或先回收过期项再自动建立；资源限制不要求重置浏览器访问，不泄漏账号秘密
-
-### Requirement: 可信本机命令清理 Desktop 当前平台登录
-
-**Identifier:** CLI-DESKTOP-003
-
-`piwork-cli desktop logout [--port <1..65535>]` SHALL 通过同用户的可信本机通道清理所选 Desktop 当前平台登录，默认端口 17891。此命令不读取调用者的凭证文件、不依赖浏览器 Cookie/CSRF，不接受 `--no-open`、全局 `--core`/`--json`、重复/非法端口及其他参数；help 与语法校验先于 I/O。实例选择、缺失/权限/通道失败的退出码沿用 CLI-DESKTOP-002。
-
-实例 SHALL 先撤销捕获平台身份的本地内容访问，再对捕获的 Core 会话进行至多五秒的远端注销尝试并条件清理其保存凭证。远端已撤销/已无效或原本无平台登录时 exit 0；本地清理确认但远端不可达、响应未知或凭证清理失败时 exit 5，明确分别结果和安全恢复方向；不可把超时写成远端注销成功。条件清理不得删除另一个进程随后保存的不同凭证。命令不改变本地控制会话、实例监听及任何 Work/Run/Operation 运行目标，不提供不加区分的配置文件删除。
-
-保存凭证清理失败时 SHALL 保留原会话的有界重试上下文；再次执行 logout 继续条件清理该原会话，不能因为内存已 signed-out 而宣称磁盘清理完成。没有待清理记录的空身份注销只确认当前无平台登录，不追认之前未确认的远端撤销。
-
-保存凭证仍待清理时，新的平台登录或切换 Core SHALL 被明确的清理未完成结果拒绝并保留输入，提示执行原实例 logout 后再继续；不能丢弃待清理记录、覆盖它或删除另一 CLI 新保存的会话。
-
-#### Scenario: 浏览器授权丢失后注销
-- **WHEN** 浏览器已关闭或 Cookie 已清除，系统用户执行实例 logout
-- **THEN** 指定实例的旧平台身份及内容授权失效，随后普通地址可进入正常账号登录，无需 open 或重新授权；其他端口实例不被直接清理
-
-#### Scenario: Core 离线与重复清理
-- **WHEN** 平台注销响应不可确认，或已无平台登录再次 logout
-- **THEN** 前者报告本地清理和远端未确认且 exit 5，后者 exit 0；均保持实例可重新打开，不假造远端成功
-
-#### Scenario: 并发保存新凭证
-- **WHEN** 注销旧会话期间另一个 CLI 写入新登录
-- **THEN** 仅条件清理原会话，保留新凭证，不将其 token 或其他内容写入输出
 
 ### Requirement: Go 客户端转发当前模型与处理记录并保留原身份
 
@@ -802,9 +736,9 @@ Desktop 本地后端 SHALL 按当前 Core/账号/Work 验证请求、转发模�
 
 **Identifier:** CLI-USAGE-001
 
-用户 CLI SHALL 与 operator 身份分离；单次 --json 在 stdout 输出一个 JSON 值，诊断/进度在 stderr。无子命令启动 Desktop，显式 help/--help 和空 --json 保持帮助，业务命令与退出码保持。业务 Core 选择为 --core、PIWORK_CORE_URL、凭证 Core、默认 loopback；Desktop 增加独立偏好，合法 HTTP(S) origin 按协议隔离 token。
+用户 CLI SHALL 与 operator 身份分离；单次 --json 在 stdout 输出一个 JSON 值，诊断/进度在 stderr。无子命令启动 Desktop，显式 help/--help 和空 --json 保持帮助，业务命令与退出码保持。业务 Core 选择为 --core、PIWORK_CORE_URL、可承接的原保存地址、默认 loopback；Desktop 增加独立偏好，合法 HTTP(S) origin 的连接、偏好和恢复记录按目标隔离。
 
-登录状态 SHALL 采用私有固定路径；logout 仅在撤销确认或明确 401 AUTHENTICATION_FAILED 后清除，网络/取消/403/5xx/畸形未知响应保留原凭证。Work 生命周期和包安装接受后保留 Operation ID；等待中断只结束观察，原 ID 查询恢复，不新键重提。包 verbose 仅安全阶段/代码/心跳，不显示第三方输出；安装/配置 set 只改 desired，显式 apply 才生效，空 skills/packages 必须明确指定。
+私有客户端状态包含地址偏好和已知任务记录。Work 生命周期和包安装接受后保留 Operation ID；等待中断只结束观察，原 ID 查询恢复，不新键重提。包 verbose 仅安全阶段/代码/心跳，不显示第三方输出；安装/配置 set 只改 desired，显式 apply 才生效，空 skills/packages 必须明确指定。
 
 离线 inspect SHALL 不读凭据、不连接 Core，也不宣称目标兼容。导出先 Stop，导入保持 stopped 后显式 Start；下载中断用原 snapshot ID 从头重取，不重新 Export。手动 Chat、中断取消和 run watch/cancel SHALL 沿用有效 CLI-CHAT 与原 Run 身份。
 
@@ -816,8 +750,6 @@ Desktop 本地后端 SHALL 按当前 Core/账号/Work 验证请求、转发模�
 
 ```sh
 piwork-cli --core http://127.0.0.1:17871 status
-printf '%s\n' "$PIWORK_USER_PASSWORD" | piwork-cli --core http://127.0.0.1:17871 login --account owner --password-stdin
-piwork-cli whoami
 piwork-cli work create --name 'My Work' --wait
 piwork-cli work list
 piwork-cli work show <workId>
@@ -825,7 +757,6 @@ piwork-cli work stop <workId> --wait
 piwork-cli work start <workId> --wait
 piwork-cli work retry <workId> --wait
 piwork-cli operation show <operationId>
-piwork-cli logout
 ```
 
 ```sh
@@ -879,11 +810,11 @@ piwork-cli work start <importedWorkId> --wait
 
 **Identifier:** CLI-PLATFORM-001
 
-客户端 SHALL 支持 Linux 原生入口和任意工作目录，不依赖源码、相邻 WebUI、Go/Node/Python/Docker。Desktop 默认与显式入口按 --core、PIWORK_CORE_URL、独立偏好、凭证 Core、默认地址选择；业务 CLI 不读偏好。偏好保存/清除只影响后续启动，不切换连接或清凭据，响应未知先读回，损坏不静默回退。
+客户端 SHALL 支持 Linux 原生入口和任意工作目录，不依赖源码、相邻 WebUI、Go/Node/Python/Docker。Desktop 默认与显式入口按 --core、PIWORK_CORE_URL、独立偏好、可承接的原保存地址、默认地址选择；业务 CLI 不读偏好。偏好保存/清除只影响后续启动，不切换当前连接，响应未知先读回，损坏不静默回退。
 
-凭证路径 SHALL 按 PIWORK_CONFIG_PATH、显式 XDG_CONFIG_HOME、平台 UserConfigDir 选择；帮助/版本/离线 inspect 不创建状态。偏好为独立 v1 文件和锁，最大 64 KiB。保留 Linux owner/0700/0600/flock，拒绝不安全权限、链接和额外硬链接，不自动放宽权限。并发原子发布只读旧/新完整内容，不承诺所有设备物理断电；缺少变更序号时核对摘要，不以大小/mtime 不变证明同字节。未知容量、身份或进程存活不授权上传/清理。
+客户端私有状态路径 SHALL 按 PIWORK_CONFIG_PATH、显式 XDG_CONFIG_HOME、平台 UserConfigDir 选择；帮助/版本/离线 inspect 不创建状态。偏好为独立 v1 文件和锁，最大 64 KiB。保留 Linux owner/0700/0600/flock，拒绝不安全权限、链接和额外硬链接，不自动放宽权限。并发原子发布只读旧/新完整内容，不承诺所有设备物理断电；缺少变更序号时核对摘要，不以大小/mtime 不变证明同字节。未知容量、身份或进程存活不授权上传/清理。
 
-可信 desktop open/logout SHALL 使用私有实例控制并与 cwd、Core 环境及凭证路径无关，不接受 --core；Linux peer UID/Unix socket 隔离保持。端口占用 exit 6，不自动换端口；关闭浏览器不退出，Ctrl+C 有界收尾，强杀不保证回调。
+可信 desktop open SHALL 使用私有实例控制并与 cwd、Core 环境及客户端状态路径无关，不接受 --core；Linux peer UID/Unix socket 隔离保持。端口占用 exit 6，不自动换端口；关闭浏览器不退出，Ctrl+C 有界收尾，强杀不保证回调。
 
 Linux 本地来源与归档安全遵守 CLI-PORT-005；离线 .work 不解压执行。客户端构建 SHALL 固定 Go 1.25.5/Node 24/CGO=0，独立编译 Desktop 和 Linux 目标，真实 build.json 记录 commit/dirty/目标/摘要；候选与 Linux 实际运行通过分别记录。
 
@@ -921,7 +852,7 @@ Linux 本地来源与归档安全遵守 CLI-PORT-005；离线 .work 不解压执
 
 `piwork-cli` SHALL 在全局参数解析成功、没有子命令且没有 `--json` 时执行默认 `desktop` 启动；无参数和仅提供 `--core <url>` 均适用。该入口 SHALL 使用显式 `desktop` 的监听、授权、浏览器打开、失败和前台退出契约，不根据操作系统、终端是否存在或启动手势选择另一套流程。
 
-所有显式业务命令、`desktop`、`desktop open`、`desktop logout`、`proxy` 的参数语法、输出、退出码和等待/取消语义 SHALL 保持；默认路由不得吞掉未知命令或参数，不得自动启动后台进程、复用其他实例或自动换端口。自定义端口和禁止打开浏览器 SHALL 继续通过 `desktop --port ... --no-open` 设置，根级别不新增这些 flag。
+所有显式业务命令、`desktop`、`desktop open`、`proxy` 的参数语法、输出、退出码和等待/取消语义 SHALL 保持；默认路由不得吞掉未知命令或参数，不得自动启动后台进程、复用其他实例或自动换端口。自定义端口和禁止打开浏览器 SHALL 继续通过 `desktop --port ... --no-open` 设置，根级别不新增这些 flag。
 
 `help`、`--help`、`-h` 和既有子命令帮助 SHALL 输出帮助并退出 0，`version`、`--version` SHALL 保持版本输出；均不读取凭证或 Desktop 配置、不访问 Core、不创建监听。无子命令的 `--json` 或 `--core <url> --json` SHALL 保持帮助输出和 exit 0，不进入 Desktop。显式 `--json desktop` 和 `--json proxy` SHALL 仍返回 exit 2。参数或命令语法错误 SHALL 在本地状态和网络访问前返回 exit 2。
 
@@ -931,7 +862,7 @@ Linux 本地来源与归档安全遵守 CLI-PORT-005；离线 .work 不解压执
 
 #### Scenario: 仅参数选择 Core
 - **WHEN** 用户执行 `piwork-cli --core https://core.example`
-- **THEN** 启动 Desktop 并使用该 Core；不修改默认配置或登录凭证，不运行 status 或 login
+- **THEN** 启动 Desktop 并使用该 Core；不修改默认配置或运行业务命令
 
 #### Scenario: 显式命令和机器调用
 - **WHEN** 调用 `--json work list`、`chat`、`proxy`、`desktop --port 17901 --no-open` 或 `desktop open`
@@ -1047,46 +978,40 @@ JSON 模式 export/download 成功 SHALL 在 stdout 恰输出一个 `{exportId,c
 
 ### Requirement: 原生用户客户端一致选择 Core 地址
 
-系统 SHALL 提供 Linux 原生 piwork-cli 用户客户端。业务 Core 地址按显式 --core、PIWORK_CORE_URL、保存凭证中的 Core、默认 http://127.0.0.1:17871 的顺序解析。operator 身份与受保护 API 保留，但旧 operator 命令及其地址/env-file 解析 SHALL 删除。
-
-默认或显式 Desktop 启动 SHALL 按显式 `--core`、`PIWORK_CORE_URL`、Desktop 默认 Core 配置、保存凭证中的 Core、相同 loopback 默认值的顺序解析。参数和环境变量 SHALL 仅影响本次启动，不自动保存。业务 CLI SHALL 不读取 Desktop 偏好；`desktop open/logout` SHALL 继续只选择既有本机实例，不重新解析 Core。
-
-Desktop 默认配置不存在 SHALL 回退到原凭证/默认值，不要求迁移旧凭证。需要读取的配置损坏、版本不支持、地址字段非法、超过大小限制或无法安全访问 SHALL 返回 exit 1 和安全恢复方向，保留原文件，不静默改连其他 Core；已由参数或环境选定地址时 SHALL 不读取无须使用的 Desktop 偏好。通过参数、环境或旧凭证选定的地址无效 SHALL 返回 exit 2，不继续尝试低优先级地址。凭证仅 SHALL 用于与其 Core origin 相同的请求。
-
-用户 CLI、operator API 调用方和独立 Desktop 后端 SHALL 直接访问 Core HTTP 服务，不能要求先启动或经由 ControlPlane 17891。默认端口变化不得迁移已有凭据 origin、改写显式地址、试探旧端口或把连接失败转成浏览器登录；选定旧地址不可达时提供显式配置当前 Core 后重新登录的方向。远程 Core 的可达性由部署监听决定，不由客户端自动修改服务器。
-
-#### Scenario: Use the user client endpoint
-- **WHEN** 用户运行业务 CLI 且未提供显式地址
-- **THEN** 使用 `PIWORK_CORE_URL`、保存凭证中的地址或 loopback 默认值；Desktop 默认配置不影响该选择
-
-#### Scenario: Override the Core URL explicitly
-- **WHEN** 用户提供 `--core <url>`，另有环境、Desktop 配置或保存凭证地址
-- **THEN** 业务 CLI 或 Desktop 使用显式地址；Desktop 启动不覆盖持久配置，不把另一 Core 的 token 发给该地址
-
-#### Scenario: Reuse the saved endpoint
-- **WHEN** 没有显式或环境地址，业务 CLI 有保存凭证，或 Desktop 没有默认配置但有保存凭证
-- **THEN** 使用该凭证的 Core 地址，不重写或迁移凭证
+业务 CLI SHALL 依次使用 `--core`、`PIWORK_CORE_URL`、可安全承接的旧保存地址及 `http://127.0.0.1:17871`。独立 Desktop 在环境变量与旧地址之间使用自己的默认 Core 偏好；参数和 env 只影响本次进程。旧凭据仅可用于承接合法非敏感地址。CLI 不发送或续用旧登录材料，业务 CLI 不读取 Desktop 偏好。无效优先项显式报错，无法访问时给出重连或指定已授权地址的方向。
 
 #### Scenario: Desktop 默认地址和旧凭证并存
-- **WHEN** Desktop 配置 Core B，凭证属于 Core A，且没有参数或环境覆盖
-- **THEN** Desktop 连接 B 并呈现未登录状态，不发送 A 的 token；业务 CLI 仍解析为 A
-
-#### Scenario: 退出登录后保留 Desktop 默认配置
-- **WHEN** 用户保存 Desktop 默认 Core 后清理当前登录，随后重新启动
-- **THEN** 仍选择保存的 Core，不因凭证删除回到 loopback，不恢复已清理的 token
-
-#### Scenario: 缺失、损坏和被覆盖的配置
-- **WHEN** 默认配置不存在、需要读取的配置损坏，或参数/环境已经覆盖损坏配置
-- **THEN** 分别使用原有回退、返回 exit 1 且不监听、或按覆盖地址正常启动；损坏文件均不被自动删除
-
-#### Scenario: 无效高优先级地址
-- **WHEN** 参数、环境或保存配置给出不合法 Core origin
-- **THEN** 拒绝选定地址，不悄悄使用凭证或 loopback，不泄漏 token
-
-#### Scenario: 无历史配置直接使用新 Core
-- **WHEN** 同机客户端没有显式地址、环境覆盖、相关偏好或保存凭据
-- **THEN** 连接 127.0.0.1:17871，使用原用户或 operator 身份，不访问 17891
+- **WHEN** Desktop 默认设置 Core B，旧保存地址为 Core A，用户还可显式指定 Core C
+- **THEN** 无覆盖时业务 CLI 可承接 A，Desktop 选择 B。显式值始终优先，原 token 不进入请求。跨 Core 切换清理旧内容和观察，已知操作按目标和所有者隔离
 
 #### Scenario: 已保存旧端口
-- **WHEN** 保存凭据或 Desktop 偏好仍指向已停止的 7171
-- **THEN** 报告所选地址不可达，不把旧 token 转发到 17871 或其他发现的服务；用户可显式选择新 Core 并正常登录
+- **WHEN** 已保存的服务器直连地址在升级后不可达
+- **THEN** CLI 报告选定目标不可达，用户可显式配置受控转发 origin。不会静默探测或使用另一处 Core
+
+#### Scenario: Use the user client endpoint
+- **WHEN** 业务 CLI 未显式指定 --core
+- **THEN** 按环境、可承接的原地址与回环优先级连接，不读取 Desktop 偏好
+
+#### Scenario: Override the Core URL explicitly
+- **WHEN** 显式 --core 与环境或保存配置不同
+- **THEN** 仅本次使用显式目标，不写入其他入口配置
+
+#### Scenario: Reuse the saved endpoint
+- **WHEN** 没有更优先的配置，但旧私有记录存在合法 Core origin
+- **THEN** 可沿用该地址，不发送密码或旧 token
+
+#### Scenario: 退出登录后保留 Desktop 默认配置
+- **WHEN** 用户关闭后重新打开 Desktop，旧凭证文件被移除
+- **THEN** 独立默认地址保持优先，启动不要求旧凭证文件
+
+#### Scenario: 缺失、损坏和被覆盖的配置
+- **WHEN** Desktop 偏好文件缺失、损坏，或已有显式有效地址
+- **THEN** 分别回退缺省、报告错误或使用显式值，未读取的旧配置不会改变选定目标
+
+#### Scenario: 无效高优先级地址
+- **WHEN** 最高优先级地址不是合法 Core origin
+- **THEN** 明确报错，不接入其他 Core 或读取不同目标的任务
+
+#### Scenario: 无历史配置直接使用新 Core
+- **WHEN** 没有任何显式、环境或可用客户端记录
+- **THEN** 直接选择同版受控回环 Core，不依赖浏览器 UI 监听
