@@ -6,7 +6,7 @@ Linux x86-64、rootful Docker Engine 28+、Compose 2.24+。默认只运行统一
 
 使用独立目录 `/var/lib/piwork/examples/single-host/core`。先停止端口冲突的安装，不删除它的数据。
 
-本版固定镜像包含直接访问与网页配置流程。
+本节对应当前固定发行镜像。该版本仍使用账号登录。
 
 ```sh
 docker compose -f docker-compose.yml up --detach --wait --wait-timeout 600 core

@@ -442,9 +442,13 @@ func (a *Application) invalidateRuntimePreparation() {
 }
 
 func (a *Application) ScheduleRuntimeRefresh() error {
-	admin, err := a.Identity.HasEnabledAdministrator(a.ctx)
-	if err != nil {
-		return err
+	admin := a.Store.OwnerID() != ""
+	if !admin {
+		var err error
+		admin, err = a.Identity.HasEnabledAdministrator(a.ctx)
+		if err != nil {
+			return err
+		}
 	}
 	a.Settings.mu.Lock()
 	defer a.Settings.mu.Unlock()

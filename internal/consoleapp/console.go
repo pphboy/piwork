@@ -3,10 +3,10 @@ package consoleapp
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"piwork/internal/bootcsp"
 	"piwork/internal/bootrecovery"
-	"piwork/internal/consoleassets"
 	"piwork/internal/localweb"
 	"strconv"
 	"strings"
@@ -92,7 +92,11 @@ func (c *nativeConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	content, err := consoleassets.FS.ReadFile(path)
+	if c.hosted.LegacyAssets == nil {
+		consoleFailure(w, http.StatusNotFound, "NOT_FOUND")
+		return
+	}
+	content, err := fs.ReadFile(c.hosted.LegacyAssets, path)
 	if err != nil {
 		consoleFailure(w, 404, "CONSOLE_ASSET_UNAVAILABLE")
 		return
@@ -103,7 +107,7 @@ func (c *nativeConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		html = strings.ReplaceAll(html, `src="/browser/`, `src="/admin/browser/`)
 		html = strings.ReplaceAll(html, `src="/piwork-logo.png"`, `src="/admin/piwork-logo.png"`)
 		content = bootrecovery.HTML([]byte(html), r)
-		w.Header().Set("Content-Security-Policy", bootcsp.Policy(w.Header().Get("Content-Security-Policy"), consoleassets.FS))
+		w.Header().Set("Content-Security-Policy", bootcsp.Policy(w.Header().Get("Content-Security-Policy"), c.hosted.LegacyAssets))
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(content)))

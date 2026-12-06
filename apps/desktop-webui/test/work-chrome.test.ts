@@ -17,8 +17,8 @@ test('Work header refuses stale targets and identities', () => {
   assert.ok(menuCommands({ ...context, scope: 'work-header', targetWorkId: 'opened-a' }).length > 0);
 });
 
-test('administration is global, hosted, and permission gated', () => {
-  assert.deepEqual(menuCommands({ ...context, scope: 'global-account' }).map((command: { href: string }) => command.href), ['/admin/setup', '/admin']);
+test('Work menus do not contain installation navigation', () => {
+  assert.deepEqual(menuCommands({ ...context, scope: 'global-account' }), []);
   assert.deepEqual(menuCommands({ ...context, scope: 'global-account', administrator: false }), []);
   assert.deepEqual(menuCommands({ ...context, scope: 'global-account', hosted: false }), []);
 });

@@ -12,6 +12,7 @@
     "test:real-core": "node test/real-core.mjs"
   },
   "devDependencies": {
+    "@piwork/contracts": "0.1.0",
     "@playwright/test": "^1.55.1"
   },
   "dependencies": {

@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"piwork/internal/contracts"
 )
 
 var connectUpgradeLine = regexp.MustCompile(`^GET (/[^ ]*) HTTP/1\.1$`)
@@ -88,7 +90,7 @@ func (p *userProxy) serveConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	for name, values := range headers {
 		lower := strings.ToLower(name)
-		if lower == "host" || strings.HasPrefix(lower, "proxy-") || strings.HasPrefix(lower, "x-piwork-gateway-") {
+		if lower == "host" || lower == "sec-fetch-site" || strings.EqualFold(name, contracts.CoreClientHeader) || strings.HasPrefix(lower, "proxy-") || strings.HasPrefix(lower, "x-piwork-gateway-") {
 			continue
 		}
 		for _, value := range values {
@@ -97,7 +99,7 @@ func (p *userProxy) serveConnect(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if _, err := io.WriteString(upstream, "X-Piwork-Gateway-Token: "+p.api.Token+"\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(upstream, contracts.CoreClientHeader+": "+contracts.CoreClientVersion+"\r\nX-Piwork-Gateway-Token: "+p.api.Token+"\r\n\r\n"); err != nil {
 		return
 	}
 	_ = upstream.SetReadDeadline(time.Now().Add(10 * time.Second))

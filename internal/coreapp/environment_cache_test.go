@@ -242,7 +242,7 @@ func TestCoreCloseRetainsDependenciesUntilSharedCleanupReturns(t *testing.T) {
 func TestEnvironmentPreparationPersistsAcrossCoreRestart(t *testing.T) {
 	ctx := context.Background()
 	archive, id, labels := preparationHelperArchive(t, "agent")
-	socketDir, err := os.MkdirTemp("", "piwork-env-engine-")
+	socketDir, err := os.MkdirTemp("/tmp", "piwork-env-engine-")
 	if err != nil {
 		t.Fatal(err)
 	}

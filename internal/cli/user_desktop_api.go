@@ -167,6 +167,10 @@ func (d *nativeDesktop) revokeToken(coreURL, token string) {
 }
 
 func (d *nativeDesktop) verifyIdentity(ctx context.Context) {
+	if d.private && d.hosted == nil {
+		d.verifyPrivateOwner(ctx)
+		return
+	}
 	d.mu.Lock()
 	record, coreURL, generation := d.identity.credential, d.identity.coreURL, d.identity.generation
 	d.mu.Unlock()
@@ -260,6 +264,10 @@ func (d *nativeDesktop) serveAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if path == "/_desktop/api/bootstrap" || path == "/_desktop/api/browser-access/reset" {
+		desktopError(w, 404, "NOT_FOUND")
+		return
+	}
+	if d.private && (path == "/_desktop/api/login" || path == "/_desktop/api/logout") {
 		desktopError(w, 404, "NOT_FOUND")
 		return
 	}
@@ -434,6 +442,11 @@ func (d *nativeDesktop) switchCore(w http.ResponseWriter, r *http.Request, csrf 
 		return
 	}
 	d.mu.Lock()
+	if d.private && sameCoreOrigin(d.identity.coreURL, coreURL) {
+		d.mu.Unlock()
+		desktopJSON(w, 200, d.view(r.Context(), csrf))
+		return
+	}
 	if d.pendingCleanup != nil {
 		d.mu.Unlock()
 		desktopError(w, 409, "CREDENTIAL_CLEANUP_REQUIRED")
@@ -444,8 +457,10 @@ func (d *nativeDesktop) switchCore(w http.ResponseWriter, r *http.Request, csrf 
 	}
 	d.revokeLocked()
 	d.identity.coreURL = coreURL
-	if saved, err := d.store.Load(); err == nil && saved != nil && sameCoreOrigin(saved.CoreURL, coreURL) {
-		d.identity.credential = saved
+	if !d.private {
+		if saved, err := d.store.Load(); err == nil && saved != nil && sameCoreOrigin(saved.CoreURL, coreURL) {
+			d.identity.credential = saved
+		}
 	}
 	d.mu.Unlock()
 	desktopJSON(w, 200, d.view(r.Context(), csrf))
@@ -464,8 +479,8 @@ func (d *nativeDesktop) status(w http.ResponseWriter, r *http.Request) {
 		}
 		return map[string]any{"available": true, "value": value}
 	}
-	service := map[string]any{"available": false, "reason": "Sign in to check service access"}
-	files := map[string]any{"available": false, "reason": "Sign in to check file access"}
+	service := map[string]any{"available": false, "reason": "Connect to Core to check service access"}
+	files := map[string]any{"available": false, "reason": "Connect to Core to check file access"}
 	if view["state"] == "authenticated" {
 		d.mu.Lock()
 		token := ""
@@ -473,7 +488,7 @@ func (d *nativeDesktop) status(w http.ResponseWriter, r *http.Request) {
 			token = d.identity.credential.Token
 		}
 		d.mu.Unlock()
-		if token != "" {
+		if token != "" || d.private {
 			api, _ := d.client(coreURL, token)
 			var capability struct {
 				Protocols []string `json:"protocols"`

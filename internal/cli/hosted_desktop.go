@@ -17,6 +17,7 @@ type HostedDesktopOptions struct {
 	Origin, SessionID, CSRF, CookieName string
 	StateDirectory, RecordDirectory     string
 	Credential                          client.Credential
+	PrivateInstallation                 bool
 	Transport                           *http.Transport
 }
 
@@ -28,7 +29,9 @@ func NewHostedDesktop(options HostedDesktopOptions) (*HostedDesktop, error) {
 		return nil, errors.New("invalid hosted workbench configuration")
 	}
 	expiry, err := time.Parse(time.RFC3339Nano, options.Credential.ExpiresAt)
-	if err != nil || !expiry.After(time.Now()) || options.Credential.Token == "" {
+	if err != nil || !expiry.After(time.Now()) || options.Credential.User.ID == "" ||
+		(!options.PrivateInstallation && options.Credential.Token == "") ||
+		(options.PrivateInstallation && options.Credential.Token != "") {
 		return nil, errors.New("invalid hosted workbench identity")
 	}
 	port, _ := strconv.Atoi(origin.Port())
@@ -39,7 +42,7 @@ func NewHostedDesktop(options HostedDesktopOptions) (*HostedDesktop, error) {
 		}
 	}
 	record := options.Credential
-	d := &nativeDesktop{port: port, origin: options.Origin, hosted: &options,
+	d := &nativeDesktop{port: port, origin: options.Origin, hosted: &options, private: options.PrivateInstallation,
 		sessions:   map[string]desktopSession{options.SessionID: {id: options.SessionID, csrf: options.CSRF, end: expiry}},
 		fileWrites: map[string]bool{}, serviceEntries: map[string]*desktopServiceEntry{}, serviceGrants: map[string]string{}, serviceConns: map[string]int{},
 		identity: desktopIdentity{coreURL: options.Credential.CoreURL, credential: &record, checked: true}}

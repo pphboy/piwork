@@ -6,7 +6,7 @@ Requires Linux x86-64, rootful Docker Engine 28+ and Compose 2.24+. The default 
 
 Uses its own `/var/lib/piwork/examples/single-host/core` directory. Stop conflicting installations first, preserving their data.
 
-This published image includes direct browser entry and web setup.
+This section applies to the pinned release image, which uses account sign-in.
 
 ```sh
 docker compose -f docker-compose.yml up --detach --wait --wait-timeout 600 core

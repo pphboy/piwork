@@ -182,7 +182,7 @@ Pi package 恢复 SHALL 纳入同一导入 journal 与成功发布事务，不�
 
 上传 SHALL 先认证，再流式落入 owner-only 暂存；完整验证后返回 packageId、digest、size、expiresAt、bindingRequirements；末字段为 V1/V2 共用的只读平台依赖摘要，不得要求客户端据此填写 bindings。已完成 upload 和 export 包 SHALL 从就绪起保留 24 小时；任务或下载持有有效引用时不可回收，其后新请求返回 410 PACKAGE_EXPIRED，不影响已导入 Work 或 Operation 历史。新 transfer SHALL 限定 60 秒无进展超时及 30 分钟总时限；中断上传删除未完成暂存，下载可以从头重试，不承诺 range/resume。上传同 owner/digest 复用现存完整内容，不能允许另一用户仅凭 digest 获得字节。
 
-接口 SHALL 使用 400 表示包/请求不合法或 TARGET_MODEL_UNAVAILABLE/EXTERNAL_MCP_SECRET_UNAVAILABLE，401 表示未认证，403 表示非所有者管理员内容访问被拒，404 表示普通跨所有者或未知资源，409 表示状态/名称/幂等/配额冲突，410 表示本人的已过期包，413 表示限额，503 表示运行依赖或暂存不可用。错误体只包含安全 code/message/field；导入前置条件错误 SHALL 给出具体 code 与可执行处理方向，不得统一映射为 `Work snapshot request cannot be accepted`。接受后的失败通过 Operation 报告，不能在流已开始后插入 JSON。包字节是完整内容通道，不经过普通日志/JSON 脱敏器；控制响应和日志仍禁止输出用户内容和凭证。
+接口 SHALL 使用 400 表示包/请求不合法或 TARGET_MODEL_UNAVAILABLE/EXTERNAL_MCP_SECRET_UNAVAILABLE，401 表示无准入，403 表示有独立身份但无内容权限，404 表示普通跨所有者或未知资源，409 表示状态/名称/幂等/配额冲突，410 表示本人的已过期包，413 表示限额，503 表示运行依赖或暂存不可用。错误体只包含安全 code/message/field；导入前置条件错误 SHALL 给出具体 code 与可执行处理方向，不得统一映射为 `Work snapshot request cannot be accepted`。接受后的失败通过 Operation 报告，不能在流已开始后插入 JSON。包字节是完整内容通道，不经过普通日志/JSON 脱敏器；控制响应和日志仍禁止输出用户内容和凭证。
 
 V1/V2 上传/下载的 Content-Length、X-Piwork-SHA256、package size/digest、snapshot 回执和下载校验 SHALL 均描述实际存储的完整包字节。系统 SHALL 不在传输或下载重试中转码；已有 V1 包及回执保持原身份，新的 V2 包按自身物理摘要使用现有所属用户去重和幂等规则。
 
@@ -198,7 +198,7 @@ V1/V2 上传/下载的 Content-Length、X-Piwork-SHA256、package size/digest、
 
 #### Scenario: Disabled user during observation
 - **WHEN** 任务已接受后调用者凭证失效
-- **THEN** 后续读取重新鉴权，任务不因观察失败而重提；重新登录后仍按所属用户访问原结果
+- **THEN** 后续读取重新鉴权，任务不因观察失败而重提；经同一私有入口恢复后仍按安装所有者访问原结果
 
 #### Scenario: Expire the original Work upload
 - **WHEN** 完整 import 成功后原 .work upload 过期
@@ -343,6 +343,7 @@ HTTP 下载响应 SHALL 提供能正确表示中文等 Unicode 名称的附件�
 #### Scenario: 重新下载原快照
 - **WHEN** 用户在保留期内重新下载原快照，包括源 Work 已删除的情况
 - **THEN** 建议名称保持一致，返回原快照字节和 digest，不重新 Export
+
 ### Requirement: 压缩导出沿用快照事务和恢复边界
 
 **Identifier:** WSNAP-COMPRESSION-001

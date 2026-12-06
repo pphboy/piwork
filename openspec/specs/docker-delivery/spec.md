@@ -15,7 +15,7 @@
 新空数据路径 SHALL 可由默认启动挂载自动创建，并由现有安全初始化设定私有权限，不要求用户先执行 mkdir。Core SHALL 保留私有目录/文件权限和单实例锁；新安装默认以 UID 0 创建独占数据目录，已有数据须匹配其所有者及 socket 访问权限，禁止无条件改变已有文件所有者或放宽校验。缺失 socket 不得被 Compose 自动建成目录。原生 CLI 不需要 Docker socket、Core 数据或 Work 私有卷。默认统一程序所需业务配置由默认值/显式参数及页面提供，不以模型 env 作为挂载正确性的前提。
 
 #### Scenario: Core 启动一个 Work
-- **WHEN** 登录用户创建 Work，Core 需要创建 Agent 和只读配置挂载
+- **WHEN** 安装所有者创建 Work，Core 需要创建 Agent 和只读配置挂载
 - **THEN** 宿主 Engine 找到相同绝对路径的配置，Core 自动管理网络和 Work 卷，CLI 无需访问 Engine
 
 #### Scenario: 不同绝对路径或 socket 不可用
@@ -34,11 +34,11 @@ Core 停止、重建和 down 的默认说明 SHALL 保留 Core 目录及 Core �
 
 Core 正常关闭成功 SHALL 以本安装全部受管 Work 运行容器已停止为前提，不要求 Work 在 Core 退出期间继续运行。某 Work 关闭失败仍须尝试其他 Work，无法确认停止时按既有非零退出及恢复诊断契约处理；异常退出不能记为已确认正常关闭。默认独立入口、Core Compose 和单机部署示例 SHALL 给予 Core 60 秒关闭窗口。CLI 的启动、退出和重进 SHALL 不创建、启动、停止或重建 Core；此约束在单机部署示例中同样成立。
 
-升级 SHALL 固定新的发行身份并保留旧镜像引用、对应 Compose 文件及发行清单。升级前 SHALL 检查数据格式与迁移规则，初始化 env 不覆盖持久管理员/模型，默认配置修改使用统一管理页或既有受保护管理 API。回退 SHALL 仅在格式兼容时恢复旧镜像；不兼容时恢复一致性确认的 Core 数据和匹配 Work 卷。.work 导出/import 是产生新 Work 的 Work 级迁移，不能称为保留原 ID 的安装回滚。
+升级 SHALL 固定新的发行身份并保留旧镜像引用、对应 Compose 文件及发行清单。升级前 SHALL 检查数据格式与迁移规则，旧账号 env 退役，持久所有者和模型按归属升级保留，默认配置修改使用统一管理页或既有受保护管理 API。回退 SHALL 仅在格式兼容时恢复旧镜像；不兼容时恢复一致性确认的 Core 数据和匹配 Work 卷。.work 导出/import 是产生新 Work 的 Work 级迁移，不能称为保留原 ID 的安装回滚。
 
 #### Scenario: Core 重建后恢复
 - **WHEN** 用户保留数据目录和匹配运行卷，用原默认入口重建 Core
-- **THEN** 原用户和 Work/Operation/Session/Run 标识及持久配置保留，不因合法初始化 env 改变而重置密码或模型
+- **THEN** 持久所有者和 Work/Operation/Session/Run 标识及已有模型配置保留
 
 #### Scenario: 只备份 Core 数据或旧镜像
 - **WHEN** Work 卷丢失，用户只持有 Core SQLite 或旧镜像
@@ -52,33 +52,29 @@ Core 正常关闭成功 SHALL 以本安装全部受管 Work 运行容器已停�
 
 **Identifier:** DOCKER-DELIVERY-009
 
-新候选 SHALL 使用实际统一镜像、独立空安装及无本版依赖缓存的 Linux Engine，分别验证默认 Docker run 和可选 Compose 的零业务 env 网页安装；每种方式均须网页创建首管理员、保存模型/runtime、准备依赖、创建 Work 并取得首条真实模型回复。测试/自动部署的 ADMIN env 路径另行验证；Compose 加 ADMIN env 的通过记录不能代替 Compose 零 env 记录，Docker run 的零 env 记录也不能代替 Compose。
+新候选 SHALL 以实际统一镜像及隔离的空 Linux 安装分别验收默认 Docker run 和 Compose 的零业务 env 流程。已获准浏览器在 Desktop 配置模型并绑定 Runtime，经真实依赖准备创建 Work 并取得模型回复；继续验证 Service 路径、应用认证、响应 Cookie 分区、SSE/WebSocket、Files、Work 配置/Apply、包、Stop/Export/Inspect/Import/Start 与重启。合成秘密不得进入材料或证据。
 
-必做网络验收 SHALL 采用 `0.0.0.0` 通配监听，再从另一电脑或独立客户端网络命名空间通过服务器实际非回环 IP 完成上述流程和规定功能；基础默认路径不预填 `--public-origin`，可使用局域网或隔离网络，无需公网地址或公网连通性实测。多网卡实际 IPv4 与本机入口按 core-service-startup 验证，Host/Origin/CSRF 保持，托管 Service 使用明确的同源信任边界。IPv6 URL/来源保留单元/契约检查，实际 IPv6 网络不作为本变更完成前提。
+本变更的远程客户端验收 SHALL 使用 Linux 浏览器和原生 CLI。Windows 客户端与 MicroVM 宿主转发各自随对应交付验证。
 
-引导页、Runtime 管理页和旧 `/runtime` 深链接 SHALL 均无需也不能输入 Agent 镜像；验收核对已保存 runtime 的引用与实际服务端制品内嵌的发行默认一致。镜像准备失败的验收使用隔离 Engine/registry 故障夹具，不以给产品增加镜像覆盖入口来制造或修复故障。
+#### Scenario: Core 与 UI 分别验证
+- **WHEN** 远程客户端仅获准使用 UI 受控转发，CLI/operator 各自经受控 Core 入口，且未获授权的 LAN 客户端同时尝试直连
+- **THEN** 合法浏览器完成 Work、文件和 Service 流程，无直连 Core 或容器。CLI/operator 分别通过原职责入口，非回环直连两个端口皆不可用
 
-完整验收 SHALL 覆盖两个用户/浏览器的平台身份隔离、多个 Service 同名响应 Cookie 分区、带 Service 前缀的资源/页面/API、受支持的应用认证、SSE/WebSocket、独立窗口、Files 条件写入、配置 Save/Apply、包、Stop/Export/Inspect/Import/Start、注销/撤销与服务器正常关闭重启恢复。document.cookie/Cookie Store 兼容与脚本写入 Cookie 跨 Service 串用按 BSA-003/BSA-004 记录为首版已确认限制，保留复现结果且不作为一键启动阻塞；不能将历史失败改写为通过。应用存活、编译、fixture 回复、HttpOnly 单例登录或同机 localhost 成功不得替代完整远程证据；支持范围内未通过项保持失败/未执行，不能追加 DNS 前提或放宽 Core 所有者鉴权与响应 Cookie 分区要求。
-
-候选 SHALL 核对源码/二进制/两套 UI/依赖/镜像/协议/Compose/官网材料身份。真实模型、真实浏览器、Windows 浏览器及原生 CLI 平台证据分别标记，不由 Linux 或模拟结果推断其他平台。缺 Windows 浏览器实机时不能声称对应验证完成，也不能因此将 Windows Core 加入范围。
-
-本地验证不授权推送；获明确发行授权后另验匿名读取、远端 digest 和全部依赖身份，不改写旧候选/历史证据。
-
-网络验收 SHALL 明确区分两条路径：浏览器网络只放行 ControlPlane 17891、禁止直连 Core/旧端口池时完成完整网页流程；CLI/operator API 使用 Core 17871 完成对应真实用户/管理请求。单纯改变端口常量或编译通过不能证明双服务边界，须有实际网络调用及两个 listener 的启动/失败/关闭证据。
-
-默认 Web base、模板和脑包路径契约变化 SHALL 使用同一实际候选验证：多个 Service 并发、深层刷新、自定义资源/API、应用 Cookie/Authorization、SSE/WebSocket、反馈、自动更新与 Stop/Export/Inspect/Import/Start。旧根路径应用限制明确，不自动迁移源码/镜像，不用旧独立 origin 的成功记录代替新同源前缀验收。
+#### Scenario: 单所有者升级和拒绝其他归属
+- **WHEN** 实际镜像以隔离存储升级已配置的单所有者安装，与含另一主体私有资源的旧库分别验证
+- **THEN** 前者显示原 Work、历史及任务，无需重新配置模型。后者在开放业务前拒绝且原数据、WAL 及受管资源完整
 
 #### Scenario: 两种默认入口均完成终端闭环
-- **WHEN** 实际候选分别以 Docker run 和 Compose 在独立空 Linux 安装零业务 env 启动，监听通配地址，另一电脑或独立客户端网络通过实际 IP 访问
-- **THEN** 两种方式各自完成网页创建管理员至首条真实模型回复和规定功能，分别记录状态/对象/发行默认 Agent 引用及隔离证据，不依赖公网、本机 CLI、域名或缓存
+- **WHEN** 实际候选分别用 Docker run 与 Compose 在独立空 Linux 安装启动
+- **THEN** 分别经 Desktop 配置模型、准备实际依赖并得到首条真实模型回复，按各自制品记录证据
 
 #### Scenario: Compose 的 ADMIN 路径不能替代零 env 验收
-- **WHEN** 已有 Compose 使用 ADMIN env 的成功记录，但没有 Compose 零业务 env、网页创建首管理员的独立记录
-- **THEN** Compose 零 env 安装仍标记未完成，对应任务保持待完成，补齐实际候选完整初始化证据后才可通过
+- **WHEN** 只有旧 ADMIN 环境或单独 Docker run 验收记录
+- **THEN** Compose 的免登录零 env 路径仍待验收
 
 #### Scenario: ADMIN env 和升级
-- **WHEN** 候选分别在空安装使用可选 ADMIN env，以及复用已有安装重建
-- **THEN** 前者只创建管理员，后者保留账号、模型、Work 身份和数据，不受初始化值改变影响
+- **WHEN** 空安装与已有安装带旧 ADMIN env 启动
+- **THEN** 旧值不参与初始化。空安装仅需模型配置，已有模型、Runtime 和可接收归属不被覆盖
 
 #### Scenario: 缺少 Windows 或模型实际调用
 - **WHEN** 只有编译/fixture/首页/单一应用结果，或支持范围内的响应 Cookie 分区、远程端口、真实模型、关闭恢复未通过
@@ -89,24 +85,20 @@ Core 正常关闭成功 SHALL 以本安装全部受管 Work 运行容器已停�
 - **THEN** 首次推送前完整预检，随后核对匿名读取及真实远端 digest，再生成正式材料
 
 #### Scenario: 两种客户端平台均通过
-- **WHEN** 同一候选的 Linux/Windows 远程浏览器与保留 CLI 分别取得相应真实证据
-- **THEN** 只声明实际验证的客户端支持，不由浏览器或交叉编译推断 Windows Core
-
-#### Scenario: 默认终端路径与 Core Demo 均可用
-- **WHEN** 维护统一网页默认安装、可选 Compose 与Linux 原生 CLI/Core Demo
-- **THEN** 默认验证远程完整网页，仍交付的高级路径按各自版本/身份验证，不成为默认前置
-
-#### Scenario: 候选无法通过既有发行门禁
-- **WHEN** 源码、二进制、两套 UI、镜像或材料不一致，或无法确认关闭
-- **THEN** 阻止候选通过，保留安全诊断，不重提业务操作、不伪造证据或自动推送
-
-#### Scenario: Core 与 UI 分别验证
-- **WHEN** 相同候选的浏览器通过 17891 完成使用，CLI 通过 17871 执行业务，operator API 通过 17871 执行管理
-- **THEN** 各自使用正确身份和实际 HTTP 链路，浏览器没有 Core 请求，CLI 无需 ControlPlane；仍只有一个持久 Core 所有者
+- **WHEN** 独立于本变更的发行范围另含客户端平台，该发行已取得对应远程访问实测证据
+- **THEN** 该发行按实际验证的平台与入口声明支持范围
 
 #### Scenario: 官方应用导入后仍支持前缀
 - **WHEN** 本版模板应用完整导出、导入为新 Work 并显式启动
 - **THEN** 新身份前缀下的资源、业务和 WebSocket 实际可用，原数据和固定镜像保持，不手改包内 URL
+
+#### Scenario: 默认终端路径与 Core Demo 均可用
+- **WHEN** 维护默认网页和可选 Compose，以及独立 Linux CLI 的部署说明
+- **THEN** 按各自实际私有入口和制品版本验证，浏览器默认流程没有 CLI 前置步骤
+
+#### Scenario: 候选无法通过既有发行门禁
+- **WHEN** 源码、二进制、Desktop 内嵌资源、镜像或材料不一致，或无法验证关闭
+- **THEN** 阻止候选通过，保留安全诊断和实际未测范围
 
 ### Requirement: README 提供精简项目介绍与文档入口
 
@@ -118,9 +110,9 @@ README.md/README.zh-CN.md SHALL 保持顶部互链、章节、产品含义、平
 
 根 README 顶部 SHALL 包含最新 GitHub Release（包括 Preview）、Apache-2.0、Stars 和 Linux 服务端四类徽章，使用真实仓库信息、准确替代文本及有效点击目标。版本徽章 SHALL 能展示仅有预发行版本的项目，不能以只查正式版的入口错误显示无版本；Linux 徽章 SHALL 清楚表示服务端部署平台，不将浏览器或实验性客户端能力表述为 Windows Core 支持。徽章图片不可用时，产品说明与导航 SHALL 仍可阅读和使用。本要求不创建 Git tag、不修改仓库 Topics，也不展示没有实际来源的 CI 状态或支持承诺。
 
-根 README 链接的官网 Quick Start SHALL 只引导已发布桌面一键启动版：下载对应 Windows/Linux GUI 包、启动 Piwork、完成首次管理员与模型设置、进入 Work。平台选择仅区分同一种启动路径的资源，不在默认路径提供 Docker、Compose、CLI 或源码构建选项。版本、系统要求与教程 SHALL 对应实际发布制品，不把桌面启动器版本等同于内含 Core 版本。双语部署手册及官网安装页 SHALL 继续提供 Linux 统一服务端的一条完整 Docker run 命令，随后打开服务器 IP 完成网页引导；Agent 镜像随版本自动使用，无需业务 env、手填镜像或额外授权链接。
+根 README 链接的官网 Quick Start SHALL 只引导已发布桌面一键启动版：下载对应 Windows/Linux GUI 包、启动 Piwork、完成首次模型设置、进入 Work。平台选择仅区分同一种启动路径的资源，不在默认路径提供 Docker、Compose、CLI 或源码构建选项。版本、系统要求与教程 SHALL 对应实际发布制品，不把桌面启动器版本等同于内含 Core 版本。双语部署手册及官网安装页 SHALL 提供与对应发行匹配的 Linux Docker run 命令；私有安装启动后通过本机回环或部署者授权的转发完成网页引导。Agent 镜像随版本自动使用，无需业务 env 或手填镜像。
 
-详细使用材料 SHALL 明确 IP 模式首版依赖脚本读写 Cookie 的应用可能不兼容，脚本自行写入 Cookie 不保证跨 Service 隔离；响应 Cookie 在服务端分区。该限制不新增 DNS/客户端代理步骤，也不阻塞默认网页初始化，不以“完整工作台”宣称所有网页应用透明兼容。
+详细使用材料 SHALL 明确托管 Service 中依赖脚本读写 Cookie 的应用可能不兼容，脚本自行写入 Cookie 不保证跨 Service 隔离；响应 Cookie 在服务端分区。该限制不新增 DNS/客户端代理步骤，也不阻塞默认网页初始化，不以“完整工作台”宣称所有网页应用透明兼容。
 
 详细入口命令 SHALL 使用实际已发布固定镜像、Linux host 网络、同机 socket、同绝对路径持久数据及 60 秒关闭窗口。Compose 作为可选统一服务端方式，单机示例为可选高级入口；不得由初始化期间 /readyz 失败阻止网页打开。Linux Core、原生 CLI/Desktop 及跨平台浏览器说明 SHALL 继续在部署手册或官网的相应高级入口可取得。
 
@@ -160,7 +152,7 @@ README.md/README.zh-CN.md SHALL 保持顶部互链、章节、产品含义、平
 
 #### Scenario: 只使用已有 Core
 - **WHEN** 用户已有可达且已配置的 Core，按高级入口只执行 CLI 独立启动命令
-- **THEN** 无需下载 Core Compose、启动本地 Core 或提供管理员/模型初始化变量，即可按用户身份登录和使用；CLI 退出不影响 Core 或 Work
+- **THEN** 无需下载 Core Compose、启动本地 Core 或提供账号初始化变量，即可经受控入口连接和使用；CLI 退出不影响 Core 或 Work
 
 ### Requirement: 可选 Core Compose Demo 与默认材料同步维护
 
@@ -174,7 +166,7 @@ README.md/README.zh-CN.md SHALL 保持顶部互链、章节、产品含义、平
 
 不同启动方式切换 SHALL 先正常停止原实例并复用所属安装路径；单机示例继续使用独立数据路径，不能自动停止冲突安装或扫描接管其他数据。材料检查失败 SHALL 阻止候选通过。
 
-当前详细材料 SHALL 同步新端口职责、Core 默认通配 HTTP 与外部原生客户端连接、托管 Service 路径及前缀/同源边界。默认 Docker/Compose liveness SHALL 检查 ControlPlane 17891；CLI readiness SHALL 直连 Core 17871。当前材料不得残留要求 7171 合并入口、--service-ports 或 17891–17954 入口池的步骤，也不能将独立 CLI 的 Host/PAC 功能描述成托管兼容回退。
+当前详细材料 SHALL 同步新端口职责、Core 默认回环 HTTP 与受控远程连接方式、托管 Service 路径及前缀/同源边界。默认 Docker/Compose liveness SHALL 检查 ControlPlane 17891；CLI readiness SHALL 直连 Core 17871。当前材料不得残留要求 7171 合并入口、--service-ports 或 17891–17954 入口池的步骤，也不能将独立 CLI 的 Host/PAC 功能描述成托管兼容回退。
 
 材料检查 SHALL 覆盖监听、Core 客户端默认值、探针、Compose/单机模板和两套 UI/镜像资源身份。旧已发布版本及其历史材料保留真实身份；新端口材料在发行前须标明本地候选，不能把新使用步骤配给仍不支持的旧发布镜像。官网当前生成源及隔离预览同步，不把本地维护当作外部部署授权。
 
@@ -288,11 +280,11 @@ Core 镜像 SHALL 遵守三参数及 HTTP 双端口契约，不提供旧 7171 �
 
 Core Docker SHALL 仅在本机 Linux Docker Engine 运行，沿用 linux/amd64、Engine 28+ 基线；Docker run 不要求 Compose，可选 Compose 要求 v2.24+。Core 与原生 CLI 的当前发行均为 Linux Only，不生成 Windows/macOS 程序或 CLI 容器镜像。
 
-本机或远程浏览器 SHALL 可直接访问 Core UI，包括 Windows 浏览器；该能力不等于支持对应系统原生 Core/CLI，不要求客户端 Docker、WSL、代理或域名。
+本机浏览器通过回环访问 Core UI，远程浏览器通过部署者授权的 UI 转发访问。远程链路的客户端支持按实测范围声明，浏览器使用无需在客户端安装 Core、CLI、Docker 或 WSL。
 
 #### Scenario: Windows 浏览器访问
-- **WHEN** Windows 用户打开 Linux Core 的实际 IP
-- **THEN** 正常登录并使用网页，无客户端 Docker/CLI 前置条件
+- **WHEN** Windows 用户经部署者授权的转发打开 Linux Core 的 UI
+- **THEN** 直接使用 Desktop 网页，无客户端 Docker/CLI 前置条件
 
 #### Scenario: Linux 不安装 Compose
 - **WHEN** Linux 已有受支持 Engine 而无 Compose
@@ -306,14 +298,14 @@ Core Docker SHALL 仅在本机 Linux Docker Engine 运行，沿用 linux/amd64�
 
 **Identifier:** DOCKER-DELIVERY-004
 
-Core Docker SHALL 使用 Linux host 网络和同机 Engine Unix socket，Core 访问受管 Work 私网，用户 Service 不发布宿主端口。UI 默认 0.0.0.0:17891，Core API 默认 0.0.0.0:17871，均为 HTTP；仅通过 --ui-port/--core-port 改端口。ControlPlane 后端访问 loopback Core，浏览器只通过 UI 使用工作台、管理、文件、事件及 /services/<workId>/<serviceId>/<port>/。远程原生 CLI 直接访问 Core，不需要 --core-listen 或 ControlPlane 代理。
+Core Docker SHALL 使用 Linux host 网络和同机 Engine Unix socket，Core 访问受管 Work 私网，用户 Service 不发布宿主端口。UI 默认 127.0.0.1:17891，Core API 默认 127.0.0.1:17871，均为 HTTP；仅通过 --ui-port/--core-port 改端口。ControlPlane 后端访问 loopback Core，浏览器只通过 UI 使用工作台、管理、文件、事件及 /services/<workId>/<serviceId>/<port>/。远程原生 CLI 直接访问 Core，不需要 --core-listen 或 ControlPlane 代理。
 
 Agent WorkServices 7172 SHALL 保留容器可达性及原 mTLS 安装/Work/代次/角色校验，不用 HTTP 端口替代，不增加用户 RPC 参数。部署材料明确两个 HTTP 端口和内部 RPC 的职责，不声称系统只有一个 listener。
 
 主站与 Service URL SHALL 使用本次已验证的 HTTP UI origin，按 core-service-startup 校验本机地址、Host/Origin/CSRF，不信任任意 Forwarded，不提供内置 HTTPS/public-origin 配置。Service 继续遵守路径前缀、响应 Cookie 分区和脚本 Cookie 限制。此调整不改变外部模型/MCP 的网络准入或原生 CLI 通用 HTTP(S)/CA 处理。
 
 #### Scenario: 浏览器只访问 UI
-- **WHEN** 另一网络客户端仅能访问 UI 端口，通过实际服务器 IP 使用网页
+- **WHEN** 另一网络客户端仅获准 UI 转发，通过受控回环 origin 使用网页
 - **THEN** 工作台和支持前缀的 Service 可用，浏览器不请求 Core/RPC，用户容器无宿主端口直出
 
 #### Scenario: 外部 Linux CLI
@@ -332,31 +324,27 @@ Agent WorkServices 7172 SHALL 保留容器可达性及原 mTLS 安装/Work/代�
 
 **Identifier:** DOCKER-DELIVERY-006
 
-双语发行材料 SHALL 给出统一程序和 Docker 默认网页流程、普通访问地址的取得及直接创建/登录路径、初始化、状态/日志、正常关闭、重建、升级/回退及数据保留命令。默认流程零必填业务环境变量；PIWORK_ADMIN_ACCOUNT/PIWORK_ADMIN_PASSWORD 只在测试/自动部署的可选说明出现，成对创建首管理员并遵守原密码规则，不作为持续密码来源。
-
-模型连接、Key 和 CoreRuntime SHALL 通过网页配置，不再要求 PIWORK_MODEL_PROVIDER/MODEL/MODEL_ID/API_KEY/MODEL_API_KEY/MODEL_BASE_URL 或镜像 env。说明 SHALL 区分代码构建所用变量、独立 CLI/系统环境与被移除的服务端业务初始化输入，不误删用户 Service 环境。
-
-命令 SHALL 完整可复制，说明执行位置、固定发行身份、socket/同路径数据挂载、主站及 Service listener 网络条件、60 秒关闭预算和空安装直接创建管理员的方式。Linux 原生 CLI 使用材料保留用户身份边界；当前文档删除旧 operator 命令、CLI 容器/文件交换、独立 Console 及其他原生平台步骤，历史已发布记录单独保留其身份；密码不放命令参数，真实秘密不进入静态材料或验收输出；默认步骤不再取得、轮换或校验设置链接，不要求 setup link 命令。
+双语安装材料 SHALL 说明实际 Docker run、Core-only Compose、单机示例、Core 与 CLI 端口、零业务 env、首设模型、私有接入、服务路径、关闭、升级与回退。说明本机回环及已授权远程转发分别适用的环境，提供可复制命令。官网生成内容、模板、打包与校验材料同步，发布身份按原证据保留。
 
 #### Scenario: 新用户按文档操作
-- **WHEN** 用户只执行默认 Docker 命令并在本机或远程浏览器打开服务器普通 IP 地址
-- **THEN** 可以创建管理员和配置模型/runtime，无设置链接/浏览器 Access、安装包、env 编辑、CLI 登录或第二入口容器前置步骤
+- **WHEN** 用户按当前材料启动隔离安装，并经本机或受控转发打开 Desktop
+- **THEN** 直接配置模型。材料中的端口、配置、关闭、升级与回退均与制品一致，未引导创建账号或配置旧 env
 
 #### Scenario: 测试可选 ADMIN env
-- **WHEN** 测试者成对传入有效 ADMIN 值
-- **THEN** 只初始化持久管理员，模型仍走网页，重启不覆盖已有账号，普通教程不因此要求 env
+- **WHEN** 维护者验证带旧 ADMIN env 的升级或空库启动
+- **THEN** 不创建用户，文档的默认和测试流程均不要求管理员环境变量
 
 #### Scenario: 秘密包含特殊字符
-- **WHEN** 测试 ADMIN 值包含特殊字符，或只提供一项/非法值
-- **THEN** 合法值按原字面传递，非法值安全拒绝，不执行 shell 内容、不回显秘密
+- **WHEN** 用含特殊字符的合成 Key 验证网页配置
+- **THEN** 按字段提交和安全回显规则处理，用户材料不携带秘密
 
 #### Scenario: 原生客户端连接已有 Core
-- **WHEN** 用户按 Linux 原生 CLI 说明连接已有服务器
-- **THEN** 可默认进入 Desktop 或执行业务命令，无 Core 启停、operator 初始化或 CLI Docker 步骤
+- **WHEN** Linux 用户按材料连接现有 Core
+- **THEN** 通过合法回环或受控转发使用 CLI 和 Desktop，不要求账号、operator 初始化或 CLI 镜像
 
 #### Scenario: 必填值不合法
-- **WHEN** 测试者选择可选 ADMIN 初始化但只提供一项、空或非法值
-- **THEN** 安全拒绝且不输出值；默认网页安装不存在模型必填 env 或旧模型 env 校验
+- **WHEN** 示例中明确使用无效端口或模型缺少必填字段
+- **THEN** 实际入口给出可理解的字段/用法错误，不回显秘密
 
 ### Requirement: Linux 原生 CLI 独立于容器交付
 

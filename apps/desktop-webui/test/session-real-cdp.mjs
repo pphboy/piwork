@@ -59,11 +59,7 @@ try {
   };
   await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
   await call('Page.navigate', { url: origin }, sessionId);
-  await wait("!!document.querySelector('.works-page') || !!document.querySelector('#auth-account')", 'Desktop session');
-  if (await evaluate("!!document.querySelector('#auth-account')")) {
-    await evaluate("document.querySelector('#auth-account').value='admin';document.querySelector('#auth-account').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#auth-password').value='development-fixture-pass';document.querySelector('[data-action=\"sign-in\"]').click()");
-    await wait("!!document.querySelector('.works-page')", 'Desktop signed in');
-  }
+  await wait("!!document.querySelector('.works-page')", 'Desktop session');
   await evaluate(`location.hash=${JSON.stringify('/work/' + workId)}`);
   await wait("!!document.querySelector('[data-action=\"sessions\"]')", 'Work chat');
   await evaluate("document.querySelector('[data-action=\"sessions\"]').click()");

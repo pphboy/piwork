@@ -44,8 +44,12 @@ build-cli:
 	node scripts/build-cli.mjs
 
 webui-assets:
-	npm run clean -w @piwork/desktop-webui -w @piwork/console-webui
-	npm run build -w @piwork/desktop-webui -w @piwork/console-webui
+	npm run clean -w @piwork/desktop-webui
+	npm run build -w @piwork/desktop-webui
+
+.PHONY: legacy-webui-fixtures
+legacy-webui-fixtures:
+	npm run build -w @piwork/console-webui
 
 build: harness-fixtures webui-assets
 	$(MAKE) build-go
@@ -65,12 +69,13 @@ test-go:
 	# Generated bundles and local verification files in dist are not source packages.
 	go test -mod=readonly ./cmd/... ./internal/... ./scripts/...
 
-test: build test-go check-maintenance
+test: build test-go check-maintenance legacy-webui-fixtures
 	node --test scripts/*.test.mjs
 	node --test apps/ui-shared/*.test.mjs
 	npm run test:unit -w @piwork/console-webui
 	npm run test:unit -w @piwork/contracts -w @piwork/pi-package -w @piwork/work-store -w @piwork/pi-adapter -w @piwork/agentd
 	npm run typecheck -w @piwork/desktop-webui -w @piwork/console-webui
+	node apps/desktop-webui/test/private-entry.mjs
 
 harness-fixtures:
 	npm run clean -w @piwork/contracts -w @piwork/pi-package -w @piwork/work-store -w @piwork/pi-adapter -w @piwork/agentd
@@ -98,7 +103,7 @@ native-history4-web-base-fixture:
 test-integration-go:
 	node scripts/run-core-integration.mjs --jobs "$(TEST_JOBS)"
 
-test-integration: test-integration-go
+test-integration: test-integration-go legacy-webui-fixtures
 	npm run test:browser -w @piwork/desktop-webui
 	npm run test:real-core -w @piwork/desktop-webui
 	npm run test:browser -w @piwork/console-webui

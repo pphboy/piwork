@@ -12,7 +12,7 @@ This release runs application Services without a Piwork memory cap or Service me
 
 Use Linux x86-64 and rootful Docker Engine 28+. One container serves the workbench, administration and first-time setup, with no environment variables or client CLI required:
 
-This published image includes direct browser entry and web setup.
+This section applies to the pinned release image, which uses account sign-in.
 
 ```sh
 docker run --detach --init \
@@ -53,7 +53,15 @@ Core includes administration, the workbench and first-time setup. Its only start
 ./dist/go/piwork-core --ui-port 17991 --core-port 17971 --data-dir /var/lib/piwork/custom/core
 ```
 
-Choose one startup command. Open the printed HTTP URL, create the administrator, then configure models and runtime in Admin Quick setup. On a headless server, open that address manually. Ctrl+C stops this installation’s managed Works while preserving data, history and desired state; restart with the same data path.
+Open `http://127.0.0.1:17891`. Configured installations open Works directly. On first use, configure or select a model in Desktop and choose **Save and continue**. Core binds the runtime and prepares dependencies. Model Test is optional and saving does not call the model. Use **··· → Settings** on the Works page to manage models, runtime, the library and new Work defaults.
+
+UI defaults to `127.0.0.1:17891` and Core to `127.0.0.1:17871` for a single-owner host or private VM. Remote access requires operator-authorized forwarding. Loopback alone cannot distinguish users of a shared host. Browsers only connect to UI for files, events, and `/services/<workId>/<serviceId>/<port>/`. The backend connects to Core over loopback. Host, Origin and CSRF are validated at the browser entry. The internal Agent uses mTLS on 7172, and user Services publish no host ports.
+
+For remote use, establish forwarding through an authorized SSH account. Browser-only clients can omit the Core API forwarding. Ctrl+C stops the managed Works for this installation while preserving data, history and desired state.
+
+```sh
+ssh -N -L 17891:127.0.0.1:17891 -L 17871:127.0.0.1:17871 USER@SERVER
+```
 
 The Linux native client starts Desktop by default and connects to an existing Core. Select another Desktop port when the local Core UI already uses 17891. The client requires no Docker and does not start or stop Core.
 
@@ -61,7 +69,7 @@ The Linux native client starts Desktop by default and connects to an existing Co
 ./dist/go/piwork-cli --core http://127.0.0.1:17871 desktop --port 17901 --no-open
 ```
 
-Open `http://desktop.localhost:17901/` locally. Desktop shares user credentials with terminal commands but has its own default Core preference. Business commands select --core, PIWORK_CORE_URL, saved credentials, then the local default. Closing the browser or CLI does not stop Works. Windows browsers can also access the Linux Core UI.
+Open `http://desktop.localhost:17901/` locally. Desktop has an independent default Core preference. The business CLI uses --core, PIWORK_CORE_URL, a supported saved address, then the local default. Closing the browser or CLI leaves Works running.
 
 <!-- native-quickstart:end -->
 

@@ -126,7 +126,7 @@ func (s *Server) serveAuthentication(w http.ResponseWriter, r *http.Request) boo
 }
 
 func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, ss *session) {
-	status, err := s.api("").ControlStatus(r.Context())
+	status, err := s.installationStatus(r.Context())
 	if err != nil {
 		sendError(w, err)
 		return
@@ -134,6 +134,9 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, ss *sessio
 	next := "/"
 	if ss.credential.User.Role == "admin" && !status.Checks.RuntimeConfigured {
 		next = "/admin/setup"
+		if s.options.PrivateInstallation {
+			next = "/#/core/setup"
+		}
 	}
 	webJSON(w, 200, map[string]any{"authenticated": true, "state": "authenticated", "mode": "hosted", "user": ss.credential.User,
 		"expiresAt": ss.credential.ExpiresAt, "csrf": ss.csrf, "csrfToken": ss.csrf, "generation": 1, "coreUrl": s.options.CoreURL, "next": next})
@@ -209,13 +212,27 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		webError(w, 401, "AUTHENTICATION_FAILED")
 		return
 	}
+	ss, err := s.openBrowserContext(r, record)
+	if err != nil {
+		_ = s.api(record.Token).Logout(r.Context())
+		sendError(w, err)
+		return
+	}
+	s.setCookie(w, s.challengeCookie, "", -1)
+	s.setBrowserCookie(w, ss)
+	s.writeSession(w, r, ss)
+}
+
+func (s *Server) setBrowserCookie(w http.ResponseWriter, ss *session) {
+	s.setCookie(w, s.cookie, ss.id, int(time.Until(ss.expires).Seconds()))
+}
+
+func (s *Server) openBrowserContext(r *http.Request, record client.Credential) (*session, error) {
 	sessionID, secretErr := localweb.Secret()
 	csrf, csrfErr := localweb.Secret()
 	expiry, expiryErr := time.Parse(time.RFC3339Nano, record.ExpiresAt)
 	if secretErr != nil || csrfErr != nil || expiryErr != nil || !expiry.After(time.Now()) {
-		_ = s.api(record.Token).Logout(r.Context())
-		webError(w, 503, "CONSOLE_SESSION_UNAVAILABLE")
-		return
+		return nil, contracts.NewError("CONSOLE_SESSION_UNAVAILABLE", "")
 	}
 	stateDirectory := filepath.Join(s.options.DataDirectory, "runtime", "browser-sessions", sessionID)
 	userHash := sha256.Sum256([]byte(record.User.ID))
@@ -223,45 +240,42 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	for _, directory := range []string{stateDirectory, recordDirectory} {
 		private, err := clientfs.OpenPrivateDirectory(directory, true)
 		if err != nil {
-			_ = s.api(record.Token).Logout(r.Context())
 			_ = os.RemoveAll(stateDirectory)
-			webError(w, 503, "BROWSER_STORAGE_UNAVAILABLE")
-			return
+			return nil, contracts.NewError("BROWSER_STORAGE_UNAVAILABLE", "")
 		}
 		_ = private.Close()
 	}
 	desktop, err := cli.NewHostedDesktop(cli.HostedDesktopOptions{Origin: s.requestOrigin(r), SessionID: sessionID, CSRF: csrf, CookieName: s.cookie,
-		StateDirectory: stateDirectory, RecordDirectory: recordDirectory, Credential: record, Transport: s.transport})
+		StateDirectory: stateDirectory, RecordDirectory: recordDirectory, Credential: record, PrivateInstallation: s.options.PrivateInstallation, Transport: s.transport})
 	if err != nil {
-		_ = s.api(record.Token).Logout(r.Context())
 		_ = os.RemoveAll(stateDirectory)
-		webError(w, 503, "BROWSER_SESSION_UNAVAILABLE")
-		return
+		return nil, contracts.NewError("BROWSER_SESSION_UNAVAILABLE", "")
 	}
 	ss := &session{origin: s.requestOrigin(r), id: sessionID, csrf: csrf, credential: record, expires: expiry, desktop: desktop, stateDirectory: stateDirectory}
-	watch, cancel := context.WithCancel(s.ctx)
+	watch, cancel := context.WithDeadline(s.ctx, expiry)
 	ss.cancel = cancel
+	ss.lifetime = watch
 	s.mu.Lock()
 	if s.closed || len(s.sessions) >= 1024 || r.Context().Err() != nil {
 		s.mu.Unlock()
 		cancel()
 		desktop.Close()
 		_ = os.RemoveAll(stateDirectory)
-		_ = s.api(record.Token).Logout(r.Context())
-		webError(w, 503, "CONSOLE_SESSION_CAPACITY")
-		return
+		return nil, contracts.NewError("CONSOLE_SESSION_CAPACITY", "")
 	}
 	previous := s.sessions[requestCookie(r, s.cookie)]
 	s.sessions[sessionID] = ss
 	s.mu.Unlock()
-	go s.observeSession(watch, ss)
-	if previous != nil {
-		s.removeSession(previous)
-		_ = s.api(previous.credential.Token).Logout(r.Context())
+	if !s.options.PrivateInstallation {
+		go s.observeSession(watch, ss)
 	}
-	s.setCookie(w, s.challengeCookie, "", -1)
-	s.setCookie(w, s.cookie, sessionID, int(time.Until(expiry).Seconds()))
-	s.writeSession(w, r, ss)
+	if previous != nil && previous.origin == ss.origin {
+		s.removeSession(previous)
+		if !s.options.PrivateInstallation {
+			_ = s.api(previous.credential.Token).Logout(r.Context())
+		}
+	}
+	return ss, nil
 }
 
 func csrfHeader(r *http.Request) string {

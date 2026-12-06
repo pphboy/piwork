@@ -2,6 +2,7 @@ package corestore
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"os"
@@ -13,13 +14,19 @@ import (
 // verifyStoredDatabase must not let SQLite create or rewrite sidecars in a
 // directory we may reject. Immutable reads are safe only without a nonempty
 // WAL. Otherwise validate a private copy, allowing SQLite to rebuild its SHM.
-func verifyStoredDatabase(ctx context.Context, root *safefs.Root, name string, marker Marker, fault func(string) error) (returned error) {
+func verifyStoredDatabase(ctx context.Context, root *safefs.Root, name string, marker Marker, fault func(string) error) error {
+	return inspectStoredDatabase(ctx, root, name, fault, func(db *sql.DB) error {
+		return verifyConnection(ctx, db, marker)
+	})
+}
+
+func inspectStoredDatabase(ctx context.Context, root *safefs.Root, name string, fault func(string) error, inspect func(*sql.DB) error) (returned error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	wal, err := root.OpenFile(name+"-wal", unix.O_RDONLY)
 	if errors.Is(err, os.ErrNotExist) {
-		return verifyDatabase(ctx, root, name, marker, true)
+		return inspectDatabase(root, name, true, inspect)
 	}
 	if err != nil {
 		return ErrUnsupported
@@ -30,7 +37,7 @@ func verifyStoredDatabase(ctx context.Context, root *safefs.Root, name string, m
 		return ErrStorage
 	}
 	if walInfo.Size() == 0 {
-		return verifyDatabase(ctx, root, name, marker, true)
+		return inspectDatabase(root, name, true, inspect)
 	}
 	main, err := root.OpenFile(name, unix.O_RDONLY)
 	if err != nil {
@@ -88,7 +95,7 @@ func verifyStoredDatabase(ctx context.Context, root *safefs.Root, name string, m
 			}
 		}
 	}
-	if err := verifyDatabase(ctx, scratch, name, marker, false); err != nil {
+	if err := inspectDatabase(scratch, name, false, inspect); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

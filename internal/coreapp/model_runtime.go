@@ -36,7 +36,7 @@ func (a *Application) runtimeSelectionHTTP(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 	if admin {
-		send(w, 200, map[string]any{"runtime": adminRuntime(view), "status": adminStatus(a.Status())})
+		send(w, 200, map[string]any{"runtime": adminRuntime(view), "status": a.adminStatus(a.Status())})
 	} else {
 		send(w, 200, view)
 	}

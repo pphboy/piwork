@@ -5,17 +5,15 @@ import { join } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 
 // The parent Native test owns the isolated Core, resource ledger and webapp.
-// Synthetic credentials travel over stdin, never command arguments or logs.
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
 const fixture = JSON.parse(input);
-const { origin, coreURL, authorization, workID, skillName, source = 'core', originalManifest, originalSupport, editedManifest, editedSupport, output } = fixture;
-const { account = 'admin', password = 'development-fixture-pass' } = fixture;
+const { origin, coreURL, workID, skillName, source = 'core', originalManifest, originalSupport, editedManifest, editedSupport, output } = fixture;
 const shots = process.env.PIWORK_TEST_SCREENSHOT_DIR || output;
 await mkdir(shots, { recursive: true });
 async function api(method, path, body) {
   const response = await fetch(coreURL + '/api/v1/' + path, { method, headers: {
-    Authorization: authorization,
+    'X-Piwork-Core-Client': '2',
     ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
   }, body: body === undefined ? undefined : JSON.stringify(body) });
   const result = await response.json();
@@ -54,10 +52,7 @@ const page = await context.newPage();
 const browserErrors = [];
 page.on('pageerror', error => browserErrors.push(error.message));
 try {
-  await page.goto(origin + '/login');
-  await page.getByLabel('Account', { exact: true }).fill(account);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.goto(origin + '/');
   await page.locator('.works-page').waitFor();
   await page.locator(`[data-action="open-work"][data-id="${workID}"]`).first().click();
   await page.locator('.work-header').getByRole('button', { name: 'Work options', exact: true }).click();

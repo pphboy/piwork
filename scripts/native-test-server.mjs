@@ -36,7 +36,7 @@ export function fixtureServerBuild(output, images, metadata) {
     Commit: metadata.sourceCommit,
     Modified: String(metadata.sourceModified),
     DesktopUIHash: metadata.desktopUIHash,
-    ConsoleUIHash: metadata.consoleUIHash,
+    ...(metadata.consoleUIHash ? { ConsoleUIHash: metadata.consoleUIHash } : {}),
   };
   const flags = Object.entries(stamps).map(
     ([key, value]) => `-X piwork/internal/buildinfo.${key}=${value}`,

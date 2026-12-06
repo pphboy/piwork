@@ -36,7 +36,11 @@ func fileFixture(id, kind string, epoch int64) FileJob {
 func acceptFile(t *testing.T, s *Store, v FileJob, attempt *FileAttempt) FileJob {
 	t.Helper()
 	var accepted FileJob
-	writeQuota(t, s, func(tx *sql.Tx) error { var err error; accepted, err = AcceptFileJob(tx, v, attempt); return err }, nil)
+	writeQuota(t, s, func(tx *sql.Tx) error {
+		var err error
+		accepted, err = AcceptFileJob(context.Background(), tx, v, attempt)
+		return err
+	}, nil)
 	return accepted
 }
 func TestFileJournalReopenEpochCommitAndCleanup(t *testing.T) {
@@ -86,11 +90,13 @@ func TestFileJournalReopenEpochCommitAndCleanup(t *testing.T) {
 	}
 	writeQuota(t, s, func(tx *sql.Tx) error { return MarkFileCleaned(tx, job.ID, journalNow) }, repositoryFailure("FILE_CLEANUP_REQUIRED"))
 	writeQuota(t, s, func(tx *sql.Tx) error {
-		_, err := AcceptFileJob(tx, fileFixture("upload-2", "PUT", epoch), nil)
+		_, err := AcceptFileJob(context.Background(), tx, fileFixture("upload-2", "PUT", epoch), nil)
 		return err
 	}, repositoryFailure("FILE_ACCESS_BUSY"))
 	writeQuota(t, s, func(tx *sql.Tx) error { _, err := NextFileCoreEpoch(tx); return err }, nil)
-	writeQuota(t, s, func(tx *sql.Tx) error { return AuthorizeFileCommit(tx, job.ID, job.WorkEpoch, journalNow) }, repositoryFailure("FILE_CONFLICT"))
+	writeQuota(t, s, func(tx *sql.Tx) error {
+		return AuthorizeFileCommit(context.Background(), tx, job.ID, job.WorkEpoch, journalNow)
+	}, repositoryFailure("FILE_CONFLICT"))
 	writeQuota(t, s, func(tx *sql.Tx) error { _, err := CloseFileGate(tx, mutationWorkID, journalNow); return err }, nil)
 	writeQuota(t, s, func(tx *sql.Tx) error { _, err := OpenFileGate(tx, mutationWorkID, journalNow); return err }, repositoryFailure("FILE_CLEANUP_REQUIRED"))
 	writeQuota(t, s, func(tx *sql.Tx) error {
@@ -131,15 +137,21 @@ func TestFileJournalSessionCommitPermissionLimitsAndRetries(t *testing.T) {
 		_, err := tx.Exec(`UPDATE login_sessions SET revoked_at=? WHERE id='file-session'`, journalNow)
 		return err
 	}, nil)
-	writeQuota(t, s, func(tx *sql.Tx) error { return AuthorizeFileCommit(tx, job.ID, job.WorkEpoch, journalNow) }, repositoryFailure("AUTH_REQUIRED"))
+	writeQuota(t, s, func(tx *sql.Tx) error {
+		return AuthorizeFileCommit(context.Background(), tx, job.ID, job.WorkEpoch, journalNow)
+	}, repositoryFailure("AUTH_REQUIRED"))
 	writeQuota(t, s, func(tx *sql.Tx) error { _, err := tx.Exec(`UPDATE login_sessions SET revoked_at=NULL`); return err }, nil)
-	writeQuota(t, s, func(tx *sql.Tx) error { return AuthorizeFileCommit(tx, job.ID, job.WorkEpoch, journalNow) }, nil)
-	writeQuota(t, s, func(tx *sql.Tx) error { return AuthorizeFileCommit(tx, job.ID, job.WorkEpoch, journalNow) }, repositoryFailure("FILE_CONFLICT"))
+	writeQuota(t, s, func(tx *sql.Tx) error {
+		return AuthorizeFileCommit(context.Background(), tx, job.ID, job.WorkEpoch, journalNow)
+	}, nil)
+	writeQuota(t, s, func(tx *sql.Tx) error {
+		return AuthorizeFileCommit(context.Background(), tx, job.ID, job.WorkEpoch, journalNow)
+	}, repositoryFailure("FILE_CONFLICT"))
 	for i := 0; i < 3; i++ {
 		acceptFile(t, s, fileFixture(fmt.Sprintf("read-%d", i), "GET", epoch), nil)
 	}
 	writeQuota(t, s, func(tx *sql.Tx) error {
-		_, err := AcceptFileJob(tx, fileFixture("read-4", "GET", epoch), nil)
+		_, err := AcceptFileJob(context.Background(), tx, fileFixture("read-4", "GET", epoch), nil)
 		return err
 	}, repositoryFailure("FILE_ACCESS_BUSY"))
 	for i := 0; i < 4; i++ {
@@ -256,12 +268,12 @@ func TestFileAndSnapshotAdmissionExcludeEachOtherUntilConfirmedCleanup(t *testin
 	writeQuota(t, s, func(tx *sql.Tx) error { return MarkFileCleaned(tx, job.ID, journalNow) }, nil)
 	writeQuota(t, s, func(tx *sql.Tx) error { return s.LockSnapshotWork(tx, lock) }, nil)
 	writeQuota(t, s, func(tx *sql.Tx) error {
-		_, err := AcceptFileJob(tx, fileFixture("file-during-snapshot", "PUT", epoch), nil)
+		_, err := AcceptFileJob(context.Background(), tx, fileFixture("file-during-snapshot", "PUT", epoch), nil)
 		return err
 	}, ErrSnapshotBusy)
 	writeQuota(t, s, func(tx *sql.Tx) error { return ReleaseSnapshotReservations(tx, operation, 1, false) }, ErrReleaseUnconfirmed)
 	writeQuota(t, s, func(tx *sql.Tx) error {
-		_, err := AcceptFileJob(tx, fileFixture("file-still-blocked", "PUT", epoch), nil)
+		_, err := AcceptFileJob(context.Background(), tx, fileFixture("file-still-blocked", "PUT", epoch), nil)
 		return err
 	}, ErrSnapshotBusy)
 	writeQuota(t, s, func(tx *sql.Tx) error { return ReleaseSnapshotReservations(tx, operation, 1, true) }, nil)

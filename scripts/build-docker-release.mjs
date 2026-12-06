@@ -73,15 +73,16 @@ export function identity(base = root, environment = process.env) {
   const sourceHash = sourceInputHash(base);
   releaseInfoInputHash(base);
   const desktopUIHash = desktopInputHash(base);
-  const consoleUIHash = consoleInputHash(base);
-  const metadata = { manifestVersion: 2, application: 'unified-linux', controlPlanePort: 17891, corePort: 17871, serviceEntryMode: 'path', releaseVersion, sourceCommit, sourceModified: modified === 'true', sourceInputHash: sourceHash, desktopUIHash, consoleUIHash, registry, platform: config.platform, runtimeImage: config.runtimeImage, core: { format: config.coreFormat, schemaVersion: config.coreSchemaVersion }, clientCredentialVersion: config.clientCredentialVersion };
+  const consoleUIHash = config.coreSchemaVersion === 1 ? consoleInputHash(base) : undefined;
+  const metadata = { manifestVersion: 2, application: 'unified-linux', controlPlanePort: 17891, corePort: 17871, serviceEntryMode: 'path', releaseVersion, sourceCommit, sourceModified: modified === 'true', sourceInputHash: sourceHash, desktopUIHash, ...(consoleUIHash === undefined ? {} : { consoleUIHash }), registry, platform: config.platform, runtimeImage: config.runtimeImage, core: { format: config.coreFormat, schemaVersion: config.coreSchemaVersion }, clientCredentialVersion: config.clientCredentialVersion };
   metadata.releaseId = `${releaseVersion}-${sourceCommit.slice(0, 12)}-${sourceHash.slice(0, 12)}${metadata.sourceModified ? '-dirty' : ''}`;
   metadata.images = Object.fromEntries(roles.map(role => [role, `${registry}/${names[role]}:${metadata.releaseId}`]));
   for (const [key, value] of [['PIWORK_VERSION', releaseVersion], ['PIWORK_SOURCE_INPUT_HASH', sourceHash], ['PIWORK_DESKTOP_UI_HASH', desktopUIHash], ['PIWORK_CONSOLE_UI_HASH', consoleUIHash]]) {
     if (environment[key] !== undefined && environment[key] !== value) throw new Error(`Build input changed (${key}); regenerate metadata.`);
   }
+  const storageVersion = config.coreSchemaVersion === 1 ? 'SchemaVersion' : 'privateSchemaVersion';
   const store = readFileSync(join(base, 'internal/corestore/store.go'), 'utf8');
-  if (!store.includes(`const Format = "${config.coreFormat}"`) || !store.includes(`const SchemaVersion = ${config.coreSchemaVersion}`)) throw new Error('Core storage metadata does not match current source.');
+  if (!store.includes(`const Format = "${config.coreFormat}"`) || !store.includes(`const ${storageVersion} = ${config.coreSchemaVersion}`)) throw new Error('Core storage metadata does not match current source.');
   return metadata;
 }
 
@@ -95,8 +96,9 @@ export function writeMetadata(metadata, output) {
   writeFileSync(join(output, 'docker-release.json'), JSON.stringify(coreReleaseConfig(metadata), null, 2) + '\n');
   const common = `-s -w -X piwork/internal/buildinfo.Version=${metadata.releaseVersion} -X piwork/internal/buildinfo.Commit=${metadata.sourceCommit} -X piwork/internal/buildinfo.Modified=${metadata.sourceModified}`;
   const encodedImages = Buffer.from(JSON.stringify(coreReleaseConfig(metadata).images)).toString('base64').replace(/=+$/, '');
-  writeFileSync(join(output, 'core.ldflags'), `${common} -X piwork/internal/buildinfo.DesktopUIHash=${metadata.desktopUIHash} -X piwork/internal/buildinfo.ConsoleUIHash=${metadata.consoleUIHash} -X piwork/internal/distribution.EncodedImages=${encodedImages}`);
-  for (const [key, value] of Object.entries({ version: metadata.releaseVersion, commit: metadata.sourceCommit, modified: String(metadata.sourceModified), sourceInputHash: metadata.sourceInputHash, desktopUIHash: metadata.desktopUIHash, consoleUIHash: metadata.consoleUIHash, releaseId: metadata.releaseId, registry: metadata.registry, runtimeImage: metadata.runtimeImage, ...metadata.images })) writeFileSync(join(output, key), value + '\n');
+  const consoleStamp = metadata.consoleUIHash ? ` -X piwork/internal/buildinfo.ConsoleUIHash=${metadata.consoleUIHash}` : '';
+  writeFileSync(join(output, 'core.ldflags'), `${common} -X piwork/internal/buildinfo.DesktopUIHash=${metadata.desktopUIHash}${consoleStamp} -X piwork/internal/distribution.EncodedImages=${encodedImages}`);
+  for (const [key, value] of Object.entries({ version: metadata.releaseVersion, commit: metadata.sourceCommit, modified: String(metadata.sourceModified), sourceInputHash: metadata.sourceInputHash, desktopUIHash: metadata.desktopUIHash, ...(metadata.consoleUIHash ? {consoleUIHash: metadata.consoleUIHash} : {}), releaseId: metadata.releaseId, registry: metadata.registry, runtimeImage: metadata.runtimeImage, ...metadata.images })) writeFileSync(join(output, key), value + '\n');
 }
 
 export function verifyImageRecords(metadata, records, { published = false } = {}) {

@@ -17,7 +17,10 @@ test('published direct-entry releases describe shipped setup while older images 
     const shipped = quickStart({ ...release, releaseVersion: '0.0.9', controlPlanePort: 17891, corePort: 17871 }, language, {});
     assert.match(old, /matching release manual|对应版本手册/);
     assert.doesNotMatch(shipped, /build the current source|构建当前源码/);
-    assert.match(shipped, /includes direct browser entry|包含直接访问与网页配置流程/);
+    assert.match(shipped, /pinned release image, which uses account sign-in|当前固定发行镜像.*账号登录/);
+    const privateRelease = quickStart({ ...release, core: { ...release.core, schemaVersion: 2 } }, language, {});
+    assert.match(privateRelease, /127\.0\.0\.1:17891/);
+    assert.doesNotMatch(privateRelease, /Create administrator|创建管理员|SERVER_IP:17891/);
   }
 });
 

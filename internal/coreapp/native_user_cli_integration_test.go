@@ -19,14 +19,9 @@ import (
 )
 
 func TestNativeUserCLIWorkAndConversationThroughGoCore(t *testing.T) {
-	a, base, authorization, workID, _ := nativeApplyFixture(t)
+	a, base, _, workID, _ := nativeApplyFixtureMode(t, false, true)
 	credential := filepath.Join(t.TempDir(), "credentials", "client.json")
 	t.Setenv("PIWORK_CONFIG_PATH", credential)
-	if err := (userclient.CredentialStore{Path: credential}).Save(userclient.Credential{Version: 1, CoreURL: base,
-		Token: strings.TrimPrefix(authorization, "Bearer "), ExpiresAt: "2099-01-01T00:00:00Z",
-		User: userclient.Identity{ID: "cli-test-user", Account: "admin", Role: "admin"}}); err != nil {
-		t.Fatal(err)
-	}
 	_, source, _, _ := runtime.Caller(0)
 	binary := os.Getenv("PIWORK_TEST_CLI_BINARY")
 	if binary == "" {
@@ -60,22 +55,6 @@ func TestNativeUserCLIWorkAndConversationThroughGoCore(t *testing.T) {
 	if raw := call("work", "show", workID); !strings.Contains(raw, workID) {
 		t.Fatal("CLI show omitted current Work", raw)
 	}
-	loginCredential := filepath.Join(t.TempDir(), "credentials", "login-client.json")
-	loginProcess := exec.Command(binary, "--core", base, "--json", "login", "--account", "admin", "--password-stdin")
-	loginProcess.Env = append(os.Environ(), "PIWORK_CONFIG_PATH="+loginCredential, "PATH=/nonexistent")
-	loginProcess.Stdin = strings.NewReader("development-fixture-pass\n")
-	loginOutput, err := loginProcess.CombinedOutput()
-	if err != nil || !strings.Contains(string(loginOutput), `"account":"admin"`) || strings.Contains(string(loginOutput), "development-fixture-pass") {
-		t.Fatal("native CLI login failed or exposed its password", err, string(loginOutput))
-	}
-	if info, err := os.Stat(loginCredential); err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatal("native CLI did not save a private credential", err)
-	}
-	loggedInWhoami := exec.Command(binary, "--core", base, "--json", "whoami")
-	loggedInWhoami.Env = loginProcess.Env
-	if output, err := loggedInWhoami.CombinedOutput(); err != nil || !strings.Contains(string(output), `"account":"admin"`) {
-		t.Fatal("native CLI process did not reuse login", err, string(output))
-	}
 	processCall := func(args ...string) map[string]any {
 		t.Helper()
 		process := exec.Command(binary, append([]string{"--core", base, "--json"}, args...)...)
@@ -90,9 +69,6 @@ func TestNativeUserCLIWorkAndConversationThroughGoCore(t *testing.T) {
 			t.Fatal("native CLI process did not return one JSON object", args, output.String())
 		}
 		return result
-	}
-	if got := processCall("whoami"); got["account"] != "admin" {
-		t.Fatal("native subprocess lost identity", got)
 	}
 	if got := processCall("work", "list"); got["works"] == nil {
 		t.Fatal("native subprocess did not list Work", got)
@@ -223,18 +199,14 @@ func TestNativeUserCLIWorkAndConversationThroughGoCore(t *testing.T) {
 	if deleted["state"] != "succeeded" {
 		t.Fatal("CLI did not observe deleted Work", deleted)
 	}
-	logout := exec.Command(binary, "--core", base, "--json", "logout")
-	logout.Env = loginProcess.Env
-	if output, err := logout.CombinedOutput(); err != nil || !strings.Contains(string(output), `"loggedOut":true`) {
-		t.Fatal("native CLI process logout failed", err, string(output))
+	if _, err := os.Stat(credential); !os.IsNotExist(err) {
+		t.Fatal("private CLI unexpectedly created a saved credential", err)
 	}
-	if _, err := os.Stat(loginCredential); !os.IsNotExist(err) {
-		t.Fatal("native CLI logout retained credential", err)
-	}
+
 }
 
 func TestNativeUserCLIExportsInspectsAndImportsWorkThroughGoCore(t *testing.T) {
-	a, base, authorization, workID, ctx := nativeApplyFixture(t)
+	a, base, authorization, workID, ctx := nativeApplyFixtureMode(t, false, true)
 	f := brainAcceptance{t: t, a: a, base: base, auth: authorization, work: workID, path: "/api/v1/works/" + workID, ctx: ctx}
 	f.chat("Synthetic conversation preserved by import", "snapshot-conversation")
 	sessionPath := f.path + "/sessions/" + f.session
@@ -273,7 +245,7 @@ func TestNativeUserCLIExportsInspectsAndImportsWorkThroughGoCore(t *testing.T) {
 	if json.Unmarshal([]byte(checkpointBefore), &checkpointSummary) != nil || checkpointSummary.Count == 0 {
 		t.Fatal("missing source checkpoints", checkpointBefore)
 	}
-	api, err := userclient.New(base, strings.TrimPrefix(authorization, "Bearer "))
+	api, err := userclient.New(base, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,11 +255,6 @@ func TestNativeUserCLIExportsInspectsAndImportsWorkThroughGoCore(t *testing.T) {
 		t.Fatal("source history", err)
 	}
 	credential := filepath.Join(t.TempDir(), "credentials", "client.json")
-	if err := (userclient.CredentialStore{Path: credential}).Save(userclient.Credential{Version: 1, CoreURL: base,
-		Token: strings.TrimPrefix(authorization, "Bearer "), ExpiresAt: "2099-01-01T00:00:00Z",
-		User: userclient.Identity{ID: "cli-test-user", Account: "admin", Role: "admin"}}); err != nil {
-		t.Fatal(err)
-	}
 	_, source, _, _ := runtime.Caller(0)
 	binary := os.Getenv("PIWORK_TEST_CLI_BINARY")
 	if binary == "" {

@@ -45,7 +45,7 @@ function fixture() {
     return flow;
   };
   c.fileActionsContext="";c.overlayRole=overlayRole;vm.createContext(c); vm.runInContext(helpers, c);
-  vm.runInContext(extract('coreConnectionStatus', 'fileReadPending', 'isRequestInspector', 'brand', 'topbar', 'quickAction', 'workRouteFeedback', 'workHeader', 'modalMarkup', 'browserFullscreenAction', 'fileRefreshButton', 'files', 'syncDialogPresentation', 'beginExport', 'workMenuTasks'), c);
+  vm.runInContext(extract('coreConnectionStatus', 'fileReadPending', 'isRequestInspector', 'brand', 'canOpenCoreSettings', 'topbar', 'quickAction', 'workRouteFeedback', 'workHeader', 'modalMarkup', 'browserFullscreenAction', 'fileRefreshButton', 'files', 'syncDialogPresentation', 'beginExport', 'workMenuTasks'), c);
   return { c, work };
 }
 

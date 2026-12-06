@@ -68,38 +68,26 @@ async function checkBrand(page: Page, name: string): Promise<void> {
   await page.setViewportSize({width:1440,height:900});
 }
 
-test("browser signs in and out without exposing Core bearer to page storage", async () => {
+test("browser connects without login and preserves Work checks without sending stored credentials", async () => {
   const workPackage = await readFile(workPackagePath);
   const workPackageDigest = createHash("sha256").update(workPackage).digest("hex");
-  let slowLoginStarted!: () => void;
-  const slowLogin = new Promise<void>((done) => { slowLoginStarted = done; });
   const createPayloads: Record<string, unknown>[] = [];
   let missingOperationReads = 0;
   let flakyOperationReads = 0;
-  let expiredSession = false;
   let importRequests = 0;
   const corePaths: string[] = [];
+  const authorization: string[] = [];
   const core = createServer(async (request, response) => {
     corePaths.push(request.url ?? "");
+    if (request.headers.authorization) authorization.push(request.headers.authorization);
     response.setHeader("content-type", "application/json");
     if (request.url === "/healthz") return response.end(JSON.stringify({status:"healthy"}));
     if (request.url === "/readyz") return response.end(JSON.stringify({status:"ready",state:"READY",ready:true}));
-    if (request.url === "/healthz") response.end(JSON.stringify({ status: "ok" }));
-    else if (request.url === "/readyz") { response.writeHead(503); response.end(JSON.stringify({ code: "RUNTIME_UNAVAILABLE" })); }
-    else if (request.url === "/api/v1/service-access") response.end(JSON.stringify({ version: 1, protocols: ["http", "ws"] }));
+    if (request.url === "/api/v1/service-access") response.end(JSON.stringify({ version: 1, protocols: ["http", "ws"] }));
     else if (request.url === "/api/v1/file-access") response.end(JSON.stringify({ version: 1, protocol: "webdav",
       profile: FILE_ACCESS_PROFILE, rootTemplate: FILE_ROOT_TEMPLATE, limits: FILE_LIMITS, available: false, reason: "File helper unavailable" }));
-    else if (request.url === "/api/v1/login") {
-      expiredSession = false;
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(chunk as Buffer);
-      const input = JSON.parse(Buffer.concat(chunks).toString()) as { account?: string };
-      if (input.account === "slow") { slowLoginStarted(); await new Promise((done) => setTimeout(done, 500)); }
-      response.end(JSON.stringify({ token: "browser-private-core-token", expiresAt: "2099-01-01T00:00:00.000Z",
-        user: { id: "browser-user", account: "owner", role: "user" } }));
-    } else if (request.url === "/api/v1/me") {
-      if (expiredSession || request.headers.authorization !== "Bearer browser-private-core-token") { response.writeHead(401); response.end("{}"); }
-      else response.end(JSON.stringify({ id: "browser-user", account: "owner", role: "user", expiresAt: "2099-01-01T00:00:00.000Z" }));
+    else if (request.url === "/api/v1/me") {
+      response.end(JSON.stringify({ id: "browser-user", account: "owner", role: "admin" }));
     } else if (request.url === "/api/v1/works" && request.method === "GET")
       response.end(JSON.stringify({ works: [] }));
     else if (request.url === "/api/v1/works" && request.method === "POST") {
@@ -124,7 +112,6 @@ test("browser signs in and out without exposing Core bearer to page storage", as
       else if (input.name === "denied") { response.writeHead(403); response.end(JSON.stringify({ code: "PERMISSION_DENIED", message: "Import permission denied" })); }
       else if (input.name === "requires-model") { response.writeHead(422); response.end(JSON.stringify({ code: "MODEL_BINDING_REQUIRED", message: "Model binding is required" })); }
       else {
-        if (input.name === "expires-after-acceptance") expiredSession = true;
         response.writeHead(202); response.end(JSON.stringify({ workId: "work-import-browser-1234", name: input.name ?? "golden",
         operationId: input.name === "expires-after-acceptance" ? "operation-expiring-import-1234" : "operation-import-browser-1234", correlationId: "correlation-import-browser-1234", reused: false })); }
     } else if (request.url === "/api/v1/operations/operation-expiring-import-1234")
@@ -148,23 +135,22 @@ test("browser signs in and out without exposing Core bearer to page storage", as
       if (flakyOperationReads === 1) { response.writeHead(503); response.end(JSON.stringify({ code: "CORE_UNAVAILABLE" })); }
       else response.end(JSON.stringify({ operationId: "operation-browser-flaky-1234", state: "succeeded", error: null }));
     }
-    else if (request.url === "/api/v1/logout") response.end("{}");
     else { response.writeHead(404); response.end("{}"); }
   });
   await new Promise<void>((done) => core.listen(0, "127.0.0.1", done));
-  const otherCore = createServer((_request, response) => { response.writeHead(404); response.end("{}"); });
-  await new Promise<void>((done) => otherCore.listen(0, "127.0.0.1", done));
   const address = core.address(); assert(address && typeof address !== "string");
-  const otherAddress = otherCore.address(); assert(otherAddress && typeof otherAddress !== "string");
   const directory = await mkdtemp(join(tmpdir(), "piwork-desktop-browser-"));
   const coreUrl = `http://127.0.0.1:${address.port}`;
+  const config = join(directory, "credentials", "client.json");
+  await saveTestCredential(config, { version: 1, coreUrl, token: "browser-private-core-token",
+    expiresAt: "2099-01-01T00:00:00.000Z", user: { id: "browser-user", account: "owner", role: "admin" } });
   const listener = createServer();
   await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));
   const localAddress = listener.address(); assert(localAddress && typeof localAddress !== "string");
   const port = localAddress.port;
   await new Promise<void>((done) => listener.close(() => done()));
   const child = spawnClient(["--core", coreUrl, "desktop", "--port", String(port), "--no-open"],
-    { ...process.env, PIWORK_CONFIG_PATH: join(directory, "credentials", "client.json") });
+    { ...process.env, PIWORK_CONFIG_PATH: config });
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
     const launchUrl = await new Promise<string>((done, fail) => {
@@ -181,11 +167,6 @@ test("browser signs in and out without exposing Core bearer to page storage", as
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.goto(launchUrl);
-    await page.getByRole('heading', {name:'Connect to your Core'}).waitFor();
-    await checkBrand(page, 'login');
-    await page.getByLabel('Account', {exact:true}).fill('owner');
-    await page.getByLabel('Password').fill('password');
-    await page.getByRole('button', {name:'Sign in',exact:true}).click();
     await page.locator('.works-page').waitFor();
     await checkBrand(page, 'works');
     await page.keyboard.press('Enter');
@@ -229,15 +210,15 @@ test("browser signs in and out without exposing Core bearer to page storage", as
     assert.equal(createPayloads.length, beforeUnknownRetry, 'an unknown Create must prevent another POST across names');
     await page.getByRole('button',{name:'Close dialog'}).click();
     await page.locator('[data-action=account]').click();
-    await page.locator('#modal [data-action=sign-out]').click();
-    await page.getByRole('heading',{name:'Connect to your Core'}).waitFor();
-    assert.equal(createPayloads.length, beforeUnknownRetry, 'unknown Create remained blocked through dismissal and sign out');
+    await expect(page.locator('#modal [data-action=sign-out]')).toHaveCount(0);
+    assert.equal(createPayloads.length, beforeUnknownRetry, 'unknown Create remained blocked through dismissal');
+    assert.deepEqual(authorization, []);
+    assert.equal(corePaths.some(path => ['/api/v1/login', '/api/v1/logout'].includes(path)), false);
     assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   } finally {
     await browser?.close();
     if (child.exitCode === null) { const exited = new Promise<void>((done) => child.once("exit", () => done())); child.kill("SIGINT"); await exited; }
     await new Promise<void>((done) => core.close(() => done()));
-    await new Promise<void>((done) => otherCore.close(() => done()));
     await rm(directory, { recursive: true, force: true });
   }
 });

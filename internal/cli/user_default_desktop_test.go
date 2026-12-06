@@ -11,7 +11,7 @@ import (
 	"piwork/internal/client"
 )
 
-func TestDefaultDesktopDispatchAndOriginBoundToken(t *testing.T) {
+func TestDefaultDesktopDispatchAndNoRetiredToken(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "credentials", "client.json")
 	t.Setenv("PIWORK_CONFIG_PATH", path)
 	t.Setenv("PIWORK_CORE_URL", "")
@@ -28,7 +28,7 @@ func TestDefaultDesktopDispatchAndOriginBoundToken(t *testing.T) {
 		core, token string
 	}{
 		{nil, "http://default.example/", ""},
-		{[]string{"--core", "https://saved.example"}, "https://saved.example/", saved.Token},
+		{[]string{"--core", "https://saved.example"}, "https://saved.example/", ""},
 		{[]string{"--core", "http://saved.example"}, "http://saved.example/", ""},
 		{[]string{"--core", "http://192.168.14.134:7171", "desktop", "--no-open"}, "http://192.168.14.134:7171/", ""},
 		{[]string{"desktop", "--port", "17901", "--no-open"}, "http://default.example/", ""},

@@ -39,6 +39,20 @@ test('migration requires present targets, unchanged frozen bytes and a real requ
   write(entry.targets[0].path, '**Identifier:** FIXTURE-001\n'); checkRepositoryDocs(base);
   manifest([entry, entry]); assert.throws(() => checkRepositoryDocs(base), /Duplicate migration/);
 });
+test('a retired requirement is traced to the matching archived removal', t => {
+  const { base, write, manifest } = fixture(t);
+  const target = { kind: 'spec', path: 'openspec/specs/fixture/spec.md', requirement: 'FIXTURE-001' };
+  manifest([{ source: 'docs/guide.md', sourceSha256: '0'.repeat(64), status: 'mapped', targets: [target] }]);
+  write(target.path, '# Current specification\n');
+  const archive = 'openspec/changes/archive/2026-12-06-retire-login/specs';
+  const removed = '### Requirement: Log in\n\n**Identifier:** FIXTURE-001\n';
+  write(`${archive}/other/spec.md`, `## REMOVED Requirements\n\n${removed}`);
+  write(`${archive}/fixture/spec.md`, `## MODIFIED Requirements\n\n${removed}`);
+  assert.throws(() => checkRepositoryDocs(base), /Missing mapped requirement/);
+  write(`${archive}/fixture/spec.md`, `## REMOVED Requirements\n\n${removed}`);
+  checkRepositoryDocs(base);
+});
+
 test('the same manifest remains read-only and valid after its owner is archived', t => {
   const { base, write, manifest } = fixture(t);
   const digest = createHash('sha256').update('frozen').digest('hex');

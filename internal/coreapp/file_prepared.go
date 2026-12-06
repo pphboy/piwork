@@ -64,7 +64,7 @@ func (a *Application) recordFilePrepared(ctx context.Context, job corestore.File
 		if current.WorkEpoch != notice.Epoch || current.CoreEpoch != a.fileEpoch || current.State != "running" && current.State != "prepared" && current.State != "committing" {
 			return fileprotocol.Failure("FILE_CONFLICT")
 		}
-		if err := corestore.AssertFileAccess(tx, job.WorkID, job.OwnerUserID, job.SessionID, packageNow()); err != nil {
+		if err := corestore.AssertFileAccess(ctx, tx, job.WorkID, job.OwnerUserID, job.SessionID, packageNow()); err != nil {
 			return err
 		}
 		gate, err := corestore.ReadFileGate(tx, job.WorkID)
@@ -75,7 +75,7 @@ func (a *Application) recordFilePrepared(ctx context.Context, job corestore.File
 			return fileprotocol.Failure("WORK_FILES_UNAVAILABLE")
 		}
 		if notice.Phase == "commit" {
-			return corestore.AuthorizeFileCommit(tx, job.ID, notice.Epoch, packageNow())
+			return corestore.AuthorizeFileCommit(ctx, tx, job.ID, notice.Epoch, packageNow())
 		}
 		id, _ := rawText(notice.TemporaryId)
 		name, _ := rawText(notice.Name)

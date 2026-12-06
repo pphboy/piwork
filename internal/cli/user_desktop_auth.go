@@ -101,7 +101,7 @@ func (d *nativeDesktop) cleanupIdentity() desktopLogoutResult {
 }
 
 func (d *nativeDesktop) rememberCleanupLocked(coreURL, token string) {
-	if d.hosted != nil {
+	if d.hosted != nil || d.private {
 		return
 	}
 	if err := d.store.ClearSession(coreURL, token); err != nil && d.pendingCleanup == nil {

@@ -126,11 +126,15 @@ func (g *serviceGateway) authorize(ctx context.Context, r *http.Request, hostnam
 	if size > 32<<10 {
 		return target, contracts.NewError("HEADERS_TOO_LARGE", "")
 	}
-	tokens := r.Header.Values(gatewayCredential)
-	if len(tokens) != 1 || tokens[0] == "" {
-		return target, contracts.NewError("AUTH_REQUIRED", "")
+	var token string
+	if g.app.Store.OwnerID() == "" {
+		tokens := r.Header.Values(gatewayCredential)
+		if len(tokens) != 1 || tokens[0] == "" {
+			return target, contracts.NewError("AUTH_REQUIRED", "")
+		}
+		token = tokens[0]
 	}
-	session, err := g.app.Identity.Authenticate(ctx, tokens[0])
+	session, err := g.app.Identity.Authenticate(ctx, token)
 	if err != nil {
 		return target, contracts.NewError("AUTH_REQUIRED", "")
 	}
@@ -185,7 +189,7 @@ func (g *serviceGateway) authorize(ctx context.Context, r *http.Request, hostnam
 	if supplied := r.Header.Values("X-Piwork-Gateway-Generation"); len(supplied) > 1 || len(supplied) == 1 && supplied[0] != generation {
 		return target, contracts.NewError("SERVICE_UNAVAILABLE", "")
 	}
-	return gatewayTarget{Hostname: normalized, WorkID: work.ID, ServiceID: service.ServiceID, Port: port, Address: address, Token: tokens[0], UserID: session.User.ID, Generation: generation, EngineEpoch: epoch}, nil
+	return gatewayTarget{Hostname: normalized, WorkID: work.ID, ServiceID: service.ServiceID, Port: port, Address: address, Token: token, UserID: session.User.ID, Generation: generation, EngineEpoch: epoch}, nil
 }
 
 func gatewayGenerationKey(workID, serviceID string) string {
@@ -326,7 +330,7 @@ func gatewayFail(w http.ResponseWriter, err error) {
 func stripGatewayHeaders(header http.Header) {
 	for key := range header {
 		lower := strings.ToLower(key)
-		if strings.HasPrefix(lower, "proxy-") || strings.HasPrefix(lower, "x-piwork-gateway-") {
+		if strings.HasPrefix(lower, "proxy-") || strings.HasPrefix(lower, "x-piwork-gateway-") || strings.EqualFold(key, contracts.CoreClientHeader) {
 			header.Del(key)
 		}
 	}

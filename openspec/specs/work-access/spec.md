@@ -8,26 +8,15 @@
 
 ### Requirement: Owner-scoped Work access
 
-系统 SHALL 将 Work 绑定到创建用户；普通用户只能列出、查询、配置、启停、删除和连接自己拥有的 Work。对其他用户的 Work、Session、Run、服务、Operation 和卷的请求 SHALL 返回不可见结果，不能仅依赖 Client 隐藏入口。
-
-#### Scenario: Access another user's Work
-
-- **WHEN** 用户 A 使用用户 B 的 Work 或 Run 标识发起控制、观察或对话请求
-- **THEN** 系统拒绝并不返回该资源内容，两个 Work 的状态均不改变
+系统 SHALL 将每个 Work 绑定到稳定的安装所有者。Core 根据部署准入和持久归属列出、查询、配置、启停、删除与连接 Work。未获准、未知或其他归属的 Work、Session、Run、Service、Operation 与卷均不可见；已删除 Work 的留存数据仍按其所有者授权。
 
 #### Scenario: List owned resources
+- **WHEN** 客户端查询 Work、已知任务和留存资源，或伪造 owner/Work 参数
+- **THEN** 响应只包含当前安装所有者可见对象，伪造值和 operator 身份不能扩大 Work 权限
 
-- **WHEN** 普通用户请求 Work 和留存数据列表
-- **THEN** 结果只包含其有权访问的对象，已删除 Work 的留存卷仍按原所有者授权
-
-### Requirement: Separate administration from conversation access
-
-管理员 SHALL 能管理所有 Work 的控制状态、资源与配置，但在不是所有者时 MUST NOT 自动获得会话正文、Run 输出或交互权限。
-
-#### Scenario: Administrator stops another user's Work
-
-- **WHEN** 管理员停止其他用户的 Work
-- **THEN** 控制操作被允许且可查询结果，但该权限不允许读取用户会话或发送 agent 消息
+#### Scenario: Access another user's Work
+- **WHEN** 经私有入口的客户端使用不同所有者或不同安装的 ID 请求内容
+- **THEN** Core 依据持久所有权拒绝并保持原状态
 
 ### Requirement: Work runtime identity is limited and fenced
 
@@ -86,15 +75,15 @@ Core service gRPC SHALL authenticate a cryptographic agent-client identity bound
 
 **Identifier:** WACC-SERVICE-002
 
-The Work owner and current authorized Work agent SHALL be able to read bounded application logs for that Work service. A non-owner administrator SHALL retain service control and safe diagnostic access but MUST NOT gain application-log content access merely through administrative role. Cross-Work service and Operation IDs SHALL be indistinguishable from absent IDs. Daemon credentials, model secrets, database files and Session history SHALL NOT be mounted into application services.
+The Work owner and current authorized Work agent SHALL be able to read bounded application logs for that Work service. The operator credential and unrelated Agent identities MUST NOT gain application-log content access through global control permissions. Cross-Work service and Operation IDs SHALL be indistinguishable from absent IDs. Daemon credentials, model secrets, database files and Session history SHALL NOT be mounted into application services.
 
 #### Scenario: Read own application logs
 - **WHEN** the valid Work agent requests logs from its own application service
 - **THEN** Core returns the bounded content result without extending its authority to another resource
 
 #### Scenario: Admin can repair without content access
-- **WHEN** a non-owner admin inspects or stops a service and then requests its application log content
-- **THEN** control and safe diagnostics are permitted while log content is denied
+- **WHEN** 持 operator 凭证的调用者请求 Service 日志正文
+- **THEN** 正文不返回，操作仅按对应 operator 管理契约授权
 
 ### Requirement: Authorize full packages as owner content rather than control metadata
 
@@ -156,31 +145,31 @@ CLI 与 Core 使用的用户 token SHALL 仅用于 Core 鉴权，不得转发给
 
 **Identifier:** WACC-FILES-001
 
-Core SHALL 对所有文件请求及提交校验当前有效用户会话和 Work 所有权；非所有者管理员不因控制权限获得文件内容。未知、已删除和跨所有者 Work SHALL 返回不可区分的404；缺失/无效会话返回401。operator、agent运行身份和请求伪造的owner/Work元数据不能替代用户认证。资格检查 SHALL 先于文件内容读取、临时文件写入、helper创建及资源信息返回。
+Core SHALL 在文件请求、helper 调度和写入提交前验证私有安装准入、Work 所有权和有效的当前请求上下文。未知、已删除和其他归属的 Work 返回不可区分的 404；缺失准入返回 401。客户端给出的 owner、宿主路径、容器 ID、平台保留头、operator、Agent 或旧账号 token 均不得替代文件准入。
 
-活动文件请求 SHALL 至少每2秒复核会话有效性及Work资格；会话被撤销或用户被禁用后最多2秒停止传输并开始取消。撤销之后不能发出新的写入提交许可；已经授予许可的请求可能已完整提交，不能对客户端宣称必然回滚。文件内容在授权数据响应中原样传输；WebDAV目录/逐项错误响应可包含已授权请求范围内的规范化href，不能包含宿主路径、卷名、凭据或无关文件正文。普通平台日志与控制诊断不得携带用户文件名或内容。
-
-#### Scenario: 管理员有控制权限但没有文件权限
-- **WHEN** 非所有者管理员能停止某Work并请求读取其workspace
-- **THEN** 文件接口返回与未知Work相同的404，不能沿用管理身份读取文件
-
-#### Scenario: 猜测Work身份或存储目标
-- **WHEN** 用户替换URL中的workId，或注入owner、卷名、容器ID及保留平台头
-- **THEN** Core按当前会话和自己的归属记录授权，不读取其他Work或请求指定的存储
+活动请求 SHALL 至少每两秒复核准入及 Work 栅栏。准入上下文关闭或 Work 资格失效后至多两秒停止传输并开始清理，拒绝新的提交许可。已授予提交许可时按现有结果核对，文件字节原样传输，安全诊断排除宿主路径、凭据和正文。
 
 #### Scenario: 长上传期间撤销会话
-- **WHEN** 用户上传尚未获得提交许可时登出
-- **THEN** 两秒内断开流并开始清理，不发出新提交许可，旧目标保持完整
+- **WHEN** 浏览器上下文失效、独立 Desktop 切换 Core 或目标 Work 停止，文件上传尚未取得提交许可
+- **THEN** 原流在约定期限开始中断并清理，既有目标保持完整，同一请求不会自动重放
 
 #### Scenario: 原样传输用户文件
-- **WHEN** 所有者下载内容包含看似凭据字符串的普通文件
-- **THEN** 文件字节保持一致；平台日志只包含安全身份、计数和错误码，不复制文件内容
+- **WHEN** 已获准的所有者读取包含类似凭据文本的工作文件
+- **THEN** 授权响应保持文件字节，日志仅记录安全身份、计数及错误码
+
+#### Scenario: 管理员有控制权限但没有文件权限
+- **WHEN** 独立 operator 身份请求读取 Work workspace
+- **THEN** 拒绝文件内容，不转换为所有者
+
+#### Scenario: 猜测Work身份或存储目标
+- **WHEN** 请求替换 Work ID、卷、容器或 owner 参数
+- **THEN** 只核对当前所有者和原 Work 栅栏，目标外资源不可见
 
 ### Requirement: 隔离本地 WebDAV 认证与 service 应用认证
 
 **Identifier:** WACC-FILES-002
 
-现有 `piwork-cli proxy` 的外部 WebDAV 文件入口 SHALL 在原生模式仅接受loopback连接，在显式容器模式允许 Docker 端口转发后的对端但要求宿主仅发布 loopback，且两种模式均要求精确本地Host及当前proxy的临时Basic凭据；拒绝跨站Origin和cross-site请求，不提供CORS放行。无效本地凭据只产生本地401，不联系Core、不撤销平台登录。CLI SHALL 移除本地Basic、Cookie、Proxy认证、客户端平台保留头和逐跳头，使用保存的用户Bearer调用Core文件接口。Core token不得交给WebDAV客户端、service或文件helper。
+现有 `piwork-cli proxy` 的外部 WebDAV 文件入口 SHALL 在原生模式仅接受loopback连接，在显式容器模式允许 Docker 端口转发后的对端但要求宿主仅发布 loopback，且两种模式均要求精确本地Host及当前proxy的临时Basic凭据；拒绝跨站Origin和cross-site请求，不提供CORS放行。无效本地凭据只产生本地401，不联系Core。CLI SHALL 移除本地Basic、Cookie、Proxy认证、客户端平台保留头和逐跳头，通过获准的私有 Core HTTP 调用文件接口。Core 内部转发元数据不得交给WebDAV客户端、service或文件helper。
 
 同一外部 proxy 的 service分支 SHALL 保持原有应用Authorization/Cookie和网关认证隔离；若请求的Authorization使用大小写不敏感的Basic认证方案，且解码后的用户名与密码字节恰为当前WebDAV临时凭据，SHALL 拒绝而不转发给应用。合法应用自己的Basic凭据仍按原规则转发。service响应中的401、文件路径404、本地认证401与平台会话失效必须区分，只有确认的Core会话失效结束proxy。公开文件后端 SHALL 不能获得Core/admin/agent凭据、Docker socket、私有卷或另一Work卷。
 
@@ -212,78 +201,92 @@ Core SHALL 对所有文件请求及提交校验当前有效用户会话和 Work 
 
 **Identifier:** WACC-DESKTOP-001
 
-Desktop SHALL 仅提供宿主 loopback 入口；原生模式仅监听 loopback，显式容器模式可监听容器内 0.0.0.0 并仅向宿主 loopback 发布。合法普通页面自动建立必要的 HttpOnly 浏览器会话，按同 Core 的有效共享 CLI 凭据或正常账号登录继续，不要求本地启动授权、ticket 或独立 Access。普通浏览器会话、平台账号会话、Service 应用认证与外部 WebDAV 临时 Basic SHALL 保持各自职责。Core token 和密码不得进入应用上游、普通链接、localStorage、已知操作记录或日志。
+Desktop 普通地址 SHALL 自动建立绑定实际 origin 的不透明 HttpOnly 浏览器上下文。托管入口与独立 Desktop 按各自私有回环契约访问。控制、文件、上传及 Inspect 请求继续精确校验 Host、Origin、上下文及变更 CSRF。持久模型 Key、operator 凭证和平台转发标记不能进入普通链接、浏览器持久数据、Service 上游或日志。外部 WebDAV Basic 和 Service 应用凭证各自生效。
 
-控制、登录、文件、上传及 Inspect 入口 SHALL 精确校验本地主机和来源，mutation 使用防跨站请求保护；本地 Inspect 可不登录 Core，普通地址即可使用。所有者判断仍由 Core 每次执行，不能信任浏览器提供的 owner、原始目标或旧缓存。Desktop 文件请求 SHALL 剥离浏览器 Cookie/Authorization、代理凭据和伪造平台头后使用当前用户认证访问 Core WebDAV；文件后端及 Service 均不能获得平台用户/admin/agent 凭证。
+切换 Core、当前浏览器上下文失效或入口退出 SHALL 关闭相应 Service、文件与观察流，至多两秒开始中断。重新打开普通地址建立新上下文。可信本机 open 控制通道仍为当前系统用户和目标 Desktop 实例专用，原生离线 Inspect 可在 Core 不可达时使用。
 
-切换 Core、用户、登出或确认 Core 会话失效 SHALL 撤销该平台身份派生的 Service/文件/观察授权并关闭活动流；普通入口继续提供正常登录。普通浏览器会话缺失/到期 SHALL 自动建立，不要求新的启动链接，且不得延长或伪造 Core 登录。未知网络错误不被当作应用 401 或确定的远端登出成功。浏览器入口 SHALL 不使用 operator/admin 权限弥补用户 API 失败，也不允许请求指定任意本机文件路径。
-
-通过可信本机控制通道调用 open/logout SHALL 仅允许该 Desktop 的当前系统用户；普通网页、跨站请求、Service 应用和其他系统用户不能调用该通道清除身份或冒充实例。控制请求 SHALL 绑定目标实例和有界操作，不接受任意 Core URL、宿主文件或其他进程目标。控制资源不得被其他用户读取/替换，进程退出后旧控制身份不能用于新的监听实例。open 返回普通地址，不授予新的浏览器权限。
-
-Desktop SHALL 移除独立浏览器访问重置及其授权恢复流程。正常注销和 CLI 退出仍不停止 Work；平台身份撤销后活动内容流至多两秒断开，旧身份派生的 Service/文件访问不能续用。平台上已授予的写入可能已提交，不承诺回滚；普通页面会话恢复不撤回已接受的业务操作，也不能恢复被 Core 撤销的账号权限。
+#### Scenario: 两个浏览器访问同一安装
+- **WHEN** 两个浏览器分别取得普通上下文并访问同一 Service，其中一个上下文失效
+- **THEN** 只撤销对应上下文的派生许可、流及暂存。另一浏览器的 Service Cookie 和活动上下文独立，Core 已接受的业务任务按原生命周期运行
 
 #### Scenario: 任意网站探测本地入口
-- **WHEN** 外部网页访问本地控制/文件/Inspect 路由，或 DNS rebinding 带入非许可 Host
-- **THEN** 在读取 Core 内容或本机暂存前拒绝，不因为请求来自 loopback 就授予 CLI 用户身份
+- **WHEN** 跨站网页探测本地内容入口，或非本机所有者通过替换控制路径调用 open
+- **THEN** 在读取内容、创建暂存或打开实例前拒绝。Service 自身的认证不产生 platform 权限
 
 #### Scenario: Service 试图借用平台身份
-- **WHEN** Service 脚本向 Desktop 控制入口发请求或伪造网关保留头
-- **THEN** 本地来源/普通会话校验拒绝，Core token 不进入浏览器响应或应用请求
+- **WHEN** 独立 Desktop 的隔离 Service 访问平台控制或模拟保留头
+- **THEN** 现有来源与请求边界拒绝，应用侧无法取得平台转发元数据
 
 #### Scenario: 浏览器文件与外部 WebDAV 并存
-- **WHEN** 浏览器通过 Desktop Files 操作，外部客户端通过 proxy Basic 操作
-- **THEN** 二者分别验证普通浏览器会话/CSRF 或临时 Basic，再使用各自有效用户会话访问 Core；浏览器无需知道临时 Basic，也不出现 Access 授权步骤
+- **WHEN** 一方使用 Desktop Files，另一方通过本地代理的临时 Basic 使用 WebDAV
+- **THEN** 两条入口独立验证，浏览器不需要代理 Basic 或额外授权操作
 
 #### Scenario: Core 会话失效
-- **WHEN** Core 明确撤销当前用户会话
-- **THEN** 浏览器 Service/文件/观察连接停止，旧平台派生内容授权不能续用，普通地址可直接重新登录，WebUI 不退出
+- **WHEN** 当前 Core 连接切换或关联访问上下文失效
+- **THEN** 相应 Service、文件和观察许可关闭，重连从新授权上下文开始
 
 #### Scenario: 外部主体不能清理实例身份
-- **WHEN** 外部网页、Service 脚本或另一系统用户尝试调用可信本机控制通道的 open/logout
-- **THEN** 控制请求被拒绝，保存的 Core 登录、现有普通会话及 Work 状态不变；不存在可供签发的浏览器入口 ticket
+- **WHEN** 其他系统用户或普通网页尝试调用可信本机控制通道
+- **THEN** 不取得目标实例操作权限、不修改 Work 数据
 
 #### Scenario: 控制通道资源不可信
 - **WHEN** 控制路径被符号链接、其他用户目录或非预期对象替换，或连接的实例代次不匹配
 - **THEN** 操作在打开地址或清理身份之前失败，不删除任意文件、不降级到未经实例归属校验的控制通道
 
 #### Scenario: 普通会话恢复与正常注销
-- **WHEN** 用户清 Cookie 后直接打开普通地址，随后明确 Sign out
-- **THEN** 先自动恢复普通会话并按真实共享登录继续，注销再撤销平台身份及派生访问；没有浏览器授权重置步骤，Work 运行目标不变
+- **WHEN** 用户清除普通浏览器 Cookie 后打开受控地址并尝试访问旧注销入口
+- **THEN** 普通上下文重新建立，旧注销入口不能执行账号或 Work 动作
 
 #### Scenario: 容器入口直接打开
-- **WHEN** 浏览器通过宿主 loopback 发布端口打开 Desktop，或另一容器仅共享 CLI 凭据卷
-- **THEN** 合法普通页面自动建立会话并正常登录/复用共享凭据，另一容器不能取得目标实例控制权限，Core token 不进入浏览器或主容器常规日志
+- **WHEN** 浏览器通过宿主受控回环入口访问，另一容器无访问授权
+- **THEN** 合法浏览器直接进入工作区或连接恢复，另一容器不能复用上下文或控制实例
 
-### Requirement: 仅任务发起管理员可导出平台与自有 Work 日志
+### Requirement: 私有安装的业务准入由部署边界控制
+
+Core SHALL 只向私有安装边界内已获准的后端或原生客户端授予安装所有者权限。该边界由回环监听以及仅允许所有者或其委托主体使用的主机、VM 或受保护转发组成。默认直连非回环地址不可用。Core SHALL 拒绝浏览器直接访问业务 API，并独立核验资源归属。浏览器经 Desktop 的同源路由和普通会话访问，原生客户端经受控的 Core HTTP 入口访问。
+
+#### Scenario: 非授权网络访问
+- **WHEN** 其他网络主机探测两个端口，或网页跨站尝试调用 UI 或 Core 业务路由
+- **THEN** 无法读取受保护内容或提交写入。旧 Cookie、bearer、Forwarded 或请求自称的所有者不能取得权限
+
+#### Scenario: 受控本机与远程访问
+- **WHEN** 授权浏览器或 CLI 经部署者控制的私有入口访问
+- **THEN** 使用同一安装所有者访问其 Work 及全局配置，无需账号密码。operator 和 Agent 凭证仍只授予原独立权限
+
+### Requirement: 私有安装原子建立或接收稳定所有者
+
+Core SHALL 在存储锁下建立稳定的安装所有者。支持的旧 Go 安装只有在唯一启用管理员与全部现存私有资源归属一致时才能沿用该 ID。旧未创建账号且无使用者资源的 Go 安装可建立内部所有者。多归属或不可证明归属的安装在取得原库写入能力、开放业务或恢复 Work 前拒绝自动切换。历史引用继续有效，旧账号密码和登录 token 退役。
+
+#### Scenario: 旧单所有者安装升级
+- **WHEN** 校验完整存储快照后，确认已有所有者及其全部私有资源归属
+- **THEN** 保留原 User ID、Work、Session、Run、Operation、快照、历史、模型和运行配置，同一目录重启得到同一安装所有者，旧登录材料不再授予访问
+
+#### Scenario: 禁用账号仍有数据
+- **WHEN** 安装仅剩一个启用管理员，但另一账号仍拥有 Work、快照、保留归档或其他私有资源
+- **THEN** 拒绝启动业务并提示按原账号处理或备份后迁移。数据目录和受管资源不变，账号停用不被推断为数据转让
+
+### Requirement: 独立管理权限不授予 Work 内容访问
+
+安装所有者 SHALL 能管理本安装全局配置和自有 Work。operator 控制权限、Agent 实例身份与其他安装的身份不能取得 Work 会话正文、Run 输出、文件、快照或交互权限。既有对象范围、错误投影及安全诊断仍按所属路由判定。
+
+#### Scenario: operator 访问 Work 内容
+- **WHEN** 持有效 operator 凭证的调用者请求 Work 正文或发送 Agent 消息
+- **THEN** Core 不提供内容或交互，允许的全局管理操作仍通过受保护 operator API 执行
+
+### Requirement: 日志导出按安装所有者隔离
 
 **Identifier:** WACC-LOG-EXPORT-001
 
-日志导出创建、状态查询和内容下载 SHALL 只接受当前启用的登录管理员用户会话，且已存在任务只允许原发起用户读取。缺失或无效用户认证返回 401；有效普通用户返回 403，且在创建任务、日志读取或临时文件分配前拒绝。operator credential 和 Agent runtime 身份不得转换或回退为该管理员用户身份。另一个管理员访问任务 SHALL 被拒绝，不因包中包含全局 Core 日志取得原发起者的 Work 内容。
+Core SHALL 只为已获准的安装所有者接受日志导出及访问原任务，范围由持久归属推导为安全平台日志与该所有者 Work 的保留归档。operator、Agent、旧凭证、猜测的 ZIP 名或客户端指定 owner 不授予访问。执行、发布、完整性核验和下载 SHALL 复核必要准入与任务归属，下载期间至少每两秒复核，失效后至多两秒开始中断。到期、GC 和阻塞 I/O 不延长许可。
 
-管理员的导出范围 SHALL 为 Core 全局安全平台日志及其自己全部 Work 的保留日志和归档；普通用户没有该导出能力，其他用户 Work 的日志正文仍不因管理员控制权限而开放。范围及归档所有者由 Core 持久归属决定，请求、ZIP 名称、浏览器缓存或 Docker 名称均不能改变归属。既有所有者的有界 Service 日志查看和 Work 快照权限保持原契约。
+#### Scenario: 重连后恢复原日志导出
+- **WHEN** 安装所有者断线后经同一私有安装入口重新查询原导出 ID
+- **THEN** 能查询仍保留的同一任务。已删除 Work 的留存归档仍依原所有者判定，跨归属任务和无准入下载均被拒绝
 
-Core SHALL 在任务执行、发布和下载时复核必要资格；管理员被降权、禁用或会话撤销后不得发布新的内容许可。下载准入及发送前的完整性核验 SHALL 同样受当前资格复核和撤销期限约束，不得在长 hash 校验期间沿用已撤销许可。到期与 GC 竞争不得绕过当前身份、owner 和租约限制。活动下载 SHALL 至少每 2 秒复核当前会话、管理员角色和任务所有者，失效后至多 2 秒开始中断。已生成包不成为可绕过授权的公开链接；同一用户重新取得有效管理员会话后可按原 ID 查询仍保留结果。
+#### Scenario: 校验期间访问上下文失效
+- **WHEN** ZIP 完整性核验或下载过程中相应准入上下文终止
+- **THEN** 按约定期限开始中断，释放槽位和引用，不把原包变为可公开访问的链接
 
-#### Scenario: 普通用户调用导出接口
-- **WHEN** 有效普通用户创建、查询或下载日志导出，包括猜测存在/不存在的 ID
-- **THEN** 返回一致的 403，不创建任务、不读取来源、不分配导出暂存或披露任务内容
-
-#### Scenario: 管理员控制其他用户 Work
-- **WHEN** 管理员可以停止另一用户 Work 并发起全局日志导出
-- **THEN** 包中包含 Core 安全日志及管理员自己的 Work 来源，不含另一用户的应用日志正文
-
-#### Scenario: 另一个管理员请求原包
-- **WHEN** 管理员 B 请求管理员 A 创建的导出状态或 ZIP
-- **THEN** 返回 403，不返回 A 的来源清单或 Work 内容
-
-#### Scenario: 下载中被降权
-- **WHEN** 发起管理员下载尚未结束时被降为普通用户、禁用或撤销会话
-- **THEN** 活动流在约定期限内中断，后续查询/下载拒绝，不凭旧角色缓存继续交付
-
-#### Scenario: 删除 Work 后归档仍有归属
-- **WHEN** 管理员删除自己的 Work 后再次导出，另一个管理员也发起导出
-- **THEN** 仍保留的归档仅进入原所有者范围，不因 Work 从普通列表消失而变成全局可读日志
-
-#### Scenario: 完整性核验期间撤销身份
-- **WHEN** 内容响应尚未发送，慢 hash 核验期间管理员会话被撤销或角色失效
-- **THEN** 在约定期限内开始中断，不发送受保护内容；阻塞客户端和到期竞争均不延长旧许可，释放本次引用与下载槽位
+#### Scenario: 其他权限和归属不能借用任务
+- **WHEN** operator、Agent 或非归属调用者提交已知/未知日志导出 ID
+- **THEN** 不返回来源或包内容，未授权调用也不分配临时资源

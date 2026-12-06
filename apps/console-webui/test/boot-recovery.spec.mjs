@@ -22,7 +22,7 @@ test.beforeAll(async () => {
       res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': `default-src 'none'; script-src 'self' 'sha256-${hash}'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` });
       const html = await readFile(dir + name, 'utf8');
       res.end(html.replace('<!-- PIWORK_BOOT_RECOVERY -->', `<input type="hidden" name="__piwork_boot_retry" value="${Buffer.from(req.url).toString('base64url')}">`));
-    } else if (path.endsWith('/app.js') || path.endsWith('/onboarding.js')) {
+    } else if (/\/(?:entry|app|onboarding)\.js$/.test(path)) {
       res.writeHead(200, { 'content-type': 'text/javascript' });
       res.end(`import './work-navigation.js'; document.body.dataset.appReady = 'yes'; document.dispatchEvent(new Event('piwork:boot-ready'));`);
     } else if (path.endsWith('/work-navigation.js')) {
@@ -157,7 +157,7 @@ for (const path of ['/desktop', '/admin', '/setup', '/login']) test(`${path} rel
 test('manual recovery cancels a scheduled automatic retry before it fires', async ({ page }) => {
   let entries = 0, documents = 0;
   page.on('request', request => { if (request.isNavigationRequest()) documents++; });
-  await page.route('**/app.js', route => ++entries === 1 ? route.abort('connectionrefused') : route.continue());
+  await page.route('**/entry.js', route => ++entries === 1 ? route.abort('connectionrefused') : route.continue());
   await page.goto(base + '/desktop?view=example#target');
   await expect(page.locator('html')).toHaveAttribute('data-boot-state', 'failed');
   await page.locator('[data-boot-recovery]').click();

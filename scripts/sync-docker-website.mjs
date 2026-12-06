@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { quickStart, coreDemo, terminalOperations, nativeQuickStart, serviceNetworkNote } from './docker-quickstart-content.mjs';
+import { quickStart, coreDemo, terminalOperations, nativeQuickStart, serviceNetworkNote, hasPrivateEntry } from './docker-quickstart-content.mjs';
 import { renderCompose, root, currentRelease } from './build-docker-release.mjs';
 import { fileURLToPath } from 'node:url';
 
@@ -21,8 +21,8 @@ for (const [prefix, language] of [['', 'en'], ['zh/', 'zh']]) {
     : `This page is for Linux server maintainers. For the desktop one-click launcher, use [Quick Start](/guide/quick-start.html). The server commands and [docker-compose.yml](${download}) below match the current Core release; initialize in the browser without business environment variables. Current state: ${metadata.state}.`,
     zh ? '## 启动 Linux 服务端' : '## Start the Linux server', block('docker-quickstart', trial),
     zh ? '## 平台与持久化' : '## Platforms and persistence', zh
-    ? serviceNetworkNote(true)
-    : serviceNetworkNote(false),
+    ? serviceNetworkNote(true, !hasPrivateEntry(metadata))
+    : serviceNetworkNote(false, !hasPrivateEntry(metadata)),
     zh ? '可选 CLI 单机示例见 [单机部署示例](https://github.com/pphboy/piwork/blob/main/examples/single-host/README.zh-CN.md)。可单独下载 [示例 Compose](' + download.replace('docker-compose.yml', 'single-host-compose.yml') + ')。' : 'For an optional CLI setup, see [Single-host deployment](https://github.com/pphboy/piwork/blob/main/examples/single-host/README.md) and its [example Compose](' + download.replace('docker-compose.yml', 'single-host-compose.yml') + ').',
     '## Core Compose Demo', block('core-compose-demo', coreDemo(metadata, language)), '## Terminal operations', block('terminal-operations', terminalOperations(metadata, language)),
     zh ? '## 高级与旧版本入口' : '## Advanced and older-version entry points', zh

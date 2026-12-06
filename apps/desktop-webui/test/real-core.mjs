@@ -48,7 +48,7 @@ async function waitFor(check, label, timeout = 90_000) {
 }
 async function api(coreUrl, token, method, path, body) {
   const response = await fetch(coreUrl + path, { method, headers: {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    'X-Piwork-Core-Client': '2',
     ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
   }, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = await response.json().catch(() => ({}));
@@ -74,7 +74,7 @@ function spawnCoreFixture(args) {
   const previous = process.umask(0o022);
   try {
     return spawn(coreBinary, args, { stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, PATH: '/nonexistent', DISPLAY: '', WAYLAND_DISPLAY: '' } });
+      env: { ...process.env, PATH: '/nonexistent', DISPLAY: '', WAYLAND_DISPLAY: '', PIWORK_TEST_PRIVATE_INSTALLATION: '1' } });
   } finally { process.umask(previous); }
 }
 function docker(args) {
@@ -118,7 +118,6 @@ try {
   coreOutput = capture(core);
   await waitFor(async () => (await fetch(`${coreUrl}/healthz`)).ok, 'Go Core health');
   const control=await operatorAPI(coreUrl,dataDir);
-  await control('POST','admin/bootstrap',{account:'admin',password:'real-browser-admin-password'});
   await control('PUT','runtime',{provider:'piwork-deterministic',model:'fixture-v1',credential:'fixture-key'});
   await waitFor(async () => {
     const response = await fetch(`${coreUrl}/readyz?profile=docker-delivery`);
@@ -134,16 +133,12 @@ try {
   await writeFile(join(skillSource, 'references', 'note.txt'), 'note v1\n');
   const editorSkill = basename(skillSource);
   await control('POST', 'skills', { path: skillSource });
-  const login = await api(coreUrl, '', 'POST', '/api/v1/login',
-    { account: 'admin', password: 'real-browser-admin-password' });
-  assert.equal(login.status, 200, JSON.stringify(login.data));
-  const token = login.data.token;
-  assert.equal(typeof token, 'string');
+  const token = '';
   const skillForm = new FormData();
   skillForm.set('directoryName', 'workspace-review');
   skillForm.append('files', new Blob(['---\nname: workspace-review\ndescription: Review this Work using its supporting note\n---\nsupport: note.md\nRead the supporting note before replying.\n']), 'SKILL.md');
   skillForm.append('files', new Blob(['Workspace UX integration supporting note\n']), 'note.md');
-  const skillUpload = await fetch(coreUrl + '/api/v1/admin/skills', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: skillForm });
+  const skillUpload = await fetch(coreUrl + '/api/v1/admin/skills', { method: 'POST', headers: { 'X-Piwork-Core-Client': '2' }, body: skillForm });
   assert.equal(skillUpload.status, 201, await skillUpload.text());
 
   desktop = spawn(cliBinary, ['--core', coreUrl, 'desktop', '--port', String(desktopPort), '--no-open'],
@@ -166,10 +161,6 @@ try {
   page = await context.newPage();
   page.on('pageerror', error => { console.error('Page error:', error.message); });
   await page.goto(launchUrl);
-  await page.getByRole('heading', { name: 'Connect to your Core' }).waitFor();
-  await page.getByRole('textbox', { name: 'Account', exact: true }).fill('admin');
-  await page.getByLabel('Password').fill('real-browser-admin-password');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.locator('.works-page').waitFor();
   await page.screenshot({ path: join(screenshotDir, '01-empty-work-list.png'), fullPage: true });
   const runChatControls=async()=>{const {chatControlsAcceptance}=await import('./chat-controls-real-core.mjs');await chatControlsAcceptance({page,coreUrl,token,api,waitFor,cliBinary,clientConfig:join(root,'client.json'),repositoryRoot,image,screenshotDir,fixtureRoot:root});};
@@ -209,6 +200,7 @@ try {
       }
       if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return;
       const path = new URL(request.url()).pathname;
+      if (!path.startsWith('/_desktop/')) return;
       mutations.push({ method: request.method(), path,
         ...(path === '/_desktop/api/service-entries' ? { body: request.postDataJSON() } : {}) });
     });
@@ -224,8 +216,10 @@ try {
       assert.ok(originalWorkId, 'the selected Work must expose its original identity');
       await originalWork.click();
       await recoveredPage.locator('[data-action="work-menu"]').click();
+      await recoveredPage.locator('[data-action="work-info"]').click();
       if (kind === 'snapshot') {
         stage = 'lookup original snapshot';
+        await recoveredPage.locator('details.work-diagnostics > summary').click();
         await recoveredPage.locator('[data-action="find-previous-export"]').click();
         await recoveredPage.locator('#snapshot-query').fill(id);
         const [receipt] = await Promise.all([
@@ -240,15 +234,16 @@ try {
         await expect(recoveredPage.locator('.export-recovery')).toBeVisible();
         await expect(recoveredPage.locator('.export-snapshot')).toContainText(id);
       } else {
-        stage = 'open original task lookup';
-        await recoveredPage.locator('[data-action="work-info"]').click();
+        stage = 'open original Work operation history';
         await recoveredPage.locator('[data-action="find-work-task"]').click();
-        await recoveredPage.locator('#operation-query').fill(id);
         stage = 'read original Operation';
-        const [receipt] = await Promise.all([
-          recoveredPage.waitForResponse(response => new URL(response.url()).pathname === `/_desktop/api/operations/${encodeURIComponent(id)}` && response.request().method() === 'GET'),
-          recoveredPage.locator('[data-action="lookup-operation"]').click(),
-        ]);
+        const original = recoveredPage.locator(`.operation-list [data-action="operation"][data-id="${id}"]`);
+        const receiptPromise = recoveredPage.waitForResponse(response => new URL(response.url()).pathname === `/_desktop/api/operations/${encodeURIComponent(id)}` && response.request().method() === 'GET');
+        await original.focus();
+        await recoveredPage.keyboard.press('Enter');
+        await expect(recoveredPage.locator('.operation-technical > summary')).toBeVisible();
+        if (!originalReads.length) await recoveredPage.locator('[data-action="check-operation"]').click();
+        const receipt = await receiptPromise;
         assert.equal(receipt.status(), 200, 'original Operation lookup must return a confirmed receipt');
         const operation = await receipt.json();
         assert.equal(operation.operationId, id, 'lookup must preserve the original Operation ID');
@@ -256,6 +251,9 @@ try {
         stage = 'open original Operation technical details';
         await recoveredPage.locator('.operation-technical > summary').click();
         await expect(recoveredPage.locator('.operation-technical')).toContainText(id);
+        if (operation.kind === 'restart-service' && expectedServiceEntry) {
+          await expect(recoveredPage.locator('.operation-technical')).toContainText(expectedServiceEntry.serviceId);
+        }
       }
       if (expectedServiceEntry) {
         assert.equal(expectedServiceEntry.workId, originalWorkId, 'Service entry must belong to the selected original Work');
@@ -274,8 +272,7 @@ try {
           open: dialog.hasAttribute('open'), className: dialog.className,
           header: dialog.querySelector('.modal-head h2')?.textContent || '',
           technicalSummaryCount: dialog.querySelectorAll('.operation-technical > summary').length,
-          queryMatches: dialog.querySelector('#operation-query')?.value?.trim() === expectedID,
-          lookupDisabled: dialog.querySelector('[data-action="lookup-operation"]')?.hasAttribute('disabled') ?? null,
+          originalListed: [...dialog.querySelectorAll('.operation-list [data-id]')].some(item => item.getAttribute('data-id') === expectedID),
           alertCount: dialog.querySelectorAll('[role="alert"]').length,
         })) };
       }, id).catch(() => ({ unavailable: true }));
@@ -314,17 +311,8 @@ try {
   await expect(page.locator('#create-name-error')).toContainText('Choose a different name.');
   await expect(page.locator('#create-name')).toHaveValue('Real Browser Work');
   await page.screenshot({ path: join(screenshotDir, '00-create-name-conflict.png'), fullPage: true });
-  // Acknowledge this known rejection while its original field/draft still own the truth.
-  // Closing the notice must neither erase that failure nor repeat the rejected creation.
-  const duplicateNameNotice = page.locator('.notice-host .notice-error')
-    .filter({ hasText: 'Real Browser Work' })
-    .filter({ hasText: 'This Work name is already in use or reserved. Choose a different name.' });
-  await expect(duplicateNameNotice).toHaveCount(1);
-  await duplicateNameNotice.locator('.notice-close').click();
-  await expect(duplicateNameNotice).toHaveCount(0);
-  await expect(page.locator('#create-name-error')).toContainText('Choose a different name.');
-  await expect(page.locator('#create-name')).toHaveValue('Real Browser Work');
-  assert.equal(duplicateCreatePosts, 1, 'Acknowledging the known rejection must not replay Create Work');
+  await expect(page.locator('.notice-host .notice-error').filter({ hasText: 'Choose a different name.' })).toHaveCount(0);
+  assert.equal(duplicateCreatePosts, 1, 'The field-level rejection must not replay Create Work');
   assert.equal((await api(coreUrl, token, 'GET', '/api/v1/works')).data.works.length, 1);
   page.off('request', countDuplicateCreate);
   await page.getByRole('button', { name: 'Close dialog' }).click();
@@ -334,17 +322,17 @@ try {
   await expect(page.locator('.work-header')).toContainText('Ready');
   const localeURL = page.url();
   const lifecycleBeforeLocale = lifecycleRequests.length;
-  await page.locator('.work-header [data-action="work-menu"]').click();
-  await page.locator('#modal [data-action="language"]').click();
-  await page.locator('.language-picker [data-locale="zh-CN"]').click();
+  // The global language menu is covered separately. Apply the same preference
+  // from within this mounted Work to check its live locale handling.
+  const useLocale = locale => page.evaluate(async (value) => {
+    const { chooseLocale } = await import('/desktop/browser/locale.js');
+    chooseLocale(value);
+  }, locale);
+  await useLocale('zh-CN');
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   await expect(page.locator('.work-header .status')).toContainText('就绪');
-  await page.keyboard.press('Escape');
-  await page.locator('.work-header [data-action="work-menu"]').click();
-  await page.locator('#modal [data-action="language"]').click();
-  await page.locator('.language-picker [data-locale="en"]').click();
+  await useLocale('en');
   await expect(page.locator('.work-header .status')).toContainText('Ready');
-  await page.keyboard.press('Escape');
   assert.equal(page.url(), localeURL);
   assert.equal(lifecycleRequests.length, lifecycleBeforeLocale);
   const script = "const http=require('node:http');http.createServer((req,res)=>{if(req.url==='/health'){res.end('ok');return;}res.setHeader('Content-Type','text/html');res.end('<h1>Real Service</h1><input aria-label=\"Service draft\"><button onclick=\"this.textContent=Number(this.textContent)+1\">0</button>');}).listen(8099,'0.0.0.0')";
@@ -356,17 +344,11 @@ try {
   await page.frameLocator('iframe').getByRole('heading', { name: 'Real Service' }).waitFor({ timeout: 20000 });
   await page.frameLocator('iframe').getByLabel('Service draft').fill('bilingual service draft');
   await page.locator('#composer').fill('bilingual chat draft');
-  await page.locator('.work-header [data-action="work-menu"]').click();
-  await page.locator('#modal [data-action="language"]').click();
-  await page.locator('.language-picker [data-locale="zh-CN"]').click();
+  await useLocale('zh-CN');
   await expect(page.frameLocator('iframe').getByLabel('Service draft')).toHaveValue('bilingual service draft');
   await expect(page.locator('#composer')).toHaveValue('bilingual chat draft');
   await expect(page.locator('.service-toolbar .status')).toContainText('运行中');
-  await page.keyboard.press('Escape');
-  await page.locator('.work-header [data-action="work-menu"]').click();
-  await page.locator('#modal [data-action="language"]').click();
-  await page.locator('.language-picker [data-locale="en"]').click();
-  await page.keyboard.press('Escape');
+  await useLocale('en');
   await page.frameLocator('iframe').getByLabel('Service draft').fill('');
   await page.locator('#composer').fill('');
   const disabled = await api(coreUrl, token, 'POST', `/api/v1/works/${workId}/services`, { definition: { ...definition, name: 'disabled-service', ports: [{ name: 'web', protocol: 'tcp', containerPort: 8098 }], args: ['-e', script.replace('8099', '8098')] }, idempotencyKey: 'browser-disabled-service' });
@@ -380,9 +362,12 @@ try {
   const serviceControlPath = `/_desktop/api/works/${workId}/services/${service.data.serviceId}/restart`;
   const serviceControls = [];
   const countServiceControl = request => { if (request.method() === 'POST' && new URL(request.url()).pathname === serviceControlPath) serviceControls.push(serviceControlPath); };
+  const openServiceDetails = async surface => {
+    await surface.locator('[data-action="service-picker"]').click();
+    await surface.locator(`#modal [data-action="service-details"][data-id="${service.data.serviceId}"]`).click();
+  };
   page.on('request', countServiceControl);
-  await page.locator('[data-action="service-menu"]').click(); await page.locator('[data-action="manage-services"]').click();
-  await page.locator(`#modal [data-action="service-details"][data-id="${service.data.serviceId}"]`).click();
+  await openServiceDetails(page);
   const serviceResponse = page.waitForResponse(response => new URL(response.url()).pathname === serviceControlPath && response.request().method() === 'POST');
   await page.locator('#modal [data-action="service-action"][data-control="restart"]').click();
   const serviceReceipt = await serviceResponse; assert.equal(serviceReceipt.status(), 202);
@@ -391,26 +376,12 @@ try {
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await waitFor(async () => (await api(coreUrl, token, 'GET', `/api/v1/operations/${serviceAccepted.operationId}`)).data.state === 'succeeded', 'original Service restart', 180_000);
   await page.frameLocator('iframe').getByRole('heading', { name: 'Real Service' }).waitFor({ timeout: 30_000 });
-  const serviceRecovery = await context.newPage();
-  serviceRecovery.on('request', countServiceControl);
-  try {
-    await serviceRecovery.goto(new URL(page.url()).origin + '/');
-    await serviceRecovery.locator('.works-page').waitFor();
-    await serviceRecovery.locator('.work-name').filter({ has: serviceRecovery.getByText('Real Browser Work', { exact: true }) }).click();
-    await expect.poll(() => serviceRecovery.evaluate(async id => !!(await import('/desktop/browser/adapter.js')).adapter.getOperation(id), serviceAccepted.operationId)).toBe(true);
-    await serviceRecovery.evaluate(async id => { const { adapter } = await import('/desktop/browser/adapter.js'); await adapter.checkOperation(id); }, serviceAccepted.operationId);
-    await serviceRecovery.getByRole('button', { name: 'Services', exact: true }).click();
-    await serviceRecovery.locator('[data-action="service-menu"]').click(); await serviceRecovery.locator('[data-action="manage-services"]').click();
-    await serviceRecovery.locator(`#modal [data-action="service-details"][data-id="${service.data.serviceId}"]`).click();
-    const related = serviceRecovery.locator('#modal .related-task-list').filter({ has: serviceRecovery.locator(`[data-action="operation"][data-id="${serviceAccepted.operationId}"]`) });
-    await related.locator('summary').click(); await related.locator('[data-action="operation"]').click();
-    await serviceRecovery.locator('.operation-technical > summary').click();
-    await expect(serviceRecovery.locator('.operation-technical')).toContainText(serviceAccepted.operationId);
-    await expect(serviceRecovery.locator('.operation-technical')).toContainText(service.data.serviceId);
-    assert.deepEqual(serviceControls, [serviceControlPath]);
-  } finally { await serviceRecovery.close(); page.off('request', countServiceControl); }
+  await recoverOnNewPage('Real Browser Work', serviceAccepted.operationId, 'operation',
+    { workId, serviceId: service.data.serviceId, port: 8099 });
+  assert.deepEqual(serviceControls, [serviceControlPath]);
+  page.off('request', countServiceControl);
   const sentinel = Buffer.from('lifecycle sentinel: durable workspace\n');
-  const sentinelWrite = await fetch(`${coreUrl}/api/v1/works/${workId}/files/lifecycle-sentinel.txt`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'If-None-Match': '*' }, body: sentinel });
+  const sentinelWrite = await fetch(`${coreUrl}/api/v1/works/${workId}/files/lifecycle-sentinel.txt`, { method: 'PUT', headers: { 'X-Piwork-Core-Client': '2', 'If-None-Match': '*' }, body: sentinel });
   assert.equal(sentinelWrite.status, 201);
   const frame = page.frameLocator('iframe');
   await frame.getByLabel('Service draft').fill('do not lose this');
@@ -465,10 +436,10 @@ try {
   await page.locator('[data-action=focus-chat]:visible').click();
   await expect(page.locator('#app')).toHaveAttribute('data-layout','chat-only');
   await expect(page.getByRole('button',{name:'Restore layout',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Exit focus',exact:true})).toBeVisible();
   await page.screenshot({path:join(screenshotDir,'02-focused-chat.png'),fullPage:true});
   await page.locator('[data-action=restore-layout]:visible').click();
   await expect(page.locator('#app')).toHaveAttribute('data-layout','service-chat');
+  await expect(page.getByRole('button',{name:'Exit focus',exact:true})).toBeVisible();
   await page.locator('[data-action=focus-toggle-chat]').click();
   await page.locator('[data-action=focus-toggle-chat]').click();
   await page.getByRole('button', { name: 'Service options', exact: true }).click();
@@ -477,6 +448,7 @@ try {
   await page.evaluate(() => document.exitFullscreen());
   await page.locator('[data-action=exit-service-focus]').click();
   await page.locator('[data-action=service-focus]').click();await page.locator('[data-action=focus-chat]:visible').click();
+  await page.locator('[data-action=restore-layout]:visible').click();
   await page.locator('[data-action=exit-service-focus]:visible').click();
   await expect(page.locator('#app')).toHaveAttribute('data-layout','workspace');
   page.off('request',countFocusMutation);assert.equal(focusMutations,0,'layout navigation wrote business state');
@@ -499,7 +471,7 @@ try {
   const app = await newPage;
   await app.frameLocator('iframe').getByRole('heading', { name: 'Real Service' }).waitFor();
   assert.equal(new URL(app.url()).hostname, 'desktop.localhost');
-  const uploaded = await fetch(`${coreUrl}/api/v1/works/${workId}/files/note.txt`, { method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: 'real-browser-file' });
+  const uploaded = await fetch(`${coreUrl}/api/v1/works/${workId}/files/note.txt`, { method: 'PUT', headers: { 'X-Piwork-Core-Client': '2' }, body: 'real-browser-file' });
   assert([201,204].includes(uploaded.status), await uploaded.text());
   await page.getByRole('button', { name: 'Files', exact: true }).click();
   await page.waitForTimeout(500);
@@ -516,13 +488,17 @@ try {
     && new URL(response.url()).pathname === savedFilePath);
   await page.getByRole('button', { name: 'Save file', exact: true }).click();
   assert([201, 204].includes((await savedFileResponse).status()));
-  await expect(page.locator('.editor-toolbar').getByText('Saved', { exact: true })).toBeVisible();
+  await expect(page.locator('.file-save-state')).toHaveText('Saved');
   await expect(page.getByRole('button', { name: 'Save file', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Save file', exact: true })).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.getByLabel('Edit note.txt')).toHaveValue('saved by real browser Files');
   assert.equal(savedFilePuts, 1, 'Save must issue exactly one original note.txt PUT');
   page.off('request', countSavedFilePut);
-  const readFileThroughCore = async () => { const response = await fetch(`${coreUrl}/api/v1/works/${workId}/files/note.txt`, { headers: { Authorization: `Bearer ${token}` } }); assert.equal(response.status, 200); return response.text(); };
+  const readFileThroughCore = async () => {
+    const response = await fetch(`${coreUrl}/api/v1/works/${workId}/files/note.txt`, { headers: { 'X-Piwork-Core-Client': '2' } });
+    assert.equal(response.status, 200);
+    return response.text();
+  };
   assert.equal(await readFileThroughCore(), 'saved by real browser Files');
   let uncertainWrites = 0, uncertainFilePuts = 0;
   const countUncertainFilePut = request => {
@@ -559,7 +535,7 @@ try {
   await page.getByRole('menuitem', { name: 'Upload files', exact: true }).click();
   await (await uploadChooser).setFiles({ name: 'binary.dat', mimeType: 'application/octet-stream', buffer: binary });
   await page.getByRole('button', { name: /^binary.dat/ }).waitFor();
-  const rawBinary = await fetch(`${coreUrl}/api/v1/works/${workId}/files/binary.dat`, { headers: { Authorization: `Bearer ${token}` } });
+  const rawBinary = await fetch(`${coreUrl}/api/v1/works/${workId}/files/binary.dat`, { headers: { 'X-Piwork-Core-Client': '2' } });
   assert.deepEqual(Buffer.from(await rawBinary.arrayBuffer()), binary);
   await page.getByRole('button', { name: 'More file actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'New folder', exact: true }).click();
@@ -575,12 +551,12 @@ try {
   await page.locator('#modal [data-action="confirm-add-skill"]').click();
   await page.locator(`[data-action="settings-skill"][data-skill="${editorSkill}"]`).waitFor();
   await page.locator(`[data-action="settings-skill"][data-skill="${editorSkill}"]`).click();
-  await page.locator('[data-action="settings-file"][data-path="SKILL.md"]').waitFor();
+  await expect(page.locator('#settings-file-selector')).toHaveValue('SKILL.md');
   await page.locator('#skill-file-editor').fill('---\nname: real-editor-skill\ndescription: Edited Work Skill\n---\n# Real skill edited\n');
   await page.getByRole('button', { name: 'AGENTS.md', exact: true }).click();
   await page.locator('#agents-editor').fill('# Real browser Work\nUse the shared workspace.\n');
   await page.getByRole('button', { name: 'Save all changes', exact: true }).first().click();
-  await page.locator('.configuration-state').getByText('Saved changes are not active yet.', { exact: true }).waitFor();
+  await expect(page.locator('.configuration-state')).toContainText('Saved, not applied');
   await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
   await waitFor(async () => (await api(coreUrl, token, 'GET', `/api/v1/works/${workId}/configuration`)).data.pendingApply === false, 'configuration apply', 180_000);
   console.log('Real Desktop: configuration applied');
@@ -632,13 +608,7 @@ try {
     const readAdapter = (code) => page.evaluate(`(async () => { const { adapter } = await import('/desktop/browser/adapter.js'); ${code} })()`);
     const helper = (action) => spawnSync(cliBinary, ['desktop', action, '--port', String(desktopPort), ...(action === 'open' ? ['--no-open'] : [])], { encoding: 'utf8', cwd: '/tmp', env: { ...process.env, PATH: '/nonexistent', PIWORK_CONFIG_PATH: '/wrong/credential', PIWORK_CORE_URL: 'invalid-core' } });
     const reopen = () => { const result = helper('open'); assert.equal(result.status, 0, result.stderr); return result.stdout.trim().replace('Piwork Desktop: ', ''); };
-    const loginAgain = async (target) => {
-      await target.getByRole('heading', { name: 'Connect to your Core' }).waitFor();
-      await target.getByLabel('Account', { exact: true }).fill('admin'); await target.getByLabel('Password').fill('real-browser-admin-password');
-      await target.getByRole('button', { name: 'Sign in', exact: true }).click(); await target.locator('.works-page').waitFor(); await target.evaluate(async () => { const { adapter } = await import('/desktop/browser/adapter.js'); await adapter.checkConnection(); });
-    };
     const runBefore = await readAdapter('return adapter.getWork("' + workId + '")?.run?.id');
-    const identityBefore = JSON.parse(await readFile(join(root, 'client.json'), 'utf8'));
     const fileBefore = await readFileThroughCore(); const pid = desktop.pid;
     let bootstrapPosts = 0, resetPosts = 0, businessWrites = 0;
     page.on('request', request => { if (request.url().endsWith('/bootstrap')) bootstrapPosts++; if (request.url().endsWith('/browser-access/reset')) resetPosts++; if (request.method() !== 'GET' && /\/(?:runs|work-imports|start|stop|retry|delete)(?:$|\?)/.test(new URL(request.url()).pathname)) businessWrites++; });
@@ -652,14 +622,8 @@ try {
     await page.keyboard.press('Escape');
     await secondContext.clearCookies(); await second.reload(); await second.locator('.works-page').waitFor();
     assert.equal(bootstrapPosts, 0); assert.equal(resetPosts, 0);
-    assert.equal(JSON.parse(await readFile(join(root, 'client.json'), 'utf8')).token, identityBefore.token);
-    await page.goto(reopen()); await page.locator('.works-page').waitFor();
-    await page.locator('[data-action=account]').click(); await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click(); await loginAgain(page);
-    let result = helper('logout'); assert.equal(result.status, 0, result.stderr);
-    await page.goto(reopen()); await loginAgain(page);
-    const captured = JSON.parse(await readFile(join(root, 'client.json'), 'utf8'));
-    assert([200,204].includes((await api(coreUrl, captured.token, 'POST', '/api/v1/logout')).status));
-    await readAdapter('await adapter.checkSession().catch(error => { if (error.code !== \"CONNECTION_CHANGED\") throw error; })'); await loginAgain(page);
+    await expect(page.getByRole('menuitem', { name: 'Sign out', exact: true })).toHaveCount(0);
+    assert.equal(helper('logout').status, 2);
     await readAdapter('await adapter.checkConnection()');
     // Pause only this isolated Core process; Docker workloads continue running.
     core.kill('SIGSTOP');
@@ -676,12 +640,12 @@ try {
     // The existing application window also resumes through the ordinary address.
     await app.goto(reopen()); await app.locator('.works-page').waitFor(); await app.getByRole('link', { name: /^Real Browser Work/ }).click();
     await page.screenshot({ path: join(screenshotDir, '06-auth-recovered.png'), fullPage: true });
-    console.log(JSON.stringify({ result: 'ordinary session recovery: real Core login/reuse/reopen/logout/revocation/offline, original PID/Work/Service/files/Run retained, no business replay', browserVersion: browser.version(), bootstrapPosts, resetPosts, businessWrites }));
+    console.log(JSON.stringify({ result: 'ordinary context recovery: private Core reconnect/reopen/offline, original PID/Work/Service/files/Run retained, no business replay', browserVersion: browser.version(), bootstrapPosts, resetPosts, businessWrites }));
   }
   // Delivered files: Agent-generated link, current-path reread, image/PDF fallback,
-  // standalone/hosted downloads and cross-account denial.
+  // standalone/hosted downloads and unadmitted direct request denial.
   const fileEndpoint = name => `${coreUrl}/api/v1/works/${workId}/files/${name.split('/').map(encodeURIComponent).join('/')}`;
-  const coreFile = (name, init = {}) => fetch(fileEndpoint(name), { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', ...(init.headers ?? {}) } });
+  const coreFile = (name, init = {}) => fetch(fileEndpoint(name), { ...init, headers: { 'X-Piwork-Core-Client': '2', 'Content-Type': 'application/octet-stream', ...(init.headers ?? {}) } });
   const digestOf = bytes => createHash('sha256').update(bytes).digest('hex');
   const deliveryAcceptance = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/${workId}/runs`) && response.request().method() === 'POST');
   await page.locator('#composer').fill('deliver workspace file fixture');
@@ -746,11 +710,7 @@ try {
   const hostedContext = await browser.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 900 } });
   try {
     const hosted = await hostedContext.newPage();
-    await hosted.goto(`http://127.0.0.1:${uiPort}/login`);
-    await hosted.getByLabel('Account', { exact: true }).fill('admin');
-    await hosted.getByLabel('Password').fill('real-browser-admin-password');
-    await hosted.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await hosted.waitForURL(url => url.pathname !== '/login');
+    await hosted.goto(`http://127.0.0.1:${uiPort}/`);
     await hosted.locator('.works-page').waitFor();
     await hosted.getByRole('link', { name: /^Real Browser Work/ }).click();
     await hosted.getByRole('button', { name: 'Files', exact: true }).click();
@@ -762,13 +722,9 @@ try {
     await (await hostedDownload).saveAs(hostedFile);
     assert.equal(digestOf(await readFile(hostedFile)), digestOf(coreBytes));
   } finally { await hostedContext.close(); }
-  const otherUser = await fetch(`${coreUrl}/api/v1/admin/users`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ account: 'file-other', password: 'file-other-password' }) });
-  assert.equal(otherUser.status, 201, await otherUser.text());
-  const otherLogin = await api(coreUrl, '', 'POST', '/api/v1/login', { account: 'file-other', password: 'file-other-password' });
-  assert.equal(otherLogin.status, 200, JSON.stringify(otherLogin.data));
-  const denied = await fetch(fileEndpoint('output/报告.txt'), { headers: { Authorization: `Bearer ${otherLogin.data.token}` } });
-  assert([403, 404].includes(denied.status), `cross-account file access returned ${denied.status}`);
-  console.log(JSON.stringify({ result: 'delivered file current content, Agent-generated image preview/download, PDF download, reread/delete/recreate, standalone+hosted download hashes and cross-account denial verified', deliveryRun: deliveryRun.runId, agentImageSha256: digestOf(agentImageCore), textSha256: digestOf(coreBytes) }));
+  const denied = await fetch(fileEndpoint('output/报告.txt'));
+  assert.equal(denied.status, 401, 'a direct request lacks private Core admission');
+  console.log(JSON.stringify({ result: 'delivered file current content, Agent-generated image preview/download, PDF download, reread/delete/recreate, standalone+hosted download hashes and unadmitted direct request denial verified', deliveryRun: deliveryRun.runId, agentImageSha256: digestOf(agentImageCore), textSha256: digestOf(coreBytes) }));
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
   await page.getByRole('button', { name: 'Work options' }).click();
   await page.getByRole('menuitem', { name: 'Export Work', exact: true }).click();
@@ -796,12 +752,12 @@ try {
     const rejected = await api(coreUrl, token, method, path, body);
     assert.equal(rejected.data.code, method === 'POST' && path.endsWith('/runs') ? 'WORK_UNAVAILABLE' : 'FAILED_PRECONDITION', 'stopped Work must reject runtime by its actual state');
   }
-  const stoppedFiles = await fetch(`${coreUrl}/api/v1/works/${workId}/files/lifecycle-sentinel.txt`, { headers: { Authorization: `Bearer ${token}` } });
+  const stoppedFiles = await fetch(`${coreUrl}/api/v1/works/${workId}/files/lifecycle-sentinel.txt`, { headers: { 'X-Piwork-Core-Client': '2' } });
   assert.equal(stoppedFiles.status, 409);
-  const stoppedWrite = await fetch(`${coreUrl}/api/v1/works/${workId}/files/denied-while-stopped.txt`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'If-None-Match': '*' }, body: 'must not be committed' });
+  const stoppedWrite = await fetch(`${coreUrl}/api/v1/works/${workId}/files/denied-while-stopped.txt`, { method: 'PUT', headers: { 'X-Piwork-Core-Client': '2', 'If-None-Match': '*' }, body: 'must not be committed' });
   assert.equal(stoppedWrite.status, 409);
   const stoppedService = (await api(coreUrl, token, 'GET', `/api/v1/works/${workId}/services`)).data.services.find(item => item.serviceId === service.data.serviceId);
-  const stoppedGateway = await fetch(`${coreUrl}/api/v1/service-gateway/${stoppedService.access.hostname}/8099/`, { headers: { 'X-Piwork-Gateway-Token': token } });
+  const stoppedGateway = await fetch(`${coreUrl}/api/v1/service-gateway/${stoppedService.access.hostname}/8099/`, { headers: { 'X-Piwork-Core-Client': '2' } });
   assert.equal((await stoppedGateway.json()).code, 'SERVICE_UNAVAILABLE');
   await page.screenshot({ path: join(screenshotDir, '07-work-stopped.png'), fullPage: true });
   const startPath = `/_desktop/api/works/${workId}/start`;
@@ -852,7 +808,7 @@ try {
   assert.equal(restored.find(item => item.serviceId === service.data.serviceId)?.enabled, true);
   assert.equal(restored.find(item => item.serviceId === disabled.data.serviceId)?.enabled, false);
   assert.equal(restored.find(item => item.serviceId === disabled.data.serviceId)?.observedState, 'disabled');
-  const sentinelRead = await fetch(`${coreUrl}/api/v1/works/${workId}/files/lifecycle-sentinel.txt`, { headers: { Authorization: `Bearer ${token}` } });
+  const sentinelRead = await fetch(`${coreUrl}/api/v1/works/${workId}/files/lifecycle-sentinel.txt`, { headers: { 'X-Piwork-Core-Client': '2' } });
   assert.equal(sentinelRead.status, 200); assert.deepEqual(Buffer.from(await sentinelRead.arrayBuffer()), sentinel);
   await page.screenshot({ path: join(screenshotDir, '08-work-restarted.png'), fullPage: true });
   await page.getByRole('button', { name: 'Back to Works' }).click();
@@ -935,14 +891,13 @@ try {
   await expect(page.locator('#modal')).not.toContainText('submitting');
   await page.screenshot({ path: join(screenshotDir, '02-import-name-conflict.png'), fullPage: true });
   await expect(page.locator('.import-result')).toBeVisible();
-  const importNameNotice = page.locator('.notice-host .notice-error')
-    .filter({ hasText: 'This Work name is already in use or reserved. Choose a different name.' });
+  const importNameNotice = page.locator('.notice-host .notice-error').filter({ hasText: 'This Work name is already in use or reserved.' });
   await expect(importNameNotice).toHaveCount(1);
   await importNameNotice.locator('.notice-close').click();
   await expect(importNameNotice).toHaveCount(0);
   await expect(page.locator('#import-name-error')).toContainText('let Core choose one');
   await expect(page.locator('#import-name')).toHaveValue('Real Browser Work');
-  assert.equal(importPosts, 1, 'acknowledging the original name rejection must not replay Import');
+  assert.equal(importPosts, 1, 'The field-level rejection must not replay Import');
   await page.locator('#import-name').fill('');
   const importResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/_desktop/api/work-imports' && response.request().method() === 'POST', { timeout: 180_000 });
   await page.getByRole('button', { name: 'Import Work', exact: true }).last().click();
@@ -1054,25 +1009,23 @@ try {
     coreB = spawnCoreFixture(['--data-dir', dataDirB, '--ui-port', String(uiPortB), '--core-port', String(corePortB)]);
     await waitFor(async () => (await fetch(`${coreBUrl}/healthz`)).ok, 'second Core health', 90_000);
     const controlB = await operatorAPI(coreBUrl, dataDirB);
-    await controlB('POST', 'admin/bootstrap', { account: 'admin', password: 'real-browser-admin-password' });
     await controlB('PUT', 'runtime', { provider: 'piwork-deterministic', model: 'fixture-v1', credential: 'fixture-key' });
     await waitFor(async () => (await fetch(`${coreBUrl}/readyz`)).ok, 'second Core readiness', 180_000);
-    const tokenB = (await api(coreBUrl, '', 'POST', '/api/v1/login', { account: 'admin', password: 'real-browser-admin-password' })).data.token;
-    assert.equal(typeof tokenB, 'string');
+    const tokenB = '';
     const packageBytes = await readFile(exportedPath);
-    const uploadedB = await fetch(`${coreBUrl}/api/v1/work-packages`, { method: 'POST', headers: { Authorization: `Bearer ${tokenB}`,
+    const uploadedB = await fetch(`${coreBUrl}/api/v1/work-packages`, { method: 'POST', headers: { 'X-Piwork-Core-Client': '2',
       'Content-Type': 'application/vnd.piwork.work-package', 'X-Piwork-SHA256': createHash('sha256').update(packageBytes).digest('hex') }, body: packageBytes });
     const uploadedBText = await uploadedB.text();
     assert.equal(uploadedB.status, 201, uploadedBText);
     const packageB = JSON.parse(uploadedBText);
-    const importB = await fetch(`${coreBUrl}/api/v1/work-imports`, { method: 'POST', headers: { Authorization: `Bearer ${tokenB}`, 'Content-Type': 'application/json' },
+    const importB = await fetch(`${coreBUrl}/api/v1/work-imports`, { method: 'POST', headers: { 'X-Piwork-Core-Client': '2', 'Content-Type': 'application/json' },
       body: JSON.stringify({ packageId: packageB.packageId, idempotencyKey: 'source-offline-import' }) });
     const importBText = await importB.text();
     assert.equal(importB.status, 202, importBText);
     const importedB = JSON.parse(importBText);
     await waitFor(async () => (await api(coreBUrl, tokenB, 'GET', `/api/v1/operations/${importedB.operationId}`)).data.state === 'succeeded', 'second Core import', 180_000);
     assert.equal((await api(coreBUrl, tokenB, 'GET', `/api/v1/works/${importedB.workId}`)).data.observedState, 'stopped');
-    const startB = await fetch(`${coreBUrl}/api/v1/works/${importedB.workId}/start`, { method: 'POST', headers: { Authorization: `Bearer ${tokenB}`, 'Content-Type': 'application/json' },
+    const startB = await fetch(`${coreBUrl}/api/v1/works/${importedB.workId}/start`, { method: 'POST', headers: { 'X-Piwork-Core-Client': '2', 'Content-Type': 'application/json' },
       body: JSON.stringify({ idempotencyKey: 'source-offline-start' }) });
     const startBText = await startB.text();
     assert.equal(startB.status, 202, startBText);
@@ -1082,11 +1035,7 @@ try {
     const contextB = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     try {
       const pageB = await contextB.newPage();
-      await pageB.goto(`http://127.0.0.1:${uiPortB}/login`);
-      await pageB.getByLabel('Account', { exact: true }).fill('admin');
-      await pageB.getByLabel('Password').fill('real-browser-admin-password');
-      await pageB.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await pageB.waitForURL(url => url.pathname !== '/login');
+      await pageB.goto(`http://127.0.0.1:${uiPortB}/`);
       await pageB.locator('.works-page').waitFor();
       await pageB.getByRole('link', { name: /^Real Browser Work/ }).click();
       await pageB.getByRole('button', { name: 'Chat', exact: true }).click();

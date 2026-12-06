@@ -24,7 +24,7 @@ try {
  try {
   writeMetadata(metadata,stage);
   const env={PIWORK_RELEASE_METADATA:join(stage,'metadata.json'),PIWORK_RELEASE_REGISTRY:metadata.registry};
-  const args=Object.entries({PIWORK_VERSION:metadata.releaseVersion,PIWORK_COMMIT:metadata.sourceCommit,PIWORK_MODIFIED:String(metadata.sourceModified),PIWORK_DIRTY:String(metadata.sourceModified),PIWORK_SOURCE_INPUT_HASH:metadata.sourceInputHash,PIWORK_DESKTOP_UI_HASH:metadata.desktopUIHash,PIWORK_CONSOLE_UI_HASH:metadata.consoleUIHash,PIWORK_RELEASE_REGISTRY:metadata.registry}).flatMap(([key,value])=>['--build-arg',`${key}=${value}`]);
+  const args=Object.entries({PIWORK_VERSION:metadata.releaseVersion,PIWORK_COMMIT:metadata.sourceCommit,PIWORK_MODIFIED:String(metadata.sourceModified),PIWORK_DIRTY:String(metadata.sourceModified),PIWORK_SOURCE_INPUT_HASH:metadata.sourceInputHash,PIWORK_DESKTOP_UI_HASH:metadata.desktopUIHash,PIWORK_RELEASE_REGISTRY:metadata.registry}).flatMap(([key,value])=>['--build-arg',`${key}=${value}`]);
   for(const [role,file,target] of [['agent','Dockerfile.agentd','production'],['fileHelper','Dockerfile.file-helper.native'],['snapshotHelper','Dockerfile.snapshot-helper.native']]) {
    run('docker',['build','--platform','linux/amd64','-f',file,...(target?['--target',target]:[]),...args,'-t',metadata.images[role],'.']);
   }

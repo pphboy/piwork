@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"piwork/internal/client"
+	"piwork/internal/contracts"
 )
 
 func (d *nativeDesktop) reserveService(entry desktopServiceEntry) bool {
@@ -282,6 +283,8 @@ func (d *nativeDesktop) forwardServiceHTTP(w http.ResponseWriter, r *http.Reques
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL = &url.URL{Scheme: api.Base.Scheme, Host: api.Base.Host, Path: target.Path, RawPath: target.RawPath, RawQuery: target.RawQuery, ForceQuery: target.ForceQuery}
 			pr.Out.Host = api.Base.Host
+			pr.Out.Header.Set(contracts.CoreClientHeader, contracts.CoreClientVersion)
+			pr.Out.Header.Del("Sec-Fetch-Site")
 			pr.Out.Header.Set("X-Piwork-Gateway-Token", token)
 			if entry.basePath != "" {
 				pr.Out.Header.Set("X-Forwarded-Prefix", strings.TrimSuffix(entry.basePath, "/"))

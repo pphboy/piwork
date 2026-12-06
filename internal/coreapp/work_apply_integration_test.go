@@ -162,6 +162,10 @@ func nativeApplyFixture(t *testing.T, models ...RuntimeInput) (*Application, str
 	return nativeApplyFixtureConfig(t, false, models...)
 }
 func nativeApplyFixtureConfig(t *testing.T, mcp bool, models ...RuntimeInput) (*Application, string, string, string, context.Context) {
+	return nativeApplyFixtureMode(t, mcp, false, models...)
+}
+
+func nativeApplyFixtureMode(t *testing.T, mcp, private bool, models ...RuntimeInput) (*Application, string, string, string, context.Context) {
 	t.Helper()
 	image := os.Getenv("PIWORK_TEST_NATIVE_AGENT_IMAGE")
 	if image == "" {
@@ -189,7 +193,7 @@ func nativeApplyFixtureConfig(t *testing.T, mcp bool, models ...RuntimeInput) (*
 		}
 	})
 	directory := t.TempDir()
-	store, err := corestore.Open(context.Background(), corestore.Options{Directory: directory, InstallationID: scope.ID()})
+	store, err := corestore.Open(context.Background(), corestore.Options{Directory: directory, InstallationID: scope.ID(), PrivateInstallation: private})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +203,11 @@ func nativeApplyFixtureConfig(t *testing.T, mcp bool, models ...RuntimeInput) (*
 		model = models[0]
 		model.AgentImage = image
 	}
-	a, base, _ := appFixture(t, Options{AgentGRPCListen: "0.0.0.0:0", DataDirectory: directory, PackageHelperImage: image, FileHelperImage: os.Getenv("PIWORK_TEST_NATIVE_FILE_HELPER_IMAGE"), SnapshotHelperImage: os.Getenv("PIWORK_TEST_NATIVE_SNAPSHOT_HELPER_IMAGE"), DockerOptions: dockerengine.SelectionOptions{DockerHost: host, DockerConfig: t.TempDir()}, Initialization: Initialization{Administrator: &struct{ Account, Password string }{"admin", "development-fixture-pass"}, Runtime: &model}})
+	initialization := Initialization{Runtime: &model}
+	if !private {
+		initialization.Administrator = &struct{ Account, Password string }{"admin", "development-fixture-pass"}
+	}
+	a, base, _ := appFixture(t, Options{PrivateInstallation: private, AgentGRPCListen: "0.0.0.0:0", DataDirectory: directory, PackageHelperImage: image, FileHelperImage: os.Getenv("PIWORK_TEST_NATIVE_FILE_HELPER_IMAGE"), SnapshotHelperImage: os.Getenv("PIWORK_TEST_NATIVE_SNAPSHOT_HELPER_IMAGE"), DockerOptions: dockerengine.SelectionOptions{DockerHost: host, DockerConfig: t.TempDir()}, Initialization: initialization})
 	t.Setenv("PATH", filepath.Join(t.TempDir(), "no-host-platform-tools"))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
@@ -209,11 +217,14 @@ func nativeApplyFixtureConfig(t *testing.T, mcp bool, models ...RuntimeInput) (*
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	login, err := a.Identity.Login(ctx, "admin", "development-fixture-pass", "apply")
-	if err != nil {
-		t.Fatal(err)
+	auth := ""
+	if !private {
+		login, err := a.Identity.Login(ctx, "admin", "development-fixture-pass", "apply")
+		if err != nil {
+			t.Fatal(err)
+		}
+		auth = "Bearer " + login.Token
 	}
-	auth := "Bearer " + login.Token
 	defaults, err := a.Store.DefaultWork(ctx)
 	if err != nil {
 		t.Fatal(err)

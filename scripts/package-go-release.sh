@@ -54,7 +54,7 @@ for(const [index,program] of programs.entries()) {
 }
 writeFileSync(stage+'/release-manifest.json',JSON.stringify({...metadata,state:'candidate',images},null,2)+'\n');
 const server=programs.find(program=>program.program==='piwork-core');
-if(server?.desktopUIHash!==desktopInputHash()||server?.consoleUIHash!==consoleInputHash())throw new Error('Native server browser inputs do not match packaged resources.');
+if(server?.desktopUIHash!==desktopInputHash()||(metadata.consoleUIHash && server?.consoleUIHash!==consoleInputHash()))throw new Error('Native server browser inputs do not match packaged resources.');
 writeFileSync(stage+'/server-build.json',JSON.stringify({application:'unified-linux',build:server,binarySHA256:createHash('sha256').update(readFileSync(stage+'/bin/piwork-core')).digest('hex'),optionalPrograms:['piwork-cli']},null,2)+'\n');
 NODE
 

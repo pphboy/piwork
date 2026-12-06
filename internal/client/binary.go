@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"piwork/internal/contracts"
 )
 
 // Binary opens a same-origin streaming request. Callers own response body and
@@ -37,6 +39,7 @@ func (c *Client) Binary(ctx context.Context, method, path string, headers http.H
 	if req.Header.Get("Accept") == "" {
 		req.Header.Set("Accept", "application/json")
 	}
+	req.Header.Set(contracts.CoreClientHeader, contracts.CoreClientVersion)
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}

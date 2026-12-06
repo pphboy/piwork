@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"piwork/internal/consoleassets"
 	"piwork/internal/coreapp"
 	"piwork/internal/distribution"
 	"piwork/internal/identity"
@@ -41,7 +42,7 @@ func fixture(t *testing.T) (*Server, *coreapp.Application, string) {
 	}
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	web, err := New(ctx, Options{Origin: origin, CoreURL: bound.URL(), SetupSecret: "test-process-setup", DataDirectory: directory})
+	web, err := New(ctx, Options{Origin: origin, CoreURL: bound.URL(), SetupSecret: "test-process-setup", DataDirectory: directory, LegacyAssets: consoleassets.FS})
 	if err != nil {
 		server.Close()
 		cancel()

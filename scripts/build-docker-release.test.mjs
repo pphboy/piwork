@@ -20,7 +20,7 @@ function fixture(t) {
   writeFileSync(join(base, 'package.json'), '{"version":"0.0.1"}');
   writeFileSync(join(base,'internal/releaseinfo/notes.json'),JSON.stringify({version:1,releases:[]}));
   writeFileSync(join(base, 'apps/ui-shared/assets/piwork-logo.png'), 'synthetic-public-logo');
-  writeFileSync(join(base, 'internal/corestore/store.go'), 'const Format = "piwork-go-core"\nconst SchemaVersion = 1\n');
+  writeFileSync(join(base, 'internal/corestore/store.go'), 'const Format = "piwork-go-core"\nconst SchemaVersion = 1\nconst privateSchemaVersion = 2\n');
   copyFileSync(new URL('../examples/single-host/docker-compose.yml.template', import.meta.url), join(base, 'examples/single-host/docker-compose.yml.template'));
   copyFileSync(new URL('../config/docker-release.json', import.meta.url), join(base, 'config/docker-release.json'));
   for (const name of ['src','public','scripts']) mkdirSync(join(base,'apps/console-webui',name),{recursive:true});
@@ -55,7 +55,7 @@ test('metadata requires real identity and detects changed build inputs', t => {
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'updated shared controls');
   const updatedControls=identity(base,environment);
   assert.notEqual(updatedControls.desktopUIHash,first.desktopUIHash);
-  assert.notEqual(updatedControls.consoleUIHash,first.consoleUIHash);
+  assert.equal(updatedControls.consoleUIHash,undefined);
   assert.notEqual(updatedControls.sourceInputHash,first.sourceInputHash);
   writeFileSync(join(base, 'apps/ui-shared/assets/piwork-logo.png'), 'changed-synthetic-public-logo');
   assert.notEqual(identity(base, environment).sourceInputHash, first.sourceInputHash);
@@ -74,7 +74,7 @@ test('metadata outputs nonsecret image defaults and matching client stamps', t =
   assert.deepEqual(defaults, coreReleaseConfig(metadata));
   assert.equal(defaults.images.packageHelper, defaults.images.agent);
   assert(!/password|apiKey|token|credential/i.test(JSON.stringify(defaults)));
-  assert(readFileSync(join(output,'core.ldflags'),'utf8').includes(metadata.consoleUIHash));
+  assert(!readFileSync(join(output,'core.ldflags'),'utf8').includes('ConsoleUIHash'));
   const flags=readFileSync(join(output,'core.ldflags'),'utf8');
   const encoded=flags.match(/EncodedImages=([^ ]+)/)[1];
   assert.deepEqual(JSON.parse(Buffer.from(encoded,'base64')),defaults.images);

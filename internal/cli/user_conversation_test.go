@@ -18,8 +18,8 @@ import (
 func TestChatSubmitsOneRunAndStreamsWithoutResubmission(t *testing.T) {
 	sessions, runs, streams := 0, 0, 0
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer chat-token" {
-			t.Error("missing bearer")
+		if r.Header.Get("Authorization") != "" || r.Header.Get("X-Piwork-Core-Client") != "2" {
+			t.Error("missing private Core admission")
 		}
 		switch r.URL.Path {
 		case "/api/v1/works/work-1/history-capabilities":

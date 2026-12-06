@@ -12,6 +12,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"piwork/internal/contracts"
 )
 
 const responseLimit = 1 << 20
@@ -99,6 +101,7 @@ func (c *Client) request(ctx context.Context, method, path string, input any, ou
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set(contracts.CoreClientHeader, contracts.CoreClientVersion)
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

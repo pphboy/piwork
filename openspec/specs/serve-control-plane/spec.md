@@ -10,7 +10,7 @@
 
 **Identifier:** GO-DELIVERY-001
 
-当前 Core、用户 CLI、Console 后端、Service MCP 及平台 package/file/snapshot helper SHALL 使用 master 的 Go 平台实现。活动源码、依赖、构建/启动清单、测试/fixture 和当前操作文档 SHALL 不要求旧 TS Core/CLI/helper、旧平台 Node workspace、运行代理或备用路径。已废弃执行入口 SHALL 被删除或替换，不以未调用为由保留可维护旧实现。
+当前 Core、用户 CLI、托管 Desktop 后端、Service MCP 及平台 package/file/snapshot helper SHALL 使用 master 的 Go 平台实现。活动源码、依赖、构建/启动清单、测试/fixture 和当前操作文档 SHALL 不要求旧 TS Core/CLI/helper、旧平台 Node workspace、运行代理或备用路径。已废弃执行入口 SHALL 被删除或替换，不以未调用为由保留可维护旧实现。
 
 PiSDK/Agent、脑包 extension、浏览器和开发机验证驱动可以继续使用目标架构中的 TS/Node；它们不得加载旧 TS 平台。旧 OpenSpec 归档只保留历史事实，不参与构建、运行和验收。源码边界检查 SHALL 覆盖活动 scripts 与构建清单，不能仅检查应用目录；边界检查器自身的禁止清单和历史归档不作为运行依赖误报。
 
@@ -46,15 +46,15 @@ PiSDK/Agent、脑包 extension、浏览器和开发机验证驱动可以继续�
 
 **Identifier:** SERVE-CTRL-001
 
-Core SHALL 保留独立 operator 控制面及受保护 /control/* API，用于初始化、用户、Core Skills/packages、Runtime、默认 Work 和 Core package Operation 管理。operator 身份、凭证生成/校验和用户权限隔离保持；系统不再提供 piwork-serve 或其他 operator 管理命令适配层。默认日常管理入口是 Core 内嵌 UI，管理员 bearer 使用独立 /api/v1/admin/* API，共享管理领域能力。
+Core SHALL 保留独立 operator 控制面及受保护 /control/* API，用于 Core Skills/packages、Runtime、默认 Work 和 Core package Operation 管理。operator 身份、凭证生成/校验和用户权限隔离保持；系统不再提供 piwork-serve 或其他 operator 管理命令适配层。默认日常管理入口是 Core 内嵌 UI，安装所有者使用独立 /api/v1/admin/* API，共享管理领域能力。
 
 operator 和管理员 SHALL NOT 读取他人 Work 会话正文、Run 输出、模型 secret 明文或非公开 Skill 文件；Core Operation 查询只限 Core package，不接受 Work Operation ID 绕过授权。默认 Skills/packages 使用公开名称，列表替换、显式空集合及省略保持原有语义，字段更新原子合并未指定项，不修改既有 Work 副本。
 
-operator API SHALL 直连 Core HTTP 端口，不经 UI 通用代理。网页首次创建的 Setup 委托只允许既有 bootstrap 路由，不是 operator 身份，不能访问其他管理接口；正常网页登录/管理使用真实用户/admin bearer。
+operator API SHALL 通过受控的 Core HTTP 端口访问。Desktop 管理使用已授权安装所有者身份。UI 不读取 operator credential 或代理 /control 路由。
 
 #### Scenario: 移除命令后 operator API 仍有效
 - **WHEN** 有效 operator credential 调用受保护管理 API
-- **THEN** 请求按原权限执行并返回安全结果，用户 token 不因此获得 operator 权限
+- **THEN** 请求按原权限执行并返回安全结果，安装所有者不因此获得 operator 权限
 
 #### Scenario: 管理默认配置
 - **WHEN** operator 或管理员通过各自管理 API 修改默认 Skills/packages 或其他字段
@@ -65,19 +65,19 @@ operator API SHALL 直连 Core HTTP 端口，不经 UI 通用代理。网页首�
 - **THEN** 前者返回安全阶段/结果，后者不能泄露用户 Work 数据
 
 #### Scenario: UI 与身份边界
-- **WHEN** 浏览器进行管理或首次创建管理员
-- **THEN** 分别使用管理员 bearer 或单用途 Setup 委托，不读取 operator credential，不开放 /control 通用代理
+- **WHEN** 浏览器保存 Core 配置
+- **THEN** 以获准安装所有者提交，通过限定的管理路由校验，不取得 operator 权限
 
 ### Requirement: 初始化前保持 Core 和网页可达
 
 **Identifier:** SERVE-START-001
 
-piwork-core SHALL 在管理员或默认运行时缺失时提供健康 HTTP 与网页引导。Readiness 如实报告 ADMIN_REQUIRED、RUNTIME_NOT_CONFIGURED、RUNTIME_UNAVAILABLE 及需要的默认 Work 配置状态；业务请求返回可操作错误，不使进程退出或创建默认 Work。
+piwork-core SHALL 在缺少默认运行时时提供健康 HTTP 与网页引导。Readiness 如实报告 RUNTIME_NOT_CONFIGURED、RUNTIME_UNAVAILABLE 及需要的默认 Work 配置状态；业务请求返回可操作错误，不使进程退出或创建默认 Work。
 
 默认 packages=[] SHALL 是有效初始值。运行环境缺失时 preparation 明确失败，库查询/健康仍可用；默认引用缺失、禁用、重复或超过 64 个须原子拒绝，不覆盖旧配置。默认 Skills、AGENTS 和 base image 继续执行原字段校验，省略保留、显式清空只影响目标字段。
 
 #### Scenario: 空安装在线初始化
-- **WHEN** 启动 piwork-core 后在网页创建管理员并保存 Runtime
+- **WHEN** 启动 piwork-core 后首次打开 Desktop 配置模型并保存 Runtime
 - **THEN** 无需命令初始化或重启；健康持续可用，实际依赖就绪后更新 readiness
 
 #### Scenario: 无效默认值
@@ -90,14 +90,14 @@ piwork-core SHALL 在管理员或默认运行时缺失时提供健康 HTTP 与�
 
 ### Requirement: 保持 operator 与用户凭证隔离
 
-Core SHALL 为 operator 控制面保留独立 operator credential，并将其与 `piwork-cli` 的用户登录 token 分开存储、校验和撤销。operator credential MUST 使用当前用户可读的保护权限，不能授权用户 Work 对话内容。
+Core SHALL 为 operator 控制面保留受保护的独立凭证、存储、核验和生命周期。该凭证仅当前系统用户可读，不能授权 Work 对话内容。
 
-网页初始化的进程内委托仅按 CST-HTTP-BOUNDARY-001 使用既有 bootstrap 路由；它 SHALL NOT 读取、替代或暴露 operator credential，也不得用于本 Requirement 的一般 operator 管理 API。
+Core SHALL 将部署准入建立的安装所有者权限和普通浏览器上下文与 operator 凭证隔离。
 
 #### Scenario: 使用 operator 凭证调用管理 API
 
 - **WHEN** 调用者通过 operator 管理 API 连接 Core
-- **THEN** Core 接受有效 operator credential，并拒绝缺少或属于 `piwork-cli` 用户会话的凭证
+- **THEN** Core 接受有效 operator credential，并拒绝缺失、无效或属于其他身份的凭证
 
 #### Scenario: Reject unsafe operator credential storage
 

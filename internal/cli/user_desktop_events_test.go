@@ -11,9 +11,20 @@ import (
 	"time"
 
 	"piwork/internal/client"
+	"piwork/internal/contracts"
 )
 
 func TestNativeDesktopRunEventsAreAuthorizedAndResumable(t *testing.T) {
+	t.Run("private installation", func(t *testing.T) { testNativeDesktopRunEvents(t, "") })
+	t.Run("legacy fixture", func(t *testing.T) { testNativeDesktopRunEvents(t, "secret") })
+}
+
+func testNativeDesktopRunEvents(t *testing.T, token string) {
+	t.Helper()
+	expectedAuthorization := ""
+	if token != "" {
+		expectedAuthorization = "Bearer " + token
+	}
 	var coreCalls int
 	modern := false
 	window := false
@@ -22,8 +33,8 @@ func TestNativeDesktopRunEventsAreAuthorizedAndResumable(t *testing.T) {
 			_, _ = io.WriteString(w, `{"id":"user-1","account":"owner","role":"user"}`)
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer secret" {
-			t.Error("Run read omitted Core authorization")
+		if r.Header.Get(contracts.CoreClientHeader) != contracts.CoreClientVersion || r.Header.Get("Authorization") != expectedAuthorization {
+			t.Error("Run read used incorrect Core admission headers")
 		}
 		coreCalls++
 		if r.URL.Path == "/api/v1/works/work-1/runs/run-1" {
@@ -62,11 +73,11 @@ func TestNativeDesktopRunEventsAreAuthorizedAndResumable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &nativeDesktop{api: api, store: client.CredentialStore{Path: filepath.Join(t.TempDir(), "credentials", "credential.json")},
+	d := &nativeDesktop{api: api, private: token == "", store: client.CredentialStore{Path: filepath.Join(t.TempDir(), "credentials", "credential.json")},
 		port: 17891, origin: "http://desktop.localhost:17891", sessions: map[string]desktopSession{
 			"local": {csrf: "csrf", end: time.Now().Add(time.Hour)},
 		}, identity: desktopIdentity{coreURL: core.URL, credential: &client.Credential{
-			Version: 1, CoreURL: core.URL, Token: "secret", ExpiresAt: "2099-01-01T00:00:00Z",
+			Version: 1, CoreURL: core.URL, Token: token, ExpiresAt: "2099-01-01T00:00:00Z",
 			User: client.Identity{ID: "user-1", Account: "owner", Role: "user"},
 		}, checked: true}}
 	call := func(path, origin string) *httptest.ResponseRecorder {

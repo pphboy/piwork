@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -22,7 +23,6 @@ import (
 	"piwork/internal/client"
 	"piwork/internal/clientfs"
 	"piwork/internal/consoleapp"
-	"piwork/internal/consoleassets"
 	"piwork/internal/contracts"
 	"piwork/internal/localweb"
 )
@@ -31,6 +31,8 @@ type Options struct {
 	Origin, DataDirectory string
 	CoreURL               string
 	SetupSecret           string `json:"-"`
+	PrivateInstallation   bool
+	LegacyAssets          fs.FS
 }
 
 type Server struct {
@@ -51,6 +53,7 @@ type Server struct {
 
 type session struct {
 	cancel         context.CancelFunc
+	lifetime       context.Context
 	checkMu        sync.Mutex
 	checking       *sessionCheck
 	id, csrf       string
@@ -99,13 +102,21 @@ func New(ctx context.Context, options Options) (*Server, error) {
 	cookie := "piwork-web-" + hex.EncodeToString(key[:6])
 	s := &Server{ctx: ctx, options: options, origin: origin, cookie: cookie, authorities: localAuthorities(origin), challengeCookie: cookie + "-login",
 		sessions: map[string]*session{}, challenges: map[string]challenge{}, failures: map[string]failureBucket{}}
+	if options.PrivateInstallation {
+		s.authorities = map[string]bool{
+			net.JoinHostPort("localhost", origin.Port()): true,
+			net.JoinHostPort("127.0.0.1", origin.Port()): true,
+		}
+	}
 	s.transport = &http.Transport{Proxy: nil, MaxResponseHeaderBytes: 32 << 10, MaxIdleConns: 128, MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second}
-	s.setup, err = client.NewSetupClient(options.CoreURL, options.SetupSecret)
-	if err != nil {
-		return nil, err
+	if !options.PrivateInstallation {
+		s.setup, err = client.NewSetupClient(options.CoreURL, options.SetupSecret)
+		if err != nil {
+			return nil, err
+		}
 	}
 	s.console = consoleapp.NewHostedHandler(consoleapp.HostedOptions{Origin: s.requestOrigin, CoreURL: options.CoreURL,
-		DataDirectory: filepath.Join(options.DataDirectory, "runtime", "browser-console"), Transport: s.transport,
+		DataDirectory: filepath.Join(options.DataDirectory, "runtime", "browser-console"), Transport: s.transport, LegacyAssets: options.LegacyAssets,
 		Resolve: func(r *http.Request) (consoleapp.HostedSession, error) {
 			ss, err := s.authenticate(r)
 			if err != nil {
@@ -155,8 +166,10 @@ func (s *Server) authenticate(r *http.Request) (*session, error) {
 		s.removeSession(ss)
 		return nil, contracts.NewError("AUTHENTICATION_REQUIRED", "")
 	}
-	if err := s.checkSession(r.Context(), ss); err != nil {
-		return nil, err
+	if !s.options.PrivateInstallation {
+		if err := s.checkSession(r.Context(), ss); err != nil {
+			return nil, err
+		}
 	}
 	return ss, nil
 }
@@ -218,7 +231,7 @@ func (s *Server) sameOrigin(r *http.Request, mutation bool) bool {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
-	if path == "/healthz" || path == "/readyz" {
+	if (path == "/healthz" || path == "/readyz") && (!s.options.PrivateInstallation || s.requestOrigin(r) != "") {
 		s.probe(w, r)
 		return
 	}
@@ -231,6 +244,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if s.requestOrigin(r) == "" {
 		webError(w, 400, "INVALID_HOST")
+		return
+	}
+	if s.options.PrivateInstallation {
+		s.servePrivate(w, r)
 		return
 	}
 	if strings.HasPrefix(path, "/services/") {
@@ -271,6 +288,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ss, err := s.authenticate(r)
 		if err != nil {
 			sendError(w, err)
+			return
+		}
+		if strings.HasPrefix(path, "/_desktop/api/core/") {
+			if path == "/_desktop/api/core/session" {
+				if r.Method != http.MethodGet {
+					webError(w, 405, "METHOD_NOT_ALLOWED")
+				} else if ss.credential.User.Role != "admin" {
+					webError(w, 403, "PERMISSION_DENIED")
+				} else {
+					s.writeSession(w, r, ss)
+				}
+				return
+			}
+			s.serveCoreSettings(w, r)
 			return
 		}
 		if strings.HasPrefix(path, "/console/api/") {
@@ -352,7 +383,11 @@ func (s *Server) serveSetupAsset(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(contentType, "text/html") && bootrecovery.Redirect(w, r) {
 		return
 	}
-	data, err := consoleassets.FS.ReadFile(path)
+	if s.options.LegacyAssets == nil {
+		webError(w, 404, "NOT_FOUND")
+		return
+	}
+	data, err := fs.ReadFile(s.options.LegacyAssets, path)
 	if err != nil {
 		webError(w, 503, "WEB_ASSET_UNAVAILABLE")
 		return
@@ -360,7 +395,7 @@ func (s *Server) serveSetupAsset(w http.ResponseWriter, r *http.Request) {
 	policy := "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 	if strings.HasPrefix(contentType, "text/html") {
 		data = bootrecovery.HTML(data, r)
-		policy = bootcsp.Policy(policy, consoleassets.FS)
+		policy = bootcsp.Policy(policy, s.options.LegacyAssets)
 	}
 	w.Header().Set("Content-Security-Policy", policy)
 	w.Header().Set("Content-Type", contentType)

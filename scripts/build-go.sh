@@ -30,7 +30,6 @@ if [[ ! "$piwork_build_version" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
   exit 1
 fi
 piwork_desktop_hash=$(node --input-type=module -e "import {desktopInputHash} from './scripts/build-cli.mjs'; console.log(desktopInputHash())")
-piwork_console_hash=$(node --input-type=module -e "import {consoleInputHash} from './scripts/build-cli.mjs'; console.log(consoleInputHash())")
 piwork_server_defaults=""
 if [[ -n "${PIWORK_RELEASE_METADATA:-}" ]]; then
   piwork_server_defaults="$(node scripts/native-server-defaults.mjs "$PIWORK_RELEASE_METADATA")"
@@ -43,6 +42,6 @@ if [[ -n "${PIWORK_RELEASE_METADATA:-}" ]]; then
   piwork_server_defaults="-X piwork/internal/distribution.EncodedImages=$piwork_server_defaults"
 fi
 go build -mod=readonly -trimpath -buildvcs=true \
-  -ldflags "-X piwork/internal/buildinfo.Version=$piwork_build_version -X piwork/internal/buildinfo.Commit=$piwork_build_commit -X piwork/internal/buildinfo.Modified=$piwork_build_modified -X piwork/internal/buildinfo.DesktopUIHash=$piwork_desktop_hash -X piwork/internal/buildinfo.ConsoleUIHash=$piwork_console_hash $piwork_server_defaults" \
+  -ldflags "-X piwork/internal/buildinfo.Version=$piwork_build_version -X piwork/internal/buildinfo.Commit=$piwork_build_commit -X piwork/internal/buildinfo.Modified=$piwork_build_modified -X piwork/internal/buildinfo.DesktopUIHash=$piwork_desktop_hash $piwork_server_defaults" \
   -o "$piwork_build_stage/" ./cmd/piwork-core ./cmd/piwork-cli
 node scripts/managed-output.mjs commit "$piwork_build_dir" "$piwork_build_stage"

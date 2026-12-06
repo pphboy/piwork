@@ -126,11 +126,25 @@ func adminRuntime(view RuntimeView) any {
 	}
 	return map[string]any{"configured": true, "agentImage": view.AgentImage, "model": view.Model, "modelRef": view.ModelRef, "updatedAt": view.UpdatedAt}
 }
-func adminStatus(status Status) any {
-	return struct {
-		Version int `json:"adminApiVersion"`
-		Status
-	}{1, status}
+func (a *Application) statusChecks(status Status) any {
+	if a.Store.OwnerID() == "" {
+		return status.Checks
+	}
+	return map[string]bool{
+		"runtimeConfigured":        status.Checks.RuntimeConfigured,
+		"runtimeAvailable":         status.Checks.RuntimeAvailable,
+		"filesystemMigrationReady": status.Checks.FilesystemMigrationReady,
+	}
+}
+
+func (a *Application) adminStatus(status Status) any {
+	version := 1
+	if a.Store.OwnerID() != "" {
+		version = 2
+	}
+	return map[string]any{
+		"adminApiVersion": version, "state": status.State, "ready": status.Ready, "checks": a.statusChecks(status),
+	}
 }
 func requestCorrelation() contracts.ResourceId {
 	id, err := uuid.NewRandom()
@@ -141,6 +155,13 @@ func requestCorrelation() contracts.ResourceId {
 }
 func (a *Application) handle(w http.ResponseWriter, r *http.Request) error {
 	path := r.URL.Path
+	private := a.Store.OwnerID() != ""
+	if private && (path == "/api/v1/login" || path == "/api/v1/logout" ||
+		path == "/control/admin/bootstrap" || path == "/control/users" ||
+		strings.HasPrefix(path, "/control/users/") || path == "/api/v1/admin/users" ||
+		strings.HasPrefix(path, "/api/v1/admin/users/")) {
+		return contracts.NewError("NOT_FOUND", "")
+	}
 	if r.Method == "GET" && path == "/healthz" {
 		send(w, 200, map[string]string{"status": "healthy"})
 		return nil
@@ -180,10 +201,15 @@ func (a *Application) handle(w http.ResponseWriter, r *http.Request) error {
 			Ready       bool         `json:"ready"`
 			Checks      any          `json:"checks"`
 			Preparation *Preparation `json:"preparation,omitempty"`
-		}{Status: name, Reason: reason, State: status.State, Ready: ready, Checks: status.Checks, Preparation: preparation})
+		}{Status: name, Reason: reason, State: status.State, Ready: ready, Checks: a.statusChecks(status), Preparation: preparation})
 		return nil
 	}
 	if r.Method == "GET" && path == "/control/status" {
+		if private {
+			status, preparation := a.deliveryStatus()
+			send(w, 200, map[string]any{"state": status.State, "ready": status.Ready, "checks": a.statusChecks(status), "preparation": preparation})
+			return nil
+		}
 		hasUsers, err := a.Identity.HasUsers(r.Context())
 		if err != nil {
 			return err
@@ -245,7 +271,7 @@ func (a *Application) handle(w http.ResponseWriter, r *http.Request) error {
 		a.serviceGateway.serve(w, r)
 		return nil
 	}
-	token, err := bearer(r)
+	token, err := a.userAuthorization(r)
 	if err != nil {
 		return err
 	}
@@ -447,10 +473,7 @@ func (a *Application) control(w http.ResponseWriter, r *http.Request, actor iden
 	if r.Method == "GET" && relative == "/status" {
 		status := a.Status()
 		if admin {
-			send(w, 200, struct {
-				Version int `json:"adminApiVersion"`
-				Status
-			}{1, status})
+			send(w, 200, a.adminStatus(status))
 		} else {
 			send(w, 200, status)
 		}
@@ -675,7 +698,7 @@ func (a *Application) control(w http.ResponseWriter, r *http.Request, actor iden
 			return err
 		}
 		if admin {
-			send(w, 200, map[string]any{"runtime": adminRuntime(view), "status": adminStatus(a.Status())})
+			send(w, 200, map[string]any{"runtime": adminRuntime(view), "status": a.adminStatus(a.Status())})
 		} else {
 			send(w, 200, view)
 		}

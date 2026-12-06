@@ -387,6 +387,7 @@ export class DesktopAdapter {
         }
     }
     hosted = typeof document !== 'undefined' && document.querySelector('meta[name="piwork-mode"]')?.getAttribute('content') === 'hosted';
+    privateAccess = typeof document !== 'undefined' && document.querySelector('meta[name="piwork-access"]')?.getAttribute('content') === 'private';
     about = { local: null, core: null, localError: '', coreError: '', localLoading: false, coreLoading: false, coreChecked: '' };
     aboutSequence = 0;
     async loadAbout() {
@@ -395,7 +396,7 @@ export class DesktopAdapter {
         this.about.localLoading = true;
         this.about.localError = '';
         this.about.coreLoading = this.state.signedIn;
-        this.about.coreError = this.state.signedIn ? '' : localizedText('d.error.signInCoreVersion');
+        this.about.coreError = this.state.signedIn ? '' : localizedText(this.privateAccess ? 'd.error.connectCoreVersion' : 'd.error.signInCoreVersion');
         this.emit();
         const local = this.request('about').then(value => {
             if (current())
@@ -1362,7 +1363,8 @@ export class DesktopAdapter {
     acceptSession(value) {
         if (this.hosted && value.state === 'signed-out') {
             this.clearIdentity();
-            location.assign('/login');
+            if (!this.privateAccess)
+                location.assign('/login');
             return;
         }
         const changed = this.generation !== value.generation;
@@ -5116,7 +5118,7 @@ export class DesktopAdapter {
         if (context.importState !== 'unsubmitted')
             throw new Error(t('d.error.importState', { state: context.importState, id: context.id }));
         if (context.core !== this.state.core.address || context.localSession !== this.csrf || !this.state.signedIn)
-            throw new Error(t('d.error.signInBeforeImport'));
+            throw new Error(t(this.privateAccess ? 'd.error.connectBeforeImport' : 'd.error.signInBeforeImport'));
         const sourceName = !name && typeof this.inspection?.sourceName === 'string' ? this.inspection.sourceName : undefined;
         context.importState = 'submitting';
         this.transferProgress = null;

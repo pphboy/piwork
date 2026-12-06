@@ -381,7 +381,10 @@ func packageHTTPCall(t *testing.T, base, path, method, authorization string, bod
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.Header.Set("Authorization", authorization)
+	request.Header.Set(contracts.CoreClientHeader, contracts.CoreClientVersion)
+	if authorization != "" {
+		request.Header.Set("Authorization", authorization)
+	}
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}

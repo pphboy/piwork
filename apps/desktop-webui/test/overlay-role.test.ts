@@ -62,7 +62,8 @@ test('narrow chat preserves the same Service header and its original iframe ance
 const {uploadReview}=await import(new URL('../browser/file-results.js',import.meta.url).href);
 function rendererFixture(){
  const work:any={id:'a',name:'A',services:[],sessions:[],resourceChecked:{services:'now',agent:'now'},resourceErrors:{}};
- const c:any={...localeSandbox,sessionLabel,sessionReplacement:undefined,sessionChoice:0,location:{hash:'#/work/a'},resourceReadOwnedActions:new ReadFeedbackBindings(),sharedIcon,signInActionFeedbackVisible,serviceToolbarModel,pendingDots,actions:{records:new Map()},overlayRole,uploadReview,innerWidth:500,view:{modal:'',data:{},path:'/',session:'',drafts:{},layout:'workspace',tab:'Services'},adapter:{getWork:()=>work,historyNotice:()=>'',directories:new Map(),models:new Map(),cancelAndSendCapabilities:new Map(),activeRuns:new Map(),imageCapabilities:new Map([['a',{}]]),activateChat:()=>{},modelReady:()=>true,project:()=>({usable:true}),sessionManagement:{operation:()=>undefined,capabilities:new Map()},sessionCreations:new Map(),chatSubmissions:new Map()},route:()=>['work','a'],current:()=>work,isRequestInspector:()=>false,fileModalResults:()=>'',fileAttempt:undefined,decodePaths:JSON.parse,modalTransfers:[],workspaceChatToggle:()=>'<button>Show chat</button>',focusControls:()=>'',activeService:()=>undefined,sessionDisplayName:()=>'',draftKey:()=>'',imageDrafts:{get:()=>[],move:()=>{}},imageDraftErrors:new Map(),textDraftRevisions:new Map(),webCommands:[],agentLayoutControls:()=>'',submissionMarkup:()=>'',imageDraftMarkup:()=>'',modelComposer:()=>'',commandPalette:()=>'',modelFeedback:()=>'',messageMarkup:()=>'<p>Preserved history</p>',unmatchedExecutions:()=>''};
+ const c:any={...localeSandbox,sessionLabel,sessionReplacement:undefined,sessionChoice:0,location:{hash:'#/work/a'},resourceReadOwnedActions:new ReadFeedbackBindings(),sharedIcon,signInActionFeedbackVisible,serviceToolbarModel,pendingDots,actions:{records:new Map()},overlayRole,uploadReview,innerWidth:500,view:{modal:'',data:{},path:'/',session:'',drafts:{},layout:'workspace',tab:'Services'},adapter:{getWork:()=>work,historyNotice:()=>'',directories:new Map(),models:new Map(),cancelAndSendCapabilities:new Map(),activeRuns:new Map(),imageCapabilities:new Map([['a',{}]]),activateChat:()=>{},modelReady:()=>true,project:()=>({usable:true}),sessionManagement:{operation:()=>undefined,capabilities:new Map()},sessionCreations:new Map(),chatSubmissions:new Map()},route:()=>['work','a'],current:()=>work,isRequestInspector:()=>false,fileModalResults:()=>'',fileAttempt:undefined,decodePaths:JSON.parse,modalTransfers:[],workspaceChatToggle:()=>'<button>Show chat</button>',focusControls:()=>'',activeService:()=>undefined,sessionDisplayName:()=>'',draftKey:()=>'',imageDrafts:{get:()=>[],move:()=>{}},imageDraftErrors:new Map(),textDraftRevisions:new Map(),webCommands:[],agentLayoutControls:()=>'',submissionMarkup:()=>'',imageDraftMarkup:()=>'',modelComposer:()=>'',commandPalette:()=>'',modelFeedback:()=>'',messageFormRenderer:()=>undefined,messageMarkup:()=>'<p>Preserved history</p>',unmatchedExecutions:()=>''};
+ c.adapter.commands = new Map();
  vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);
  for (const name of ['nonmodalDialog','modalMarkup','serviceUnavailableReason','serviceCatalogConfirmed','serviceFacts','serviceNotice','serviceFailureTitle','serviceFailureReason','serviceStartupConfirmed','serviceStartupPlaceholder','serviceStatePlaceholder','serviceFallbackHeader','serviceViewport','services','conversationHistoryControls','agent']) {
@@ -292,7 +293,22 @@ test('bootstrap failure exits a cold Work skeleton only for its original identit
 
 
 test('both initialization entries bind failure recovery after synchronous ticket normalization',async()=>{
- const calls:any[]=[],c:any={URLSearchParams,location:{hash:'#ticket=synthetic'},adapter:{identityEpoch:3,initialize:()=>{c.location.hash='';return Promise.reject(new Error('Bootstrap failed'));}},loadRoute:()=>{},reportInitializationFailure:(...args:any[])=>calls.push(args)};vm.createContext(c);vm.runInContext(extract('handleRouteNavigation'),c);c.handleRouteNavigation();await Promise.resolve();await Promise.resolve();
+ const calls:any[] = [];
+ const c = {
+   coreSettings: undefined,
+   URLSearchParams,
+   location: { hash: '#ticket=synthetic' },
+   adapter: { identityEpoch: 3, initialize: () => {
+     c.location.hash = '';
+     return Promise.reject(new Error('Bootstrap failed'));
+   } },
+   loadRoute: () => {},
+   reportInitializationFailure: (...args: any[]) => calls.push(args),
+ };
+ vm.createContext(c);
+ vm.runInContext(`${extract('handleRouteNavigation')}\nhandleRouteNavigation();`, c);
+ await Promise.resolve();
+ await Promise.resolve();
  assert.equal(calls.length,1);assert.equal(calls[0][1],3);assert.equal(calls[0][2],'');
  assert.match(source,/const initialization = adapter.initialize\(\);\nconst initializationContext = \{ epoch: adapter.identityEpoch, route: location.hash \};\nvoid initialization.then/);
  assert.match(source,/reportInitializationFailure\(error, initializationContext.epoch, initializationContext.route\)/);

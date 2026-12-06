@@ -24,7 +24,7 @@
 
 #### Scenario: 评审静态原型
 - **WHEN** 评审者按 8 个独立模块查看 36 个编号画面与能力覆盖矩阵
-- **THEN** 能定位登录、创建、Session/Run、Service 管理、Files、Settings、迁移和恢复的入口与状态；能区分互斥状态研究、静态设计完成与未来运行实现
+- **THEN** 能定位连接、模型首设、创建、Session/Run、Service 管理、Files、Settings、迁移和恢复的入口与状态；能区分互斥状态研究、静态设计完成与未来运行实现
 
 ### Requirement: Work 打开后直接进入 Service 与 Agent 工作区
 
@@ -445,7 +445,7 @@ Stop Work SHALL 确认具体 Work 及对当前执行、全部 Service 和文件�
 
 Desktop SHALL 将 Export 表达为一次明确目标下连续完成的停止（需要时）、生成快照、传输校验和浏览器下载阶段，技术阶段分别可见但不要求用户逐段重复确认。只有 desired/observed 均 stopped 且无已知冲突控制任务时 SHALL 提交生成快照请求，并以 Core 的实际停止及快照准入结果为准；running/stopping 的导出流程入口仍可进入，分别提供明确停止影响确认或等待原停止；仅明确说明影响并获用户 Stop and export 确认后才可顺序提交停止和导出；普通导出不隐式停止，仍不暗中 Apply、额外取消 Run 或启动 Work。Export 接受后 SHALL 保留 Operation ID 与 snapshotId，快照成功并验证后才提供 `.work` 下载；下载中断 SHALL 在保留期内用原 snapshotId 重试，过期 SHALL 明确提示，不能静默重新 Export。Import SHALL 从 Work 列表进入，对本地包完整校验并展示安全摘要、私有内容提醒及可选名称；名称留空 SHALL 保持省略，使 Core 自动使用包名并处理重名，显式名称冲突 SHALL 指向字段。接受后 SHALL 保留原 Operation ID，完整发布前不显示新 Work；成功后显示 Core 返回的最终名称、新 Work ID、Imported · Not started 状态以及显式 `Start and open` 和仅查看/暂不启动入口，不自动运行包内代码或 Service；失败时不显示半成品 Work。Desktop SHALL 仅本地保存当前 WebUI 已知操作的 Core/用户、类型、Work/Service/Operation/snapshot ID 与时间，页面重载后按 ID 恢复查询，不保存包字节或凭证，也不声称是 Core 全局 Operation 列表；切换身份时不得混入其他用户记录。
 
-用户 SHALL 可仅在本地 Inspect 后关闭，不需登录 Core 或被迫导入；兼容性与权限仍由 Core 在导入时检查。上传未接受前 SHALL 不虚构 Operation，错误 SHALL 区分包损坏、名称、依赖/容量、运行时与未知结果。导入/下载前 SHALL 说明 Work 包可能包含代码、配置、共享数据、Session 与凭证；浏览器只能确认发起下载时，不得宣称文件已完整落盘。界面以 Export current Work and download、Stop and export、Download this snapshot 清楚区分新导出、必要停止确认和旧包下载；进度保留真实阶段，业务协调器保留原 Operation/snapshot/transfer ID，必要诊断在所属 Work 的独立恢复上下文查看，不放入导出进度 Details。
+用户 SHALL 可仅在本地 Inspect 后关闭，不依赖 Core 可达 或被迫导入；兼容性与权限仍由 Core 在导入时检查。上传未接受前 SHALL 不虚构 Operation，错误 SHALL 区分包损坏、名称、依赖/容量、运行时与未知结果。导入/下载前 SHALL 说明 Work 包可能包含代码、配置、共享数据、Session 与凭证；浏览器只能确认发起下载时，不得宣称文件已完整落盘。界面以 Export current Work and download、Stop and export、Download this snapshot 清楚区分新导出、必要停止确认和旧包下载；进度保留真实阶段，业务协调器保留原 Operation/snapshot/transfer ID，必要诊断在所属 Work 的独立恢复上下文查看，不放入导出进度 Details。
 
 已停止 Work 的显式导出 SHALL 在同一可收起、非遮罩的紧凑进度上下文连续完成；敏感内容提醒在交付前可见，停止确认不能被简化掉。成功快照不遮蔽导出当前内容入口；已有快照只表示其捕获时内容，不能被称为当前最新版。按明确 ID 找回 SHALL 不改选其他快照。
 
@@ -482,7 +482,7 @@ Desktop SHALL 将 Export 表达为一次明确目标下连续完成的停止（�
 - **THEN** 活动区仅用本地已知 ID 向 Core 查询原 Operation 或 snapshot，保持所属 Core/用户边界，不自动重提 mutation，也不把这些记录称为全局历史
 
 #### Scenario: 仅检查包与传输边界
-- **WHEN** 用户未登录而检查本地 Work 包，或随后上传尚未被 Core 接受
+- **WHEN** 用户在 Core 不可达时检查本地 Work 包，或随后上传尚未被 Core 接受
 - **THEN** 可完成本地检查后关闭；上传阶段不显示虚构 Operation，接受后才按原 ID 恢复，私有内容提醒在提交与下载前可见
 
 #### Scenario: 一个明确目标完成停止态导出
@@ -536,16 +536,16 @@ MVP SHALL 以 DUL-016 能力矩阵的完整路径、正确状态与影响、有�
 
 **Identifier:** DUL-011
 
-原型与规范 SHALL 呈现有效登录直达 Works、Core 地址/账号登录、当前身份、退出和登录过期恢复，分开表示 Core 可达与运行环境可用；切换 Core/用户不得复用另一身份的记录。关闭页面/详情或退出登录 SHALL 不隐式取消 Run、停止 Work 或删除数据；本地 CLI 进程退出导致入口不可用时 SHALL 提供恢复方向。
+Desktop SHALL 呈现普通地址直达 Works、未连接时的 Core 选择，以及模型首设。Core 可达和运行环境可用分别表达。切换 Core 及关闭页面清理所属临时上下文，不改变已接受 Work/Run 的执行。
 
 New Work SHALL 默认只要求名称并使用 Core 默认配置。Advanced SHALL 在新的创建表单及整页刷新后默认折叠，用户显式展开后仅提供 Skills、Packages、AGENTS.md 内容/文件。默认继承、显式选择、显式空集合 SHALL 区分；网页不提供镜像、完整配置 JSON、配置合并摘要或手动 Operation ID 查询。表单 SHALL 具有字段错误、取消、提交中、接受后准备、就绪与失败修正/重试路径，已发布的失败 Work SHALL 不要求再次创建。空列表 SHALL 提供 New Work/Import Work。
 
-连接与创建表单 SHALL 以单列主要内容呈现，标签在输入上方，帮助与错误紧随字段；Advanced 收纳低频配置。Skills/Packages SHALL 以 Use defaults、Choose、None 或等价清楚表达区分省略与显式空集合；选择结果通过所属字段表达，不能双重提交。退出登录不改变 Work/Run 运行目标，本地入口恢复后先查询真实状态。
+连接与创建表单 SHALL 以单列主要内容呈现，标签在输入上方，帮助与错误紧随字段；Advanced 收纳低频配置。Skills/Packages SHALL 以 Use defaults、Choose、None 或等价清楚表达区分省略与显式空集合；选择结果通过所属字段表达，不能双重提交。本地入口恢复后先查询真实状态。
 
 New Work SHALL 采用本变更所属紧凑版 A：桌面单列内容宽度约 480px，高度随内容自适应，不保留旧大弹窗的固定高度/空白；标题约 18px，字段输入正文保持约 13px。减少字段间留白，AGENTS.md 初始约三行且可滚动/调整高度，Cancel 与 Create Work 紧凑右对齐。窄屏按可用宽度收缩；字段选择增加、长名称、错误或长指令时允许主体滚动，主要按钮与必要反馈仍可达，不将示例高度作为内容上限。已有连接表单和其他浮层不随之改版。
 
 #### Scenario: 首次创建一个工具
-- **WHEN** 已登录用户使用默认配置创建命名 Work
+- **WHEN** 获准用户使用默认配置创建命名 Work
 - **THEN** 先看到被接受与准备状态，真实就绪后进入空 Work 对话，能从同一面板访问 Files/Settings
 
 #### Scenario: 运行依赖不可用
@@ -553,7 +553,7 @@ New Work SHALL 采用本变更所属紧凑版 A：桌面单列内容宽度约 48
 - **THEN** 连接不被误写为全部 Ready，创建失败给安全原因和原 Operation；用户可检查或修正，不出现假成功
 
 #### Scenario: 登录过期后返回
-- **WHEN** 用户观察中的登录失效并重新登录同一 Core
+- **WHEN** 观察中断后连接同一 Core
 - **THEN** 原已知操作按 ID 查询，未自动重发；另一身份的本地活动不混入
 
 #### Scenario: 紧凑且默认折叠
@@ -968,7 +968,7 @@ Desktop SHALL 将 Work、Service、Apply、Package 和导入导出的任务反�
 
 **Identifier:** DUL-NAVSCOPE-001
 
-Desktop 的 Administration（中文“管理”）及 Quick Setup 快捷导航 SHALL 仅在有权的托管管理员全局账户菜单出现，分别进入既有 /admin 和 /admin/setup，不放在 Work 行、行菜单或 Work 更多菜单；Serve/Admin Header 继续直接提供返回 Workbench 的真实链接。Work 请求只通过已打开 Work 的 Chat 辅助菜单进入并绑定该 Work，Service 过滤在同一检查器内显式选择；没有有效 Work 时不得复用旧选择。语言选择集中到账户菜单的二级 Pop，Work 行菜单、Work 详情菜单与 Work Settings 不再重复语言入口。
+托管 Desktop SHALL 在 Works 首页的全局 Desktop 菜单提供 Settings 命令。设置入口以该全局菜单命令呈现。Work 的行菜单和头部菜单仅承载该 Work 的命令。Quick setup 从缺配置入口及获准的设置或恢复流程可达。Work 请求只通过已打开 Work 的 Chat 辅助菜单进入并绑定该 Work，Service 过滤在同一检查器内显式选择。语言从全局菜单二级选择，不出现在 Work 局部菜单。
 
 行菜单与已打开 Work 头部菜单 SHALL 以显式上下文区分，不从全局选择或草稿推测目标；两者的共有命令、名称和顺序保持一致：设置、Work 信息、导出、当前适用的停止命令、删除，危险操作分组。Start/Retry 等原快捷动作及真实状态准入继续保留。移除 Operation history、Find a previous export、Requests 和语言的直接 Work 菜单项，不删除原操作记录、快照恢复、危险确认或业务能力：低频记录与原导出找回从 Work 信息的高级诊断进入所属独立上下文，当前未决反馈仍在原对象/任务区域可达。打开/返回无生命周期或 Run 副作用，权限变化或晚回调不把旧命令带到新上下文。
 
@@ -981,8 +981,8 @@ Desktop 的 Administration（中文“管理”）及 Quick Setup 快捷导航 S
 - **THEN** 只查询该Work及显式Service过滤，返回保留会话/草稿/阅读位置，账号和行菜单不会出现同入口
 
 #### Scenario: 管理与返回工作台
-- **WHEN** 有权用户从 Desktop 全局账号菜单选择 Administration，再查看Admin Header
-- **THEN** 前者进入真实管理目标，后者直接提供Workbench链接；普通用户不因菜单改版取得权限
+- **WHEN** 有权用户从 Works 全局菜单选择 Settings，再关闭弹窗
+- **THEN** 进入原 Works 之上的设置弹窗，再恢复原列表和菜单触发器焦点。独立 CLI Desktop 不显示托管设置入口，私有接入边界照常校验
 
 #### Scenario: 语言与菜单作用域互不替代
 - **WHEN** 用户从全局账户菜单切换语言，或在 Work 列表行与已打开 Work 菜单间切换

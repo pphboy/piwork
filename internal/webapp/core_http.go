@@ -16,6 +16,14 @@ func (s *Server) hasUsers(ctx context.Context) (bool, error) {
 	return status.HasUsers, err
 }
 
+func (s *Server) installationStatus(ctx context.Context) (contracts.ControlStatus, error) {
+	api := s.api("")
+	if s.options.PrivateInstallation {
+		return api.InstallationStatus(ctx)
+	}
+	return api.ControlStatus(ctx)
+}
+
 type sessionCheck struct {
 	done chan struct{}
 	err  error

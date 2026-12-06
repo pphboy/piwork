@@ -10,6 +10,14 @@ import (
 )
 
 func (c *Client) ControlStatus(ctx context.Context) (contracts.ControlStatus, error) {
+	return c.controlStatus(ctx, true)
+}
+
+func (c *Client) InstallationStatus(ctx context.Context) (contracts.ControlStatus, error) {
+	return c.controlStatus(ctx, false)
+}
+
+func (c *Client) controlStatus(ctx context.Context, legacy bool) (contracts.ControlStatus, error) {
 	var raw json.RawMessage
 	var status contracts.ControlStatus
 	if err := c.Request(ctx, http.MethodGet, "/control/status", nil, &raw); err != nil {
@@ -20,7 +28,7 @@ func (c *Client) ControlStatus(ctx context.Context) (contracts.ControlStatus, er
 		HasUsers *bool `json:"hasUsers"`
 	}
 	if json.Unmarshal(raw, &status) != nil || json.Unmarshal(raw, &shape) != nil ||
-		shape.HasUsers == nil || status.State == "" || status.Preparation.Version != 1 {
+		(legacy && shape.HasUsers == nil) || status.State == "" || status.Preparation.Version != 1 {
 		return status, &APIError{Code: "MALFORMED_RESPONSE", Text: "Core returned malformed initialization status"}
 	}
 	return status, nil

@@ -154,6 +154,7 @@ func (d *nativeDesktop) serveFiles(w http.ResponseWriter, r *http.Request) {
 		lower := strings.ToLower(name)
 		if connectionFields[lower] || lower == "authorization" || lower == "cookie" || lower == "host" || lower == "origin" || lower == "referer" ||
 			lower == "connection" || lower == "transfer-encoding" || lower == "keep-alive" || lower == "te" || lower == "trailer" || lower == "upgrade" ||
+			strings.HasPrefix(lower, "sec-fetch-") || strings.HasPrefix(lower, "access-control-request-") ||
 			strings.HasPrefix(lower, "proxy-") || strings.HasPrefix(lower, "x-piwork-") {
 			continue
 		}

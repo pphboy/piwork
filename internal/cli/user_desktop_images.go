@@ -1,13 +1,14 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
-	"piwork/internal/chatimages"
 	"strconv"
 	"strings"
+
+	"piwork/internal/chatimages"
 )
 
 // The caller holds the identity-bound local content guard. No Core token is sent to the browser.
@@ -49,18 +50,10 @@ func (d *nativeDesktop) serveChatImage(w http.ResponseWriter, r *http.Request) b
 		return true
 	}
 	path := "/api/v1/" + strings.Join(parts, "/")
-	ref, err := url.ParseRequestURI(path)
-	if err != nil {
-		desktopError(w, 400, "INVALID_INPUT")
-		return true
-	}
-	request, err := http.NewRequestWithContext(r.Context(), http.MethodGet, api.Base.ResolveReference(ref).String(), nil)
-	if err != nil {
-		desktopError(w, 400, "INVALID_INPUT")
-		return true
-	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	response, err := api.HTTP.Do(request)
+	ctx, cancel := context.WithTimeout(r.Context(), api.HTTP.Timeout)
+	defer cancel()
+	headers := http.Header{"Accept": {"image/png, image/jpeg, image/webp"}}
+	response, err := api.Binary(ctx, http.MethodGet, path, headers, nil, -1)
 	if err != nil {
 		desktopError(w, 503, "CORE_UNAVAILABLE")
 		return true

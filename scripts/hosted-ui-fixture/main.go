@@ -8,12 +8,17 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"piwork/internal/webapp"
 	"syscall"
+
+	"piwork/internal/consoleassets"
+	"piwork/internal/webapp"
 )
 
 func main() {
-	var config struct{ Core, Directory, Listen string }
+	var config struct {
+		Core, Directory, Listen string
+		Private                 bool
+	}
 	if len(os.Args) != 2 || json.Unmarshal([]byte(os.Args[1]), &config) != nil {
 		os.Exit(2)
 	}
@@ -23,7 +28,13 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	web, err := webapp.New(ctx, webapp.Options{Origin: "http://" + config.Listen, CoreURL: config.Core, DataDirectory: config.Directory})
+	web, err := webapp.New(ctx, webapp.Options{
+		Origin:              "http://" + config.Listen,
+		CoreURL:             config.Core,
+		DataDirectory:       config.Directory,
+		PrivateInstallation: config.Private,
+		LegacyAssets:        consoleassets.FS,
+	})
 	if err != nil {
 		panic(err)
 	}

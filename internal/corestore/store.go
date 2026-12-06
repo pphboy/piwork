@@ -24,6 +24,7 @@ import (
 
 const Format = "piwork-go-core"
 const SchemaVersion = 1
+const privateSchemaVersion = 2
 const MarkerName = "core-format.json"
 const DatabaseName = "core.sqlite"
 
@@ -51,8 +52,9 @@ type Marker struct {
 	temporaryServices bool
 }
 type Options struct {
-	Directory      string
-	InstallationID string
+	Directory           string
+	InstallationID      string
+	PrivateInstallation bool
 	// An explicitly configured operator filename in the Core root is a managed
 	// file. It never permits arbitrary extra files or changes an unmarked root.
 	OperatorCredentialName string
@@ -64,6 +66,7 @@ type Store struct {
 	writer             *sql.DB
 	reader             *sql.DB
 	installationID     string
+	ownerID            string
 	life               sync.Mutex
 	transactions       sync.WaitGroup
 	transactionCtx     context.Context
@@ -127,6 +130,9 @@ func Open(ctx context.Context, options Options) (_ *Store, returned error) {
 				return nil, ErrUnsupported
 			}
 			marker = Marker{Format: Format, SchemaVersion: SchemaVersion, InstallationID: id, Phase: "initializing"}
+			if options.PrivateInstallation {
+				marker.SchemaVersion = privateSchemaVersion
+			}
 			if err := root.MakePrivate(); err != nil {
 				return nil, ErrStorage
 			}
@@ -153,7 +159,10 @@ func Open(ctx context.Context, options Options) (_ *Store, returned error) {
 	if options.InstallationID != "" && options.InstallationID != marker.InstallationID {
 		return nil, ErrUnsupported
 	}
-	if err := validateDirectory(root, marker, options.OperatorCredentialName); err != nil {
+	if !options.PrivateInstallation && marker.SchemaVersion != SchemaVersion {
+		return nil, ErrUnsupported
+	}
+	if err := validateDirectory(root, marker, options.OperatorCredentialName, options.PrivateInstallation); err != nil {
 		return nil, err
 	}
 	if _, err := root.ReadFile(temporaryServiceGuard, 0); err == nil {
@@ -172,7 +181,13 @@ func Open(ctx context.Context, options Options) (_ *Store, returned error) {
 		}
 		marker.Phase = "ready"
 	}
-	if err := verifyStoredDatabase(ctx, root, DatabaseName, marker, options.fault); err != nil {
+	var ownerID string
+	if options.PrivateInstallation {
+		ownerID, err = ensurePrivateInstallation(ctx, root, &marker, options.fault)
+	} else {
+		err = verifyStoredDatabase(ctx, root, DatabaseName, marker, options.fault)
+	}
+	if err != nil {
 		return nil, err
 	}
 	for _, directory := range managedDirectories {
@@ -195,7 +210,7 @@ func Open(ctx context.Context, options Options) (_ *Store, returned error) {
 	}
 	keep = true
 	transactionCtx, cancelTransactions := context.WithCancel(context.Background())
-	return &Store{root: root, writer: writer, reader: reader, installationID: marker.InstallationID, transactionCtx: transactionCtx, cancelTransactions: cancelTransactions}, nil
+	return &Store{root: root, writer: writer, reader: reader, installationID: marker.InstallationID, ownerID: ownerID, transactionCtx: transactionCtx, cancelTransactions: cancelTransactions}, nil
 }
 func newIdentity() (string, error) {
 	var data [16]byte
@@ -217,7 +232,11 @@ func readMarker(root *safefs.Root, name string) (Marker, error) {
 		return result, ErrUnsupported
 	}
 	object, ok := value.(map[string]any)
-	if !ok || len(object) != 4 || object["format"] != Format || object["schemaVersion"] != int64(SchemaVersion) {
+	if !ok || len(object) != 4 || object["format"] != Format {
+		return result, ErrUnsupported
+	}
+	version, ok := object["schemaVersion"].(int64)
+	if !ok || version != SchemaVersion && version != privateSchemaVersion {
 		return result, ErrUnsupported
 	}
 	id, ok := object["installationId"].(string)
@@ -228,7 +247,7 @@ func readMarker(root *safefs.Root, name string) (Marker, error) {
 	if !ok || (phase != "initializing" && phase != "ready") {
 		return result, ErrUnsupported
 	}
-	return Marker{Format: Format, SchemaVersion: SchemaVersion, InstallationID: id, Phase: phase}, nil
+	return Marker{Format: Format, SchemaVersion: int(version), InstallationID: id, Phase: phase}, nil
 }
 func writeMarker(root *safefs.Root, marker Marker) error {
 	temp := markerTemp(marker.InstallationID)
@@ -251,7 +270,7 @@ func writeMarker(root *safefs.Root, marker Marker) error {
 
 var managedDirectories = []string{"secrets", "runtime", "skills", "works", "snapshots", "pi-packages", "logs"}
 
-func validateDirectory(root *safefs.Root, marker Marker, operatorName string) error {
+func validateDirectory(root *safefs.Root, marker Marker, operatorName string, private bool) error {
 	if root.CheckPrivate() != nil {
 		return ErrUnsupported
 	}
@@ -269,6 +288,9 @@ func validateDirectory(root *safefs.Root, marker Marker, operatorName string) er
 		files[temp+"-journal"] = true
 		files[markerTemp(marker.InstallationID)] = true
 	} else {
+		if private {
+			files[markerTemp(marker.InstallationID)] = true
+		}
 		files["operator.credential"] = true
 		files["runtime-profile.json"] = true
 		files[temporaryServiceGuard] = true
@@ -292,6 +314,9 @@ func validateDirectory(root *safefs.Root, marker Marker, operatorName string) er
 		if entry == markerTemp(marker.InstallationID) {
 			pending, err := readMarker(root, entry)
 			if err != nil || pending.InstallationID != marker.InstallationID {
+				return ErrUnsupported
+			}
+			if marker.Phase == "ready" && (pending.Phase != "ready" || pending.SchemaVersion != privateSchemaVersion) {
 				return ErrUnsupported
 			}
 		}
@@ -340,10 +365,10 @@ func verifyConnection(ctx context.Context, db *sql.DB, marker Marker) error {
 	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&userVersion); err != nil {
 		return ErrUnsupported
 	}
-	if format != marker.Format || version != marker.SchemaVersion || userVersion != SchemaVersion || id != marker.InstallationID {
+	if format != marker.Format || version != marker.SchemaVersion || userVersion != marker.SchemaVersion || id != marker.InstallationID {
 		return ErrUnsupported
 	}
-	if err := verifySchema(ctx, db); err != nil {
+	if err := verifySchema(ctx, db, marker.SchemaVersion); err != nil {
 		return err
 	}
 	if !marker.temporaryServices {
@@ -367,7 +392,7 @@ var expectedSchema = sync.OnceValue(func() map[string]string {
 	return objects
 })
 
-func verifySchema(ctx context.Context, db *sql.DB) error {
+func verifySchema(ctx context.Context, db *sql.DB, version int) error {
 	rows, err := db.QueryContext(ctx, "SELECT name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND sql IS NOT NULL")
 	if err != nil {
 		return ErrUnsupported
@@ -379,7 +404,13 @@ func verifySchema(ctx context.Context, db *sql.DB) error {
 		if rows.Scan(&name, &sql) != nil {
 			return ErrUnsupported
 		}
-		if expectedSchema()[name] != strings.TrimSpace(sql) {
+		expected := expectedSchema()[name]
+		if version == privateSchemaVersion {
+			expected = privateSchema(expected)
+			// SQLite quotes a table name it has rewritten with ALTER TABLE.
+			sql = strings.Replace(sql, `CREATE TABLE "work_file_jobs"`, "CREATE TABLE work_file_jobs", 1)
+		}
+		if expected != strings.TrimSpace(sql) {
 			return ErrUnsupported
 		}
 		count++
@@ -390,6 +421,11 @@ func verifySchema(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 func verifyDatabase(ctx context.Context, root *safefs.Root, name string, marker Marker, immutable bool) error {
+	return inspectDatabase(root, name, immutable, func(db *sql.DB) error {
+		return verifyConnection(ctx, db, marker)
+	})
+}
+func inspectDatabase(root *safefs.Root, name string, immutable bool, inspect func(*sql.DB) error) error {
 	if err := root.CheckEntry(name, false); err != nil {
 		return ErrUnsupported
 	}
@@ -398,7 +434,7 @@ func verifyDatabase(ctx context.Context, root *safefs.Root, name string, marker 
 		return ErrUnsupported
 	}
 	defer db.Close()
-	return verifyConnection(ctx, db, marker)
+	return inspect(db)
 }
 func initialize(ctx context.Context, root *safefs.Root, marker Marker, fault func(string) error) error {
 	if _, err := root.ReadFile(DatabaseName, 0); !errors.Is(err, os.ErrNotExist) {
@@ -439,10 +475,14 @@ func initialize(ctx context.Context, root *safefs.Root, marker Marker, fault fun
 					tx.Rollback()
 				}
 			}()
-			if _, err := tx.ExecContext(ctx, schemaSQL); err != nil {
+			schema := schemaSQL
+			if marker.SchemaVersion == privateSchemaVersion {
+				schema = privateSchema(schemaSQL)
+			}
+			if _, err := tx.ExecContext(ctx, schema); err != nil {
 				return ErrStorage
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO go_core_metadata(id,format,schema_version,installation_id) VALUES(1,?,?,?)", Format, SchemaVersion, marker.InstallationID); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO go_core_metadata(id,format,schema_version,installation_id) VALUES(1,?,?,?)", Format, marker.SchemaVersion, marker.InstallationID); err != nil {
 				return ErrStorage
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO control_metadata(key,value_json,updated_at) VALUES
@@ -450,8 +490,13 @@ func initialize(ctx context.Context, root *safefs.Root, marker Marker, fault fun
 ('work_storage_format','{"version":2,"layout":"split-private-workspace"}',?)`, time.Now().UTC().Format(time.RFC3339Nano), time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 				return ErrStorage
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO work_file_core_epoch(id,epoch) VALUES(1,0); PRAGMA user_version=1;"); err != nil {
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf("INSERT INTO work_file_core_epoch(id,epoch) VALUES(1,0); PRAGMA user_version=%d;", marker.SchemaVersion)); err != nil {
 				return ErrStorage
+			}
+			if marker.SchemaVersion == privateSchemaVersion {
+				if err := setInstallationOwner(ctx, tx, ""); err != nil {
+					return err
+				}
 			}
 			if fault != nil {
 				if err := fault("before-database-commit"); err != nil {
@@ -560,4 +605,10 @@ func (s *Store) Read(ctx context.Context, callback func(*sql.Tx) error) error {
 	}
 	return tx.Commit()
 }
-func (s *Store) String() string { return fmt.Sprintf("%s/schema%d", Format, SchemaVersion) }
+func (s *Store) String() string {
+	version := SchemaVersion
+	if s.ownerID != "" {
+		version = privateSchemaVersion
+	}
+	return fmt.Sprintf("%s/schema%d", Format, version)
+}

@@ -9,9 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const root = dirname(dirname(fileURLToPath(import.meta.url)));
 export const LOCALES = ['en', 'zh-CN'];
 
-export const APP_DIRS = {
-  desktop: 'apps/desktop-webui',
-  console: 'apps/console-webui',
+export const APP_SOURCES = {
+  desktop: 'apps/desktop-webui/src',
+  coreSettings: 'apps/desktop-webui/src/core-settings',
+  console: 'apps/console-webui/src',
 };
 
 /**
@@ -74,7 +75,7 @@ export const EXEMPT = [
 /** 加载两端的合并词条以及共享术语定义。 */
 export async function loadCatalogs(base = root) {
   const loadCatalog = async (app) => {
-    const path = join(base, APP_DIRS[app], 'src/i18n/catalog.js');
+    const path = join(base, APP_SOURCES[app], 'i18n/catalog.js');
     const module = await import(pathToFileURL(path).href);
     return module.catalog;
   };
@@ -82,6 +83,7 @@ export async function loadCatalogs(base = root) {
   return {
     desktop: await loadCatalog('desktop'),
     console: await loadCatalog('console'),
+    ...(existsSync(join(base, APP_SOURCES.coreSettings)) ? { coreSettings: await loadCatalog('coreSettings') } : {}),
     sharedTerms: shared.SHARED_TERMS,
     locales: shared.LOCALES,
   };
@@ -104,7 +106,7 @@ function samePlaceholders(left, right) {
 
 /** i18n 目录中词条 key 的真实位置，便于报告可执行的定位信息。 */
 function locateKey(base, app, key) {
-  const directory = join(base, APP_DIRS[app], 'src/i18n');
+  const directory = join(base, APP_SOURCES[app], 'i18n');
   const catalogPath = relative(base, join(directory, 'catalog.js'));
   if (!existsSync(directory)) return { file: catalogPath, line: 1 };
   const needle = new RegExp(`['"]${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]\\s*:`);
@@ -128,12 +130,12 @@ function fail(base, app, key, message) {
 function validateSingleCatalog(base, app, catalog, sharedTerms) {
   const errors = [];
   if (!catalog || typeof catalog !== 'object') {
-    errors.push({ file: `${APP_DIRS[app]}/src/i18n/catalog.js`, line: 1, key: '', message: `${app} 词条不是对象` });
+    errors.push({ file: `${APP_SOURCES[app]}/i18n/catalog.js`, line: 1, key: '', message: `${app} 词条不是对象` });
     return errors;
   }
   for (const locale of LOCALES) {
     if (!catalog[locale] || typeof catalog[locale] !== 'object') {
-      errors.push({ file: `${APP_DIRS[app]}/src/i18n/catalog.js`, line: 1, key: '', message: `${app} 缺少 ${locale} 词条表` });
+      errors.push({ file: `${APP_SOURCES[app]}/i18n/catalog.js`, line: 1, key: '', message: `${app} 缺少 ${locale} 词条表` });
     }
   }
   if (errors.length) return errors;
@@ -184,9 +186,10 @@ function validateSingleCatalog(base, app, catalog, sharedTerms) {
  * 校验两端词条：key 集合、非空值、占位符以及共享术语。
  * 返回 [{file, line, key, message}]。
  */
-export function validateCatalogPair({ desktop, console: consoleCatalog, sharedTerms, base = root }) {
+export function validateCatalogPair({ desktop, coreSettings, console: consoleCatalog, sharedTerms, base = root }) {
   return [
     ...validateSingleCatalog(base, 'desktop', desktop, sharedTerms),
+    ...(coreSettings ? validateSingleCatalog(base, 'coreSettings', coreSettings, sharedTerms) : []),
     ...validateSingleCatalog(base, 'console', consoleCatalog, sharedTerms),
   ];
 }
@@ -548,12 +551,12 @@ export function scanSourceText(source, options = {}) {
 }
 
 function listSourceFiles(base, app) {
-  const directory = join(base, APP_DIRS[app], 'src');
+  const directory = join(base, APP_SOURCES[app]);
   const files = [];
   const visit = (current) => {
     for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
       const path = join(current, entry.name);
-      if (entry.isDirectory()) visit(path);
+      if (entry.isDirectory() && (app !== 'desktop' || path !== join(base, APP_SOURCES.coreSettings))) visit(path);
       else if (entry.isFile() && path.endsWith('.ts') && !path.endsWith('.d.ts')) files.push(path);
     }
   };
@@ -582,8 +585,8 @@ export function extractUsedKeys(source) {
 /** 校验源码使用的 key 都存在于该应用的词条表中。 */
 export function validateUsedKeys(base = root) {
   const results = [];
-  for (const app of Object.keys(APP_DIRS)) {
-    const directory = join(base, APP_DIRS[app], 'src');
+  for (const app of Object.keys(APP_SOURCES)) {
+    const directory = join(base, APP_SOURCES[app]);
     if (!existsSync(directory)) continue;
     const files = listSourceFiles(base, app);
     for (const path of files) {
@@ -615,6 +618,7 @@ function validateUsedKeysAgainst(catalogs, base) {
   const errors = [];
   const keysByApp = {
     desktop: new Set(Object.keys(catalogs.desktop?.en || {})),
+    coreSettings: new Set(Object.keys(catalogs.coreSettings?.en || {})),
     console: new Set(Object.keys(catalogs.console?.en || {})),
   };
   for (const entry of validateUsedKeys(base)) {
@@ -627,11 +631,15 @@ function validateUsedKeysAgainst(catalogs, base) {
 /** 扫描两端源码中的硬编码文案。 */
 export function scanAppSources(base = root, options = {}) {
   const findings = [];
-  for (const app of Object.keys(APP_DIRS)) {
+  for (const app of Object.keys(APP_SOURCES)) {
     for (const path of listSourceFiles(base, app)) {
       const file = relative(base, path).split(sep).join('/');
       const source = readFileSync(path, 'utf8');
-      findings.push(...scanSourceText(source, { ...options, file }));
+      const exempt = options.exempt ?? (app === 'coreSettings' ? EXEMPT.map(rule => ({
+        ...rule,
+        file: rule.file.replace('apps/console-webui/src/', APP_SOURCES.coreSettings + '/'),
+      })) : EXEMPT);
+      findings.push(...scanSourceText(source, { ...options, exempt, file }));
     }
   }
   return findings;

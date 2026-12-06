@@ -51,7 +51,7 @@ func (a *Application) validateFileAccess(ctx context.Context, identity fileAcces
 	var instance, state string
 	read := func() error {
 		return a.Store.Read(ctx, func(tx *sql.Tx) error {
-			if err := corestore.AssertFileAccess(tx, identity.WorkID, identity.OwnerUserID, identity.SessionID, packageNow()); err != nil {
+			if err := corestore.AssertFileAccess(ctx, tx, identity.WorkID, identity.OwnerUserID, identity.SessionID, packageNow()); err != nil {
 				return err
 			}
 			var err error

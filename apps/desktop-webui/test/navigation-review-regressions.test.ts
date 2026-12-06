@@ -44,6 +44,7 @@ function fixture() {
 
 test('C review: popstate protects the original unsaved file before loadRoute clears selection', () => {
   const { c } = fixture();
+  c.coreSettings = undefined;
   c.view.file = '/draft.txt'; c.view.fileDraft = 'unsaved'; c.view.fileOriginal = 'saved';
   c.location.hash = '#/work/two';
   c.adapter.loadWork = () => new Promise(() => {});

@@ -24,24 +24,7 @@ func TestNativeWorkSettingsLocalSkillImportRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal("Node is required for the Work Settings browser driver", err)
 	}
-	a, base, adminAuth, comparisonID, ctx := nativeApplyFixture(t)
-	const account = "local-skill-owner"
-	const password = "development-fixture-pass"
-	admin, err := a.Identity.Authenticate(ctx, strings.TrimPrefix(adminAuth, "Bearer "))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Identity.CreateUser(ctx, admin.Principal(), account, password, "user"); err != nil {
-		t.Fatal(err)
-	}
-	owner, err := a.Identity.Login(ctx, account, password, "settings-local-import")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if owner.User.Role != "user" {
-		t.Fatal("the local Skill browser fixture requires an ordinary account")
-	}
-	auth := "Bearer " + owner.Token
+	a, base, auth, comparisonID, ctx := nativeApplyFixtureMode(t, false, true)
 	var coreSkills int
 	if err := a.Store.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT COUNT(*) FROM catalog_entries WHERE kind='skill'`).Scan(&coreSkills)
@@ -51,7 +34,7 @@ func TestNativeWorkSettingsLocalSkillImportRoundTrip(t *testing.T) {
 	if coreSkills != 0 {
 		t.Fatalf("fixture Core Skill catalog is not empty: %d", coreSkills)
 	}
-	_, baseView := packageHTTPCall(t, base, "/api/v1/works/"+comparisonID+"/configuration", "GET", adminAuth, nil)
+	_, baseView := packageHTTPCall(t, base, "/api/v1/works/"+comparisonID+"/configuration", "GET", auth, nil)
 	comparisonBefore, err := json.Marshal(baseView["desired"])
 	if err != nil {
 		t.Fatal(err)
@@ -71,8 +54,8 @@ func TestNativeWorkSettingsLocalSkillImportRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if work.OwnerUserID != owner.User.ID {
-			t.Fatal("the local Skill browser Work must belong to the ordinary account")
+		if work.OwnerUserID != a.Store.OwnerID() {
+			t.Fatal("the local Skill browser Work must belong to the private installation owner")
 		}
 		if work.ObservedState == "ready" {
 			break
@@ -91,7 +74,7 @@ func TestNativeWorkSettingsLocalSkillImportRoundTrip(t *testing.T) {
 
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	web, err := webapp.New(ctx, webapp.Options{Origin: origin, CoreURL: base, SetupSecret: "editor-browser-fixture", DataDirectory: t.TempDir()})
+	web, err := webapp.New(ctx, webapp.Options{Origin: origin, CoreURL: base, DataDirectory: t.TempDir(), PrivateInstallation: true})
 	if err != nil {
 		server.Close()
 		t.Fatal(err)
@@ -103,8 +86,7 @@ func TestNativeWorkSettingsLocalSkillImportRoundTrip(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	script := filepath.Join(filepath.Dir(file), "..", "..", "apps", "desktop-webui", "test", "work-settings-real-core.mjs")
 	input, err := json.Marshal(map[string]string{
-		"origin": origin, "coreURL": base, "authorization": auth, "workID": workID, "skillName": name,
-		"account": account, "password": password,
+		"origin": origin, "coreURL": base, "workID": workID, "skillName": name,
 		"source": "local", "originalManifest": manifest, "originalSupport": support,
 		"editedManifest": editedManifest, "editedSupport": editedSupport, "output": t.TempDir(),
 	})
@@ -141,10 +123,10 @@ func TestNativeWorkSettingsLocalSkillImportRoundTrip(t *testing.T) {
 	}); err != nil || coreSkills != 0 {
 		t.Fatal("Work import created a Core catalog entry", coreSkills, err)
 	}
-	_, comparisonAfter := packageHTTPCall(t, base, "/api/v1/works/"+comparisonID+"/configuration", "GET", adminAuth, nil)
+	_, comparisonAfter := packageHTTPCall(t, base, "/api/v1/works/"+comparisonID+"/configuration", "GET", auth, nil)
 	comparisonEncoded, err := json.Marshal(comparisonAfter["desired"])
 	if err != nil || !bytes.Equal(comparisonBefore, comparisonEncoded) {
 		t.Fatal("local import changed another Work", err)
 	}
-	t.Log("ordinary Work owner verified: empty Core catalog local directory import, editing, Apply, SDK reads, restart and archive round trip")
+	t.Log("private installation owner verified: empty Core catalog local directory import, editing, Apply, SDK reads, restart and archive round trip")
 }

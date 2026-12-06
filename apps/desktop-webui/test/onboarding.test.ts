@@ -37,7 +37,8 @@ async function start(environment:Record<string,string>={}, existing?:{directory:
   const directory=existing?.directory || await mkdtemp(join(tmpdir(),'piwork-unified-browser-'));
   const reserve=createServer(); await new Promise<void>(resolve=>reserve.listen(existing?.port || 0,'0.0.0.0',resolve));
   const port=(reserve.address() as {port:number}).port;
-  const origin=`http://${serverIP}:${port}`;
+  const host=environment.PIWORK_TEST_PRIVATE_INSTALLATION==='1'?'127.0.0.1':serverIP;
+  const origin=`http://${host}:${port}`;
   const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!name.startsWith('PIWORK_')));
   // Reserve all ports together so the fixture's RPC listener cannot take the
   // UI or Core port between selection and process startup.
@@ -778,73 +779,40 @@ test('preparation separates retry, terminal failure and interrupted observation 
  } finally {await browser.close();await server.stop();}
 });
 
-test('hosted account management links share menu geometry, icons and keyboard navigation',async()=>{
- const server=await start({PIWORK_ADMIN_ACCOUNT:'admin',PIWORK_ADMIN_PASSWORD:'synthetic-password'}),browser=await chromium.launch(browserOptions);
+test('hosted management opens Settings from the Works menu with the keyboard',async()=>{
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
  try {
-  const page=await browser.newPage();await loginSetup(page,server);await page.goto(server.origin+'/');
-  const trigger=page.locator('[data-action=account]');await trigger.click();const menu=page.getByRole('menu');
-  const labels=['About Piwork','Export logs','Quick setup','Administration'];
-  await expect(menu.getByRole('menuitem', { name: 'Quick setup', exact: true })).toHaveAttribute('href', '/admin/setup');
+  const page=await browser.newPage();
+  await page.goto(server.origin+'/');
+  await page.locator('.workbench-link').click();
+  const trigger=page.locator('[data-action=account]');
+  await trigger.click();
+  const menu=page.getByRole('menu');
+  const about=menu.getByRole('menuitem',{name:'About Piwork',exact:true});
+  const logs=menu.getByRole('menuitem',{name:'Export logs',exact:true});
+  const language=menu.locator('[data-action=language]');
+  const settings = menu.getByRole('menuitem',{name:'Settings',exact:true});
+  await expect(settings).toBeVisible();
+  await expect(menu.getByRole('menuitem',{name:'Sign out',exact:true})).toHaveCount(0);
   await expect(menu.getByRole('menuitem',{name:'Known operations',exact:true})).toHaveCount(0);
-  await expect(menu.getByRole('menuitem',{name:'Core setup',exact:true})).toHaveCount(0);
-  const items=labels.map(name=>menu.getByRole('menuitem',{name,exact:true}));
-  const geometry=async(item:any)=>item.evaluate((node:HTMLElement)=>{const style=getComputedStyle(node),rect=node.getBoundingClientRect(),svg=node.querySelector('svg')!,range=document.createRange();range.selectNodeContents(node.lastChild!);return {height:rect.height,left:rect.left,width:rect.width,padding:style.padding,fontSize:style.fontSize,fontWeight:style.fontWeight,gap:style.gap,text:range.getBoundingClientRect().left-rect.left,icon:svg.getBoundingClientRect().width};});
-  const baseline=await geometry(items[0]);
-  for(const item of items){await expect(item.locator('svg')).toHaveCount(1);assert.deepEqual(await geometry(item),baseline);const normal=await item.evaluate(el=>getComputedStyle(el).backgroundColor);await item.hover();assert.notEqual(await item.evaluate(el=>getComputedStyle(el).backgroundColor),normal);await page.keyboard.press('Home');await item.focus();assert.equal(await item.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await page.mouse.move(0,0);}
-  await expect(menu.locator('.dropdown-title')).toHaveText('admin');
-  await expect(menu.locator('.account-context')).toContainText('Role: Administrator');
-  await expect(menu.locator('.account-context')).toContainText('Core: '+coreOrigin(server));
-  await expect(items[3]!).toHaveAttribute('href','/admin');
-  assert.equal(await menu.getByRole('menuitem',{name:'Sign out',exact:true}).evaluate(el=>getComputedStyle(el).color),'rgb(180, 35, 50)');
-  const language=menu.locator('[data-action="language"]');await expect(language).toHaveAttribute('aria-haspopup','listbox');
-  await items[2]!.focus();
-  await page.keyboard.press('Home');
-  await expect(items[0]!).toBeFocused();
+  await about.focus();
   await page.keyboard.press('ArrowDown');
-  await expect(items[1]!).toBeFocused();
+  await expect(logs).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(language).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items[2]!).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(items[3]!).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(menu.getByRole('menuitem',{name:'Sign out',exact:true})).toBeFocused();
-  await page.keyboard.press('Home');
-  await expect(items[0]!).toBeFocused();
-  await language.focus();
   await page.keyboard.press('Enter');
-  await expect(menu).toBeVisible();
   await expect(page.locator('.language-picker [data-locale="en"]')).toBeVisible();
   await expect(page.locator('.language-picker [data-locale="zh-CN"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(language).toBeFocused();
-
-  await captureFollowup(page,'account-menu');
-  await language.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.language-picker [data-locale="auto"]')).toHaveAttribute('aria-selected','true');
-  await page.keyboard.press('Escape');
-  await expect(language).toBeFocused();
-  await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  await trigger.click();
-  await page.keyboard.press('Tab');
-  await expect(menu).toHaveCount(0);
-
-  await trigger.click();await page.mouse.click(3,3);await expect(menu).toHaveCount(0);
-  await trigger.click();await menu.getByRole('menuitem',{name:'Administration',exact:true}).focus();await page.keyboard.press('Enter');await expect.poll(()=>new URL(page.url()).pathname).toBe('/admin');
-  await page.locator('header [data-workbench]').click();
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
-  await trigger.click();
-  await menu.getByRole('menuitem', { name: 'Administration', exact: true }).focus();
-  await page.keyboard.press('Space');
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/admin');
-  const longAccount='admin-'+('long'.repeat(24)),longCore='http://core-'+('x'.repeat(48))+'.example.invalid:7171';
-  await page.route('**/_desktop/api/session',async route=>{const response=await route.fetch(),value=await response.json();value.user.account=longAccount;value.coreUrl=longCore;await route.fulfill({response,json:value});});
-  await page.goto(server.origin+'/');await trigger.click();await expect(menu.locator('.dropdown-title')).toHaveText(longAccount);await expect(menu.locator('.account-context')).toContainText(longCore);await captureFollowup(page,'account-long');
- } finally {await browser.close();await server.stop();}
+  await page.keyboard.press('Enter');
+  await settings.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(()=>new URL(page.url()).hash).toBe('#/core/runtime');
+  await expect(page.locator('#core-settings-dialog').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
+ }finally{await browser.close();await server.stop();}
 });
 
 test('Admin Quick setup is canonical, explicit and can observe an unchanged Runtime without another write',async()=>{
@@ -867,34 +835,81 @@ test('Admin Quick setup is canonical, explicit and can observe an unchanged Runt
  }finally{await browser.close();await server.stop();}
 });
 
-test('Workbench link keeps draft decisions, modified navigation and an independent preparation exit',async()=>{
- const server=await start({PIWORK_ADMIN_ACCOUNT:'admin',PIWORK_ADMIN_PASSWORD:'synthetic-password'}),browser=await chromium.launch(browserOptions);
- try{
-  const context=await browser.newContext(),page=await context.newPage();await loginSetup(page,server);await fillModel(page,'draft-workbench');let posts=0,puts=0;page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/admin/models'))posts++;if(r.method()==='PUT'&&r.url().endsWith('/admin/runtime'))puts++;});
-  const link=page.getByRole('link',{name:'Workbench',exact:true});await expect(link).toHaveAttribute('href','/');await expect(link.locator('svg')).toHaveCount(1);
-  const popupPromise=context.waitForEvent('page');await link.click({modifiers:['Control']});const popup=await popupPromise;await expect(popup.locator('.core-startup-page')).toBeVisible();await popup.close();await expect(page.getByLabel('Model ID',{exact:true})).toHaveValue('draft-workbench');await expect(page.locator('#leave-dialog')).not.toBeVisible();
-  await link.focus();await page.keyboard.press('Enter');await expect(page.getByRole('dialog')).toContainText('Unsaved model configuration');await page.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(page.getByLabel('API Key',{exact:true})).toHaveValue('synthetic-model-key');
-  await link.click();await page.getByRole('button',{name:'Discard draft',exact:true}).click();await expect(page.locator('.core-startup-page')).toBeVisible();assert.deepEqual({posts,puts},{posts:0,puts:0});
-  await page.goto(server.origin+'/admin/setup');await fillModel(page,'save-before-workbench');await link.click();await page.getByRole('dialog').getByRole('button',{name:'Save and continue',exact:true}).click();await expect(page.locator('.core-startup-page')).toBeVisible();assert.deepEqual({posts,puts},{posts:1,puts:1});
-  await page.goto(server.origin+'/admin/setup?step=prepare');await expect(page.locator('#workbench-exit')).toBeDisabled();await expect(link).toBeEnabled();await link.click();await expect(page.locator('.core-startup-page')).toBeVisible();
-  await page.goto(server.origin+'/admin/runtime');await page.getByRole('button',{name:'Edit runtime',exact:true}).click();await page.locator('#modelRef').selectOption({index:0});await link.click();await expect(page.getByRole('dialog')).toContainText('Discard unsaved changes?');await page.getByRole('button',{name:'Cancel',exact:true}).click();await expect(page.locator('#runtime-form')).toBeVisible();
+test('hosted Workbench link keeps draft decisions, modified navigation and a separate preparation exit',async()=>{
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
+ try {
+  const context=await browser.newContext(),page=await context.newPage();
+  await page.goto(server.origin+'/');
+  await fillModel(page,'draft-workbench');
+  let posts=0, puts=0;
+  page.on('request',request=>{
+    if(request.method()==='POST'&&request.url().endsWith('/admin/models'))posts++;
+    if(request.method()==='PUT'&&request.url().endsWith('/admin/runtime'))puts++;
+  });
+  const link=page.locator('.workbench-link');
+  await expect(link).toHaveAttribute('href','/#/works');
+  const workMenu = page.locator('.topbar [data-action=account]');
+  const popupPromise=context.waitForEvent('page');
+  await link.click({modifiers:['Control']});
+  const popup=await popupPromise;
+  await popup.locator('.topbar [data-action=account]').click();
+  await expect(popup.getByRole('menuitem',{name:'Settings',exact:true})).toBeVisible();
+  await popup.close();
+  await expect(page.getByLabel('Model ID',{exact:true})).toHaveValue('draft-workbench');
+  await expect(page.locator('#leave-dialog')).not.toBeVisible();
+  await link.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toContainText('Unsaved model configuration');
+  await page.getByRole('button',{name:'Keep editing',exact:true}).click();
+  await expect(page.getByLabel('API Key',{exact:true})).toHaveValue('synthetic-model-key');
+  await link.click();
+  await page.getByRole('button',{name:'Discard draft',exact:true}).click();
+  await expect(workMenu).toBeVisible();
+  assert.deepEqual({posts,puts},{posts:0,puts:0});
+  await page.goto(server.origin+'/#/core/setup');
+  await fillModel(page,'save-before-workbench');
+  await link.click();
+  await page.getByRole('dialog').getByRole('button',{name:'Save and continue',exact:true}).click();
+  await expect(workMenu).toBeVisible();
+  assert.deepEqual({posts,puts},{posts:1,puts:1});
+  await page.goto(server.origin+'/#/core/setup?step=prepare');
+  await expect(page.locator('#workbench-exit')).toHaveAttribute('aria-disabled','true');
+  await link.click();
+  await expect(workMenu).toBeVisible();
  }finally{await browser.close();await server.stop();}
 });
 
-test('Admin account menu shares Desktop geometry and keeps the Workbench link before its avatar',async()=>{
- const server=await start({PIWORK_ADMIN_ACCOUNT:'admin',PIWORK_ADMIN_PASSWORD:'synthetic-password'}),browser=await chromium.launch(browserOptions);
+test('Quick setup keeps Workbench next to its menu at both desktop widths',async()=>{
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
  try{
-  const page=await browser.newPage({viewport:{width:1440,height:1000}});await loginSetup(page,server);await page.goto(server.origin+'/');await page.locator('[data-action=account]').click();
-  const style=async(node:any)=>node.evaluate((el:HTMLElement)=>{const s=getComputedStyle(el);return {height:el.getBoundingClientRect().height,padding:s.padding,fontSize:s.fontSize,fontWeight:s.fontWeight,gap:s.gap,icon:el.querySelector('svg')!.getBoundingClientRect().width};});
-  const desktop=await style(page.getByRole('menuitem',{name:'About Piwork',exact:true}));await page.keyboard.press('Escape');await page.goto(server.origin+'/admin/setup');const trigger=page.getByRole('button',{name:'Administrator account',exact:true});
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  await page.goto(server.origin+'/');
+  const trigger=page.locator('#account-trigger');
+  const link=page.locator('.workbench-link');
+  const menu=page.getByRole('menu');
   for(const width of [1440,360]){
-   await page.setViewportSize({width,height:1000});await trigger.click();const menu=page.getByRole('menu');await expect(menu.locator('.dropdown-title')).toHaveText('admin');await expect(menu.locator('.account-context')).toContainText(coreOrigin(server));
-   const about=menu.getByRole('menuitem',{name:'About Piwork',exact:true}),signout=menu.getByRole('menuitem',{name:'Sign out',exact:true});assert.deepEqual(await style(about),desktop);assert.deepEqual(await style(signout),desktop);assert.equal(await signout.evaluate(el=>getComputedStyle(el).color),'rgb(180, 35, 50)');
-   const link=page.getByRole('link',{name:'Workbench',exact:true});assert.equal(await link.evaluate(el=>!!(el.compareDocumentPosition(document.querySelector('#account-trigger')!)&Node.DOCUMENT_POSITION_FOLLOWING)),true);await page.keyboard.press('Escape');await expect(trigger).toBeFocused();await link.focus();assert.equal(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');assert.equal(await link.evaluate(el=>el.getBoundingClientRect().height),34);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   await trigger.click();if(process.env.PIWORK_ONBOARDING_EVIDENCE_DIR)await page.screenshot({path:join(process.env.PIWORK_ONBOARDING_EVIDENCE_DIR,`admin-account-${width}.png`),fullPage:false});await page.keyboard.press('Escape');
+    await page.setViewportSize({width,height:1000});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    await link.focus();
+    assert.equal(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+    await page.keyboard.press('Tab');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu.getByRole('menuitem',{name:'About Piwork',exact:true})).toBeVisible();
+    await expect(menu.getByRole('menuitem',{name:'Sign out',exact:true})).toHaveCount(0);
+    if (width === 1440) {
+      await page.setViewportSize({width: 360, height: 1000});
+      await expect(menu).toBeHidden();
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    await expect(trigger).toBeFocused();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
-  await trigger.focus();await page.keyboard.press('ArrowUp');await expect(page.getByRole('menuitem',{name:'Sign out',exact:true})).toBeFocused();await page.keyboard.press('Home');await page.keyboard.press('Space');await expect(page.locator('main h1')).toHaveText('About Piwork');await expect(page.getByRole('menu')).toHaveCount(0);
-  const longAccount='administrator-'+('long'.repeat(24)),core='http://core-'+('x'.repeat(60))+'.example.invalid:7171';await page.route('**/console/api/session',async route=>{const response=await route.fetch(),value=await response.json();value.user.account=longAccount;value.coreUrl=core;await route.fulfill({response,json:value});});await page.reload();await trigger.click();await expect(page.getByRole('menu').locator('.dropdown-title')).toHaveText(longAccount);for(const width of [1440,360]){await page.setViewportSize({width,height:1000});await trigger.click();if(process.env.PIWORK_ONBOARDING_EVIDENCE_DIR)await page.screenshot({path:join(process.env.PIWORK_ONBOARDING_EVIDENCE_DIR,`admin-account-long-${width}.png`),fullPage:false});await page.keyboard.press('Escape');}
+  await trigger.click();
+  await menu.getByRole('menuitem',{name:'About Piwork',exact:true}).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(()=>new URL(page.url()).hash).toBe('#/core/about');
  }finally{await browser.close();await server.stop();}
 });
 

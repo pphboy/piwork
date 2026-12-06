@@ -20,6 +20,23 @@ export function localLinks(source) {
   return [...text.matchAll(/\]\(<?([^\s)>]+)>?(?:\s+"[^"]*")?\)|\b(?:src|href)=["']([^"']+)["']/g)]
     .map(match => match[1] || match[2]).filter(link => !/^(?:[a-z][a-z0-9+.-]*:|#|\/)/i.test(link));
 }
+function hasIdentifier(text, identifier) {
+  return !!identifier && text.split('\n').some(line => line.trim() === `**Identifier:** ${identifier}`);
+}
+
+function hasArchivedRemoval(base, changeFiles, target) {
+  if (!target.path?.startsWith('openspec/specs/') || !target.requirement) return false;
+  const deltaPath = target.path.slice('openspec/'.length);
+  return changeFiles.some(name => {
+    const archived = name.match(/^openspec\/changes\/archive\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\/(.+)$/);
+    if (archived?.[1] !== deltaPath) return false;
+    const removed = readFileSync(join(base, name), 'utf8').split(/^## /m)
+      .find(section => section.startsWith('REMOVED Requirements\n'));
+    return removed?.split(/^### Requirement: /m).slice(1)
+      .some(block => hasIdentifier(block, target.requirement));
+  });
+}
+
 export function checkRepositoryDocs(base = root, { requireMigration = true } = {}) {
   try { lstatSync(join(base, 'docs')); throw new Error('Repository root docs entry is forbidden (including untracked files).'); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -43,7 +60,8 @@ export function checkRepositoryDocs(base = root, { requireMigration = true } = {
     const text = readFileSync(join(base, name), 'utf8');
     if (/["'`](?:\.\.?\/|\$\{root\}\/)*docs\//.test(text)) throw new Error(`Generator retains a root docs path: ${name}`);
   }
-  const manifests = files(base, 'openspec/changes').filter(name => /(?:^|\/)evidence\/migration-map\.json$/.test(name));
+  const changeFiles = files(base, 'openspec/changes');
+  const manifests = changeFiles.filter(name => /(?:^|\/)evidence\/migration-map\.json$/.test(name));
   if (requireMigration && !manifests.length) throw new Error('Missing documentation migration manifest.');
   for (const name of manifests) {
     const manifest = JSON.parse(readFileSync(join(base, name), 'utf8'));
@@ -55,7 +73,7 @@ export function checkRepositoryDocs(base = root, { requireMigration = true } = {
         const destination = resolveMigrationTarget(base, target);
         const bytes = readFileSync(destination);
         if (!['spec', 'evidence', 'asset'].includes(target.kind)) throw new Error(`Unknown migration target kind: ${entry.source}`);
-        if (target.kind === 'spec' && (!target.requirement || !bytes.toString('utf8').split('\n').some(line => line.trim() === `**Identifier:** ${target.requirement}`))) throw new Error(`Missing mapped requirement: ${entry.source}`);
+        if (target.kind === 'spec' && !hasIdentifier(bytes.toString('utf8'), target.requirement) && !hasArchivedRemoval(base, changeFiles, target)) throw new Error(`Missing mapped requirement: ${entry.source}`);
         if (target.sha256 && sha(bytes) !== target.sha256) throw new Error(`Changed migration target bytes: ${entry.source}`);
         if (target.kind !== 'spec' && extname(entry.source) !== '.md' && sha(bytes) !== entry.sourceSha256) throw new Error(`Frozen evidence changed: ${entry.source}`);
       }

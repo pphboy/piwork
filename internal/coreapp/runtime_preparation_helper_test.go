@@ -205,7 +205,7 @@ func TestPreparationRealHelperCaptureRecoversAfterFirstPullFailure(t *testing.T)
 				return err
 			}
 		}
-		_, err := corestore.AcceptFileJob(tx, corestore.FileJob{ID: "file-helper-delayed", WorkID: fileWork, OwnerUserID: owner, SessionID: principal.SessionID, CoreEpoch: a.fileEpoch, RuntimeGeneration: 1, Kind: "PUT", State: "accepted", TrustedImageID: images["fixture/file"].id, VolumeName: "fixture-volume", PathSegmentsJSON: `["unpublished"]`, AcceptedAt: now, DeadlineAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano), UpdatedAt: now}, nil)
+		_, err := corestore.AcceptFileJob(context.Background(), tx, corestore.FileJob{ID: "file-helper-delayed", WorkID: fileWork, OwnerUserID: owner, SessionID: principal.SessionID, CoreEpoch: a.fileEpoch, RuntimeGeneration: 1, Kind: "PUT", State: "accepted", TrustedImageID: images["fixture/file"].id, VolumeName: "fixture-volume", PathSegmentsJSON: `["unpublished"]`, AcceptedAt: now, DeadlineAt: time.Now().Add(time.Minute).UTC().Format(time.RFC3339Nano), UpdatedAt: now}, nil)
 		return err
 	}); err != nil {
 		t.Fatal(err)

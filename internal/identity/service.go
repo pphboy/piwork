@@ -29,16 +29,18 @@ type Session struct {
 	SessionID string         `json:"-"`
 	ExpiresAt string         `json:"expiresAt"`
 	User      PublicIdentity `json:"user"`
+	access    *corestore.OwnerRequest
 }
 type Principal struct {
 	UserID, Role, SessionID string
 	operator                bool
+	access                  *corestore.OwnerRequest
 }
 
 func (p Principal) IsOperator() bool { return p.operator }
 func OperatorPrincipal() Principal   { return Principal{operator: true} }
 func (s Session) Principal() Principal {
-	return Principal{UserID: s.User.ID, Role: s.User.Role, SessionID: s.SessionID}
+	return Principal{UserID: s.User.ID, Role: s.User.Role, SessionID: s.SessionID, access: s.access}
 }
 
 type Config struct {
@@ -83,6 +85,9 @@ func New(ctx context.Context, store *corestore.Store, options Options) (*Service
 	if now == nil {
 		now = time.Now
 	}
+	if store.OwnerID() != "" {
+		return &Service{store: store, now: now}, nil
+	}
 	token, err := randomToken()
 	if err != nil {
 		return nil, err
@@ -94,6 +99,9 @@ func New(ctx context.Context, store *corestore.Store, options Options) (*Service
 	return &Service{store: store, dummy: dummy, now: now, config: cfg, loginGate: make(chan struct{}, 1), failures: map[string]failureBucket{}, watchers: map[string]watcher{}}, nil
 }
 func (s *Service) Login(ctx context.Context, account, password, source string) (LoginResult, error) {
+	if s.store.OwnerID() != "" {
+		return LoginResult{}, contracts.NewError("NOT_FOUND", "")
+	}
 	// Account+source checks and failure increments form one admission. In-flight
 	// logins cannot each consume the same final allowed attempt concurrently.
 	select {
@@ -177,6 +185,13 @@ func publicIdentity(u corestore.UserRecord) PublicIdentity {
 	return PublicIdentity{u.ID, u.Account, u.Role}
 }
 func (s *Service) Authenticate(ctx context.Context, token string) (Session, error) {
+	if owner := s.store.OwnerID(); owner != "" {
+		access := corestore.CurrentOwnerRequest(ctx)
+		if token != "" || access == nil || ctx.Err() != nil || !access.Valid(owner, access.ID) {
+			return Session{}, contracts.NewError("AUTHENTICATION_FAILED", "")
+		}
+		return Session{SessionID: access.ID, User: PublicIdentity{ID: owner, Account: "Piwork", Role: "admin"}, access: access}, nil
+	}
 	if len(token) < 32 || len(token) > 512 {
 		return Session{}, contracts.NewError("AUTHENTICATION_FAILED", "")
 	}
@@ -230,6 +245,10 @@ func (s *Service) WatchSession(parent context.Context, token string) (context.Co
 	session, err := s.Authenticate(parent, token)
 	if err != nil {
 		return nil, nil, err
+	}
+	if session.access != nil {
+		ctx, cancel := context.WithCancel(parent)
+		return ctx, cancel, nil
 	}
 	expiry, _ := time.Parse(time.RFC3339Nano, session.ExpiresAt)
 	ctx, cancel := context.WithTimeout(parent, expiry.Sub(s.now()))

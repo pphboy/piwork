@@ -377,7 +377,7 @@ func migrationGrant(operationID string, plan workApplyPlan) *contracts.WorkHisto
 		target = 5
 	}
 	source := historyBackupSource(plan.HistoryBackup)
-	if source < 4 || source > 6 || target < 5 || target > 7 || source >= target {
+	if source < 4 || source > 7 || target < 5 || target > 8 || source >= target {
 		return nil
 	}
 	return &contracts.WorkHistoryMigration{OperationId: operationID, WorkId: plan.WorkID, FromSchema: float64(source), ToSchema: float64(target), StoreId: plan.HistoryBackup.BackupKey, BackupManifestDigest: contracts.WorkBlobDigest(plan.HistoryBackup.ManifestDigest)}

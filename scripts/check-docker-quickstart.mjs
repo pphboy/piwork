@@ -101,7 +101,7 @@ export function checkQuickStart(base = projectRoot, { websiteRoot } = {}) {
   check(/FROM \$\{GO_BUILDER_IMAGE\} AS build/.test(core) && /COPY --from=build/.test(core) && !/COPY[^\n]*dist\//.test(core), 'Dockerfile.core: source build must not require host dist');
   check(/--data-dir", "\/var\/lib\/piwork\/quickstart\/core/.test(core) && /DOCKER_HOST=unix:\/\/\/var\/run\/docker\.sock/.test(core) && !/ENV PIWORK_/.test(core), 'Dockerfile.core: embedded defaults and same-path data');
   check(/HEALTHCHECK/.test(core) && /17891\/healthz/.test(core), 'Dockerfile.core: setup-accessible liveness');
-  check(/COPY --from=metadata[^\n]*desktopassets/.test(core) && /COPY --from=metadata[^\n]*consoleassets/.test(core) && /npm run build -w @piwork\/desktop-webui -w @piwork\/console-webui/.test(core), 'Dockerfile.core: both fresh browser resources');
+  check(/COPY --from=metadata[^\n]*desktopassets/.test(core) && !/COPY --from=metadata[^\n]*consoleassets/.test(core) && /npm run build -w @piwork\/desktop-webui/.test(core), 'Dockerfile.core: freshly built Desktop resources');
   check(!existsSync(join(base,'Dockerfile.cli')) && !existsSync(join(base,'deploy/docker/cli-entrypoint.sh')), 'CLI container delivery must be absent');
   check(read('Dockerfile.core.dockerignore')===read('.dockerignore'),'Core Docker source exclusions must match');
 

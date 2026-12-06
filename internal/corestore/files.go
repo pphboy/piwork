@@ -1,6 +1,7 @@
 package corestore
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"regexp"
@@ -165,7 +166,13 @@ func OpenFileGate(tx *sql.Tx, workID, now string) (FileGate, error) {
 	}
 	return ReadFileGate(tx, workID)
 }
-func assertFileSession(tx *sql.Tx, owner, session, now string) error {
+func AssertFileRequest(ctx context.Context, tx *sql.Tx, owner, session, now string) error {
+	if access := CurrentOwnerRequest(ctx); access != nil {
+		if !access.Valid(owner, session) || ctx.Err() != nil {
+			return repositoryFailure("AUTH_REQUIRED")
+		}
+		return nil
+	}
 	valid, err := exists(tx, `SELECT 1 FROM login_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.user_id=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.enabled=1`, session, owner, now)
 	if err != nil {
 		return err
@@ -175,8 +182,8 @@ func assertFileSession(tx *sql.Tx, owner, session, now string) error {
 	}
 	return nil
 }
-func AssertFileAccess(tx *sql.Tx, workID, owner, session, now string) error {
-	if err := assertFileSession(tx, owner, session, now); err != nil {
+func AssertFileAccess(ctx context.Context, tx *sql.Tx, workID, owner, session, now string) error {
+	if err := AssertFileRequest(ctx, tx, owner, session, now); err != nil {
 		return err
 	}
 	work, err := ReadWork(tx, workID, false)
@@ -212,11 +219,11 @@ func fileMutation(kind string) bool {
 	}
 	return false
 }
-func AcceptFileJob(tx *sql.Tx, v FileJob, first *FileAttempt) (FileJob, error) {
+func AcceptFileJob(ctx context.Context, tx *sql.Tx, v FileJob, first *FileAttempt) (FileJob, error) {
 	if v.State != "accepted" || v.CleanedAt != nil {
 		return FileJob{}, repositoryFailure("FILE_CONFLICT")
 	}
-	if err := AssertFileAccess(tx, v.WorkID, v.OwnerUserID, v.SessionID, v.AcceptedAt); err != nil {
+	if err := AssertFileAccess(ctx, tx, v.WorkID, v.OwnerUserID, v.SessionID, v.AcceptedAt); err != nil {
 		return FileJob{}, err
 	}
 	gate, err := ensureFileGate(tx, v.WorkID, v.AcceptedAt)
@@ -265,7 +272,7 @@ func AcceptFileJob(tx *sql.Tx, v FileJob, first *FileAttempt) (FileJob, error) {
 	}
 	return v, nil
 }
-func AuthorizeFileCommit(tx *sql.Tx, id string, epoch int64, now string) error {
+func AuthorizeFileCommit(ctx context.Context, tx *sql.Tx, id string, epoch int64, now string) error {
 	job, err := ReadFileJob(tx, id)
 	if err != nil {
 		return err
@@ -290,7 +297,7 @@ func AuthorizeFileCommit(tx *sql.Tx, id string, epoch int64, now string) error {
 	if err := AssertWorkMutable(tx, job.WorkID); err != nil {
 		return err
 	}
-	if err := assertFileSession(tx, job.OwnerUserID, job.SessionID, now); err != nil {
+	if err := AssertFileRequest(ctx, tx, job.OwnerUserID, job.SessionID, now); err != nil {
 		return err
 	}
 	result, err := tx.Exec(`UPDATE work_file_jobs SET state='committing',updated_at=? WHERE id=? AND state=?`, now, id, job.State)

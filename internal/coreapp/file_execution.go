@@ -239,17 +239,13 @@ func (a *Application) watchFileTransfer(ctx context.Context, cancel context.Canc
 					if err != nil || now.Sub(grantedAt) > 10*time.Second {
 						return fileprotocol.Failure("FILE_TRANSFER_TIMEOUT")
 					}
-					var valid bool
-					if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM login_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.user_id=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.enabled=1)`, job.SessionID, job.OwnerUserID, packageNow()).Scan(&valid); err != nil {
+					if err := corestore.AssertFileRequest(check, tx, job.OwnerUserID, job.SessionID, packageNow()); err != nil {
 						return err
-					}
-					if !valid {
-						return fileprotocol.Failure("AUTH_REQUIRED")
 					}
 					nextFull = now.Add(time.Second)
 					return nil
 				}
-				return corestore.AssertFileAccess(tx, job.WorkID, job.OwnerUserID, job.SessionID, packageNow())
+				return corestore.AssertFileAccess(check, tx, job.WorkID, job.OwnerUserID, job.SessionID, packageNow())
 			})
 			if err == nil && !now.Before(nextFull) {
 				_, _, err = a.validateFileAccess(check, fileAccessIdentity{WorkID: job.WorkID, OwnerUserID: job.OwnerUserID, SessionID: job.SessionID, RuntimeGeneration: job.RuntimeGeneration})
