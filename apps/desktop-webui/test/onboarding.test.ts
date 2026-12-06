@@ -779,21 +779,20 @@ test('preparation separates retry, terminal failure and interrupted observation 
  } finally {await browser.close();await server.stop();}
 });
 
-test('hosted management has a top-level link and preserves the settings menu keyboard flow',async()=>{
+test('hosted management opens Settings from the Works menu with the keyboard',async()=>{
  const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
  try {
   const page=await browser.newPage();
   await page.goto(server.origin+'/');
   await page.locator('.workbench-link').click();
-  const coreSettings=page.getByRole('link',{name:'Core settings',exact:true});
-  await expect(coreSettings).toHaveAttribute('href','/#/core/runtime');
   const trigger=page.locator('[data-action=account]');
   await trigger.click();
   const menu=page.getByRole('menu');
   const about=menu.getByRole('menuitem',{name:'About Piwork',exact:true});
   const logs=menu.getByRole('menuitem',{name:'Export logs',exact:true});
   const language=menu.locator('[data-action=language]');
-  await expect(menu.getByRole('menuitem',{name:'Core settings',exact:true})).toHaveCount(0);
+  const settings = menu.getByRole('menuitem',{name:'Settings',exact:true});
+  await expect(settings).toBeVisible();
   await expect(menu.getByRole('menuitem',{name:'Sign out',exact:true})).toHaveCount(0);
   await expect(menu.getByRole('menuitem',{name:'Known operations',exact:true})).toHaveCount(0);
   await about.focus();
@@ -808,10 +807,11 @@ test('hosted management has a top-level link and preserves the settings menu key
   await expect(language).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  await coreSettings.focus();
+  await page.keyboard.press('Enter');
+  await settings.focus();
   await page.keyboard.press('Enter');
   await expect.poll(()=>new URL(page.url()).hash).toBe('#/core/runtime');
-  await expect(page.getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
+  await expect(page.locator('#core-settings-dialog').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
  }finally{await browser.close();await server.stop();}
 });
 
@@ -827,11 +827,11 @@ test('Admin Quick setup is canonical, explicit and can observe an unchanged Runt
   await page.goto(server.origin+'/setup');await expect(page.getByLabel('Saved model',{exact:true})).toHaveValue(currentRef);assert.equal(new URL(page.url()).pathname,'/admin/setup');
   await page.getByRole('button',{name:'Add model',exact:true}).click();await fillModel(page,'replacement-model');await page.getByRole('button',{name:'Save and continue',exact:true}).click();await expect(page.locator('#preparation-answer')).toBeVisible();assert.deepEqual({posts,puts,tests,works},{posts:2,puts:2,tests:0,works:0});
   await page.getByRole('link',{name:'Models',exact:true}).click();
-  await expect(page.locator('main h1')).toHaveText('AI models');
+  await expect(page.locator('#core-settings-dialog main h1')).toHaveText('AI models');
   await page.goBack();
   await expect(page.locator('#preparation-answer')).toBeVisible();
   await page.goForward();
-  await expect(page.locator('main h1')).toHaveText('AI models');
+  await expect(page.locator('#core-settings-dialog main h1')).toHaveText('AI models');
  }finally{await browser.close();await server.stop();}
 });
 
@@ -848,11 +848,12 @@ test('hosted Workbench link keeps draft decisions, modified navigation and a sep
   });
   const link=page.locator('.workbench-link');
   await expect(link).toHaveAttribute('href','/#/works');
-  const coreSettings=page.getByRole('link',{name:'Core settings',exact:true});
+  const workMenu = page.locator('.topbar [data-action=account]');
   const popupPromise=context.waitForEvent('page');
   await link.click({modifiers:['Control']});
   const popup=await popupPromise;
-  await expect(popup.getByRole('link',{name:'Core settings',exact:true})).toBeVisible();
+  await popup.locator('.topbar [data-action=account]').click();
+  await expect(popup.getByRole('menuitem',{name:'Settings',exact:true})).toBeVisible();
   await popup.close();
   await expect(page.getByLabel('Model ID',{exact:true})).toHaveValue('draft-workbench');
   await expect(page.locator('#leave-dialog')).not.toBeVisible();
@@ -863,22 +864,22 @@ test('hosted Workbench link keeps draft decisions, modified navigation and a sep
   await expect(page.getByLabel('API Key',{exact:true})).toHaveValue('synthetic-model-key');
   await link.click();
   await page.getByRole('button',{name:'Discard draft',exact:true}).click();
-  await expect(coreSettings).toBeVisible();
+  await expect(workMenu).toBeVisible();
   assert.deepEqual({posts,puts},{posts:0,puts:0});
   await page.goto(server.origin+'/#/core/setup');
   await fillModel(page,'save-before-workbench');
   await link.click();
   await page.getByRole('dialog').getByRole('button',{name:'Save and continue',exact:true}).click();
-  await expect(coreSettings).toBeVisible();
+  await expect(workMenu).toBeVisible();
   assert.deepEqual({posts,puts},{posts:1,puts:1});
   await page.goto(server.origin+'/#/core/setup?step=prepare');
   await expect(page.locator('#workbench-exit')).toHaveAttribute('aria-disabled','true');
   await link.click();
-  await expect(coreSettings).toBeVisible();
+  await expect(workMenu).toBeVisible();
  }finally{await browser.close();await server.stop();}
 });
 
-test('Core Settings keeps Workbench next to the settings menu at both desktop widths',async()=>{
+test('Quick setup keeps Workbench next to its menu at both desktop widths',async()=>{
  const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
@@ -888,6 +889,7 @@ test('Core Settings keeps Workbench next to the settings menu at both desktop wi
   const menu=page.getByRole('menu');
   for(const width of [1440,360]){
     await page.setViewportSize({width,height:1000});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
     await link.focus();
     assert.equal(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
     await page.keyboard.press('Tab');
@@ -895,7 +897,12 @@ test('Core Settings keeps Workbench next to the settings menu at both desktop wi
     await page.keyboard.press('Enter');
     await expect(menu.getByRole('menuitem',{name:'About Piwork',exact:true})).toBeVisible();
     await expect(menu.getByRole('menuitem',{name:'Sign out',exact:true})).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    if (width === 1440) {
+      await page.setViewportSize({width: 360, height: 1000});
+      await expect(menu).toBeHidden();
+    } else {
+      await page.keyboard.press('Escape');
+    }
     await expect(trigger).toBeFocused();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }

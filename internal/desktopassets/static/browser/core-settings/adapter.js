@@ -141,13 +141,20 @@ export class ConsoleAdapter {
         return pending;
     }
     cancelReads(paths) {
-        for (const path of paths) {
-            const key = `${this.epoch}:${path}`;
+        const keys = paths?.map(path => `${this.epoch}:${path}`) ?? this.readControllers.keys();
+        for (const key of keys) {
             const controller = this.readControllers.get(key);
             this.reads.delete(key);
             this.readControllers.delete(key);
             controller?.abort();
         }
+    }
+    forgetSession() {
+        this.cancelReads();
+        this.clearIdentity();
+        this.csrf = '';
+        this.lastHealth = null;
+        this.availability = null;
     }
     async requestOnce(path, method = "GET", body, login = false, signal) {
         const epoch = this.epoch;
@@ -356,6 +363,12 @@ export class ConsoleAdapter {
             throw new ConsoleError('RESULT_UNKNOWN', new LocalizedMessage('adapter.error.skillConfirm'));
         return { name: value.name };
     }
+    unconfirmedPackageSubmission(target) {
+        for (const saved of this.intents.values()) {
+            if (saved.acceptanceUnknown && saved.intent.target === target)
+                return { ...saved.intent };
+        }
+    }
     async submitPackage(intent, progress, _bytes = 0, selection) {
         let saved = this.intents.get(intent.key);
         if (!saved) {
@@ -386,12 +399,17 @@ export class ConsoleAdapter {
             accepted = await this.request(`admin/packages${intent.target ? `/${encodeURIComponent(intent.target)}/update` : ""}`, "POST", { source: saved.source, idempotencyKey: intent.key, ...(!intent.target && intent.addDefault ? { addToDefaults: true } : {}) });
         }
         catch (e) {
-            if (e instanceof ConsoleError && ["RESULT_UNKNOWN", "CORE_UNREACHABLE"].includes(e.code))
-                throw new ConsoleError("ACCEPTANCE_UNKNOWN", new LocalizedMessage('adapter.error.acceptanceLost'));
+            if (e instanceof ConsoleError && ['RESULT_UNKNOWN', 'CORE_UNREACHABLE', 'ACCEPTANCE_UNKNOWN'].includes(e.code)) {
+                saved.acceptanceUnknown = true;
+                throw new ConsoleError('ACCEPTANCE_UNKNOWN', new LocalizedMessage('adapter.error.acceptanceLost'));
+            }
             throw e;
         }
-        if (typeof accepted.operationId !== "string" || !accepted.operationId)
-            throw new ConsoleError("ACCEPTANCE_UNKNOWN", new LocalizedMessage('adapter.error.acceptanceNoId'));
+        if (typeof accepted.operationId !== 'string' || !accepted.operationId) {
+            saved.acceptanceUnknown = true;
+            throw new ConsoleError('ACCEPTANCE_UNKNOWN', new LocalizedMessage('adapter.error.acceptanceNoId'));
+        }
+        saved.acceptanceUnknown = false;
         const op = operationView({ operationId: accepted.operationId, state: "accepted", packagePhase: "" }, intent);
         this.store.operations = [op];
         return op;

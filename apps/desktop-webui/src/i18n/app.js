@@ -54,7 +54,7 @@ export const appStrings = {
     "merge.unknownMany": "{count} Service states are not confirmed",
     "merge.statusUnconfirmed": "Service status is not confirmed.",
     "merge.askAdmin": "Ask an administrator to check the model configuration before submitting a new Run.",
-    "merge.hostedAdminBefore": "In the Desktop header, open",
+    "merge.hostedAdminBefore": "In the Works menu, open",
     "merge.hostedAdminAfter": ", check the model configuration, then submit a new Run.",
     "merge.admin": "Administration",
     "merge.localAdmin": "Open Administration on the connected Core to check the model configuration, then submit a new Run.",
@@ -238,6 +238,7 @@ export const appStrings = {
     'topbar.account': 'Account',
     'topbar.globalMenu': 'Desktop menu',
     'topbar.coreSettings': 'Core settings',
+    'account.settings': 'Settings',
     'topbar.accountMenuAria': '{account} account menu',
 
     'defaults.reading': 'Reading saved default…',
@@ -1588,7 +1589,7 @@ export const appStrings = {
     "merge.unknownMany": "{count} 个 Service 的状态尚未确认",
     "merge.statusUnconfirmed": "Service 状态尚未确认。",
     "merge.askAdmin": "请管理员检查模型配置，然后再提交新的 Run。",
-    "merge.hostedAdminBefore": "请从 Desktop 顶栏打开",
+    "merge.hostedAdminBefore": "请从 Works 菜单打开",
     "merge.hostedAdminAfter": "，检查模型配置，然后提交新的 Run。",
     "merge.admin": "管理界面",
     "merge.localAdmin": "请打开已连接 Core 的管理界面检查模型配置，然后提交新的 Run。",
@@ -1772,6 +1773,7 @@ export const appStrings = {
     'topbar.account': '账号',
     'topbar.globalMenu': 'Desktop 菜单',
     'topbar.coreSettings': 'Core 设置',
+    'account.settings': '设置',
     'topbar.accountMenuAria': '{account} 账号菜单',
 
     'defaults.reading': '正在读取已保存的默认项…',

@@ -113,7 +113,7 @@ export class ConsoleAdapter {
   get csrfToken() { return this.csrf; }
   private reads = new Map<string, Promise<Data>>();
   private readControllers = new Map<string, AbortController>();
-  private intents = new Map<string, { source: Data; intent: PackageIntent }>();
+  private intents = new Map<string, { source: Data; intent: PackageIntent; acceptanceUnknown?: boolean }>();
 
   private request(path: string, method = "GET", body?: unknown, login = false, forceDeadline = false): Promise<Data> {
     if (method !== 'GET') return this.requestOnce(path, method, body, login);
@@ -138,14 +138,22 @@ export class ConsoleAdapter {
     this.readControllers.set(key, controller);
     return pending;
   }
-  cancelReads(paths: string[]) {
-    for (const path of paths) {
-      const key = `${this.epoch}:${path}`;
+  cancelReads(paths?: string[]) {
+    const keys = paths?.map(path => `${this.epoch}:${path}`) ?? this.readControllers.keys();
+    for (const key of keys) {
       const controller = this.readControllers.get(key);
       this.reads.delete(key);
       this.readControllers.delete(key);
       controller?.abort();
     }
+  }
+
+  forgetSession() {
+    this.cancelReads();
+    this.clearIdentity();
+    this.csrf = '';
+    this.lastHealth = null;
+    this.availability = null;
   }
   private async requestOnce(path: string, method = "GET", body?: unknown, login = false, signal?: AbortSignal): Promise<Data> {
     const epoch = this.epoch;
@@ -321,6 +329,12 @@ export class ConsoleAdapter {
     if (typeof value.name !== 'string') throw new ConsoleError('RESULT_UNKNOWN', new LocalizedMessage('adapter.error.skillConfirm'));
     return { name: value.name as string };
   }
+  unconfirmedPackageSubmission(target?: string): PackageIntent | undefined {
+    for (const saved of this.intents.values()) {
+      if (saved.acceptanceUnknown && saved.intent.target === target) return { ...saved.intent };
+    }
+  }
+
   async submitPackage(intent: PackageIntent, progress?: (sent: number, total: number) => void, _bytes = 0, selection?: UploadSelection) {
     let saved = this.intents.get(intent.key);
     if (!saved) {
@@ -341,10 +355,17 @@ export class ConsoleAdapter {
     try { accepted = await this.request(`admin/packages${intent.target ? `/${encodeURIComponent(intent.target)}/update` : ""}`, "POST",
       { source: saved.source, idempotencyKey: intent.key, ...(!intent.target && intent.addDefault ? { addToDefaults: true } : {}) }); }
     catch (e) {
-      if (e instanceof ConsoleError && ["RESULT_UNKNOWN", "CORE_UNREACHABLE"].includes(e.code)) throw new ConsoleError("ACCEPTANCE_UNKNOWN", new LocalizedMessage('adapter.error.acceptanceLost'));
+      if (e instanceof ConsoleError && ['RESULT_UNKNOWN', 'CORE_UNREACHABLE', 'ACCEPTANCE_UNKNOWN'].includes(e.code)) {
+        saved.acceptanceUnknown = true;
+        throw new ConsoleError('ACCEPTANCE_UNKNOWN', new LocalizedMessage('adapter.error.acceptanceLost'));
+      }
       throw e;
     }
-    if (typeof accepted.operationId !== "string" || !accepted.operationId) throw new ConsoleError("ACCEPTANCE_UNKNOWN", new LocalizedMessage('adapter.error.acceptanceNoId'));
+    if (typeof accepted.operationId !== 'string' || !accepted.operationId) {
+      saved.acceptanceUnknown = true;
+      throw new ConsoleError('ACCEPTANCE_UNKNOWN', new LocalizedMessage('adapter.error.acceptanceNoId'));
+    }
+    saved.acceptanceUnknown = false;
     const op = operationView({ operationId: accepted.operationId, state: "accepted", packagePhase: "" }, intent);
     this.store.operations = [op];
     return op;

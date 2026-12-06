@@ -1,4 +1,4 @@
-import { settingsHref } from './settings-navigation.js';
+import { settingsHref, settingsLocation } from './settings-navigation.js';
 import { resolveServiceViewTarget } from "./service-view-controls.js";
 import { sessionLabel } from './session-label.js';
 import { thinkingName } from './chat-model-labels.js';
@@ -1445,6 +1445,8 @@ let fileSourceReturn;
 let composition = false;
 let lastRoute = "";
 const route = () => {
+    if (adapter.hosted && (settingsLocation(new URL(location.href)) || coreSettings?.isCoreSettingsOpen()))
+        return ['works'];
     if (location.hash && !location.hash.includes("ticket=")) {
         try {
             return location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
@@ -1781,16 +1783,44 @@ function scenarioBar() { return ""; }
 function brand() {
     return `<a href="#/works" class="brand" aria-label="${esc(t('brand.worksAria'))}"><img class="brand-logo" src="/desktop/piwork-logo.png" alt="" width="40" height="40"><span class="brand-product">Desktop</span></a>`;
 }
-function coreSettingsLink(path = '/runtime') {
-    if (!adapter.hosted || !adapter.state.signedIn || adapter.state.core.role !== 'admin')
+function canOpenCoreSettings() {
+    return adapter.hosted && adapter.state.signedIn && adapter.state.core.role === 'admin';
+}
+let coreSettings;
+let loadingCoreSettings;
+function syncCoreSettings() {
+    if (!canOpenCoreSettings()) {
+        coreSettings?.revokeCoreSettings();
+        return;
+    }
+    const target = settingsLocation(new URL(location.href));
+    if (!target || target.pathname === '/setup')
+        return;
+    if (coreSettings) {
+        coreSettings.openCoreSettings(languageChoices().find(choice => choice.selected)?.id);
+    }
+    else if (!loadingCoreSettings) {
+        loadingCoreSettings = import('./core-settings/app.js').then(module => {
+            coreSettings = module;
+            syncCoreSettings();
+        }).catch(error => {
+            if (!settingsLocation(new URL(location.href)))
+                return;
+            history.replaceState(null, '', '#/works');
+            handleRouteNavigation();
+            toast(() => describeError(error), 'error');
+        }).finally(() => { loadingCoreSettings = undefined; });
+    }
+}
+function quickSetupLink() {
+    if (!canOpenCoreSettings())
         return '';
-    const label = t(path === '/setup' ? 'account.quickSetup' : 'topbar.coreSettings');
-    return `<a class="button quiet small core-settings-link" href="${settingsHref(path)}">${icon('settings', 16)}<span>${esc(label)}</span></a>`;
+    return `<a class="button quiet small" href="${settingsHref('/setup')}">${icon('settings', 16)}<span>${esc(t('account.quickSetup'))}</span></a>`;
 }
 function topbar(toolbar = '') {
     if (adapter.state.sessionState !== "ready")
         return `<header class="topbar">${brand()}<div class="topbar-right">${languageTrigger()}</div></header>`;
-    return `<header class="topbar${toolbar ? ' topbar-works' : ''}">${brand()}${toolbar}${view.modal !== "connection" && route()[0] !== "works" ? coreConnectionStatus() : ""}<div class="topbar-right">${toolbar ? connection() : ''}${coreSettingsLink()}${!adapter.state.signedIn ? languageTrigger() : ''}${btn(`<span class="avatar">${adapter.privateAccess ? icon('more', 16) : esc(adapter.state.core.account.slice(0, 1).toUpperCase() || "?")}</span>${toolbar && !adapter.privateAccess ? `<span class="works-account-name">${esc(adapter.state.core.account)}</span>` : ''}`, "account", "account-button quiet", `aria-label="${esc(adapter.privateAccess ? t('topbar.globalMenu') : t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }))}" aria-haspopup="dialog" aria-expanded="${view.modal === 'account'}"`)}</div></header>`;
+    return `<header class="topbar${toolbar ? ' topbar-works' : ''}">${brand()}${toolbar}${view.modal !== "connection" && route()[0] !== "works" ? coreConnectionStatus() : ""}<div class="topbar-right">${toolbar ? connection() : ''}${!adapter.state.signedIn ? languageTrigger() : ''}${btn(`<span class="avatar">${adapter.privateAccess ? icon('more', 16) : esc(adapter.state.core.account.slice(0, 1).toUpperCase() || "?")}</span>${toolbar && !adapter.privateAccess ? `<span class="works-account-name">${esc(adapter.state.core.account)}</span>` : ''}`, "account", "account-button quiet", `aria-label="${esc(adapter.privateAccess ? t('topbar.globalMenu') : t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }))}" aria-haspopup="dialog" aria-expanded="${view.modal === 'account'}"`)}</div></header>`;
 }
 function defaultCorePreferences() {
     const p = adapter.preferences, blocked = ['saving', 'clearing', 'unconfirmed'].includes(p.phase);
@@ -1845,10 +1875,10 @@ function signIn() {
 function coreStartupPage() {
     const gate = adapter.coreGate, starting = gate.phase === 'recovering', checking = gate.phase === 'checking';
     const phase = gate.phase;
-    return `${topbar()}<main class="core-startup-page"><section class="core-startup-state" aria-labelledby="core-startup-title"><div class="core-startup-symbol ${starting ? 'is-starting' : ''}">${starting ? '<span class="core-startup-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : icon(checking ? 'clock' : 'info', 28)}</div><h1 id="core-startup-title">${t('coreGate.title.' + phase)}</h1><p>${t('coreGate.body.' + phase)}</p>${starting ? `<p class="core-startup-wait" role="status"><i class="core-starting-spinner" aria-hidden="true"></i>${t('coreGate.autoChecking')}</p>` : checking ? `<p role="status">${pendingDots()} ${t('conn.checking')}</p>` : `<p class="core-startup-reason">${esc(adapter.connectionCheck.error || adapter.status.readiness?.error || adapter.status.health?.error || adapter.status.readiness?.value?.reason || '')}</p>`}<div class="core-startup-actions">${!starting && !checking ? btn(t('coreGate.checkAgain'), 'check-connection', 'primary') : ''}${btn(t('coreGate.viewStatus'), 'connection', 'text-button')}${gate.phase === 'unconfigured' ? coreSettingsLink('/setup') : ''}</div><p class="core-startup-hint">${t('coreGate.hint')}</p></section></main>`;
+    return `${topbar()}<main class="core-startup-page"><section class="core-startup-state" aria-labelledby="core-startup-title"><div class="core-startup-symbol ${starting ? 'is-starting' : ''}">${starting ? '<span class="core-startup-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : icon(checking ? 'clock' : 'info', 28)}</div><h1 id="core-startup-title">${t('coreGate.title.' + phase)}</h1><p>${t('coreGate.body.' + phase)}</p>${starting ? `<p class="core-startup-wait" role="status"><i class="core-starting-spinner" aria-hidden="true"></i>${t('coreGate.autoChecking')}</p>` : checking ? `<p role="status">${pendingDots()} ${t('conn.checking')}</p>` : `<p class="core-startup-reason">${esc(adapter.connectionCheck.error || adapter.status.readiness?.error || adapter.status.health?.error || adapter.status.readiness?.value?.reason || '')}</p>`}<div class="core-startup-actions">${!starting && !checking ? btn(t('coreGate.checkAgain'), 'check-connection', 'primary') : ''}${btn(t('coreGate.viewStatus'), 'connection', 'text-button')}${gate.phase === 'unconfigured' ? quickSetupLink() : ''}</div><p class="core-startup-hint">${t('coreGate.hint')}</p></section></main>`;
 }
 function coreSafeAction(action) {
-    return ['account', 'connection', 'check-connection', 'retry-known-operations', 'retry-session', 'retry-sign-in', 'sign-out', 'switch-core', 'confirm-switch-core', 'read-default-core', 'save-default-core', 'clear-default-core', 'close-modal', 'back-works', 'back-work', 'language', 'choose-language', 'copy', 'log-export', 'check-log-export', 'download-log-export', 'operation', 'check-operation', 'work-history', 'work-current-tasks', 'history-filter', 'find-work-task', 'check-work', 'check-work-progress', 'check-task-operation', 'cancel-navigation', 'discard-navigation', 'dirty-discard', 'dirty-config-discard', 'copy-local', 'about-piwork', 'refresh-about', 'export-logs', 'export-logs-again', 'retry-log-export'].includes(action) || action.startsWith('locale-');
+    return ['account', 'connection', 'check-connection', 'retry-known-operations', 'retry-session', 'retry-sign-in', 'sign-out', 'switch-core', 'confirm-switch-core', 'read-default-core', 'save-default-core', 'clear-default-core', 'close-modal', 'back-works', 'back-work', 'language', 'choose-language', 'copy', 'log-export', 'check-log-export', 'download-log-export', 'operation', 'check-operation', 'work-history', 'work-current-tasks', 'history-filter', 'find-work-task', 'check-work', 'check-work-progress', 'check-task-operation', 'cancel-navigation', 'discard-navigation', 'dirty-discard', 'dirty-config-discard', 'copy-local', 'open-core-settings', 'about-piwork', 'refresh-about', 'export-logs', 'export-logs-again', 'retry-log-export'].includes(action) || action.startsWith('locale-');
 }
 function coreRecoveryHTML() {
     // Keep editor nodes and drafts, but cached markup never preserves a revoked application.
@@ -1918,7 +1948,7 @@ function workHeader(w, standalone = false, navigation = '') {
     });
     const status = presentation === 'control' ? controlMarkup(control, true)
         : badge(adapter.project(w).label);
-    return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", 19), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.png" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}<div class="actions header-actions">${quickAction(w)}${standalone ? '' : coreSettingsLink()}${btn(icon("more"), "work-menu", "icon-button quiet", `data-menu-scope="work-header" data-id="${w.id}" aria-label="${esc(t('work.optionsAria'))}"`)}</div></header>`;
+    return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", 19), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.png" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}<div class="actions header-actions">${quickAction(w)}${btn(icon("more"), "work-menu", "icon-button quiet", `data-menu-scope="work-header" data-id="${w.id}" aria-label="${esc(t('work.optionsAria'))}"`)}</div></header>`;
 }
 function workTabs(settings) {
     return `<nav class="work-tabs" aria-label="${esc(t('work.areasAria'))}"><div>${[['Services', t('work.tabServices')], ['Files', t('work.tabFiles')], ['Chat', t('work.tabChat')]].map(([value, label]) => btn(`${icon(`nav-${value.toLowerCase()}`, 18)}<span>${label}</span>`, `tab-${value}`, !settings && view.tab === value ? "tab active" : "tab")).join("")}</div></nav>`;
@@ -2480,7 +2510,7 @@ function modelFailureHelp(run) {
         return '';
     if (adapter.state.core.role !== 'admin')
         return `<p class="muted">${t('merge.askAdmin')}</p>`;
-    return adapter.hosted ? `<p class="muted">${t('merge.hostedAdminBefore')} <strong>${t('topbar.coreSettings')}</strong>${t('merge.hostedAdminAfter')}</p>` : `<p class="muted">${t('merge.localAdmin')}</p>`;
+    return adapter.hosted ? `<p class="muted">${t('merge.hostedAdminBefore')} <strong>${t('account.settings')}</strong>${t('merge.hostedAdminAfter')}</p>` : `<p class="muted">${t('merge.localAdmin')}</p>`;
 }
 function unmatchedExecutions(w, sessionId, messages) {
     const bound = new Set(activityGroups(messages).flatMap(group => group.messages.map(message => message.runId)).filter(Boolean));
@@ -3137,7 +3167,7 @@ function modalMarkup() {
         case "account": {
             title = adapter.privateAccess ? t('topbar.globalMenu') : esc(adapter.state.core.account || t('topbar.account'));
             body = `<p class="account-context">${adapter.privateAccess ? '' : '<span>' + t('account.roleLine', { role: esc(adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role) }) + '</span>'}<span title="${esc(adapter.state.core.address)}">${t('account.coreLine', { address: esc(adapter.state.core.address) })}</span></p>
-        <div class="menu-list">${btn(`${icon('info')} ${t('account.about')}`, 'about-piwork')}${adapter.state.core.role === 'admin' ? btn(`${icon('download')} ${t('account.exportLogs')}`, 'export-logs') : ''}</div>
+        <div class="menu-list">${canOpenCoreSettings() && route()[0] === 'works' ? btn(`${icon('settings')} ${t('account.settings')}`, 'open-core-settings') : ''}${btn(`${icon('info')} ${t('account.about')}`, 'about-piwork')}${adapter.state.core.role === 'admin' ? btn(`${icon('download')} ${t('account.exportLogs')}`, 'export-logs') : ''}</div>
         ${languageMenuItems()}<div class="menu-separator" role="separator"></div>
         <div class="menu-list">${adapter.hosted ? '' : btn(`${icon('refresh')} ${t('account.switchCore')}`, 'switch-core')}${adapter.privateAccess ? '' : btn(`${icon('logout')} ${t('account.signOut')}`, 'sign-out', 'danger')}</div>`;
             break;
@@ -5146,6 +5176,12 @@ async function handleAction(action, el, record, requestEntry) {
                 view.modalError = '';
             break;
         }
+        case 'open-core-settings':
+            if (canOpenCoreSettings() && route()[0] === 'works') {
+                closeModal();
+                navigate('#/core/runtime');
+            }
+            break;
         case "about-piwork":
             openModal('about-piwork');
             adapter.loadAbout();
@@ -6432,6 +6468,7 @@ function closeFileActions(restore = false) {
         root.querySelector('#file-add-trigger')?.focus({ preventScroll: true });
 }
 function render() {
+    syncCoreSettings();
     renderedChatForm = undefined;
     if (fileActionsContext && (fileActionsContext !== fileActionsKey() || view.modal || view.selected.length && !filesUploadState() || !adapter.state.signedIn))
         fileActionsContext = '';
@@ -7525,6 +7562,8 @@ root.addEventListener("keydown", (e) => {
     }
 });
 function handleRouteNavigation() {
+    if (coreSettings?.isCoreSettingsOpen())
+        return;
     if (new URLSearchParams(location.hash.slice(1)).has('ticket')) {
         // A reopen link can navigate an existing tab without a document reload.
         // Ignore obsolete launch fragments and initialize an ordinary session.
@@ -7577,6 +7616,10 @@ function handleRouteNavigation() {
 }
 window.addEventListener("hashchange", () => languagePicker.close());
 window.addEventListener("hashchange", handleRouteNavigation);
+document.addEventListener('piwork:core-settings-closed', () => {
+    handleRouteNavigation();
+    root.querySelector('[data-action="account"]')?.focus({ preventScroll: true });
+});
 window.addEventListener("pagehide", () => { adapter.cancelInitialization(); actions.clear(); adapter.stopDownloadObservers(); adapter.stopRunObservers(); adapter.abandonInspectionOnUnload(); adapter.stopFileReads(); });
 window.addEventListener("beforeunload", (e) => {
     if (dirty() || view.configDirty || hasUnsentDrafts({ texts: Object.values(view.drafts), imageGroups: imageDrafts.groups(), pending: pendingImageSubmissions.values() })) {

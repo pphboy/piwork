@@ -1,22 +1,19 @@
 import { settingsLocation } from './settings-navigation.js';
-function inSettings() {
-    return !!settingsLocation(new URL(location.href))
+function inSetup() {
+    return settingsLocation(new URL(location.href))?.pathname === '/setup'
         && document.querySelector('meta[name="piwork-mode"]')?.getAttribute('content') === 'hosted';
 }
-const settings = inSettings();
-if (settings) {
-    const stylesheet = document.querySelector('link[rel="stylesheet"]');
-    if (stylesheet)
-        stylesheet.href = '/desktop/core-settings.css';
+const setup = inSetup();
+if (setup) {
+    document.body.dataset.coreSetup = 'true';
     await import('./core-settings/app.js');
 }
 else {
     await import('./app.js');
 }
-// The two views have independent observers and draft owners. Navigating
-// between them replaces the document after each view's history guard runs.
+// Setup keeps the full-page startup shell. Daily settings mount over Works.
 window.addEventListener('hashchange', () => {
-    if (settings !== inSettings())
+    if (setup !== inSetup())
         location.reload();
 });
 //# sourceMappingURL=entry.js.map

@@ -222,7 +222,8 @@ for (const hosted of [false, true]) for (const role of ['user', 'admin']) test(`
   await expect(menu.getByRole('menuitem', { name: 'About Piwork', exact: true })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Sign out', exact: true })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'Administration', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Core settings', exact: true })).toHaveCount(hosted && role === 'admin' ? 1 : 0);
+  await expect(page.getByRole('link', { name: 'Core settings', exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toHaveCount(hosted && role === 'admin' ? 1 : 0);
   await expect(menu.getByRole('menuitem', { name: 'Switch Core', exact: true })).toHaveCount(hosted ? 0 : 1);
 });
 

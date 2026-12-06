@@ -5,6 +5,7 @@ export type SkillFileContent = { path: string; content: string; version: string 
 export type SkillFileSaved = { path: string; version: string };
 export type SkillEditorStatus = "empty" | "loading" | "ready" | "not-text" | "error";
 export type SkillSaveOutcome = "saved" | "conflict" | "failed" | "unknown" | "stale" | "noop";
+type SkillSubmission = { skill: string; path: string; content: string; version: string };
 
 /** The only Core-facing surface this feature needs. The adapter implements it;
  * the feature never receives the store or the entry point. */
@@ -32,11 +33,12 @@ export class SkillEditor {
   /** A save may have reached Core but its response was lost. The submitted
    * snapshot stays locked for read-only verification; it is never replayed. */
   unknown = false;
-  submitted: { skill: string; path: string; content: string; version: string } | null = null;
+  submitted: SkillSubmission | null = null;
   verified: { content: string; version: string; matchesSubmission: boolean } | null = null;
   saving = false;
   private generation = 0;
   private identity: number;
+  private readonly unresolved = new Map<string, { submission: SkillSubmission; baseline: string }>();
   private readonly port: SkillContentPort;
   constructor(port: SkillContentPort) {
     this.port = port;
@@ -47,6 +49,11 @@ export class SkillEditor {
   }
   /** Identity invalidation clears content, draft and any upload reference. */
   reset(): void {
+    this.unresolved.clear();
+    this.leave();
+  }
+  leave(): void {
+    if (this.identity !== this.port.identity()) this.unresolved.clear();
     this.generation++;
     this.identity = this.port.identity();
     this.skill = "";
@@ -58,6 +65,16 @@ export class SkillEditor {
     this.verified = null;
     this.saving = false;
   }
+
+  private fileKey(skill: string, path: string): string {
+    return JSON.stringify([skill, path]);
+  }
+
+  forgetSubmission(): void {
+    this.unresolved.delete(this.fileKey(this.skill, this.path));
+    this.unknown = false;
+    this.submitted = null;
+  }
   /** Reconcile with an identity change observed by the page. */
   syncIdentity(): boolean {
     if (this.identity === this.port.identity()) return false;
@@ -65,6 +82,7 @@ export class SkillEditor {
     return true;
   }
   async open(skill: string, path: string): Promise<boolean> {
+    this.syncIdentity();
     const generation = ++this.generation;
     this.identity = this.port.identity();
     this.skill = skill;
@@ -74,6 +92,16 @@ export class SkillEditor {
     this.unknown = false;
     this.submitted = null;
     this.verified = null;
+    const unresolved = this.unresolved.get(this.fileKey(skill, path));
+    if (unresolved) {
+      this.baseline = unresolved.baseline;
+      this.draft = unresolved.submission.content;
+      this.version = unresolved.submission.version;
+      this.status = 'ready';
+      this.unknown = true;
+      this.submitted = unresolved.submission;
+      return true;
+    }
     try {
       const file = await this.port.read(skill, path);
       if (!this.current(generation, skill, path)) return false;
@@ -133,12 +161,13 @@ export class SkillEditor {
       if (["RESULT_UNKNOWN", "CORE_UNREACHABLE", "INVALID_RESPONSE"].includes(code)) {
         this.unknown = true;
         this.submitted = submission;
+        this.unresolved.set(this.fileKey(submission.skill, submission.path), { submission, baseline: this.baseline });
         return "unknown";
       }
       this.error = error instanceof Error ? error.message : String(error);
       return "failed";
     } finally {
-      this.saving = false;
+      if (generation === this.generation) this.saving = false;
     }
   }
   /** Read the original file to classify an unknown result. Never resubmits. */
@@ -154,8 +183,7 @@ export class SkillEditor {
       if (matchesSubmission) {
         this.version = file.version;
         this.baseline = submission.content;
-        this.unknown = false;
-        this.submitted = null;
+        this.forgetSubmission();
       }
       return this.verified;
     } catch (error) {

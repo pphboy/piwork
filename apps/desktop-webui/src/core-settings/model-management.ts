@@ -38,8 +38,8 @@ export class ModelManagement{
  private testResult:TestResult|null=null;
  private testDialog:ModelTestDialog|null=null;
  private testSlowTimer:ReturnType<typeof setTimeout>|undefined;
- constructor(private render:()=>void,private dirty:(v:boolean)=>void,private sessionError:(e:unknown,identity:number)=>boolean=()=>false,private showTestDialog?:(body:string)=>ModelTestDialog,private notify:NoticeSink=()=>{},private port:ModelPort=modelPort,private resolveNotice:(owner:FeedbackOwner)=>void=()=>{}){
- document.addEventListener('input',e=>{
+ constructor(private render:()=>void,private dirty:(v:boolean)=>void,private sessionError:(e:unknown,identity:number)=>boolean=()=>false,private showTestDialog?:(body:string)=>ModelTestDialog,private notify:NoticeSink=()=>{},private port:ModelPort=modelPort,private resolveNotice:(owner:FeedbackOwner)=>void=()=>{}, private root: ParentNode = document){
+ this.root.addEventListener('input',e=>{
    const el=e.target as HTMLElement;
    if(!el.closest('[data-model-form]'))return;
    this.capture();
@@ -47,28 +47,28 @@ export class ModelManagement{
    this.revision++;
    this.dirty(true);
    if(el.id==='model-api'){
-     const input=document.querySelector<HTMLInputElement>('#model-base-url');
+     const input=this.root.querySelector<HTMLInputElement>('#model-base-url');
      if(input)input.placeholder=modelPlaceholder(this.draft.api);
-     const help=document.querySelector('#model-base-url-help');
+     const help=this.root.querySelector('#model-base-url-help');
      if(help)help.textContent=modelProtocolHelp(this.draft.api);
    }
    if(this.fieldError&&this.fieldInput(this.fieldError.field)===el){
      if(this.noteError&&messageText(this.note)===messageText(this.fieldError.message)){
        this.note='';
        this.noteError=false;
-       document.querySelector('#model-note')?.replaceChildren();
+       this.root.querySelector('#model-note')?.replaceChildren();
      }this.fieldError=null;
      el.removeAttribute('aria-invalid');
      el.removeAttribute('aria-errormessage');
-     document.querySelector('#model-field-error')?.remove();
+     this.root.querySelector('#model-field-error')?.remove();
    }this.markTestStale();
  });
- document.addEventListener('submit',e=>{
+ this.root.addEventListener('submit',e=>{
    if(!(e.target as HTMLFormElement).dataset.modelForm)return;
    e.preventDefault();
    void this.save();
  });
- document.addEventListener('click',e=>{
+ this.root.addEventListener('click',e=>{
    const el=(e.target as HTMLElement).closest<HTMLElement>('[data-model-action]');
    if(!el)return;
    e.preventDefault();
@@ -104,6 +104,7 @@ export class ModelManagement{
  this.revision++;
  this.loading++;
  this.view++;}
+ get writePending() { return this.saving; }
  private model(){return this.models.find(m=>this.path==='/models/'+part(m.id));}
  private sameView(path:string,epoch:number,view:number){return path===this.path&&epoch===this.port.identityEpoch&&view===this.view;}
  async load(path:string,preserveDraft=false){
@@ -135,25 +136,27 @@ export class ModelManagement{
  if(changed)this.draft=m?{name:m.name,model:m.model,api:m.api,baseUrl:m.baseUrl,key:''}:blank();
  }
  private capture(){
-   const form=document.querySelector<HTMLFormElement>('[data-model-form]');
+   const form=this.root.querySelector<HTMLFormElement>('[data-model-form]');
    if(form)this.draft=readModelDraft(form);
  }
  private validateLength(el:HTMLElement){validateModelControl(el);}
  afterRender(){
-   document.querySelectorAll<HTMLElement>('[data-model-max-length]').forEach(el=>this.validateLength(el));
-   const key=document.querySelector<HTMLInputElement>('#model-key');
+   this.root.querySelectorAll<HTMLElement>('[data-model-max-length]').forEach(el=>this.validateLength(el));
+   const key=this.root.querySelector<HTMLInputElement>('#model-key');
    if(key)key.value=this.draft.key;
    if(this.fieldError){
      const input=this.fieldInput(this.fieldError.field);
      if(input){
        input.setAttribute('aria-invalid','true');
        input.setAttribute('aria-errormessage','model-field-error');
-       document.querySelector('#model-field-error')?.remove();
+       this.root.querySelector('#model-field-error')?.remove();
        input.insertAdjacentHTML('afterend',`<p id="model-field-error" role="alert" class="field-error">${esc(messageText(this.fieldError.message))}</p>`);
      }
    }
  }
- private fieldInput(field:string){return document.getElementById(modelField(field));}
+ private fieldInput(field: string) {
+   return this.root.querySelector<HTMLElement>('#' + CSS.escape(modelField(field)));
+ }
  private inputFailure(field:string,text:FeedbackText){
    this.fieldError={field,message:text};
    this.note=text;
@@ -162,7 +165,7 @@ export class ModelManagement{
    this.fieldInput(field)?.focus();
  }
  private markTestStale(){
-   const el=document.querySelector('#model-test-result');
+   const el=this.root.querySelector('#model-test-result');
    if(el)el.innerHTML=this.testMarkup();
    this.testDialog?.update(this.testModalMarkup());
  }

@@ -17,26 +17,36 @@ import { SkillEditor } from './skill-editor.js';
 import { adapter, ConsoleError, inspectSkillFiles, inspectPackageFiles, } from "./adapter.js";
 import { t, onLocaleChange, chooseLocale, languageChoices, applyDocumentTitle, formatNumber, } from './locale.js';
 import { esc, icon, Button, NavLink, StatusLabel, Feedback, OwnedFeedback, PageHeader, Section, Field, Input, date, bytes, Disclosure, Copy, Empty, UploadProgress, } from "./components.js";
-const app = document.querySelector("#app");
+const surface = document.body.dataset.coreSetup === 'true' ? null : document.createElement('dialog');
+const scope = surface ?? document.body;
+const app = surface ? document.createElement('div') : document.querySelector('#app');
+if (surface) {
+    surface.id = 'core-settings-dialog';
+    surface.setAttribute('aria-labelledby', 'core-settings-title');
+    app.className = 'core-settings-content';
+    surface.append(app);
+    document.body.append(surface);
+}
+const activeSettings = () => !surface || surface.open;
 let noticeHost;
 const notices = new NoticeStore({ onChange: () => noticeHost?.render() });
 noticeHost = createNoticeHost(notices, { document, closeLabel: () => t('common.close') });
-document.body.append(noticeHost.element);
+scope.append(noticeHost.element);
 const catalogMenuElement = document.createElement("div");
 catalogMenuElement.id = "catalog-menu";
 catalogMenuElement.className = "catalog-menu item-menu";
 catalogMenuElement.setAttribute("role", "menu");
 catalogMenuElement.hidden = true;
-document.body.append(catalogMenuElement);
+scope.append(catalogMenuElement);
 function syncNotices() {
     notices.setIdentity(String(adapter.identityEpoch));
-    const modal = [...document.querySelectorAll('dialog[open]')].at(-1);
-    const parent = modal || document.body;
+    const modal = [...scope.querySelectorAll('dialog[open]')].at(-1) ?? (surface?.open ? surface : null);
+    const parent = modal || scope;
     if (noticeHost.element.parentElement !== parent)
         parent.append(noticeHost.element);
     noticeHost.setModalRegion(modal ? { container: modal,
         header: modal.querySelector('.dialog-heading'), footer: modal.querySelector('.dialog-footer') } : null);
-    const header = document.querySelector('.topbar');
+    const header = scope.querySelector('.topbar');
     noticeHost.setPageRegion(header ? { header } : null);
     noticeHost.render();
 }
@@ -65,6 +75,8 @@ const moduleTitle = (value, fallback) => {
     return entry ? t(entry[0]) : fallback;
 };
 onLocaleChange(() => {
+    if (!activeSettings())
+        return;
     if (app.querySelector('.startup-screen')) {
         startupStatus(app.querySelector('.startup-error') ? t('startup.unconfirmed') : '');
         return;
@@ -130,7 +142,7 @@ function resultFeedback(message, tone = 'info', recovery = '') {
                         navigate(publicPath(context.owner.object));
                         return;
                     }
-                    document.querySelector('.owned-feedback button, .owned-feedback a')?.focus();
+                    scope.querySelector('.owned-feedback button, .owned-feedback a')?.focus();
                 } } } : {}),
     });
     if (notice)
@@ -155,7 +167,7 @@ let pendingNavigation = null, modalError = "", currentModalTitle = "", submissio
 let preflightPending = false, selectionVersion = 0;
 const actions = new ActionState(() => renderConsoleActions());
 const modelManagement = new ModelManagement(() => { if (path === '/models' || path.startsWith('/models/'))
-    renderPage(); }, value => { dirty = value; }, (error, identity) => isCurrentSessionError(error, identity), openModelTestDialog, publishNotice, undefined, owner => notices.resolve(owner));
+    renderPage(); }, value => { dirty = value; }, (error, identity) => isCurrentSessionError(error, identity), openModelTestDialog, publishNotice, undefined, owner => notices.resolve(owner), scope);
 let modelCatalogError = '';
 const pageReadState = new PageReadState();
 let shellView = '', preparation = null;
@@ -179,6 +191,7 @@ let libraryFiles = null;
 let libraryError = "";
 let openFolders = new Set();
 let mobileDetail = false;
+let discardDialog = null;
 let libraryMenu = null;
 let transitionDialog = null;
 let pendingTransition = null;
@@ -207,12 +220,17 @@ function reportReadFailure(error, identity, origin, view) {
         } }));
 }
 function renderConsoleActions() {
+    if (!activeSettings())
+        return;
+    const closeSettings = app.querySelector('[data-action="close-settings"]');
+    if (closeSettings)
+        closeSettings.disabled = settingsWritePending();
     if (actionIdentity !== adapter.identityEpoch) {
         actionIdentity = adapter.identityEpoch;
         actions.clear();
         return;
     }
-    renderActionStates(document.body, actions, path, consoleIntent, record => !record.recover || record.pending || record.blocked || record.refresh === 'failed'
+    renderActionStates(scope, actions, path, consoleIntent, record => !record.recover || record.pending || record.blocked || record.refresh === 'failed'
         || ['RESULT_UNKNOWN', 'INVALID_RESPONSE', 'ACCEPTANCE_UNKNOWN'].includes(record.errorCode || '')
         || !dialog || dialogRecord === record);
     for (const record of actions.records.values()) {
@@ -241,8 +259,8 @@ function renderConsoleActions() {
                         record.recover();
                         return;
                     }
-                    const anchor = record.anchor ? document.querySelector(record.anchor) : null;
-                    const region = anchor?.closest('dialog,main') || document.querySelector('main');
+                    const anchor = record.anchor ? scope.querySelector(record.anchor) : null;
+                    const region = anchor?.closest('dialog,main') || scope.querySelector('main');
                     const target = region?.querySelector('.owned-feedback button:not([disabled]), .owned-feedback a, [data-action="readback"], [data-action="refresh"]') || anchor;
                     target?.scrollIntoView({ block: 'nearest' });
                     target?.focus();
@@ -279,7 +297,7 @@ async function awaitCurrent(promise, allowIdentityChange = false) {
 }
 async function tracked(intent, perform) {
     const previous = actions.records.get(intent.key);
-    if (previous?.blocked && (document.querySelector('#dialog-submit')?.dataset.resumeSubmission === 'true' || /Resume this submission/.test(document.querySelector('#dialog-submit')?.textContent || '')))
+    if (previous?.blocked && (scope.querySelector('#dialog-submit')?.dataset.resumeSubmission === 'true' || /Resume this submission/.test(scope.querySelector('#dialog-submit')?.textContent || '')))
         previous.blocked = false;
     const conflict = actions.conflict(intent);
     if (conflict) {
@@ -380,13 +398,21 @@ function shell(body) {
       <div id="account-dropdown" class="admin-account-dropdown command-dropdown compact-menu" role="menu" aria-label="${t('shell.menu')}" hidden>${accountMenuContent()}</div>
     </div>
   </div>`;
-    const html = `<header class="topbar task-shell"><div class="topbar-inner">
+    const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div>${body}</main>`;
+    const html = surface
+        ? `<header class="core-settings-heading dialog-heading"><h2 id="core-settings-title">${t('shell.settings')}</h2>
+      ${Button(icon('close', 17), 'close-settings', 'icon-button', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
+      <div class="core-settings-layout">
+        <nav class="core-settings-nav" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
+        ${content}
+      </div>`
+        : `<header class="topbar task-shell"><div class="topbar-inner">
     <a class="brand" href="/#/works" data-workbench aria-label="${t('shell.desktopBrand')}"><img class="brand-logo" src="/desktop/piwork-logo.png" alt="" width="40" height="40"><span class="brand-divider"></span><span class="brand-sub">Desktop</span></a>
     <nav class="nav${navigationOpen ? ' open' : ''}" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
     <button class="btn ghost mobile-menu" data-action="menu" aria-label="${t('shell.openNavigation')}" aria-expanded="${navigationOpen}">${t('shell.coreSettings')} ${icon('down', 14)}</button>
     ${menu}
   </div></header>
-  <main id="main" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div>${body}</main>`;
+  ${content}`;
     if (preserve)
         reconcileConsoleHTML(app, html);
     else
@@ -397,8 +423,12 @@ function shell(body) {
         if (value.startsWith('/') && !value.startsWith('/#/'))
             link.setAttribute('href', publicPath(value));
     });
-    applyDocumentTitle(t('title.format', { page: moduleTitle(path, t('shell.coreSettings')) }));
+    if (!surface)
+        applyDocumentTitle(t('title.format', { page: moduleTitle(path, t('shell.coreSettings')) }));
     startStatusTimer();
+    if (surface && surface.matches(':modal') && (!scope.contains(document.activeElement) || document.activeElement === surface)) {
+        (app.querySelector('.core-settings-nav [aria-current]') ?? app.querySelector('[data-action="close-settings"]'))?.focus({ preventScroll: true });
+    }
 }
 /** Same-view rendering borrows Desktop's small DOM reconciler; navigation still creates a fresh view. */
 function reconcileConsoleHTML(parent, html) {
@@ -520,8 +550,8 @@ function disposeQuickSetup() {
 }
 function renderQuickSetup() {
     // Background errors and sign-out failures must not replace the active form.
-    if (quickSetup && document.querySelector('#quick-setup')) {
-        document.querySelector('#quick-feedback').innerHTML = feedback;
+    if (quickSetup && scope.querySelector('#quick-setup')) {
+        scope.querySelector('#quick-feedback').innerHTML = feedback;
         // The mounted form keeps its DOM, but the browser title still follows the
         // selected language, exactly as shell() would render it.
         applyDocumentTitle(t('title.format', { page: moduleTitle(path, t('title.details')) }));
@@ -531,7 +561,7 @@ function renderQuickSetup() {
     shell(PageHeader(t('module.quickSetup'), t('read.quickSetupDetail')) +
         `<div id="quick-feedback">${feedback}</div><section class="section quick-setup-section" aria-label="${t('module.quickSetup')}"><div id="quick-setup" class="setup-main quick-setup"></div></section>`);
     const epoch = adapter.identityEpoch, ticket = loadId;
-    quickSetup = mountQuickSetup(document.querySelector('#quick-setup'), {
+    quickSetup = mountQuickSetup(scope.querySelector('#quick-setup'), {
         notify: publishNotice,
         resolve: owner => notices.resolve(owner),
         identity: () => String(epoch),
@@ -562,8 +592,19 @@ function leaveForWorkbench(href = '/#/works') {
     const leave = () => {
         dirty = false;
         disposeQuickSetup();
-        location.assign(href);
+        if (surface) {
+            const destination = new URL(href, location.origin);
+            history.replaceState(null, '', destination);
+            endCoreSettings();
+            if (settingsLocation(destination)?.pathname === '/setup')
+                location.reload();
+        }
+        else {
+            location.assign(href);
+        }
     };
+    if (settingsWritePending())
+        return;
     if (quickSetup)
         quickSetup.requestLeave(leave);
     else if (skillEditor.dirty || skillEditor.unknown)
@@ -575,16 +616,16 @@ function leaveForWorkbench(href = '/#/works') {
 }
 function closeAccountMenu(restore = false) {
     languagePicker.close();
-    const menu = document.querySelector('#account-dropdown');
+    const menu = scope.querySelector('#account-dropdown');
     if (menu)
         menu.hidden = true;
-    const trigger = document.querySelector('#account-trigger');
+    const trigger = scope.querySelector('#account-trigger');
     trigger?.setAttribute('aria-expanded', 'false');
     if (restore)
         trigger?.focus({ preventScroll: true });
 }
 function refreshAccountMenu() {
-    const menu = document.querySelector('#account-dropdown');
+    const menu = scope.querySelector('#account-dropdown');
     if (!menu) {
         if (languagePicker.isSubmenu)
             languagePicker.close();
@@ -598,7 +639,7 @@ function refreshAccountMenu() {
 function openAccountMenu(last = false) {
     languagePicker.close();
     refreshAccountMenu();
-    const menu = document.querySelector('#account-dropdown'), trigger = document.querySelector('#account-trigger');
+    const menu = scope.querySelector('#account-dropdown'), trigger = scope.querySelector('#account-trigger');
     if (!menu || !trigger)
         return;
     menu.hidden = false;
@@ -610,19 +651,22 @@ function openAccountMenu(last = false) {
     (last ? items[items.length - 1] : items[0])?.focus({ preventScroll: true });
 }
 let accountPointerOutside = false;
-document.addEventListener('pointerdown', event => {
+scope.addEventListener('pointerdown', event => {
     accountPointerOutside = !event.target.closest('#account-dropdown,#account-trigger')
         && !(languagePicker.isSubmenu && event.target.closest('.language-picker'));
 });
-document.addEventListener('pointerup', event => {
-    if (accountPointerOutside && document.querySelector('#account-dropdown')?.hidden === false && !event.target.closest('#account-dropdown,#account-trigger'))
+scope.addEventListener('pointerup', event => {
+    if (accountPointerOutside && scope.querySelector('#account-dropdown')?.hidden === false && !event.target.closest('#account-dropdown,#account-trigger'))
         closeAccountMenu();
     accountPointerOutside = false;
 });
-document.addEventListener('pointercancel', () => { accountPointerOutside = false; });
-window.addEventListener('resize', () => closeAccountMenu());
-document.addEventListener('keydown', event => {
-    const target = event.target, menu = document.querySelector('#account-dropdown');
+scope.addEventListener('pointercancel', () => { accountPointerOutside = false; });
+window.addEventListener('resize', () => {
+    if (scope.querySelector('#account-dropdown')?.hidden === false)
+        closeAccountMenu(true);
+});
+scope.addEventListener('keydown', event => {
+    const target = event.target, menu = scope.querySelector('#account-dropdown');
     if (target.closest('#account-trigger') && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
         event.preventDefault();
         openAccountMenu(event.key === 'ArrowUp');
@@ -669,8 +713,12 @@ function startStatusTimer() {
     }, 15000);
 }
 async function guardIdentity() {
+    if (!activeSettings())
+        throw new ConsoleViewChanged();
     const epoch = adapter.identityEpoch;
     await adapter.guard();
+    if (!activeSettings())
+        throw new ConsoleViewChanged();
     if (epoch !== adapter.identityEpoch) {
         closeAccountMenu();
         disposeQuickSetup();
@@ -704,6 +752,7 @@ function isSessionError(e) {
         packageIntent = null;
         intentLocked = false;
         closeDialog(true);
+        closeDiscardDialog();
         cancelTransition();
         closeLibraryMenu();
         skillEditor.reset();
@@ -752,16 +801,28 @@ function routeId() {
         return "";
     }
 }
-function navigate(next, force = false) {
+function settingsWritePending() {
+    return saving || submissionPending || skillEditor.saving || modelManagement.writePending ||
+        [...actions.records.values()].some(record => record.pending && record.kind !== 'read');
+}
+function setSettingsRoute(next, search = '', fromHistory = false) {
+    path = next;
+    if (!fromHistory)
+        history.pushState({ path }, '', publicPath(path) + search);
+    pageURL = currentURL();
+}
+function navigate(next, force = false, fromHistory = false) {
+    if (settingsWritePending() && !force)
+        return;
     const url = new URL(next, location.origin);
     const destination = settingsLocation(url) ?? url;
     next = destination.pathname === '/' ? '/runtime' : destination.pathname;
-    if (next === path && destination.search === currentSettings()?.search && !force)
+    if (next === path && destination.search === settingsLocation(new URL(pageURL, location.origin))?.search && !force && !fromHistory)
         return;
     const execute = () => {
         disposeQuickSetup();
         clearPolling();
-        skillEditor.reset();
+        skillEditor.leave();
         libraryFiles = null;
         libraryError = "";
         openFolders.clear();
@@ -777,17 +838,23 @@ function navigate(next, force = false) {
         packageIntent = null;
         intentLocked = false;
         closeDialog(true);
-        path = next;
-        history.pushState({ path }, "", publicPath(next) + destination.search);
-        pageURL = currentURL();
+        setSettingsRoute(next, destination.search, fromHistory);
+        if (surface ? path === '/setup' : path !== '/setup') {
+            dirty = false;
+            location.reload();
+            return;
+        }
         void loadPage();
-        window.scrollTo(0, 0);
+        if (surface)
+            app.querySelector('main')?.scrollTo(0, 0);
+        else
+            window.scrollTo(0, 0);
     };
     if (quickSetup && !force) {
         quickSetup.requestLeave(execute);
         return;
     }
-    if ((skillEditor.dirty || skillEditor.unknown) && next !== path) {
+    if ((skillEditor.dirty || skillEditor.unknown) && next !== path && !force) {
         requestSkillLeave(execute);
         return;
     }
@@ -799,7 +866,7 @@ function navigate(next, force = false) {
 }
 function trapDialogFocus(el) {
     el.addEventListener("keydown", (event) => {
-        if (event.key !== "Tab")
+        if (event.key !== 'Tab' || event.target.closest('dialog') !== el)
             return;
         const nodes = [
             ...el.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]'),
@@ -822,15 +889,22 @@ function trapDialogFocus(el) {
         }
     });
 }
+function closeDiscardDialog() {
+    discardDialog?.close();
+    discardDialog?.remove();
+    discardDialog = null;
+}
 function confirmDiscard(action) {
+    if (discardDialog || transitionDialog)
+        return;
     const origin = document.activeElement;
     const confirm = document.createElement("dialog");
+    discardDialog = confirm;
     confirm.setAttribute("aria-labelledby", "discard-title");
     confirm.innerHTML = `<div class="dialog-heading"><div><h2 id="discard-title">${t('discard.title')}</h2><p>${t('discard.detail')}</p></div></div><div class="dialog-body"><p class="muted">${t('discard.note')}</p></div><div class="dialog-footer"><button type="button" class="btn secondary" data-discard-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn danger" data-discard-choice="discard">${t('discard.discard')}</button></div>`;
-    document.body.append(confirm);
+    scope.append(confirm);
     const cancel = () => {
-        confirm.close();
-        confirm.remove();
+        closeDiscardDialog();
         if (origin?.isConnected)
             origin.focus();
     };
@@ -846,8 +920,7 @@ function confirmDiscard(action) {
         if (choice === "cancel")
             cancel();
         else {
-            confirm.close();
-            confirm.remove();
+            closeDiscardDialog();
             action();
         }
     });
@@ -855,46 +928,39 @@ function confirmDiscard(action) {
     confirm.showModal();
     confirm.querySelector("button")?.focus();
 }
-window.addEventListener("popstate", () => {
-    closeAccountMenu();
+function followSettingsHistory() {
+    if (!activeSettings())
+        return;
     const destination = currentURL();
+    if (destination === pageURL)
+        return;
+    closeAccountMenu();
     const target = currentSettings();
+    const confirming = !!discardDialog || !!transitionDialog;
+    const protect = confirming || dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown || settingsWritePending();
+    if (protect)
+        history.pushState({ path }, '', pageURL);
+    if (confirming || settingsWritePending())
+        return;
     if (!target) {
-        if (dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown) {
-            history.pushState({ path }, '', pageURL);
+        if (protect)
             leaveForWorkbench(destination);
-        }
+        else if (surface)
+            endCoreSettings();
         return;
     }
-    if (skillEditor.dirty || skillEditor.unknown) {
-        history.pushState({ path }, "", pageURL);
-        requestSkillLeave(() => navigate(destination, true));
-        return;
-    }
-    if (dirty || dialogDirty) {
-        history.pushState({ path }, "", pageURL);
-        if (quickSetup)
-            quickSetup.requestLeave(() => navigate(destination, true));
-        else
-            confirmDiscard(() => navigate(destination, true));
-    }
-    else {
-        disposeQuickSetup();
-        path = target.pathname;
-        pageURL = destination;
-        clearPolling();
-        feedback = "";
-        void loadPage();
-    }
-});
+    navigate(destination, !protect, !protect);
+}
+window.addEventListener('popstate', followSettingsHistory);
+window.addEventListener('hashchange', followSettingsHistory);
 window.addEventListener("beforeunload", (e) => {
-    if (dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown) {
+    if (activeSettings() && (dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown || settingsWritePending())) {
         e.preventDefault();
         e.returnValue = "";
     }
 });
 window.addEventListener("focus", () => {
-    if (adapter.session) {
+    if (activeSettings() && adapter.session) {
         void guardIdentity().catch((e) => {
             if (!(e instanceof ConsoleViewChanged) && !isSessionError(e) && path === "/")
                 void refreshHealth(false);
@@ -904,6 +970,8 @@ window.addEventListener("focus", () => {
     }
 });
 async function loadPage(preserve = false, automatic = false) {
+    if (!activeSettings())
+        return;
     if (!automatic) {
         pageRetryCycle++;
         pageRetryAttempt = 0;
@@ -911,6 +979,10 @@ async function loadPage(preserve = false, automatic = false) {
     }
     if (preserve && pageRead?.path === path && pageRead.view === loadId && pageRead.identity === adapter.identityEpoch)
         return pageRead.promise;
+    if (!preserve) {
+        const write = path === '/runtime' ? 'save-runtime' : path === '/default-work' ? 'save-defaults' : '';
+        readbackRequired = !!actions.records.get(write)?.blocked;
+    }
     const ticket = preserve ? loadId : ++loadId;
     if (!preserve)
         modelManagement.leave();
@@ -990,6 +1062,7 @@ async function readPage(preserve, ticket) {
         else if (path === '/models' || path.startsWith('/models/'))
             await read(modelManagement.load(path, preserve));
         else if (path === "/runtime") {
+            const needsReadback = readbackRequired;
             runtime = await read(adapter.runtime());
             releaseAgentImage = '';
             runtimeDefaultsError = '';
@@ -1010,8 +1083,11 @@ async function readPage(preserve, ticket) {
                     throw error;
                 modelCatalogError = err(error);
             }
-            if (!preserve)
-                runtimeEditing = !runtime;
+            if (!preserve) {
+                runtimeEditing = !runtime || needsReadback;
+                if (needsReadback)
+                    showConfigurationReadback('recovery.readRuntime');
+            }
             try {
                 health = await read(adapter.health());
                 statusError = "";
@@ -1022,7 +1098,7 @@ async function readPage(preserve, ticket) {
                 statusError = localizedStatusError(() => err(e));
                 reportReadFailure(e, identity, originalPath, ticket);
             }
-            if (!preserve || !dirty)
+            if (!needsReadback && (!preserve || !dirty))
                 runtimeDraft = runtime
                     ? {
                         agentImage: releaseAgentImage,
@@ -1041,7 +1117,13 @@ async function readPage(preserve, ticket) {
                 adapter.packages(),
             ]));
             if (!preserve) {
-                defaultDraft = defaults ? structuredClone(defaults) : null;
+                if (readbackRequired) {
+                    dirty = changedDefaults();
+                    showConfigurationReadback('recovery.readDefaults');
+                }
+                else {
+                    defaultDraft = defaults ? structuredClone(defaults) : null;
+                }
                 defaultConflicts = [];
                 defaultEditSection = null;
                 defaultLastSaved = false;
@@ -1098,16 +1180,14 @@ async function readPage(preserve, ticket) {
                 openFolders.clear();
                 mobileDetail = false;
                 libraryFiles = null;
-                skillEditor.reset();
+                skillEditor.leave();
             }
             const selected = librarySelectedName(libraryKind);
             if (libraryKind === "packages" || !selected || !libraryItems("skills").some(item => item.name === selected)) {
                 if (libraryKind === "packages") {
                     libraryFiles = null;
-                    skillEditor.reset();
                 }
-                else
-                    skillEditor.reset();
+                skillEditor.leave();
             }
             else {
                 libraryError = "";
@@ -1128,7 +1208,7 @@ async function readPage(preserve, ticket) {
                         if (target)
                             await skillEditor.open(selected, target);
                         else
-                            skillEditor.reset();
+                            skillEditor.leave();
                     }
                 }
             }
@@ -1193,6 +1273,8 @@ function renderUnavailablePage(error) {
         Section(t('read.dataUnavailable'), "", Empty(t('read.couldNotLoad'), t('read.failedNotEmpty'), Button(t('read.tryAgain'), "refresh", "primary"))));
 }
 function renderPage() {
+    if (!activeSettings())
+        return;
     if (hosted && path === '/setup' && adapter.session) {
         renderQuickSetup();
         return;
@@ -1238,6 +1320,8 @@ function taskRail(steps, context) {
     return `<aside class="task-rail"><p class="rail-label">${t('rail.thisTask')}</p><ol>${steps.map((s, i) => `<li class="${s.state}"><span class="step-mark">${s.state === "complete" ? icon("check", 13) : i + 1}</span><div>${s.action ? `<button class="rail-link" type="button" data-action="${s.action}">${esc(s.title)}</button>` : `<strong>${esc(s.title)}</strong>`}<p>${esc(s.detail)}</p></div></li>`).join("")}</ol><div class="task-context">${context}</div></aside>`;
 }
 function taskFrame(rail, body) {
+    if (!rail)
+        return body;
     return `<div class="task-layout">${rail}<div class="task-content">${body}</div></div>`;
 }
 function taskAction(iconName, title, description, meta, url) {
@@ -1302,7 +1386,7 @@ function runtimePage() {
     const ready = !!health?.ready && !statusError;
     const configured = !!runtime;
     const model = modelManagement.models.find(model => model.modelRef === runtime?.modelRef);
-    const rail = configured ? `<aside class="task-rail summary-context"><p class="rail-label">${t('runtime.scopeLabel')}</p><p>${t('runtime.changesFutureOnly')}</p><div class="task-context">${NavLink(t('runtime.manageModels'), '/models')}${NavLink(t('status.shapeWork'), '/default-work')}${hosted ? `<a href="/#/works" data-workbench>${t('status.openWorkbench')}</a>` : NavLink(t('runtime.backOverview'), '/')}</div></aside>` : taskRail([
+    const rail = surface && configured ? '' : configured ? `<aside class="task-rail summary-context"><p class="rail-label">${t('runtime.scopeLabel')}</p><p>${t('runtime.changesFutureOnly')}</p><div class="task-context">${NavLink(t('runtime.manageModels'), '/models')}${NavLink(t('status.shapeWork'), '/default-work')}${hosted ? `<a href="/#/works" data-workbench>${t('status.openWorkbench')}</a>` : NavLink(t('runtime.backOverview'), '/')}</div></aside>` : taskRail([
         {
             title: t('runtime.configure'),
             detail: configured ? t('runtime.savedDetail') : t('runtime.requiredBeforeWork'),
@@ -1671,7 +1755,7 @@ function libraryInfoDialog(kind, name) {
     openDialog(t('library.infoTitle', { name }), isSkill ? t('library.skillInfoDetail') : t('library.packageInfoDetail'), `<dl class="inspector-properties"><dt>${t('field.status')}</dt><dd>${StatusLabel(item.enabled ? t('common.enabled') : t('common.disabled'), item.enabled ? "success" : "neutral")}</dd><dt>${t('term.defaultWork')}</dt><dd>${isDefaultSelection(kind, name) ? t('common.default') : t('common.notSelected')}</dd>${details}</dl><p class="detail-note">${t('library.existingCopiesNote')}</p>`, t('common.close'), () => closeDialog(true), "primary", false, true);
 }
 function closeLibraryMenu(restore = false) {
-    const menu = document.querySelector("#catalog-menu");
+    const menu = scope.querySelector("#catalog-menu");
     const owner = libraryMenu;
     if (menu)
         menu.hidden = true;
@@ -1685,7 +1769,7 @@ function openLibraryMenu(trigger) {
     const kind = trigger.dataset.kind;
     const name = trigger.dataset.name || "";
     const item = libraryItems(kind).find(entry => entry.name === name);
-    const menu = document.querySelector("#catalog-menu");
+    const menu = scope.querySelector("#catalog-menu");
     if (!item || !menu)
         return;
     if (libraryMenu?.kind === kind && libraryMenu.name === name) {
@@ -1726,7 +1810,7 @@ function openUnsavedDialog(next) {
     dialogElement.className = "unsaved-dialog";
     dialogElement.setAttribute("aria-labelledby", "unsaved-title");
     dialogElement.innerHTML = `<div class="dialog-heading"><div><h2 id="unsaved-title">${t('editor.unsavedTitle')}</h2><p>${esc(skillEditor.path)}</p></div>${Button(icon("close", 17), "cancel-transition", "icon-button", `aria-label="${t('common.close')}"`)}</div><div class="dialog-body"><p class="confirm-note">${unknown ? t('editor.unknownTransition') : t('editor.unsavedTransition')}</p><div id="unsaved-feedback"></div></div><div class="dialog-footer">${Button(t('editor.continueEditing'), "cancel-transition", "secondary")}${Button(t('editor.discardChanges'), "discard-transition", "danger")}${unknown ? Button(t('editor.verify'), "verify-transition", "primary") : Button(t('editor.saveAndSwitch'), "save-transition", "primary")}</div>`;
-    document.body.append(dialogElement);
+    scope.append(dialogElement);
     transitionDialog = dialogElement;
     dialogElement.addEventListener("cancel", event => {
         event.preventDefault();
@@ -1749,7 +1833,7 @@ async function finishTransition(save) {
             return;
     }
     else if (skillEditor.unknown) {
-        skillEditor.reset();
+        skillEditor.leave();
     }
     else {
         skillEditor.discard();
@@ -1761,7 +1845,7 @@ async function verifyTransition() {
     const result = await skillEditor.verify();
     if (!result)
         return;
-    const feedbackNode = document.querySelector("#unsaved-feedback");
+    const feedbackNode = scope.querySelector("#unsaved-feedback");
     if (feedbackNode)
         feedbackNode.innerHTML = result.matchesSubmission
             ? Feedback(t('editor.verifyConfirmed'), "success")
@@ -1839,6 +1923,7 @@ function confirmReloadFile() {
         return;
     openDialog(t('editor.reloadTitle'), t('editor.reloadDetail'), `<p class="muted">${esc(filePath)}</p>`, t('editor.reload'), async () => {
         closeDialog(true);
+        skillEditor.forgetSubmission();
         await reloadCurrentFile();
     }, "primary");
 }
@@ -1856,28 +1941,28 @@ async function verifyCurrentFile() {
     renderPage();
 }
 function updateEditorUI() {
-    const save = document.querySelector('[data-action="save-file"]');
+    const save = scope.querySelector('[data-action="save-file"]');
     if (save)
         save.disabled = !skillEditor.dirty || skillEditor.saving || skillEditor.unknown;
-    const state = document.querySelector("#editor-save-state");
+    const state = scope.querySelector("#editor-save-state");
     if (state) {
         state.textContent = editorStatusLabel();
         state.classList.toggle("dirty", skillEditor.dirty);
     }
-    for (const marker of document.querySelectorAll(".skill-file-row .file-dirty")) {
+    for (const marker of scope.querySelectorAll(".skill-file-row .file-dirty")) {
         marker.hidden = !(skillEditor.dirty && marker.closest(".skill-file-row")?.getAttribute("data-path") === skillEditor.path);
     }
-    const input = document.querySelector("#file-editor");
+    const input = scope.querySelector("#file-editor");
     if (!input)
         return;
-    const numbers = document.querySelector("#line-numbers");
+    const numbers = scope.querySelector("#line-numbers");
     if (numbers) {
         const value = lineNumbers(input.value);
         if (numbers.textContent !== value)
             numbers.textContent = value;
         numbers.scrollTop = input.scrollTop;
     }
-    const cursor = document.querySelector("#editor-cursor");
+    const cursor = scope.querySelector("#editor-cursor");
     if (cursor)
         cursor.textContent = editorCursor(input);
 }
@@ -1935,7 +2020,7 @@ function openDialog(title, description, body, submitLabel, action, kind = "prima
     dialog = document.createElement("dialog");
     dialog.setAttribute("aria-labelledby", "dialog-title");
     dialog.innerHTML = `<form id="dialog-form"><div class="dialog-heading"><div><h2 id="dialog-title">${esc(currentModalTitle)}</h2><p>${esc(description)}</p></div>${Button(icon("close", 17), "close-dialog", "icon-button", `aria-label="${esc(t('dialog.closeAria'))}"`)}</div><div class="dialog-body"><div id="dialog-feedback"></div>${body}</div><div class="dialog-footer">${readOnly ? Button(t('common.close'), "close-dialog", "secondary") : `${Button(t('common.cancel'), "close-dialog", "secondary")}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button>`}</div></form>`;
-    document.body.append(dialog);
+    scope.append(dialog);
     dialog.addEventListener("cancel", (event) => {
         if (submissionPending) {
             event.preventDefault();
@@ -1997,14 +2082,14 @@ function closeDialog(force = false) {
         if (origin?.isConnected)
             origin.focus();
         else if (query)
-            document.querySelector(query)?.focus();
+            scope.querySelector(query)?.focus();
     }
 }
 function dialogFeedback(message, tone = "error", buttons = "", cause) {
     for (const record of actions.records.values())
         if (record.pending && record.anchor === "#dialog-submit" && record.view === path)
             actions.fail(record, cause ?? new Error(message));
-    const el = document.querySelector("#dialog-feedback");
+    const el = scope.querySelector("#dialog-feedback");
     if (el) {
         el.innerHTML = `<div class="owned-feedback ${tone}" role="alert"><span>${esc(message)}</span>${buttons ? `<div class="feedback-actions">${buttons}</div>` : ''}</div>`;
         el.scrollIntoView({ block: "nearest" });
@@ -2015,7 +2100,7 @@ function dialogBusy(busy, label = t('common.saving')) {
     dialog?.querySelectorAll("button").forEach((b) => {
         b.disabled = busy;
     });
-    const submit = document.querySelector("#dialog-submit");
+    const submit = scope.querySelector("#dialog-submit");
     if (submit && busy)
         submit.title = label;
 }
@@ -2023,7 +2108,7 @@ function restoreDialogFailure(record, recovery = '') {
     if (!actions.current(record))
         return;
     dialogRecord = record;
-    const error = document.querySelector('#dialog-feedback');
+    const error = scope.querySelector('#dialog-feedback');
     if (error)
         error.innerHTML = OwnedFeedback(`${record.targetText?.() ?? record.target} · ${record.errorText?.() ?? record.error ?? ''}`, 'error', recovery);
 }
@@ -2044,8 +2129,8 @@ function clearModalPasswords() {
         .forEach((i) => (i.value = ""));
 }
 function setFieldError(id, message) {
-    const input = document.getElementById(id);
-    const error = document.getElementById(id + "-error");
+    const input = scope.querySelector("#" + CSS.escape(id));
+    const error = scope.querySelector("#" + CSS.escape(id + "-error"));
     if (input) {
         input.setAttribute("aria-invalid", "true");
         input.setAttribute("aria-describedby", id + "-error");
@@ -2091,8 +2176,7 @@ function catalogActionDialog(kind, name, action, recovery) {
             const message = t('catalog.outcome', { name, outcome });
             confirmedMutation(message);
             if (action === "remove" && name === librarySelectedName(kind)) {
-                path = "/" + kind;
-                history.pushState({ path }, "", publicPath(path));
+                setSettingsRoute('/' + kind);
                 if (kind === "skills") {
                     skillEditor.reset();
                     libraryFiles = null;
@@ -2120,7 +2204,7 @@ function catalogActionDialog(kind, name, action, recovery) {
                 : e instanceof ConsoleError && e.code === "PACKAGE_BUSY"
                     ? NavLink(t('module.packages'), "/packages", "btn secondary")
                     : "", e);
-            const submit = document.querySelector("#dialog-submit");
+            const submit = scope.querySelector("#dialog-submit");
             if (submit)
                 submit.textContent =
                     `${verb} ${noun}`;
@@ -2131,15 +2215,16 @@ function catalogActionDialog(kind, name, action, recovery) {
         restoreDialogFailure(recovery);
 }
 function uploadChooser(type, target, keep = false, recovery) {
-    if (!keep) {
+    const unconfirmed = type === 'package' ? adapter.unconfirmedPackageSubmission(target) : undefined;
+    if (!keep || unconfirmed) {
         upload = null;
-        packageIntent = null;
-        intentLocked = false;
-        packageSourceDraft = "";
-        addDefaultDraft = false;
-        uploadKind = "npm";
+        packageIntent = unconfirmed ?? null;
+        intentLocked = !!unconfirmed;
+        packageSourceDraft = unconfirmed?.source ?? '';
+        addDefaultDraft = unconfirmed?.addDefault ?? false;
+        uploadKind = unconfirmed?.kind ?? 'npm';
     }
-    if (recovery) {
+    if (recovery && !unconfirmed) {
         uploadKind = recovery.kind;
         packageSourceDraft = recovery.source;
         addDefaultDraft = recovery.addDefault;
@@ -2149,7 +2234,8 @@ function uploadChooser(type, target, keep = false, recovery) {
     const directorySupported = "webkitdirectory" in document.createElement("input");
     const selected = upload
         ? `<div class="upload-summary">${icon("box", 19)}<div><strong>${esc(upload.name)}</strong><p class="help">${esc(upload.summary)} · ${bytes(upload.bytes)}</p></div></div>`
-        : "";
+        : unconfirmed && (unconfirmed.kind === 'ZIP' || unconfirmed.kind === 'Local directory')
+            ? `<p class="help">${esc(unconfirmed.source)}</p>` : '';
     const title = type === "skill"
         ? target
             ? t('upload.updateSkillDirectory')
@@ -2166,7 +2252,7 @@ function uploadChooser(type, target, keep = false, recovery) {
         : `${target ? `<p class="help" data-layout="layout-role-1">${t('upload.updateTargetNote', { name: `<strong>${esc(target)}</strong>` })}</p>` : ""}<div class="source-options" role="group" aria-label="${esc(t('upload.packageSourceAria'))}">${["npm", "Git", "Local directory", "ZIP"].map((kind) => Button(sourceLabel(kind), "package-source", "source-option" + (kind === uploadKind ? " active" : ""), `data-kind="${kind}" ${intentLocked ? "disabled" : ""}`)).join("")}</div><div id="source-confirm"></div>${local ? `<div class="upload-box">${icon("upload", 24)}<div><p>${uploadKind === "ZIP" ? t('upload.choosePackageZip') : t('upload.choosePackageDir')}</p>${fileInput}<p class="help">${uploadKind === "ZIP" ? t('upload.zipHelp') : t('upload.dirHelp')}</p></div></div>${selected}` : Field("package-source", t('upload.sourceSpec'), Input("package-source", packageSourceDraft, `required placeholder="${uploadKind === "npm" ? "@scope/package@version" : "https://github.com/owner/repository.git#ref"}" ${intentLocked ? "disabled" : ""}`), uploadKind === "npm" ? t('upload.npmHelp') : t('upload.gitHelp'))}${!target ? `<label class="check-label" data-layout="layout-role-4"><input type="checkbox" id="add-default" ${addDefaultDraft ? "checked" : ""} ${intentLocked ? "disabled" : ""}><span>${t('upload.addDefault')}<br><span class="help">${t('upload.addDefaultHelp')}</span></span></label>` : ""}<ul class="file-limits"><li>${t('upload.packageLimitSize')}</li><li>${t('upload.packageLimitCount')}</li><li>${t('upload.packageLimitFiles')}</li><li>${t('upload.packageLimitMigration')}</li></ul>`;
     openDialog(() => type === 'skill' ? t(target ? 'upload.updateSkillDirectory' : 'skills.add') : t(target ? 'packages.update' : 'packages.install'), type === "skill"
         ? t('upload.skillDetail')
-        : t('upload.packageDetail'), body + `<div id="upload-stage"></div>`, type === "skill"
+        : t('upload.packageDetail'), (unconfirmed ? Feedback(t('adapter.error.acceptanceLost'), 'warning') : '') + body + `<div id="upload-stage"></div>`, type === "skill"
         ? t('upload.uploadSkill')
         : intentLocked
             ? t('package.resumeSubmission')
@@ -2175,16 +2261,16 @@ function uploadChooser(type, target, keep = false, recovery) {
                 : t('packages.install'), type === "skill" ? submitSkill : submitPackage, "primary", keep);
     registerDialogRecovery = record => {
         const kind = uploadKind;
-        const source = safePackageRecoverySource(kind, document.querySelector('#package-source')?.value.trim() || '');
-        const addDefault = !!document.querySelector('#add-default')?.checked;
+        const source = safePackageRecoverySource(kind, scope.querySelector('#package-source')?.value.trim() || '');
+        const addDefault = !!scope.querySelector('#add-default')?.checked;
         registerKnownDialogRecovery(record, () => uploadChooser(type, target, false, { record, kind, source, addDefault }));
     };
-    if (recovery) {
+    if (recovery && !unconfirmed) {
         restoreDialogFailure(recovery.record, type === 'package' ? Button(t('upload.editNewIntent'), 'new-package-intent', 'secondary') : '');
         if (type === 'package') {
             // This is the rejected context, not a resumable submission or a newly generated intent.
             intentLocked = true;
-            const submit = document.querySelector('#dialog-submit');
+            const submit = scope.querySelector('#dialog-submit');
             if (submit) {
                 submit.disabled = true;
                 submit.textContent = t('package.resumeSubmission');
@@ -2192,8 +2278,8 @@ function uploadChooser(type, target, keep = false, recovery) {
             dialog?.querySelectorAll('input, [data-action="package-source"]').forEach(node => { node.disabled = true; });
         }
     }
-    if (intentLocked && !recovery) {
-        const submit = document.querySelector("#dialog-submit");
+    if (intentLocked && (!recovery || unconfirmed)) {
+        const submit = scope.querySelector("#dialog-submit");
         if (submit)
             submit.dataset.resumeSubmission = "true";
         dialog
@@ -2213,7 +2299,7 @@ async function submitSkill() {
         const s = await awaitCurrent(adapter.uploadSkill(selection, uploadTarget, (sent, total) => {
             if (!uploadCurrent())
                 return;
-            const el = document.querySelector("#upload-stage");
+            const el = scope.querySelector("#upload-stage");
             if (el)
                 el.innerHTML =
                     sent === total
@@ -2227,8 +2313,7 @@ async function submitSkill() {
         dirty = false;
         const confirmed = t('upload.skillConfirmed', { name: s.name });
         confirmedMutation(confirmed);
-        path = "/skills/" + encodeURIComponent(s.name);
-        history.pushState({ path }, "", publicPath(path));
+        setSettingsRoute('/skills/' + encodeURIComponent(s.name));
         renderPage();
         void refreshConfirmed(confirmed, async () => {
             skills = await awaitCurrent(adapter.skills());
@@ -2253,13 +2338,13 @@ async function submitSkill() {
         dialogFeedback(err(e), unknown ? "warning" : "error", unknown
             ? Button(t('upload.readSkill'), "check-skill", "secondary", `data-name="${esc(selection.name)}"`)
             : "", e);
-        const submit = document.querySelector("#dialog-submit");
+        const submit = scope.querySelector("#dialog-submit");
         if (submit)
             submit.textContent = t('upload.uploadSkill');
         if (unknown && dialogRecord)
             dialogRecord.recover = undefined;
         if (unknown)
-            document.querySelector("#dialog-submit").disabled =
+            scope.querySelector("#dialog-submit").disabled =
                 true;
     }
 }
@@ -2299,7 +2384,7 @@ async function submitPackage(form) {
             name: uploadTarget || inferred,
             addDefault: uploadTarget
                 ? false
-                : !!document.querySelector("#add-default")?.checked,
+                : !!scope.querySelector("#add-default")?.checked,
             target: uploadTarget,
         };
         packageSourceDraft = source;
@@ -2314,7 +2399,7 @@ async function submitPackage(form) {
         const op = await awaitCurrent(adapter.submitPackage(packageIntent, (sent, total) => {
             if (!uploadCurrent())
                 return;
-            const el = document.querySelector("#upload-stage");
+            const el = scope.querySelector("#upload-stage");
             if (el)
                 el.innerHTML =
                     sent === total
@@ -2329,8 +2414,7 @@ async function submitPackage(form) {
         dirty = false;
         dialogDirty = false;
         interruptedOperation = null;
-        path = "/operations/" + encodeURIComponent(op.id);
-        history.pushState({ path }, "", publicPath(path));
+        setSettingsRoute('/operations/' + encodeURIComponent(op.id));
         operation = op;
         rememberedOperation = structuredClone(op);
         feedback = localizedFeedback(() => resultFeedback(t('upload.submissionAccepted'), "success"));
@@ -2343,14 +2427,14 @@ async function submitPackage(form) {
         dialogBusy(false);
         if (isSessionError(e))
             return;
-        const ambiguous = e instanceof ConsoleError &&
-            ["ACCEPTANCE_UNKNOWN", "UPLOAD_INTERRUPTED"].includes(e.code);
+        const ambiguous = !!adapter.unconfirmedPackageSubmission(uploadTarget) ||
+            e instanceof ConsoleError && e.code === 'UPLOAD_INTERRUPTED';
         if (ambiguous && dialogRecord)
             dialogRecord.recover = undefined;
         dialogFeedback(err(e), ambiguous ? "warning" : "error", ambiguous
             ? ""
             : Button(t('upload.editNewIntent'), "new-package-intent", "secondary"), e);
-        const submit = document.querySelector("#dialog-submit");
+        const submit = scope.querySelector("#dialog-submit");
         if (submit) {
             submit.textContent = t('package.resumeSubmission');
             submit.dataset.resumeSubmission = "true";
@@ -2486,16 +2570,16 @@ function updateDirty() {
     dirty = path === "/default-work" ? changedDefaults() : true;
     if (path === "/default-work") {
         defaultLastSaved = false;
-        const review = document.querySelector("[data-action=review-defaults]");
+        const review = scope.querySelector("[data-action=review-defaults]");
         if (review)
             review.disabled = !dirty;
-        const save = document.querySelector("[data-action=save-defaults]");
+        const save = scope.querySelector("[data-action=save-defaults]");
         if (save)
             save.disabled = saving || !dirty || readbackRequired || defaultConflicts.length > 0;
-        const discard = document.querySelector("[data-action=discard-defaults]");
+        const discard = scope.querySelector("[data-action=discard-defaults]");
         if (discard)
             discard.disabled = !dirty;
-        const label = document.querySelector("#dirty-label");
+        const label = scope.querySelector("#dirty-label");
         if (label)
             label.textContent = dirty
                 ? t('defaults.fieldsChanged', { count: defaultChangedFields().length })
@@ -2504,7 +2588,7 @@ function updateDirty() {
             .querySelector(".draft-commit")
             ?.classList.toggle("has-changes", dirty);
     }
-    const form = document.querySelector("#defaults-form");
+    const form = scope.querySelector("#defaults-form");
     if (form) {
         const save = form.querySelector("button[type=submit]");
         if (save)
@@ -2512,15 +2596,18 @@ function updateDirty() {
         const discard = form.querySelector('[data-action="discard-defaults"]');
         if (discard)
             discard.disabled = !dirty;
-        const label = document.querySelector("#dirty-label");
+        const label = scope.querySelector("#dirty-label");
         if (label)
             label.textContent = dirty ? t('defaults.unsavedChanges') : t('defaults.noUnsavedChanges');
     }
     if (path === "/runtime") {
-        const discard = document.querySelector('[data-action="discard-runtime"]');
+        const discard = scope.querySelector('[data-action="discard-runtime"]');
         if (discard)
             discard.disabled = !dirty;
     }
+}
+function showConfigurationReadback(label) {
+    feedback = localizedFeedback(() => OwnedFeedback(t('read.note'), 'unknown', Button(t(label), 'readback')));
 }
 async function readback() {
     if (path === "/runtime") {
@@ -2529,8 +2616,7 @@ async function readback() {
             runtime = await awaitCurrent(adapter.runtime());
             actions.reviewed(undefined, ['configuration'], path);
             readbackRequired = false;
-            const matches = runtime &&
-                Object.entries(draft).every(([k, v]) => runtime[k] === v);
+            const matches = runtime?.modelRef === draft.modelRef && runtime?.agentImage === draft.agentImage;
             feedback = localizedFeedback(() => resultFeedback(matches
                 ? t('runtime.readbackMatches')
                 : t('runtime.readbackDiffers'), matches ? "success" : "warning"));
@@ -2580,7 +2666,7 @@ async function saveRuntime(form) {
     runtimeDraft = { ...runtimeDraft, agentImage, modelRef };
     const valid = currentView(), submittedVersion = JSON.stringify(runtimeDraft);
     saving = true;
-    const button = document.querySelector('#runtime-form button[type=submit]');
+    const button = scope.querySelector('#runtime-form button[type=submit]');
     if (button) {
         button.disabled = true;
         button.textContent = t('common.saving');
@@ -2715,7 +2801,7 @@ async function importAgents(file, stillCurrent = () => true) {
     else
         apply();
 }
-document.addEventListener("input", (event) => {
+scope.addEventListener("input", (event) => {
     const el = event.target;
     if (el.id === "file-editor") {
         skillEditor.input(el.value);
@@ -2745,7 +2831,7 @@ document.addEventListener("input", (event) => {
             defaultDraft.agentsMd = el.value;
             updateDirty();
             const size = new TextEncoder().encode(el.value).length;
-            const count = document.querySelector("#agents-count");
+            const count = scope.querySelector("#agents-count");
             if (count) {
                 count.textContent = t('defaults.agentsBytes', { count: formatNumber(size) });
                 count.classList.toggle("text-danger", size > 262144);
@@ -2753,8 +2839,8 @@ document.addEventListener("input", (event) => {
         }
     }
 });
-document.addEventListener("keydown", (event) => {
-    const menu = document.querySelector("#catalog-menu");
+scope.addEventListener("keydown", (event) => {
+    const menu = scope.querySelector("#catalog-menu");
     if (menu && !menu.hidden) {
         if (event.key === "Escape") {
             event.preventDefault();
@@ -2778,19 +2864,19 @@ document.addEventListener("keydown", (event) => {
         }
     }
 });
-document.addEventListener("scroll", (event) => {
+scope.addEventListener("scroll", (event) => {
     const target = event.target;
     if (target?.id === "file-editor") {
-        const numbers = document.querySelector("#line-numbers");
+        const numbers = scope.querySelector("#line-numbers");
         if (numbers)
             numbers.scrollTop = target.scrollTop;
     }
 }, true);
-document.addEventListener("keyup", (event) => {
+scope.addEventListener("keyup", (event) => {
     if (event.target?.id === "file-editor")
         updateEditorUI();
 });
-document.addEventListener("change", async (event) => {
+scope.addEventListener("change", async (event) => {
     const el = event.target;
     if (el.id === "add-default")
         addDefaultDraft = el.checked;
@@ -2819,7 +2905,7 @@ document.addEventListener("change", async (event) => {
         const version = ++selectionVersion, previous = upload, previousDialog = dialog, previousPath = path;
         const type = uploadType, kind = uploadKind, target = uploadTarget, files = [...el.files];
         preflightPending = true;
-        const submit = document.querySelector('#dialog-submit');
+        const submit = scope.querySelector('#dialog-submit');
         if (submit)
             submit.disabled = true;
         const record = actions.begin({ key: `preflight:${version}`, kind: 'read', label: t('intent.checkingFiles'), target: files[0].name,
@@ -2857,7 +2943,7 @@ document.addEventListener("change", async (event) => {
         }
     }
 });
-document.addEventListener("submit", async (event) => {
+scope.addEventListener("submit", async (event) => {
     const form = event.target;
     event.preventDefault();
     if (form.id === "dialog-form") {
@@ -2882,7 +2968,7 @@ document.addEventListener("submit", async (event) => {
     if (form.id === "defaults-form")
         await tracked({ key: 'save-defaults', kind: 'configuration', resource: 'defaults', label: t('intent.saving'), target: t('term.defaultWork'), anchor: '#defaults-form', view: path }, async () => { await saveDefaults(); });
 });
-document.addEventListener("click", async (event) => {
+scope.addEventListener("click", async (event) => {
     const element = event.target;
     const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
     if (element.id === "file-editor")
@@ -2890,7 +2976,7 @@ document.addEventListener("click", async (event) => {
     if (!element.closest('[data-action="catalog-more"],#catalog-menu'))
         closeLibraryMenu();
     if (element.closest('#account-trigger')) {
-        const menu = document.querySelector('#account-dropdown');
+        const menu = scope.querySelector('#account-dropdown');
         if (menu?.hidden)
             openAccountMenu();
         else
@@ -2936,7 +3022,10 @@ async function handleConsoleAction(button) {
     const action = button.dataset.action;
     const name = button.dataset.name || "";
     const kind = button.dataset.kind;
-    if (action === "library-kind" && kind) {
+    if (action === 'close-settings') {
+        leaveForWorkbench();
+    }
+    else if (action === "library-kind" && kind) {
         if (kind !== libraryKind)
             requestSkillLeave(() => navigate("/" + kind));
     }
@@ -2957,7 +3046,7 @@ async function handleConsoleAction(button) {
         else
             openFolders.add(filePath);
         renderPage();
-        document.querySelector(`[data-action="library-folder"][data-path="${CSS.escape(filePath)}"]`)?.focus();
+        scope.querySelector(`[data-action="library-folder"][data-path="${CSS.escape(filePath)}"]`)?.focus();
     }
     else if (action === "library-open-file") {
         const filePath = button.dataset.path || "";
@@ -3016,7 +3105,7 @@ async function handleConsoleAction(button) {
     else if (action === "library-clear-search") {
         libraryQuery = "";
         renderPage();
-        document.querySelector("#catalog-search")?.focus();
+        scope.querySelector("#catalog-search")?.focus();
     }
     else if (action === "cancel-transition") {
         cancelTransition();
@@ -3058,7 +3147,7 @@ async function handleConsoleAction(button) {
         if (!runtimeEditing) {
             runtimeEditing = true;
             renderPage();
-            document.querySelector("#modelRef")?.focus();
+            scope.querySelector("#modelRef")?.focus();
         }
     }
     else if (action === "cancel-runtime-edit") {
@@ -3103,15 +3192,15 @@ async function handleConsoleAction(button) {
         await saveDefaults();
     }
     else if (action === "menu") {
-        const nav = document.querySelector(".nav");
+        const nav = scope.querySelector(".nav");
         nav?.classList.toggle("open");
         button.setAttribute("aria-expanded", String(nav?.classList.contains("open")));
     }
     else if (action === "language") {
         const fromAccount = !!button.closest('#account-dropdown');
         languagePicker.open(button, {
-            parentMenu: fromAccount ? document.querySelector('#account-dropdown') || undefined : undefined,
-            restoreFocus: () => document.querySelector(fromAccount ? '[data-language-trigger="account"]' : '[data-language-trigger="login"]'),
+            parentMenu: fromAccount ? scope.querySelector('#account-dropdown') || undefined : undefined,
+            restoreFocus: () => scope.querySelector(fromAccount ? '[data-language-trigger="account"]' : '[data-language-trigger="login"]'),
         });
     }
     else if (action === "close-dialog")
@@ -3205,7 +3294,7 @@ async function handleConsoleAction(button) {
             [defaultDraft.packages[i], defaultDraft.packages[j]] = [defaultDraft.packages[j], defaultDraft.packages[i]];
             dirty = changedDefaults();
             renderPage();
-            document.querySelector(`[data-action="move-package"][data-name="${CSS.escape(name)}"][data-direction="${button.dataset.direction}"]`)?.focus();
+            scope.querySelector(`[data-action="move-package"][data-name="${CSS.escape(name)}"][data-direction="${button.dataset.direction}"]`)?.focus();
         }
     }
     else if (action === "remove-default-package" && defaultDraft) {
@@ -3235,7 +3324,7 @@ async function handleConsoleAction(button) {
             return;
         if (upload) {
             pendingSource = kind;
-            document.querySelector("#source-confirm").innerHTML = Feedback(t('upload.switchWarning'), "warning", Button(t('upload.keepSource'), "keep-source") +
+            scope.querySelector("#source-confirm").innerHTML = Feedback(t('upload.switchWarning'), "warning", Button(t('upload.keepSource'), "keep-source") +
                 Button(t('upload.discardSource'), "discard-source", "danger"));
         }
         else {
@@ -3246,7 +3335,7 @@ async function handleConsoleAction(button) {
     }
     else if (action === "keep-source") {
         pendingSource = null;
-        document.querySelector("#source-confirm").innerHTML = "";
+        scope.querySelector("#source-confirm").innerHTML = "";
     }
     else if (action === "discard-source") {
         upload = null;
@@ -3275,18 +3364,45 @@ async function handleConsoleAction(button) {
         }
     }
 }
-history.replaceState({ path }, "", publicPath(path + (currentSettings()?.search ?? "")));
+if (!surface)
+    history.replaceState({ path }, '', publicPath(path + (currentSettings()?.search ?? '')));
 pageURL = currentURL();
 let startupSequence = 0, availabilitySequence = 0;
 let availabilityNoticeOwner = null;
 let startupTimer, availabilityTimer;
+let settingsStyles;
+function loadSettingsStyles() {
+    if (!settingsStyles) {
+        settingsStyles = readWithDeadline(signal => new Promise((resolve, reject) => {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = '/desktop/core-settings.css';
+            link.addEventListener('load', () => resolve(), { once: true });
+            link.addEventListener('error', () => {
+                link.remove();
+                reject(new Error(t('startup.unconfirmed')));
+            }, { once: true });
+            signal.addEventListener('abort', () => link.remove(), { once: true });
+            document.head.append(link);
+        })).catch(error => {
+            settingsStyles = undefined;
+            throw error;
+        });
+    }
+    return settingsStyles;
+}
 function consoleStartup(error = '') {
+    if (surface) {
+        return `<header class="core-settings-heading dialog-heading"><h2 id="core-settings-title">${t('shell.settings')}</h2>
+      ${Button(icon('close', 17), 'close-settings', 'icon-button', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
+      <main class="main"><p role="status" class="settings-pending">${error ? esc(error) + Button(t('common.retry'), 'startup-retry', 'secondary') : pendingDots() + ' ' + esc(t('startup.opening'))}</p></main>`;
+    }
     return startupShell({ logoUrl: '/desktop/piwork-logo.png', message: t('startup.opening'),
         error, pending: !error, retry: { label: t('common.retry'), action: 'startup-retry' },
         home: { label: t('startup.home'), href: '/#/works' } });
 }
 function startupStatus(error = '') {
-    if (app.querySelector('.startup-screen'))
+    if (app.querySelector('.startup-screen, .settings-pending'))
         app.innerHTML = consoleStartup(error);
 }
 function availabilityNotice(message) {
@@ -3297,7 +3413,7 @@ function availabilityNotice(message) {
     publishNotice({ ...availabilityNoticeOwner, key: 'failed', tone: 'error', message: () => message,
         recovery: { label: () => t('common.retry'), run: () => { if (identity === String(adapter.identityEpoch))
                 void readAvailability(); } } });
-    let node = document.getElementById('console-availability-notice');
+    let node = scope.querySelector('#console-availability-notice');
     if (!node) {
         node = document.createElement('div');
         node.id = 'console-availability-notice';
@@ -3311,7 +3427,7 @@ function availabilityNotice(message) {
         retry.textContent = t('common.retry');
         retry.addEventListener('click', () => { void readAvailability(); });
         node.append(text, retry);
-        (document.querySelector('main') || app).prepend(node);
+        (scope.querySelector('main') || app).prepend(node);
     }
     node.querySelector('[data-availability-message]').textContent = message;
 }
@@ -3327,7 +3443,7 @@ async function readAvailability(automatic = false, attempt = 0) {
         await adapter.connection();
         if (!valid())
             return;
-        document.getElementById('console-availability-notice')?.remove();
+        scope.querySelector('#console-availability-notice')?.remove();
         if (availabilityNoticeOwner) {
             notices.resolve(availabilityNoticeOwner);
             availabilityNoticeOwner = null;
@@ -3343,6 +3459,8 @@ async function readAvailability(automatic = false, attempt = 0) {
     }
 }
 async function startConsole(automatic = false, attempt = 0) {
+    if (!activeSettings())
+        return;
     if (!automatic) {
         startupSequence++;
         clearTimeout(startupTimer);
@@ -3350,9 +3468,9 @@ async function startConsole(automatic = false, attempt = 0) {
         startupStatus();
     }
     const sequence = startupSequence, origin = currentURL();
-    const valid = () => sequence === startupSequence && origin === currentURL();
+    const valid = () => activeSettings() && sequence === startupSequence && origin === currentURL();
     try {
-        await adapter.initialize();
+        await Promise.all([loadSettingsStyles(), adapter.initialize()]);
         if (!valid())
             return;
         await loadPage();
@@ -3366,11 +3484,79 @@ async function startConsole(automatic = false, attempt = 0) {
                 void startConsole(true, attempt + 1); }, attempt === 0 ? 1000 : 3000);
     }
 }
-app.innerHTML = consoleStartup();
-app.addEventListener('click', event => { if (event.target.closest('[data-action="startup-retry"]'))
-    void startConsole(); });
-document.dispatchEvent(new Event('piwork:boot-ready'));
-void startConsole();
+app.addEventListener('click', event => {
+    if (event.target.closest('[data-action="startup-retry"]'))
+        void startConsole();
+});
+export function isCoreSettingsOpen() {
+    return surface?.open === true;
+}
+export function openCoreSettings(locale) {
+    const target = currentSettings();
+    if (!surface || surface.open || !target || target.pathname === '/setup')
+        return;
+    if (locale)
+        chooseLocale(locale);
+    path = target.pathname;
+    pageURL = currentURL();
+    app.innerHTML = consoleStartup();
+    surface.showModal();
+    void startConsole();
+}
+function endCoreSettings() {
+    if (!surface?.open)
+        return;
+    startupSequence++;
+    availabilitySequence++;
+    loadId++;
+    selectionVersion++;
+    pageRetryCycle++;
+    clearTimeout(startupTimer);
+    clearTimeout(availabilityTimer);
+    clearTimeout(pageRetryTimer);
+    adapter.cancelReads();
+    clearPolling();
+    modelManagement.leave();
+    closeLibraryMenu();
+    closeAccountMenu();
+    closeDiscardDialog();
+    cancelTransition();
+    closeDialog(true);
+    skillEditor.leave();
+    dirty = false;
+    saving = false;
+    feedback = '';
+    statusError = '';
+    upload = null;
+    packageIntent = null;
+    intentLocked = false;
+    interruptedOperation = null;
+    shellView = '';
+    surface.close();
+    app.replaceChildren();
+    document.dispatchEvent(new Event('piwork:core-settings-closed'));
+}
+export function revokeCoreSettings() {
+    if (!surface || (!surface.open && !adapter.session))
+        return;
+    adapter.forgetSession();
+    skillEditor.reset();
+    modelManagement.reset();
+    actions.clear();
+    endCoreSettings();
+}
+if (surface)
+    trapDialogFocus(surface);
+surface?.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (event.target === surface)
+        leaveForWorkbench();
+});
+if (!surface) {
+    app.innerHTML = consoleStartup();
+    document.dispatchEvent(new Event('piwork:boot-ready'));
+    void startConsole();
+}
 window.addEventListener('pagehide', () => {
     startupSequence++;
     availabilitySequence++;
@@ -3384,6 +3570,7 @@ window.addEventListener('pagehide', () => {
     disposeQuickSetup();
     closeAccountMenu();
     closeLibraryMenu();
+    closeDiscardDialog();
     cancelTransition();
     skillEditor.reset();
     actions.clear();
@@ -3401,6 +3588,6 @@ function productInfoPage() {
     const changes = notes ? `<div class="release-intro"><h3>${esc(notes.title)}</h3>${notes.publishedAt ? `<p class="help">${esc(notes.publishedAt)}</p>` : ''}</div>${notes.sections.map((section) => `<div class="release-note-group"><h4>${esc(section.title)}</h4><ul>${section.items.map((item) => `<li>${esc(item)}</li>`).join('')}</ul></div>`).join('')}` : `<p class="muted">${t('about.noReleaseNotes')}</p>`;
     return heading + feedback + summary + Section(t('about.releaseNotes'), notes ? t('about.version', { version: notes.version }) : '', `<div class="section-body release-notes">${changes}</div>`, '', 'about-release');
 }
-window.addEventListener('pageshow', event => { if (event.persisted)
+window.addEventListener('pageshow', event => { if (event.persisted && activeSettings())
     void loadPage(); });
 //# sourceMappingURL=app.js.map

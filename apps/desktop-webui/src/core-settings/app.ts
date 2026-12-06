@@ -62,25 +62,35 @@ import {
   Empty,
   UploadProgress,
 } from "./components.js";
-const app = document.querySelector<HTMLDivElement>("#app")!;
+const surface = document.body.dataset.coreSetup === 'true' ? null : document.createElement('dialog');
+const scope = surface ?? document.body;
+const app = surface ? document.createElement('div') : document.querySelector<HTMLDivElement>('#app')!;
+if (surface) {
+  surface.id = 'core-settings-dialog';
+  surface.setAttribute('aria-labelledby', 'core-settings-title');
+  app.className = 'core-settings-content';
+  surface.append(app);
+  document.body.append(surface);
+}
+const activeSettings = () => !surface || surface.open;
 let noticeHost: ReturnType<typeof createNoticeHost> | undefined;
 const notices = new NoticeStore({ onChange: () => noticeHost?.render() });
 noticeHost = createNoticeHost(notices, { document, closeLabel: () => t('common.close') });
-document.body.append(noticeHost.element);
+scope.append(noticeHost.element);
 const catalogMenuElement = document.createElement("div");
 catalogMenuElement.id = "catalog-menu";
 catalogMenuElement.className = "catalog-menu item-menu";
 catalogMenuElement.setAttribute("role", "menu");
 catalogMenuElement.hidden = true;
-document.body.append(catalogMenuElement);
+scope.append(catalogMenuElement);
 function syncNotices() {
   notices.setIdentity(String(adapter.identityEpoch));
-  const modal = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
-  const parent = modal || document.body;
+  const modal = [...scope.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1) ?? (surface?.open ? surface : null);
+  const parent = modal || scope;
   if (noticeHost!.element.parentElement !== parent) parent.append(noticeHost!.element);
   noticeHost!.setModalRegion(modal ? { container: modal,
     header: modal.querySelector<HTMLElement>('.dialog-heading'), footer: modal.querySelector<HTMLElement>('.dialog-footer') } : null);
-  const header = document.querySelector<HTMLElement>('.topbar');
+  const header = scope.querySelector<HTMLElement>('.topbar');
   noticeHost!.setPageRegion(header ? { header } : null);
   noticeHost!.render();
 }
@@ -110,6 +120,7 @@ const moduleTitle = (value: string, fallback: string) => {
   return entry ? t(entry[0]) : fallback;
 };
 onLocaleChange(() => {
+  if (!activeSettings()) return;
   if (app.querySelector('.startup-screen')) {
     startupStatus(app.querySelector('.startup-error') ? t('startup.unconfirmed') : '');
     return;
@@ -173,7 +184,7 @@ function resultFeedback(message: string, tone = 'info', recovery = ''): string {
       if (String(adapter.identityEpoch) !== context.owner.identity) return;
       if (path !== context.owner.object) { navigate(publicPath(context.owner.object));
       return; }
-      document.querySelector<HTMLElement>('.owned-feedback button, .owned-feedback a')?.focus();
+      scope.querySelector<HTMLElement>('.owned-feedback button, .owned-feedback a')?.focus();
     } } } : {}),
   });
   if (notice) publishNotice(notice);
@@ -227,7 +238,7 @@ let pendingNavigation: (() => void) | null = null,
   submissionPending = false;
 let preflightPending = false, selectionVersion = 0;
 const actions = new ActionState(() => renderConsoleActions());
-const modelManagement = new ModelManagement(()=>{if(path==='/models'||path.startsWith('/models/'))renderPage();},value=>{dirty=value;},(error,identity)=>isCurrentSessionError(error,identity),openModelTestDialog,publishNotice,undefined,owner=>notices.resolve(owner));
+const modelManagement = new ModelManagement(()=>{if(path==='/models'||path.startsWith('/models/'))renderPage();},value=>{dirty=value;},(error,identity)=>isCurrentSessionError(error,identity),openModelTestDialog,publishNotice,undefined,owner=>notices.resolve(owner),scope);
 let modelCatalogError='';
 const pageReadState = new PageReadState();
 let shellView = '', preparation: Record<string, any> | null = null;
@@ -252,6 +263,7 @@ let libraryFiles: { skill: string; files: SkillFileEntry[] } | null = null;
 let libraryError = "";
 let openFolders = new Set<string>();
 let mobileDetail = false;
+let discardDialog: HTMLDialogElement | null = null;
 let libraryMenu: { kind: "skills" | "packages"; name: string; trigger: HTMLElement } | null = null;
 let transitionDialog: HTMLDialogElement | null = null;
 let pendingTransition: (() => void) | null = null;
@@ -277,12 +289,15 @@ function reportReadFailure(error: unknown, identity: number, origin: string, vie
     }}));
 }
 function renderConsoleActions() {
+  if (!activeSettings()) return;
+  const closeSettings = app.querySelector<HTMLButtonElement>('[data-action="close-settings"]');
+  if (closeSettings) closeSettings.disabled = settingsWritePending();
   if (actionIdentity !== adapter.identityEpoch) {
     actionIdentity = adapter.identityEpoch;
     actions.clear();
     return;
   }
-  renderActionStates(document.body, actions, path, consoleIntent, record =>
+  renderActionStates(scope, actions, path, consoleIntent, record =>
     !record.recover || record.pending || record.blocked || record.refresh === 'failed'
     || ['RESULT_UNKNOWN', 'INVALID_RESPONSE', 'ACCEPTANCE_UNKNOWN'].includes(record.errorCode || '')
     || !dialog || dialogRecord === record);
@@ -310,8 +325,8 @@ function renderConsoleActions() {
         if (record.recover && !record.blocked && record.refresh !== 'failed'
           && !['RESULT_UNKNOWN', 'INVALID_RESPONSE', 'ACCEPTANCE_UNKNOWN'].includes(record.errorCode || '')) { record.recover();
         return; }
-        const anchor = record.anchor ? document.querySelector<HTMLElement>(record.anchor) : null;
-        const region = anchor?.closest('dialog,main') || document.querySelector('main');
+        const anchor = record.anchor ? scope.querySelector<HTMLElement>(record.anchor) : null;
+        const region = anchor?.closest('dialog,main') || scope.querySelector('main');
         const target = region?.querySelector<HTMLElement>('.owned-feedback button:not([disabled]), .owned-feedback a, [data-action="readback"], [data-action="refresh"]') || anchor;
         target?.scrollIntoView({ block: 'nearest' });
         target?.focus();
@@ -343,7 +358,7 @@ async function awaitCurrent<T>(promise: Promise<T>, allowIdentityChange = false)
 }
 async function tracked(intent: ActionIntent, perform: (record: ActionRecord) => Promise<unknown>) {
   const previous = actions.records.get(intent.key);
-  if (previous?.blocked && (document.querySelector<HTMLButtonElement>('#dialog-submit')?.dataset.resumeSubmission === 'true' || /Resume this submission/.test(document.querySelector('#dialog-submit')?.textContent || ''))) previous.blocked = false;
+  if (previous?.blocked && (scope.querySelector<HTMLButtonElement>('#dialog-submit')?.dataset.resumeSubmission === 'true' || /Resume this submission/.test(scope.querySelector('#dialog-submit')?.textContent || ''))) previous.blocked = false;
   const conflict = actions.conflict(intent);
   if (conflict) { showToast(() => t('conflict.waiting', { target: conflict.target }));
   return; }
@@ -421,13 +436,21 @@ function shell(body: string) {
       <div id="account-dropdown" class="admin-account-dropdown command-dropdown compact-menu" role="menu" aria-label="${t('shell.menu')}" hidden>${accountMenuContent()}</div>
     </div>
   </div>`;
-  const html = `<header class="topbar task-shell"><div class="topbar-inner">
+  const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div>${body}</main>`;
+  const html = surface
+    ? `<header class="core-settings-heading dialog-heading"><h2 id="core-settings-title">${t('shell.settings')}</h2>
+      ${Button(icon('close', 17), 'close-settings', 'icon-button', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
+      <div class="core-settings-layout">
+        <nav class="core-settings-nav" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
+        ${content}
+      </div>`
+    : `<header class="topbar task-shell"><div class="topbar-inner">
     <a class="brand" href="/#/works" data-workbench aria-label="${t('shell.desktopBrand')}"><img class="brand-logo" src="/desktop/piwork-logo.png" alt="" width="40" height="40"><span class="brand-divider"></span><span class="brand-sub">Desktop</span></a>
     <nav class="nav${navigationOpen ? ' open' : ''}" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
     <button class="btn ghost mobile-menu" data-action="menu" aria-label="${t('shell.openNavigation')}" aria-expanded="${navigationOpen}">${t('shell.coreSettings')} ${icon('down', 14)}</button>
     ${menu}
   </div></header>
-  <main id="main" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div>${body}</main>`;
+  ${content}`;
   if (preserve) reconcileConsoleHTML(app, html);
   else app.innerHTML = html;
   shellView = view;
@@ -435,8 +458,11 @@ function shell(body: string) {
     const value = link.getAttribute('href') ?? '';
     if (value.startsWith('/') && !value.startsWith('/#/')) link.setAttribute('href', publicPath(value));
   });
-  applyDocumentTitle(t('title.format', { page: moduleTitle(path, t('shell.coreSettings')) }));
+  if (!surface) applyDocumentTitle(t('title.format', { page: moduleTitle(path, t('shell.coreSettings')) }));
   startStatusTimer();
+  if (surface && surface.matches(':modal') && (!scope.contains(document.activeElement) || document.activeElement === surface)) {
+    (app.querySelector<HTMLElement>('.core-settings-nav [aria-current]') ?? app.querySelector<HTMLElement>('[data-action="close-settings"]'))?.focus({ preventScroll: true });
+  }
 }
 /** Same-view rendering borrows Desktop's small DOM reconciler; navigation still creates a fresh view. */
 function reconcileConsoleHTML(parent: Element, html: string) {
@@ -535,8 +561,8 @@ function disposeQuickSetup() {
 }
 function renderQuickSetup() {
   // Background errors and sign-out failures must not replace the active form.
-  if (quickSetup && document.querySelector('#quick-setup')) {
-    document.querySelector('#quick-feedback')!.innerHTML = feedback;
+  if (quickSetup && scope.querySelector('#quick-setup')) {
+    scope.querySelector('#quick-feedback')!.innerHTML = feedback;
     // The mounted form keeps its DOM, but the browser title still follows the
     // selected language, exactly as shell() would render it.
     applyDocumentTitle(t('title.format', { page: moduleTitle(path, t('title.details')) }));
@@ -546,7 +572,7 @@ function renderQuickSetup() {
   shell(PageHeader(t('module.quickSetup'), t('read.quickSetupDetail')) +
     `<div id="quick-feedback">${feedback}</div><section class="section quick-setup-section" aria-label="${t('module.quickSetup')}"><div id="quick-setup" class="setup-main quick-setup"></div></section>`);
   const epoch = adapter.identityEpoch, ticket = loadId;
-  quickSetup = mountQuickSetup(document.querySelector<HTMLElement>('#quick-setup')!, {
+  quickSetup = mountQuickSetup(scope.querySelector<HTMLElement>('#quick-setup')!, {
     notify: publishNotice,
     resolve: owner => notices.resolve(owner),
     identity: () => String(epoch),
@@ -575,8 +601,16 @@ function leaveForWorkbench(href = '/#/works') {
   const leave = () => {
     dirty = false;
     disposeQuickSetup();
-    location.assign(href);
+    if (surface) {
+      const destination = new URL(href, location.origin);
+      history.replaceState(null, '', destination);
+      endCoreSettings();
+      if (settingsLocation(destination)?.pathname === '/setup') location.reload();
+    } else {
+      location.assign(href);
+    }
   };
+  if (settingsWritePending()) return;
   if (quickSetup) quickSetup.requestLeave(leave);
   else if (skillEditor.dirty || skillEditor.unknown) requestSkillLeave(leave);
   else if (dirty || dialogDirty) confirmDiscard(leave);
@@ -584,14 +618,14 @@ function leaveForWorkbench(href = '/#/works') {
 }
 function closeAccountMenu(restore = false) {
   languagePicker.close();
-  const menu = document.querySelector<HTMLElement>('#account-dropdown');
+  const menu = scope.querySelector<HTMLElement>('#account-dropdown');
   if (menu) menu.hidden = true;
-  const trigger = document.querySelector<HTMLElement>('#account-trigger');
+  const trigger = scope.querySelector<HTMLElement>('#account-trigger');
   trigger?.setAttribute('aria-expanded', 'false');
   if (restore) trigger?.focus({preventScroll:true});
 }
 function refreshAccountMenu() {
-  const menu = document.querySelector<HTMLElement>('#account-dropdown');
+  const menu = scope.querySelector<HTMLElement>('#account-dropdown');
   if (!menu) {
     if (languagePicker.isSubmenu) languagePicker.close();
     return;
@@ -603,7 +637,7 @@ function refreshAccountMenu() {
 function openAccountMenu(last = false) {
   languagePicker.close();
   refreshAccountMenu();
-  const menu = document.querySelector<HTMLElement>('#account-dropdown'), trigger = document.querySelector<HTMLElement>('#account-trigger');
+  const menu = scope.querySelector<HTMLElement>('#account-dropdown'), trigger = scope.querySelector<HTMLElement>('#account-trigger');
   if (!menu || !trigger) return;
   menu.hidden = false;
   trigger.setAttribute('aria-expanded','true');
@@ -614,18 +648,20 @@ function openAccountMenu(last = false) {
   (last ? items[items.length - 1] : items[0])?.focus({preventScroll:true});
 }
 let accountPointerOutside = false;
-document.addEventListener('pointerdown', event => {
+scope.addEventListener('pointerdown', event => {
   accountPointerOutside = !(event.target as HTMLElement).closest('#account-dropdown,#account-trigger')
     && !(languagePicker.isSubmenu && (event.target as HTMLElement).closest('.language-picker'));
 });
-document.addEventListener('pointerup', event => {
-  if (accountPointerOutside && document.querySelector<HTMLElement>('#account-dropdown')?.hidden === false && !(event.target as HTMLElement).closest('#account-dropdown,#account-trigger')) closeAccountMenu();
+scope.addEventListener('pointerup', event => {
+  if (accountPointerOutside && scope.querySelector<HTMLElement>('#account-dropdown')?.hidden === false && !(event.target as HTMLElement).closest('#account-dropdown,#account-trigger')) closeAccountMenu();
   accountPointerOutside = false;
 });
-document.addEventListener('pointercancel', () => { accountPointerOutside = false; });
-window.addEventListener('resize', () => closeAccountMenu());
-document.addEventListener('keydown', event => {
-  const target = event.target as HTMLElement, menu = document.querySelector<HTMLElement>('#account-dropdown');
+scope.addEventListener('pointercancel', () => { accountPointerOutside = false; });
+window.addEventListener('resize', () => {
+  if (scope.querySelector<HTMLElement>('#account-dropdown')?.hidden === false) closeAccountMenu(true);
+});
+scope.addEventListener('keydown', event => {
+  const target = event.target as HTMLElement, menu = scope.querySelector<HTMLElement>('#account-dropdown');
   if (target.closest('#account-trigger') && ['ArrowDown','ArrowUp'].includes(event.key)) {
     event.preventDefault();
     openAccountMenu(event.key === 'ArrowUp');
@@ -665,8 +701,10 @@ function startStatusTimer() {
   }, 15000);
 }
 async function guardIdentity() {
+  if (!activeSettings()) throw new ConsoleViewChanged();
   const epoch = adapter.identityEpoch;
   await adapter.guard();
+  if (!activeSettings()) throw new ConsoleViewChanged();
   if (epoch !== adapter.identityEpoch) {
     closeAccountMenu();
     disposeQuickSetup();
@@ -699,6 +737,7 @@ function isSessionError(e: unknown) {
     packageIntent = null;
     intentLocked = false;
     closeDialog(true);
+    closeDiscardDialog();
     cancelTransition();
     closeLibraryMenu();
     skillEditor.reset();
@@ -748,15 +787,27 @@ function routeId() {
     return "";
   }
 }
-function navigate(next: string, force = false) {
+function settingsWritePending() {
+  return saving || submissionPending || skillEditor.saving || modelManagement.writePending ||
+    [...actions.records.values()].some(record => record.pending && record.kind !== 'read');
+}
+
+function setSettingsRoute(next: string, search = '', fromHistory = false) {
+  path = next;
+  if (!fromHistory) history.pushState({ path }, '', publicPath(path) + search);
+  pageURL = currentURL();
+}
+
+function navigate(next: string, force = false, fromHistory = false) {
+  if (settingsWritePending() && !force) return;
   const url = new URL(next, location.origin);
   const destination = settingsLocation(url) ?? url;
   next = destination.pathname === '/' ? '/runtime' : destination.pathname;
-  if (next === path && destination.search === currentSettings()?.search && !force) return;
+  if (next === path && destination.search === settingsLocation(new URL(pageURL, location.origin))?.search && !force && !fromHistory) return;
   const execute = () => {
     disposeQuickSetup();
     clearPolling();
-    skillEditor.reset();
+    skillEditor.leave();
     libraryFiles = null;
     libraryError = "";
     openFolders.clear();
@@ -772,17 +823,21 @@ function navigate(next: string, force = false) {
     packageIntent = null;
     intentLocked = false;
     closeDialog(true);
-    path = next;
-    history.pushState({ path }, "", publicPath(next) + destination.search);
-    pageURL = currentURL();
+    setSettingsRoute(next, destination.search, fromHistory);
+    if (surface ? path === '/setup' : path !== '/setup') {
+      dirty = false;
+      location.reload();
+      return;
+    }
     void loadPage();
-    window.scrollTo(0, 0);
+    if (surface) app.querySelector('main')?.scrollTo(0, 0);
+    else window.scrollTo(0, 0);
   };
   if (quickSetup && !force) {
     quickSetup.requestLeave(execute);
     return;
   }
-  if ((skillEditor.dirty || skillEditor.unknown) && next !== path) {
+  if ((skillEditor.dirty || skillEditor.unknown) && next !== path && !force) {
     requestSkillLeave(execute);
     return;
   }
@@ -794,7 +849,7 @@ function navigate(next: string, force = false) {
 }
 function trapDialogFocus(el: HTMLDialogElement) {
   el.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab") return;
+    if (event.key !== 'Tab' || (event.target as Element).closest('dialog') !== el) return;
     const nodes = [
       ...el.querySelectorAll<HTMLElement>(
         'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]',
@@ -822,15 +877,22 @@ function trapDialogFocus(el: HTMLDialogElement) {
     }
   });
 }
+function closeDiscardDialog() {
+  discardDialog?.close();
+  discardDialog?.remove();
+  discardDialog = null;
+}
+
 function confirmDiscard(action: () => void) {
+  if (discardDialog || transitionDialog) return;
   const origin = document.activeElement as HTMLElement;
   const confirm = document.createElement("dialog");
+  discardDialog = confirm;
   confirm.setAttribute("aria-labelledby", "discard-title");
   confirm.innerHTML = `<div class="dialog-heading"><div><h2 id="discard-title">${t('discard.title')}</h2><p>${t('discard.detail')}</p></div></div><div class="dialog-body"><p class="muted">${t('discard.note')}</p></div><div class="dialog-footer"><button type="button" class="btn secondary" data-discard-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn danger" data-discard-choice="discard">${t('discard.discard')}</button></div>`;
-  document.body.append(confirm);
+  scope.append(confirm);
   const cancel = () => {
-    confirm.close();
-    confirm.remove();
+    closeDiscardDialog();
     if (origin?.isConnected) origin.focus();
   };
   confirm.addEventListener("cancel", (e) => {
@@ -845,8 +907,7 @@ function confirmDiscard(action: () => void) {
     e.stopPropagation();
     if (choice === "cancel") cancel();
     else {
-      confirm.close();
-      confirm.remove();
+      closeDiscardDialog();
       action();
     }
   });
@@ -854,43 +915,33 @@ function confirmDiscard(action: () => void) {
   confirm.showModal();
   confirm.querySelector<HTMLButtonElement>("button")?.focus();
 }
-window.addEventListener("popstate", () => {
-  closeAccountMenu();
+function followSettingsHistory() {
+  if (!activeSettings()) return;
   const destination = currentURL();
+  if (destination === pageURL) return;
+  closeAccountMenu();
   const target = currentSettings();
+  const confirming = !!discardDialog || !!transitionDialog;
+  const protect = confirming || dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown || settingsWritePending();
+  if (protect) history.pushState({ path }, '', pageURL);
+  if (confirming || settingsWritePending()) return;
   if (!target) {
-    if (dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown) {
-      history.pushState({ path }, '', pageURL);
-      leaveForWorkbench(destination);
-    }
+    if (protect) leaveForWorkbench(destination);
+    else if (surface) endCoreSettings();
     return;
   }
-  if (skillEditor.dirty || skillEditor.unknown) {
-    history.pushState({ path }, "", pageURL);
-    requestSkillLeave(() => navigate(destination, true));
-    return;
-  }
-  if (dirty || dialogDirty) {
-    history.pushState({ path }, "", pageURL);
-    if (quickSetup) quickSetup.requestLeave(() => navigate(destination, true));
-    else confirmDiscard(() => navigate(destination, true));
-  } else {
-    disposeQuickSetup();
-    path = target.pathname;
-    pageURL = destination;
-    clearPolling();
-    feedback = "";
-    void loadPage();
-  }
-});
+  navigate(destination, !protect, !protect);
+}
+window.addEventListener('popstate', followSettingsHistory);
+window.addEventListener('hashchange', followSettingsHistory);
 window.addEventListener("beforeunload", (e) => {
-  if (dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown) {
+  if (activeSettings() && (dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown || settingsWritePending())) {
     e.preventDefault();
     e.returnValue = "";
   }
 });
 window.addEventListener("focus", () => {
-  if (adapter.session) {
+  if (activeSettings() && adapter.session) {
     void guardIdentity().catch((e) => {
       if (!(e instanceof ConsoleViewChanged) && !isSessionError(e) && path === "/") void refreshHealth(false);
     });
@@ -898,12 +949,17 @@ window.addEventListener("focus", () => {
   }
 });
 async function loadPage(preserve = false, automatic = false) {
+  if (!activeSettings()) return;
   if (!automatic) {
     pageRetryCycle++;
     pageRetryAttempt = 0;
     clearTimeout(pageRetryTimer);
   }
   if (preserve && pageRead?.path === path && pageRead.view === loadId && pageRead.identity === adapter.identityEpoch) return pageRead.promise;
+  if (!preserve) {
+    const write = path === '/runtime' ? 'save-runtime' : path === '/default-work' ? 'save-defaults' : '';
+    readbackRequired = !!actions.records.get(write)?.blocked;
+  }
   const ticket = preserve ? loadId : ++loadId;
   if (!preserve) modelManagement.leave();
   if (!preserve) for (const [key, record] of actions.records) if (record.kind === 'read' && record.view === path) actions.records.delete(key);
@@ -968,6 +1024,7 @@ async function readPage(preserve: boolean, ticket: number) {
     } else if (path === "/about") productInfo=await read(adapter.about());
     else if (path==='/models'||path.startsWith('/models/')) await read(modelManagement.load(path,preserve));
     else if (path === "/runtime") {
+      const needsReadback = readbackRequired;
       runtime = await read(adapter.runtime());
       releaseAgentImage='';
       runtimeDefaultsError='';
@@ -982,7 +1039,10 @@ async function readPage(preserve: boolean, ticket: number) {
         if(error instanceof ConsoleViewChanged||error instanceof ConsoleError&&['SESSION_EXPIRED','SESSION_CHANGED'].includes(error.code))throw error;
         modelCatalogError=err(error);
       }
-      if (!preserve) runtimeEditing = !runtime;
+      if (!preserve) {
+        runtimeEditing = !runtime || needsReadback;
+        if (needsReadback) showConfigurationReadback('recovery.readRuntime');
+      }
       try {
         health = await read(adapter.health());
         statusError = "";
@@ -991,7 +1051,7 @@ async function readPage(preserve: boolean, ticket: number) {
         statusError = localizedStatusError(() => err(e));
         reportReadFailure(e,identity,originalPath,ticket);
       }
-      if (!preserve || !dirty) runtimeDraft = runtime
+      if (!needsReadback && (!preserve || !dirty)) runtimeDraft = runtime
         ? {
             agentImage: releaseAgentImage,
             provider: runtime.provider,
@@ -1008,7 +1068,12 @@ async function readPage(preserve: boolean, ticket: number) {
         adapter.packages(),
       ]));
       if (!preserve) {
-        defaultDraft = defaults ? structuredClone(defaults) : null;
+        if (readbackRequired) {
+          dirty = changedDefaults();
+          showConfigurationReadback('recovery.readDefaults');
+        } else {
+          defaultDraft = defaults ? structuredClone(defaults) : null;
+        }
         defaultConflicts = [];
         defaultEditSection = null;
         defaultLastSaved = false;
@@ -1064,15 +1129,14 @@ async function readPage(preserve: boolean, ticket: number) {
         openFolders.clear();
         mobileDetail = false;
         libraryFiles = null;
-        skillEditor.reset();
+        skillEditor.leave();
       }
       const selected = librarySelectedName(libraryKind);
       if (libraryKind === "packages" || !selected || !libraryItems("skills").some(item => item.name === selected)) {
         if (libraryKind === "packages") {
           libraryFiles = null;
-          skillEditor.reset();
         }
-        else skillEditor.reset();
+        skillEditor.leave();
       } else {
         libraryError = "";
         try {
@@ -1088,7 +1152,7 @@ async function readPage(preserve: boolean, ticket: number) {
           if (!keep) {
             const target = files.some(file => file.path === "SKILL.md") ? "SKILL.md" : files[0]?.path;
             if (target) await skillEditor.open(selected, target);
-            else skillEditor.reset();
+            else skillEditor.leave();
           }
         }
       }
@@ -1155,6 +1219,7 @@ function renderUnavailablePage(error: unknown) {
     );
 }
 function renderPage() {
+  if (!activeSettings()) return;
   if (hosted && path === '/setup' && adapter.session) {
     renderQuickSetup();
     return;
@@ -1200,6 +1265,7 @@ function taskRail(
   return `<aside class="task-rail"><p class="rail-label">${t('rail.thisTask')}</p><ol>${steps.map((s, i) => `<li class="${s.state}"><span class="step-mark">${s.state === "complete" ? icon("check", 13) : i + 1}</span><div>${s.action ? `<button class="rail-link" type="button" data-action="${s.action}">${esc(s.title)}</button>` : `<strong>${esc(s.title)}</strong>`}<p>${esc(s.detail)}</p></div></li>`).join("")}</ol><div class="task-context">${context}</div></aside>`;
 }
 function taskFrame(rail: string, body: string) {
+  if (!rail) return body;
   return `<div class="task-layout">${rail}<div class="task-content">${body}</div></div>`;
 }
 function taskAction(
@@ -1287,7 +1353,7 @@ function runtimePage() {
   const ready = !!health?.ready && !statusError;
   const configured = !!runtime;
   const model = modelManagement.models.find(model => model.modelRef === runtime?.modelRef);
-  const rail = configured ? `<aside class="task-rail summary-context"><p class="rail-label">${t('runtime.scopeLabel')}</p><p>${t('runtime.changesFutureOnly')}</p><div class="task-context">${NavLink(t('runtime.manageModels'),'/models')}${NavLink(t('status.shapeWork'),'/default-work')}${hosted ? `<a href="/#/works" data-workbench>${t('status.openWorkbench')}</a>` : NavLink(t('runtime.backOverview'),'/')}</div></aside>` : taskRail(
+  const rail = surface && configured ? '' : configured ? `<aside class="task-rail summary-context"><p class="rail-label">${t('runtime.scopeLabel')}</p><p>${t('runtime.changesFutureOnly')}</p><div class="task-context">${NavLink(t('runtime.manageModels'),'/models')}${NavLink(t('status.shapeWork'),'/default-work')}${hosted ? `<a href="/#/works" data-workbench>${t('status.openWorkbench')}</a>` : NavLink(t('runtime.backOverview'),'/')}</div></aside>` : taskRail(
     [
       {
         title: t('runtime.configure'),
@@ -1774,7 +1840,7 @@ function libraryInfoDialog(kind: "skills" | "packages", name: string) {
   );
 }
 function closeLibraryMenu(restore = false) {
-  const menu = document.querySelector<HTMLElement>("#catalog-menu");
+  const menu = scope.querySelector<HTMLElement>("#catalog-menu");
   const owner = libraryMenu;
   if (menu) menu.hidden = true;
   libraryMenu = null;
@@ -1785,7 +1851,7 @@ function openLibraryMenu(trigger: HTMLElement) {
   const kind = trigger.dataset.kind as "skills" | "packages";
   const name = trigger.dataset.name || "";
   const item = libraryItems(kind).find(entry => entry.name === name);
-  const menu = document.querySelector<HTMLElement>("#catalog-menu");
+  const menu = scope.querySelector<HTMLElement>("#catalog-menu");
   if (!item || !menu) return;
   if (libraryMenu?.kind === kind && libraryMenu.name === name) {
     closeLibraryMenu(true);
@@ -1824,7 +1890,7 @@ function openUnsavedDialog(next: () => void) {
   dialogElement.className = "unsaved-dialog";
   dialogElement.setAttribute("aria-labelledby", "unsaved-title");
   dialogElement.innerHTML = `<div class="dialog-heading"><div><h2 id="unsaved-title">${t('editor.unsavedTitle')}</h2><p>${esc(skillEditor.path)}</p></div>${Button(icon("close", 17), "cancel-transition", "icon-button", `aria-label="${t('common.close')}"`)}</div><div class="dialog-body"><p class="confirm-note">${unknown ? t('editor.unknownTransition') : t('editor.unsavedTransition')}</p><div id="unsaved-feedback"></div></div><div class="dialog-footer">${Button(t('editor.continueEditing'), "cancel-transition", "secondary")}${Button(t('editor.discardChanges'), "discard-transition", "danger")}${unknown ? Button(t('editor.verify'), "verify-transition", "primary") : Button(t('editor.saveAndSwitch'), "save-transition", "primary")}</div>`;
-  document.body.append(dialogElement);
+  scope.append(dialogElement);
   transitionDialog = dialogElement;
   dialogElement.addEventListener("cancel", event => {
     event.preventDefault();
@@ -1845,7 +1911,7 @@ async function finishTransition(save: boolean) {
     const outcome = await saveCurrentFile();
     if (outcome !== "saved" && outcome !== "stale") return;
   } else if (skillEditor.unknown) {
-    skillEditor.reset();
+    skillEditor.leave();
   } else {
     skillEditor.discard();
   }
@@ -1855,7 +1921,7 @@ async function finishTransition(save: boolean) {
 async function verifyTransition() {
   const result = await skillEditor.verify();
   if (!result) return;
-  const feedbackNode = document.querySelector("#unsaved-feedback");
+  const feedbackNode = scope.querySelector("#unsaved-feedback");
   if (feedbackNode) feedbackNode.innerHTML = result.matchesSubmission
     ? Feedback(t('editor.verifyConfirmed'), "success")
     : Feedback(t('editor.verifyDifferent'), "warning");
@@ -1926,6 +1992,7 @@ function confirmReloadFile() {
     t('editor.reload'),
     async () => {
       closeDialog(true);
+      skillEditor.forgetSubmission();
       await reloadCurrentFile();
     },
     "primary",
@@ -1943,25 +2010,25 @@ async function verifyCurrentFile() {
   renderPage();
 }
 function updateEditorUI() {
-  const save = document.querySelector<HTMLButtonElement>('[data-action="save-file"]');
+  const save = scope.querySelector<HTMLButtonElement>('[data-action="save-file"]');
   if (save) save.disabled = !skillEditor.dirty || skillEditor.saving || skillEditor.unknown;
-  const state = document.querySelector<HTMLElement>("#editor-save-state");
+  const state = scope.querySelector<HTMLElement>("#editor-save-state");
   if (state) {
     state.textContent = editorStatusLabel();
     state.classList.toggle("dirty", skillEditor.dirty);
   }
-  for (const marker of document.querySelectorAll<HTMLElement>(".skill-file-row .file-dirty")) {
+  for (const marker of scope.querySelectorAll<HTMLElement>(".skill-file-row .file-dirty")) {
     marker.hidden = !(skillEditor.dirty && marker.closest(".skill-file-row")?.getAttribute("data-path") === skillEditor.path);
   }
-  const input = document.querySelector<HTMLTextAreaElement>("#file-editor");
+  const input = scope.querySelector<HTMLTextAreaElement>("#file-editor");
   if (!input) return;
-  const numbers = document.querySelector<HTMLElement>("#line-numbers");
+  const numbers = scope.querySelector<HTMLElement>("#line-numbers");
   if (numbers) {
     const value = lineNumbers(input.value);
     if (numbers.textContent !== value) numbers.textContent = value;
     numbers.scrollTop = input.scrollTop;
   }
-  const cursor = document.querySelector<HTMLElement>("#editor-cursor");
+  const cursor = scope.querySelector<HTMLElement>("#editor-cursor");
   if (cursor) cursor.textContent = editorCursor(input);
 }
 
@@ -2073,7 +2140,7 @@ function openDialog(
   dialog = document.createElement("dialog");
   dialog.setAttribute("aria-labelledby", "dialog-title");
   dialog.innerHTML = `<form id="dialog-form"><div class="dialog-heading"><div><h2 id="dialog-title">${esc(currentModalTitle)}</h2><p>${esc(description)}</p></div>${Button(icon("close", 17), "close-dialog", "icon-button", `aria-label="${esc(t('dialog.closeAria'))}"`)}</div><div class="dialog-body"><div id="dialog-feedback"></div>${body}</div><div class="dialog-footer">${readOnly?Button(t('common.close'), "close-dialog", "secondary"):`${Button(t('common.cancel'), "close-dialog", "secondary")}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button>`}</div></form>`;
-  document.body.append(dialog);
+  scope.append(dialog);
   dialog.addEventListener("cancel", (event) => {
     if (submissionPending) {
       event.preventDefault();
@@ -2132,12 +2199,12 @@ function closeDialog(force = false) {
     intentLocked = false;
     packageSourceDraft = "";
     if (origin?.isConnected) origin.focus();
-    else if (query) document.querySelector<HTMLElement>(query)?.focus();
+    else if (query) scope.querySelector<HTMLElement>(query)?.focus();
   }
 }
 function dialogFeedback(message: string, tone = "error", buttons = "", cause?: unknown) {
   for (const record of actions.records.values()) if (record.pending && record.anchor === "#dialog-submit" && record.view === path) actions.fail(record, cause ?? new Error(message));
-  const el = document.querySelector("#dialog-feedback");
+  const el = scope.querySelector("#dialog-feedback");
   if (el) {
     el.innerHTML = `<div class="owned-feedback ${tone}" role="alert"><span>${esc(message)}</span>${buttons ? `<div class="feedback-actions">${buttons}</div>` : ''}</div>`;
     el.scrollIntoView({ block: "nearest" });
@@ -2148,13 +2215,13 @@ function dialogBusy(busy: boolean, label = t('common.saving')) {
   dialog?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => {
     b.disabled = busy;
   });
-  const submit = document.querySelector<HTMLButtonElement>("#dialog-submit");
+  const submit = scope.querySelector<HTMLButtonElement>("#dialog-submit");
   if (submit && busy) submit.title = label;
 }
 function restoreDialogFailure(record: ActionRecord, recovery = '') {
   if (!actions.current(record)) return;
   dialogRecord = record;
-  const error = document.querySelector('#dialog-feedback');
+  const error = scope.querySelector('#dialog-feedback');
   if (error) error.innerHTML = OwnedFeedback(`${record.targetText?.() ?? record.target} · ${record.errorText?.() ?? record.error ?? ''}`, 'error', recovery);
 }
 function registerKnownDialogRecovery(record: ActionRecord, reopen: () => void) {
@@ -2176,8 +2243,8 @@ function clearModalPasswords() {
     .forEach((i) => (i.value = ""));
 }
 function setFieldError(id: string, message: string) {
-  const input = document.getElementById(id);
-  const error = document.getElementById(id + "-error");
+  const input = scope.querySelector<HTMLElement>("#" + CSS.escape(id));
+  const error = scope.querySelector<HTMLElement>("#" + CSS.escape(id + "-error"));
   if (input) {
     input.setAttribute("aria-invalid", "true");
     input.setAttribute("aria-describedby", id + "-error");
@@ -2236,8 +2303,7 @@ function catalogActionDialog(
         const message = t('catalog.outcome', { name, outcome });
         confirmedMutation(message);
         if (action === "remove" && name === librarySelectedName(kind)) {
-          path = "/" + kind;
-          history.pushState({ path }, "", publicPath(path));
+          setSettingsRoute('/' + kind);
           if (kind === "skills") {
             skillEditor.reset();
             libraryFiles = null;
@@ -2269,7 +2335,7 @@ function catalogActionDialog(
               : "",
           e,
         );
-        const submit = document.querySelector("#dialog-submit");
+        const submit = scope.querySelector("#dialog-submit");
         if (submit) submit.textContent =
           `${verb} ${noun}`;
       }
@@ -2291,15 +2357,16 @@ function uploadChooser(
   keep = false,
   recovery?: UploadFailureRecovery,
 ) {
-  if (!keep) {
+  const unconfirmed = type === 'package' ? adapter.unconfirmedPackageSubmission(target) : undefined;
+  if (!keep || unconfirmed) {
     upload = null;
-    packageIntent = null;
-    intentLocked = false;
-    packageSourceDraft = "";
-    addDefaultDraft = false;
-    uploadKind = "npm";
+    packageIntent = unconfirmed ?? null;
+    intentLocked = !!unconfirmed;
+    packageSourceDraft = unconfirmed?.source ?? '';
+    addDefaultDraft = unconfirmed?.addDefault ?? false;
+    uploadKind = unconfirmed?.kind ?? 'npm';
   }
-  if (recovery) {
+  if (recovery && !unconfirmed) {
     uploadKind = recovery.kind;
     packageSourceDraft = recovery.source;
     addDefaultDraft = recovery.addDefault;
@@ -2310,7 +2377,8 @@ function uploadChooser(
     "webkitdirectory" in document.createElement("input");
   const selected = upload
     ? `<div class="upload-summary">${icon("box", 19)}<div><strong>${esc(upload.name)}</strong><p class="help">${esc(upload.summary)} · ${bytes(upload.bytes)}</p></div></div>`
-    : "";
+    : unconfirmed && (unconfirmed.kind === 'ZIP' || unconfirmed.kind === 'Local directory')
+      ? `<p class="help">${esc(unconfirmed.source)}</p>` : '';
   const title =
     type === "skill"
       ? target
@@ -2333,7 +2401,7 @@ function uploadChooser(
     type === "skill"
       ? t('upload.skillDetail')
       : t('upload.packageDetail'),
-    body + `<div id="upload-stage"></div>`,
+    (unconfirmed ? Feedback(t('adapter.error.acceptanceLost'), 'warning') : '') + body + `<div id="upload-stage"></div>`,
     type === "skill"
       ? t('upload.uploadSkill')
       : intentLocked
@@ -2347,23 +2415,23 @@ function uploadChooser(
   );
   registerDialogRecovery = record => {
     const kind = uploadKind;
-    const source = safePackageRecoverySource(kind, document.querySelector<HTMLInputElement>('#package-source')?.value.trim() || '');
-    const addDefault = !!document.querySelector<HTMLInputElement>('#add-default')?.checked;
+    const source = safePackageRecoverySource(kind, scope.querySelector<HTMLInputElement>('#package-source')?.value.trim() || '');
+    const addDefault = !!scope.querySelector<HTMLInputElement>('#add-default')?.checked;
     registerKnownDialogRecovery(record, () => uploadChooser(type, target, false, { record, kind, source, addDefault }));
   };
-  if (recovery) {
+  if (recovery && !unconfirmed) {
     restoreDialogFailure(recovery.record, type === 'package' ? Button(t('upload.editNewIntent'), 'new-package-intent', 'secondary') : '');
     if (type === 'package') {
       // This is the rejected context, not a resumable submission or a newly generated intent.
       intentLocked = true;
-      const submit = document.querySelector<HTMLButtonElement>('#dialog-submit');
+      const submit = scope.querySelector<HTMLButtonElement>('#dialog-submit');
       if (submit) { submit.disabled = true;
       submit.textContent = t('package.resumeSubmission'); }
       dialog?.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, [data-action="package-source"]').forEach(node => { node.disabled = true; });
     }
   }
-  if (intentLocked && !recovery) {
-    const submit = document.querySelector<HTMLButtonElement>("#dialog-submit");
+  if (intentLocked && (!recovery || unconfirmed)) {
+    const submit = scope.querySelector<HTMLButtonElement>("#dialog-submit");
     if (submit) submit.dataset.resumeSubmission = "true";
     dialog
       ?.querySelectorAll<HTMLInputElement>("input")
@@ -2384,7 +2452,7 @@ async function submitSkill() {
       uploadTarget,
       (sent, total) => {
         if (!uploadCurrent()) return;
-        const el = document.querySelector("#upload-stage");
+        const el = scope.querySelector("#upload-stage");
         if (el)
           el.innerHTML =
             sent === total
@@ -2399,8 +2467,7 @@ async function submitSkill() {
     dirty = false;
     const confirmed = t('upload.skillConfirmed', { name: s.name });
     confirmedMutation(confirmed);
-    path = "/skills/" + encodeURIComponent(s.name);
-    history.pushState({ path }, "", publicPath(path));
+    setSettingsRoute('/skills/' + encodeURIComponent(s.name));
     renderPage();
     void refreshConfirmed(confirmed, async () => {
       skills = await awaitCurrent(adapter.skills());
@@ -2433,11 +2500,11 @@ async function submitSkill() {
         : "",
       e,
     );
-    const submit = document.querySelector("#dialog-submit");
+    const submit = scope.querySelector("#dialog-submit");
     if (submit) submit.textContent = t('upload.uploadSkill');
     if (unknown && dialogRecord) dialogRecord.recover = undefined;
     if (unknown)
-      (document.querySelector("#dialog-submit") as HTMLButtonElement).disabled =
+      (scope.querySelector("#dialog-submit") as HTMLButtonElement).disabled =
         true;
   }
 }
@@ -2483,7 +2550,7 @@ async function submitPackage(form: FormData) {
       name: uploadTarget || inferred,
       addDefault: uploadTarget
         ? false
-        : !!document.querySelector<HTMLInputElement>("#add-default")?.checked,
+        : !!scope.querySelector<HTMLInputElement>("#add-default")?.checked,
       target: uploadTarget,
     };
     packageSourceDraft = source;
@@ -2499,7 +2566,7 @@ async function submitPackage(form: FormData) {
       packageIntent!,
       (sent, total) => {
         if (!uploadCurrent()) return;
-        const el = document.querySelector("#upload-stage");
+        const el = scope.querySelector("#upload-stage");
         if (el)
           el.innerHTML =
             sent === total
@@ -2517,8 +2584,7 @@ async function submitPackage(form: FormData) {
     dirty = false;
     dialogDirty = false;
     interruptedOperation = null;
-    path = "/operations/" + encodeURIComponent(op.id);
-    history.pushState({ path }, "", publicPath(path));
+    setSettingsRoute('/operations/' + encodeURIComponent(op.id));
     operation = op;
     rememberedOperation = structuredClone(op);
     feedback = localizedFeedback(() => resultFeedback(t('upload.submissionAccepted'), "success"));
@@ -2528,9 +2594,8 @@ async function submitPackage(form: FormData) {
         if (e instanceof ConsoleViewChanged) return;
     dialogBusy(false);
     if (isSessionError(e)) return;
-    const ambiguous =
-      e instanceof ConsoleError &&
-      ["ACCEPTANCE_UNKNOWN", "UPLOAD_INTERRUPTED"].includes(e.code);
+    const ambiguous = !!adapter.unconfirmedPackageSubmission(uploadTarget) ||
+      e instanceof ConsoleError && e.code === 'UPLOAD_INTERRUPTED';
     if (ambiguous && dialogRecord) dialogRecord.recover = undefined;
     dialogFeedback(
       err(e),
@@ -2544,7 +2609,7 @@ async function submitPackage(form: FormData) {
           ),
       e,
     );
-    const submit = document.querySelector<HTMLButtonElement>("#dialog-submit");
+    const submit = scope.querySelector<HTMLButtonElement>("#dialog-submit");
     if (submit) {
       submit.textContent = t('package.resumeSubmission');
       submit.dataset.resumeSubmission = "true";
@@ -2654,20 +2719,20 @@ function updateDirty() {
   dirty = path === "/default-work" ? changedDefaults() : true;
   if (path === "/default-work") {
     defaultLastSaved = false;
-    const review = document.querySelector<HTMLButtonElement>(
+    const review = scope.querySelector<HTMLButtonElement>(
       "[data-action=review-defaults]",
     );
     if (review) review.disabled = !dirty;
-    const save = document.querySelector<HTMLButtonElement>(
+    const save = scope.querySelector<HTMLButtonElement>(
       "[data-action=save-defaults]",
     );
     if (save)
       save.disabled = saving || !dirty || readbackRequired || defaultConflicts.length > 0;
-    const discard = document.querySelector<HTMLButtonElement>(
+    const discard = scope.querySelector<HTMLButtonElement>(
       "[data-action=discard-defaults]",
     );
     if (discard) discard.disabled = !dirty;
-    const label = document.querySelector("#dirty-label");
+    const label = scope.querySelector("#dirty-label");
     if (label)
       label.textContent = dirty
         ? t('defaults.fieldsChanged', { count: defaultChangedFields().length })
@@ -2676,7 +2741,7 @@ function updateDirty() {
       .querySelector(".draft-commit")
       ?.classList.toggle("has-changes", dirty);
   }
-  const form = document.querySelector<HTMLFormElement>("#defaults-form");
+  const form = scope.querySelector<HTMLFormElement>("#defaults-form");
   if (form) {
     const save = form.querySelector<HTMLButtonElement>("button[type=submit]");
     if (save) save.disabled = saving || !dirty || readbackRequired;
@@ -2684,17 +2749,23 @@ function updateDirty() {
       '[data-action="discard-defaults"]',
     );
     if (discard) discard.disabled = !dirty;
-    const label = document.querySelector("#dirty-label");
+    const label = scope.querySelector("#dirty-label");
     if (label)
       label.textContent = dirty ? t('defaults.unsavedChanges') : t('defaults.noUnsavedChanges');
   }
   if (path === "/runtime") {
-    const discard = document.querySelector<HTMLButtonElement>(
+    const discard = scope.querySelector<HTMLButtonElement>(
       '[data-action="discard-runtime"]',
     );
     if (discard) discard.disabled = !dirty;
   }
 }
+function showConfigurationReadback(label: string) {
+  feedback = localizedFeedback(() => OwnedFeedback(
+    t('read.note'), 'unknown', Button(t(label), 'readback'),
+  ));
+}
+
 async function readback() {
   if (path === "/runtime") {
     const draft = { ...runtimeDraft };
@@ -2702,11 +2773,7 @@ async function readback() {
       runtime = await awaitCurrent(adapter.runtime());
       actions.reviewed(undefined, ['configuration'], path);
       readbackRequired = false;
-      const matches =
-        runtime &&
-        Object.entries(draft).every(
-          ([k, v]) => runtime![k as keyof Runtime] === v,
-        );
+      const matches = runtime?.modelRef === draft.modelRef && runtime?.agentImage === draft.agentImage;
       feedback = localizedFeedback(() => resultFeedback(
         matches
           ? t('runtime.readbackMatches')
@@ -2754,7 +2821,7 @@ async function saveRuntime(form: FormData) {
   runtimeDraft={...runtimeDraft,agentImage,modelRef};
   const valid=currentView(),submittedVersion=JSON.stringify(runtimeDraft);
   saving=true;
-  const button=document.querySelector<HTMLButtonElement>('#runtime-form button[type=submit]');
+  const button=scope.querySelector<HTMLButtonElement>('#runtime-form button[type=submit]');
   if(button){
     button.disabled=true;
     button.textContent=t('common.saving');
@@ -2881,7 +2948,7 @@ async function importAgents(file: File, stillCurrent = () => true) {
     );
   } else apply();
 }
-document.addEventListener("input", (event) => {
+scope.addEventListener("input", (event) => {
   const el = event.target as HTMLInputElement;
   if (el.id === "file-editor") {
     skillEditor.input(el.value);
@@ -2911,7 +2978,7 @@ document.addEventListener("input", (event) => {
       defaultDraft.agentsMd = el.value;
       updateDirty();
       const size = new TextEncoder().encode(el.value).length;
-      const count = document.querySelector("#agents-count");
+      const count = scope.querySelector("#agents-count");
       if (count) {
         count.textContent = t('defaults.agentsBytes', { count: formatNumber(size) });
         count.classList.toggle("text-danger", size > 262144);
@@ -2919,8 +2986,8 @@ document.addEventListener("input", (event) => {
     }
   }
 });
-document.addEventListener("keydown", (event) => {
-  const menu = document.querySelector<HTMLElement>("#catalog-menu");
+scope.addEventListener("keydown", (event) => {
+  const menu = scope.querySelector<HTMLElement>("#catalog-menu");
   if (menu && !menu.hidden) {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -2943,17 +3010,17 @@ document.addEventListener("keydown", (event) => {
     }
   }
 });
-document.addEventListener("scroll", (event) => {
+scope.addEventListener("scroll", (event) => {
   const target = event.target as HTMLElement | null;
   if (target?.id === "file-editor") {
-    const numbers = document.querySelector<HTMLElement>("#line-numbers");
+    const numbers = scope.querySelector<HTMLElement>("#line-numbers");
     if (numbers) numbers.scrollTop = target.scrollTop;
   }
 }, true);
-document.addEventListener("keyup", (event) => {
+scope.addEventListener("keyup", (event) => {
   if ((event.target as HTMLElement | null)?.id === "file-editor") updateEditorUI();
 });
-document.addEventListener("change", async (event) => {
+scope.addEventListener("change", async (event) => {
   const el = event.target as HTMLInputElement;
   if (el.id === "add-default") addDefaultDraft = el.checked;
   if (el.dataset.defaultSkill && defaultDraft) {
@@ -2981,7 +3048,7 @@ document.addEventListener("change", async (event) => {
     const version = ++selectionVersion, previous = upload, previousDialog = dialog, previousPath = path;
     const type = uploadType, kind = uploadKind, target = uploadTarget, files = [...el.files];
     preflightPending = true;
-    const submit = document.querySelector<HTMLButtonElement>('#dialog-submit');
+    const submit = scope.querySelector<HTMLButtonElement>('#dialog-submit');
     if (submit) submit.disabled = true;
     const record = actions.begin({ key: `preflight:${version}`, kind: 'read', label: t('intent.checkingFiles'), target: files[0]!.name,
       anchor: el.id === 'upload-files' ? '#dialog-feedback' : '#defaults-form', view: path })!;
@@ -3012,7 +3079,7 @@ document.addEventListener("change", async (event) => {
     }
   }
 });
-document.addEventListener("submit", async (event) => {
+scope.addEventListener("submit", async (event) => {
   const form = event.target as HTMLFormElement;
   event.preventDefault();
   if (form.id === "dialog-form") {
@@ -3036,13 +3103,13 @@ document.addEventListener("submit", async (event) => {
   if (form.id === "defaults-form") await tracked({ key: 'save-defaults', kind: 'configuration', resource: 'defaults', label: t('intent.saving'), target: t('term.defaultWork'), anchor: '#defaults-form', view: path }, async () => { await saveDefaults(); });
 
 });
-document.addEventListener("click", async (event) => {
+scope.addEventListener("click", async (event) => {
   const element = event.target as HTMLElement;
   const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
   if (element.id === "file-editor") updateEditorUI();
   if (!element.closest('[data-action="catalog-more"],#catalog-menu')) closeLibraryMenu();
   if (element.closest('#account-trigger')) {
-    const menu = document.querySelector<HTMLElement>('#account-dropdown');
+    const menu = scope.querySelector<HTMLElement>('#account-dropdown');
     if (menu?.hidden) openAccountMenu();
     else closeAccountMenu();
     return;
@@ -3084,7 +3151,9 @@ async function handleConsoleAction(button: HTMLButtonElement) {
   const action = button.dataset.action;
   const name = button.dataset.name || "";
   const kind = button.dataset.kind as "skills" | "packages" | undefined;
-  if (action === "library-kind" && kind) {
+  if (action === 'close-settings') {
+    leaveForWorkbench();
+  } else if (action === "library-kind" && kind) {
     if (kind !== libraryKind) requestSkillLeave(() => navigate("/" + kind));
   } else if (action === "library-select" && kind) {
     if (kind === libraryKind && name === librarySelectedName(kind)) {
@@ -3098,7 +3167,7 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     if (openFolders.has(filePath)) openFolders.delete(filePath);
     else openFolders.add(filePath);
     renderPage();
-    document.querySelector<HTMLElement>(`[data-action="library-folder"][data-path="${CSS.escape(filePath)}"]`)?.focus();
+    scope.querySelector<HTMLElement>(`[data-action="library-folder"][data-path="${CSS.escape(filePath)}"]`)?.focus();
   } else if (action === "library-open-file") {
     const filePath = button.dataset.path || "";
     if (filePath === skillEditor.path) {
@@ -3139,7 +3208,7 @@ async function handleConsoleAction(button: HTMLButtonElement) {
   } else if (action === "library-clear-search") {
     libraryQuery = "";
     renderPage();
-    document.querySelector<HTMLInputElement>("#catalog-search")?.focus();
+    scope.querySelector<HTMLInputElement>("#catalog-search")?.focus();
   } else if (action === "cancel-transition") {
     cancelTransition();
   } else if (action === "discard-transition") {
@@ -3171,7 +3240,7 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     if (!runtimeEditing) {
       runtimeEditing = true;
       renderPage();
-      document.querySelector<HTMLElement>("#modelRef")?.focus();
+      scope.querySelector<HTMLElement>("#modelRef")?.focus();
     }
   } else if (action === "cancel-runtime-edit") {
     const cancel = () => {
@@ -3209,7 +3278,7 @@ async function handleConsoleAction(button: HTMLButtonElement) {
   } else if (action === "save-defaults") {
     await saveDefaults();
   } else if (action === "menu") {
-    const nav = document.querySelector(".nav");
+    const nav = scope.querySelector(".nav");
     nav?.classList.toggle("open");
     button.setAttribute(
       "aria-expanded",
@@ -3218,8 +3287,8 @@ async function handleConsoleAction(button: HTMLButtonElement) {
   } else if (action === "language") {
     const fromAccount = !!button.closest('#account-dropdown');
     languagePicker.open(button, {
-      parentMenu: fromAccount ? document.querySelector<HTMLElement>('#account-dropdown') || undefined : undefined,
-      restoreFocus: () => document.querySelector<HTMLElement>(fromAccount ? '[data-language-trigger="account"]' : '[data-language-trigger="login"]'),
+      parentMenu: fromAccount ? scope.querySelector<HTMLElement>('#account-dropdown') || undefined : undefined,
+      restoreFocus: () => scope.querySelector<HTMLElement>(fromAccount ? '[data-language-trigger="account"]' : '[data-language-trigger="login"]'),
     });
   } else if (action === "close-dialog") closeDialog();
   else if (action === "copy") {
@@ -3303,7 +3372,7 @@ async function handleConsoleAction(button: HTMLButtonElement) {
       [defaultDraft.packages[i], defaultDraft.packages[j]] = [defaultDraft.packages[j], defaultDraft.packages[i]];
       dirty = changedDefaults();
       renderPage();
-      document.querySelector<HTMLElement>(`[data-action="move-package"][data-name="${CSS.escape(name)}"][data-direction="${button.dataset.direction}"]`)?.focus();
+      scope.querySelector<HTMLElement>(`[data-action="move-package"][data-name="${CSS.escape(name)}"][data-direction="${button.dataset.direction}"]`)?.focus();
     }
   } else if (action === "remove-default-package" && defaultDraft) {
     defaultDraft.packages = defaultDraft.packages.filter((p) => p !== name);
@@ -3331,7 +3400,7 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     if (kind === uploadKind) return;
     if (upload) {
       pendingSource = kind;
-      document.querySelector("#source-confirm")!.innerHTML = Feedback(
+      scope.querySelector("#source-confirm")!.innerHTML = Feedback(
         t('upload.switchWarning'),
         "warning",
         Button(t('upload.keepSource'), "keep-source") +
@@ -3344,7 +3413,7 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     }
   } else if (action === "keep-source") {
     pendingSource = null;
-    document.querySelector("#source-confirm")!.innerHTML = "";
+    scope.querySelector("#source-confirm")!.innerHTML = "";
   } else if (action === "discard-source") {
     upload = null;
     packageSourceDraft = "";
@@ -3369,19 +3438,46 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     }
   }
 }
-history.replaceState({ path }, "", publicPath(path + (currentSettings()?.search ?? "")));
+if (!surface) history.replaceState({ path }, '', publicPath(path + (currentSettings()?.search ?? '')));
 pageURL = currentURL();
 let startupSequence = 0, availabilitySequence = 0;
 let availabilityNoticeOwner: FeedbackOwner | null = null;
 let startupTimer: ReturnType<typeof setTimeout> | undefined, availabilityTimer: ReturnType<typeof setTimeout> | undefined;
+let settingsStyles: Promise<void> | undefined;
+
+function loadSettingsStyles() {
+  if (!settingsStyles) {
+    settingsStyles = readWithDeadline(signal => new Promise<void>((resolve, reject) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/desktop/core-settings.css';
+      link.addEventListener('load', () => resolve(), { once: true });
+      link.addEventListener('error', () => {
+        link.remove();
+        reject(new Error(t('startup.unconfirmed')));
+      }, { once: true });
+      signal.addEventListener('abort', () => link.remove(), { once: true });
+      document.head.append(link);
+    })).catch(error => {
+      settingsStyles = undefined;
+      throw error;
+    });
+  }
+  return settingsStyles;
+}
 
 function consoleStartup(error = '') {
+  if (surface) {
+    return `<header class="core-settings-heading dialog-heading"><h2 id="core-settings-title">${t('shell.settings')}</h2>
+      ${Button(icon('close', 17), 'close-settings', 'icon-button', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
+      <main class="main"><p role="status" class="settings-pending">${error ? esc(error) + Button(t('common.retry'), 'startup-retry', 'secondary') : pendingDots() + ' ' + esc(t('startup.opening'))}</p></main>`;
+  }
   return startupShell({ logoUrl: '/desktop/piwork-logo.png', message: t('startup.opening'),
     error, pending: !error, retry: { label: t('common.retry'), action: 'startup-retry' },
     home: { label: t('startup.home'), href: '/#/works' } });
 }
 function startupStatus(error = '') {
-  if (app.querySelector('.startup-screen')) app.innerHTML = consoleStartup(error);
+  if (app.querySelector('.startup-screen, .settings-pending')) app.innerHTML = consoleStartup(error);
 }
 
 function availabilityNotice(message: string) {
@@ -3390,7 +3486,7 @@ function availabilityNotice(message: string) {
   availabilityNoticeOwner={identity,object:origin,task:'availability',generation};
   publishNotice({...availabilityNoticeOwner,key:'failed',tone:'error',message:()=>message,
     recovery:{label:()=>t('common.retry'),run:()=>{if(identity===String(adapter.identityEpoch))void readAvailability();}}});
-  let node = document.getElementById('console-availability-notice');
+  let node = scope.querySelector<HTMLElement>('#console-availability-notice');
   if (!node) {
     node = document.createElement('div');
     node.id = 'console-availability-notice';
@@ -3404,7 +3500,7 @@ function availabilityNotice(message: string) {
     retry.textContent = t('common.retry');
     retry.addEventListener('click', () => { void readAvailability(); });
     node.append(text, retry);
-    (document.querySelector('main') || app).prepend(node);
+    (scope.querySelector('main') || app).prepend(node);
   }
   node.querySelector<HTMLElement>('[data-availability-message]')!.textContent = message;
 }
@@ -3419,7 +3515,7 @@ async function readAvailability(automatic = false, attempt = 0): Promise<void> {
   try {
     await adapter.connection();
     if (!valid()) return;
-    document.getElementById('console-availability-notice')?.remove();
+    scope.querySelector<HTMLElement>('#console-availability-notice')?.remove();
     if(availabilityNoticeOwner){notices.resolve(availabilityNoticeOwner);
     availabilityNoticeOwner=null;}
   } catch (error) {
@@ -3429,6 +3525,7 @@ async function readAvailability(automatic = false, attempt = 0): Promise<void> {
   }
 }
 async function startConsole(automatic = false, attempt = 0): Promise<void> {
+  if (!activeSettings()) return;
   if (!automatic) {
     startupSequence++;
     clearTimeout(startupTimer);
@@ -3436,9 +3533,9 @@ async function startConsole(automatic = false, attempt = 0): Promise<void> {
     startupStatus();
   }
   const sequence = startupSequence, origin = currentURL();
-  const valid = () => sequence === startupSequence && origin === currentURL();
+  const valid = () => activeSettings() && sequence === startupSequence && origin === currentURL();
   try {
-    await adapter.initialize();
+    await Promise.all([loadSettingsStyles(), adapter.initialize()]);
     if (!valid()) return;
     await loadPage();
   } catch {
@@ -3447,11 +3544,78 @@ async function startConsole(automatic = false, attempt = 0): Promise<void> {
     if (attempt < 2) startupTimer = setTimeout(() => { if (valid()) void startConsole(true, attempt + 1); }, attempt === 0 ? 1000 : 3000);
   }
 }
-app.innerHTML = consoleStartup();
-app.addEventListener('click', event => { if ((event.target as HTMLElement).closest('[data-action="startup-retry"]')) void startConsole(); });
+app.addEventListener('click', event => {
+  if ((event.target as HTMLElement).closest('[data-action="startup-retry"]')) void startConsole();
+});
 
-document.dispatchEvent(new Event('piwork:boot-ready'));
-void startConsole();
+export function isCoreSettingsOpen() {
+  return surface?.open === true;
+}
+
+export function openCoreSettings(locale?: string) {
+  const target = currentSettings();
+  if (!surface || surface.open || !target || target.pathname === '/setup') return;
+  if (locale) chooseLocale(locale);
+  path = target.pathname;
+  pageURL = currentURL();
+  app.innerHTML = consoleStartup();
+  surface.showModal();
+  void startConsole();
+}
+
+function endCoreSettings() {
+  if (!surface?.open) return;
+  startupSequence++;
+  availabilitySequence++;
+  loadId++;
+  selectionVersion++;
+  pageRetryCycle++;
+  clearTimeout(startupTimer);
+  clearTimeout(availabilityTimer);
+  clearTimeout(pageRetryTimer);
+  adapter.cancelReads();
+  clearPolling();
+  modelManagement.leave();
+  closeLibraryMenu();
+  closeAccountMenu();
+  closeDiscardDialog();
+  cancelTransition();
+  closeDialog(true);
+  skillEditor.leave();
+  dirty = false;
+  saving = false;
+  feedback = '';
+  statusError = '';
+  upload = null;
+  packageIntent = null;
+  intentLocked = false;
+  interruptedOperation = null;
+  shellView = '';
+  surface.close();
+  app.replaceChildren();
+  document.dispatchEvent(new Event('piwork:core-settings-closed'));
+}
+
+export function revokeCoreSettings() {
+  if (!surface || (!surface.open && !adapter.session)) return;
+  adapter.forgetSession();
+  skillEditor.reset();
+  modelManagement.reset();
+  actions.clear();
+  endCoreSettings();
+}
+
+if (surface) trapDialogFocus(surface);
+surface?.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (event.target === surface) leaveForWorkbench();
+});
+
+if (!surface) {
+  app.innerHTML = consoleStartup();
+  document.dispatchEvent(new Event('piwork:boot-ready'));
+  void startConsole();
+}
 
 window.addEventListener('pagehide', () => {
   startupSequence++;
@@ -3466,6 +3630,7 @@ window.addEventListener('pagehide', () => {
   disposeQuickSetup();
   closeAccountMenu();
   closeLibraryMenu();
+  closeDiscardDialog();
   cancelTransition();
   skillEditor.reset();
   actions.clear();
@@ -3484,4 +3649,4 @@ function productInfoPage(){
  return heading+feedback+summary+Section(t('about.releaseNotes'),notes?t('about.version',{version:notes.version}):'',`<div class="section-body release-notes">${changes}</div>`,'','about-release');
 }
 
-window.addEventListener('pageshow', event => { if(event.persisted) void loadPage(); });
+window.addEventListener('pageshow', event => { if (event.persisted && activeSettings()) void loadPage(); });
