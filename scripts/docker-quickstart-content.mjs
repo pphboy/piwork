@@ -24,8 +24,8 @@ export const hasPrivateEntry = metadata => metadata.core?.schemaVersion === 2;
 
 function privateFirstSetup(zh) {
   return zh
-    ? '打开 `http://127.0.0.1:17891`。已有配置直接进入 Works。首次打开时，在 Desktop 填写或选择模型，再点 **保存并继续**。Core 自动绑定 Runtime 并准备依赖。模型 Test 可选，保存不调用模型。后续从顶栏 **Core 设置** 管理模型、Runtime、能力库和新 Work 默认。'
-    : 'Open `http://127.0.0.1:17891`. Configured installations open Works directly. On first use, configure or select a model in Desktop and choose **Save and continue**. Core binds the runtime and prepares dependencies. Model Test is optional and saving does not call the model. Use **Core settings** in the top bar to manage models, runtime, the library and new Work defaults.';
+    ? '打开 `http://127.0.0.1:17891`。已有配置直接进入 Works。首次打开时，在 Desktop 填写或选择模型，再点 **保存并继续**。Core 自动绑定 Runtime 并准备依赖。模型 Test 可选，保存不调用模型。后续从 Works 首页的 **··· → 设置** 管理模型、Runtime、能力库和新 Work 默认。'
+    : 'Open `http://127.0.0.1:17891`. Configured installations open Works directly. On first use, configure or select a model in Desktop and choose **Save and continue**. Core binds the runtime and prepares dependencies. Model Test is optional and saving does not call the model. Use **··· → Settings** on the Works page to manage models, runtime, the library and new Work defaults.';
 }
 
 function publishedFlowNote(metadata, zh) {

@@ -53,7 +53,7 @@ Core includes administration, the workbench and first-time setup. Its only start
 ./dist/go/piwork-core --ui-port 17991 --core-port 17971 --data-dir /var/lib/piwork/custom/core
 ```
 
-Open `http://127.0.0.1:17891`. Configured installations open Works directly. On first use, configure or select a model in Desktop and choose **Save and continue**. Core binds the runtime and prepares dependencies. Model Test is optional and saving does not call the model. Use **Core settings** in the top bar to manage models, runtime, the library and new Work defaults.
+Open `http://127.0.0.1:17891`. Configured installations open Works directly. On first use, configure or select a model in Desktop and choose **Save and continue**. Core binds the runtime and prepares dependencies. Model Test is optional and saving does not call the model. Use **··· → Settings** on the Works page to manage models, runtime, the library and new Work defaults.
 
 UI defaults to `127.0.0.1:17891` and Core to `127.0.0.1:17871` for a single-owner host or private VM. Remote access requires operator-authorized forwarding. Loopback alone cannot distinguish users of a shared host. Browsers only connect to UI for files, events, and `/services/<workId>/<serviceId>/<port>/`. The backend connects to Core over loopback. Host, Origin and CSRF are validated at the browser entry. The internal Agent uses mTLS on 7172, and user Services publish no host ports.
 
