@@ -6,9 +6,9 @@
 
 **Identifier:** SKM-002
 
-Core SHALL 允许 operator 及已启用管理员通过各自受保护管理入口，使用导入时的 basename 查看、列出、更新、启用、禁用和移除 Skill。operator 的路径更新 SHALL 接受 API 的 path 字段，要求规范化来源目录 basename 等于目标 Skill，在完整树验证后原子替换当前 Core 制品。Core MUST NOT 在更新时解析 `SKILL.md`。添加或更新失败 MUST 保留原 catalog 与制品。Skill 仍被默认 Work 选择时 SHALL 拒绝禁用或移除；Core Skill 的更新、禁用或移除 MUST NOT 修改或破坏已有 Work 持有的副本。
+Core SHALL 允许 operator 及获准的私有安装所有者通过各自受保护管理入口，使用导入时的 basename 查看、列出、更新、启用、禁用和移除 Skill。operator 的路径更新 SHALL 接受 API 的 path 字段，要求规范化来源目录 basename 等于目标 Skill，在完整树验证后原子替换当前 Core 制品。Core MUST NOT 在更新时解析 `SKILL.md`。添加或更新失败 MUST 保留原 catalog 与制品。Skill 仍被默认 Work 选择时 SHALL 拒绝禁用或移除；Core Skill 的更新、禁用或移除 MUST NOT 修改或破坏已有 Work 持有的副本。
 
-管理员目录整体更新 SHALL 使用 SKM-004 的目录上传，要求所声明根目录名等于目标 Skill；现有文本文件的保存 SHALL 使用 SKM-007。两者成功后均保留原 enabled 状态和默认引用。内容入口不得读取调用者指定的宿主路径；operator 的原有路径导入继续有效。Core 不解析文件正文或 frontmatter，也不把编辑后的 name 用作 Skill 身份。
+安装所有者的目录整体更新 SHALL 使用 SKM-004 的目录上传，要求所声明根目录名等于目标 Skill；现有文本文件的保存 SHALL 使用 SKM-007。两者成功后均保留原 enabled 状态和默认引用。内容入口不得读取调用者指定的宿主路径；operator 的原有路径导入继续有效。Core 不解析文件正文或 frontmatter，也不把编辑后的 name 用作 Skill 身份。
 
 #### Scenario: Update current content
 - **WHEN** operator 从 basename 同样为 `code-review` 的合法目录更新 `code-review`
@@ -27,7 +27,7 @@ Core SHALL 允许 operator 及已启用管理员通过各自受保护管理入�
 - **THEN** Core 将其移出发现列表和 Core 管理存储，保留副本的已有 Work 仍可启动和恢复
 
 #### Scenario: 管理员更新禁用 Skill 的上传内容
-- **WHEN** 已启用管理员上传与目标同名的合法目录更新禁用 Skill
+- **WHEN** 获准的安装所有者上传与目标同名的合法目录更新禁用 Skill
 - **THEN** 新内容原子发布且 Skill 仍为禁用，已有 Work 的副本保持不变
 
 ## ADDED Requirements
@@ -36,24 +36,24 @@ Core SHALL 允许 operator 及已启用管理员通过各自受保护管理入�
 
 **Identifier:** SKM-005
 
-Core SHALL 提供 `GET /api/v1/admin/skills/<name>/files`，仅向当前已启用管理员返回该独立 Skill 当前制品的 `files`，每项只含相对 `path` 和字节 `size`，按相对路径排序；父目录可从路径推导。读取 SHALL 限于该 Skill，包含禁用 Skill，不包含符号链接、宿主路径或内部制品标识。原 catalog、普通用户发现、Work、Session 和 Run 的响应边界保持不变；新内容接口不成为 operator 路径读取或任意文件代理。
+Core SHALL 提供 `GET /api/v1/admin/skills/<name>/files`，按 `CADM-001` 仅向获准的安装所有者返回该独立 Skill 当前制品的 `files`，每项只含相对 `path` 和字节 `size`，按相对路径排序；父目录可从路径推导。读取 SHALL 限于该 Skill，包含禁用 Skill，不包含符号链接、宿主路径或内部制品标识。原 catalog、Skill 发现、Work、Session 和 Run 沿用既有接口及响应边界；新内容接口不成为 operator 路径读取或任意文件代理。
 
 #### Scenario: 读取完整目录中的文件
-- **WHEN** 已启用管理员请求含 SKILL.md、references/rules.md 和二进制附件的 Skill 清单
+- **WHEN** 获准的安装所有者请求含 SKILL.md、references/rules.md 和二进制附件的 Skill 清单
 - **THEN** 返回当前制品的普通文件路径与大小，不携带正文，不依赖最初上传的浏览器或宿主来源路径
 
 #### Scenario: 拒绝其他身份或任意资源
-- **WHEN** 匿名、普通用户、失效或禁用管理员调用内容入口，或请求未知 Skill、其他 Work 路径
-- **THEN** 依原鉴权规则拒绝未授权身份，未知 Skill 返回 SKILL_UNAVAILABLE；不读取其他资源，不泄露正文、路径或内部制品摘要
+- **WHEN** 未通过私有安装准入的客户端、过期浏览器上下文、旧用户凭据或 operator 凭据尝试访问管理内容入口，或已获准的请求指向未知 Skill、其他 Work 路径
+- **THEN** 按 `CADM-001` 拒绝未获准的管理请求，未知 Skill 返回 SKILL_UNAVAILABLE；不读取其他资源，不泄露正文、路径或内部制品摘要
 
 ### Requirement: 管理员读取可编辑的 Skill 文件原文
 
 **Identifier:** SKM-006
 
-Core SHALL 提供 `GET /api/v1/admin/skills/<name>/file?path=<相对路径>`，仅向当前已启用管理员返回现有普通文件的 `path`、UTF-8 `content` 和不透明 `version`。正文按字节内容判定为有效 UTF-8 且不含 NUL，最大 8 MiB，不解析或执行文件。version SHALL 只校验该文件的内容，不暴露内部制品 digest。相对路径沿用上传的安全边界；内容响应 SHALL 禁止缓存，错误和日志不得附带正文或宿主路径。
+Core SHALL 提供 `GET /api/v1/admin/skills/<name>/file?path=<相对路径>`，按 `CADM-001` 仅向获准的安装所有者返回现有普通文件的 `path`、UTF-8 `content` 和不透明 `version`。正文按字节内容判定为有效 UTF-8 且不含 NUL，最大 8 MiB，不解析或执行文件。version SHALL 只校验该文件的内容，不暴露内部制品 digest。相对路径沿用上传的安全边界；内容响应 SHALL 禁止缓存，错误和日志不得附带正文或宿主路径。
 
 #### Scenario: 读取指令和支持文件
-- **WHEN** 管理员分别读取 SKILL.md 和 references/rules.md
+- **WHEN** 获准的安装所有者分别读取 SKILL.md 和 references/rules.md
 - **THEN** 得到各自原文和可用于对应文件保存的版本；frontmatter 仍是原文，不成为管理元数据
 
 #### Scenario: 非文本或不存在的文件
@@ -68,10 +68,10 @@ Core SHALL 提供 `GET /api/v1/admin/skills/<name>/file?path=<相对路径>`，�
 
 **Identifier:** SKM-007
 
-Core SHALL 提供管理员 `PUT /api/v1/admin/skills/<name>/file`，接受 `path`、UTF-8 `content`、非空 `expectedVersion`，只替换已存在的可编辑普通文件。保存 SHALL 基于当前制品核对该文件版本，完整校验并原子发布新制品，返回已保存文件的 `path` 和新 `version`。未编辑文件、Skill 名称、enabled、默认引用及已有 Work 副本保持不变。更新内容不超过 8 MiB，整个 Skill 不超过 32 MiB；不提供文件创建、重命名或删除。鉴权在接收前及发布前均有效；失败不发布半成品。
+Core SHALL 按 `CADM-001` 向获准的安装所有者提供 `PUT /api/v1/admin/skills/<name>/file`，接受 `path`、UTF-8 `content`、非空 `expectedVersion`，只替换已存在的可编辑普通文件。保存 SHALL 基于当前制品核对该文件版本，完整校验并原子发布新制品，返回已保存文件的 `path` 和新 `version`。未编辑文件、Skill 名称、enabled、默认引用及已有 Work 副本保持不变。更新内容不超过 8 MiB，整个 Skill 不超过 32 MiB；不提供文件创建、重命名或删除。接收前及发布前均重验安装所有者准入；失败不发布半成品。
 
 #### Scenario: 成功保存及重新读取
-- **WHEN** 管理员提交当前文件的读取版本和合法新文本，随后重新读取或重启 Core 后读取
+- **WHEN** 获准的安装所有者提交当前文件的读取版本和合法新文本，随后重新读取或重启 Core 后读取
 - **THEN** 返回已持久保存的新文本与新版本，其他文件字节和已有 Work 副本不变；新建 Work 可复制新制品
 
 #### Scenario: 同一文件被并发修改

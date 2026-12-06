@@ -31,6 +31,13 @@
 
 - [x] 5.5 对齐 Work 设置页头导航。能力库和新 Work 默认使用同一位置、行高与当前项样式。通过 360px 和桌面浏览器用例验证切换前后位置、链接与当前项，重建并检查 Core 内嵌资源。
 
+## 6. 对齐现行 Desktop 规格
+
+- [x] 6.1 撤下旧 `SUI-004` 导航增量，引用现行主规格，并按 `CADM-001` 明确其余增量的私有安装所有者准入。通过本变更严格校验及全部有效变更校验确认对齐。
+- [x] 6.2 复跑现有 Skill 文件与默认 Packages 顺序用例，以及托管 Desktop 的 Skill 文件保存用例，记录适用验证结果。
+
+2026-12-06 对齐验证通过。该变更的 OpenSpec 严格校验和全部有效变更校验通过。Core 的 `TestAdminSkillFile*` 与 `TestAdminDefaultPatchPreservesPackageOrder` 共六项主用例通过，覆盖文件读取边界、单文件发布、重启回读、目录更新竞争、提交前权限撤销及默认包顺序。隔离 Core 的 `apps/desktop-webui/test/private-entry.mjs` 通过，覆盖托管 Desktop 的 Skill 详情、文件保存及未知响应核对。原始 Console 和 Docker 验收见 [verification.md](verification.md)。
+
 ## Workflow follow-up
 
 - 实现及上述验收完成后，由用户明确发起 verify、主规格同步和归档；本次 propose 不开始实现。
