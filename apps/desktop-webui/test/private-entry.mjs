@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {createServer} from 'node:net';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
-import {fileURLToPath} from 'node:url';
+import {buildNativeTestServer} from '../../../scripts/native-test-server.mjs';
 const free = async () => {
   const server=createServer().listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -17,13 +17,20 @@ const free = async () => {
 const ports = await Promise.all([free(),free()]);
 const root=await mkdtemp(join(tmpdir(),'piwork-settings-smoke-'));
 const origin='http://127.0.0.1:'+ports[0];
-const child=spawn(fileURLToPath(new URL('../../../dist/go/piwork-core',import.meta.url)),['--ui-port',String(ports[0]),'--core-port',String(ports[1]),'--data-dir',join(root,'core')], {
-  env:{...process.env, DISPLAY:'',WAYLAND_DISPLAY:''},stdio:['ignore','ignore','pipe']
-});
+let child;
 let errorOutput='';
-child.stderr.on('data',c=>errorOutput+=c);
 let browser;
 try {
+  const agent = 'localhost/piwork-test/agent:settings';
+  const binary = buildNativeTestServer(join(root, 'bin'), {
+    agent, packageHelper: agent, fileHelper: 'localhost/piwork-test/file-helper:settings',
+    snapshotHelper: 'localhost/piwork-test/snapshot-helper:settings',
+  });
+  child = spawn(binary, ['--ui-port', String(ports[0]), '--core-port', String(ports[1]), '--data-dir', join(root, 'core')], {
+    env: {...process.env, PIWORK_TEST_PRIVATE_INSTALLATION: '1', DISPLAY: '', WAYLAND_DISPLAY: ''},
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  child.stderr.on('data', c => errorOutput += c);
   for(let i=0;;i++) {
     try { if ((await fetch(origin+'/healthz')).ok) break; } catch {}
     if(i===75 || child.exitCode!==null) throw new Error(errorOutput);
@@ -52,6 +59,7 @@ try {
   await page.locator('.workbench-link').click();
   const workMenu = page.locator('.topbar [data-action="account"]');
   const settings = page.locator('#core-settings-dialog');
+  const settingsNav = settings.getByRole('navigation', { name: 'Core settings' });
   assert.equal(await page.getByRole('link', {name: 'Core settings', exact: true}).count(), 0);
   await workMenu.click();
   await page.locator('#modal [data-action="export-logs"]').waitFor();
@@ -60,27 +68,35 @@ try {
   assert.equal(await settings.isVisible(), true);
   assert.equal(await page.locator('#modal').count(), 0);
   assert.equal(await settings.locator('.core-settings-nav').evaluate(nav => getComputedStyle(nav).flexDirection), 'column');
+  assert.deepEqual(await settings.locator('.core-settings-nav a').allTextContents(), ['Runtime', 'Model library', 'Library', 'New Work defaults']);
+  assert.equal(await settings.locator('.core-settings-nav [aria-current=page]').innerText(), 'Runtime');
   await page.keyboard.press('Escape');
   await settings.waitFor({state:'hidden'});
   await page.waitForFunction(() => document.activeElement?.matches('.topbar [data-action="account"]'));
   await workMenu.click();
   await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   await heading('Configure runtime');
-  await settings.getByRole('link',{name:'Models',exact:true}).click();
+  await settingsNav.getByRole('link',{name:'Model library',exact:true}).click();
   await page.waitForURL(url => url.hash === '#/core/models');
-  await settings.getByRole('heading',{name:'AI models',exact:true}).waitFor();
+  await settings.getByRole('heading',{name:'Model library',exact:true}).waitFor();
   await page.goBack();
   await heading('Configure runtime');
   await page.setViewportSize({width:360,height:720});
   const library = settings.getByRole('link',{name:'Library',exact:true});
   assert.equal(await settings.locator('.core-settings-nav').evaluate(nav => getComputedStyle(nav).flexDirection), 'row');
+  await settings.getByRole('link', {name: 'New Work defaults', exact: true}).focus();
+  assert.equal(await settings.getByRole('link', {name: 'New Work defaults', exact: true}).evaluate(link => {
+    const rect = link.getBoundingClientRect();
+    const nav = link.parentElement.getBoundingClientRect();
+    return rect.left >= nav.left && rect.right <= nav.right;
+  }), true);
   await library.focus();
   await page.keyboard.press('Enter');
-  await heading('Capability library');
+  await heading('Library');
   assert.equal(new URL(page.url()).hash,'#/core/skills');
   await settings.locator('[data-action=library-kind][data-kind=packages]').click();
   await page.waitForURL(url => url.hash === '#/core/packages');
-  await heading('Capability library');
+  await heading('Library');
   await page.goBack();
   await page.waitForURL(url => url.hash === '#/core/skills');
   await page.goForward();
@@ -165,6 +181,7 @@ try {
   });
   await installPackage.press('Enter');
   await settings.locator('#package-source').fill('synthetic-fixture-package@1.0.0');
+  await settings.locator('#add-default').check();
   await settings.locator('#dialog-submit').click();
   const resume = settings.locator('#dialog-submit[data-resume-submission=true]');
   await resume.waitFor();
@@ -184,6 +201,7 @@ try {
   await packageOperation.waitFor();
   assert.equal(packageRequests.length, 2);
   assert.ok(packageRequests[0].idempotencyKey);
+  assert.equal(packageRequests[0].addToDefaults, true);
   assert.deepEqual(packageRequests[1], packageRequests[0]);
   await page.goBack();
   await page.waitForURL(url => url.hash === '#/core/packages');
@@ -226,7 +244,7 @@ try {
   await page.goto(origin + '/admin/setup?step=prepare');
   await page.locator('#preparation-answer').waitFor();
   await page.getByRole('link', {name: 'Models', exact: true}).click();
-  await settings.getByRole('heading', {name: 'AI models', exact: true}).waitFor();
+  await settings.getByRole('heading', {name: 'Model library', exact: true}).waitFor();
   await page.goBack();
   await page.locator('#preparation-answer').waitFor();
   assert.equal(new URL(page.url()).hash, '#/core/setup?step=prepare');
@@ -242,6 +260,7 @@ try {
   await search.fill('keep-work-filter');
   await workMenu.click();
   await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
+  await settings.getByText('Runtime details', {exact: true}).click();
   await settings.getByRole('button', {name: 'Edit runtime', exact: true}).click();
   const runtimeSelect = settings.locator('#modelRef');
   await runtimeSelect.evaluate(node => { node.dataset.keepDuringWorksRead = 'yes'; });
@@ -270,6 +289,258 @@ try {
   await readRuntime.first().waitFor({state: 'hidden'});
   assert.equal(runtimeWrites, 1);
   assert.equal(await search.inputValue(), 'keep-work-filter');
+  await page.unroute('**/_desktop/api/core/admin/runtime');
+  const apiRead = endpoint => page.evaluate(async endpoint => {
+    const response = await fetch('/_desktop/api/core/admin/' + endpoint);
+    if (!response.ok) throw new Error('Could not read ' + endpoint);
+    return response.json();
+  }, endpoint);
+  const initialRuntime = await apiRead('runtime');
+  const initialModel = (await apiRead('models')).models[0];
+  const modelLibrary = settingsNav.getByRole('link', { name: 'Model library', exact: true });
+  const runtimeNav = settingsNav.getByRole('link', { name: 'Runtime', exact: true });
+  const defaultsNav = settingsNav.getByRole('link', { name: 'New Work defaults', exact: true });
+  const libraryNav = settingsNav.getByRole('link', { name: 'Library', exact: true });
+  const waitForModel = label => settings.locator('[data-setting-default-model]').filter({hasText: label}).waitFor();
+  await modelLibrary.click();
+  await settings.locator('#model-name').fill('Settings mock model');
+  await settings.locator('#model-id').fill('settings-mock-v2');
+  await settings.locator('#model-base-url').fill('https://settings-fixture.invalid/v1');
+  await settings.locator('#model-key').fill('fixture-only-second-key');
+  const addedModel = settings.getByRole('link', { name: 'Settings mock model', exact: true });
+  await settings.getByRole('button', { name: 'Add model', exact: true }).click();
+  await addedModel.waitFor();
+  assert.equal((await apiRead('default-work')).configuration.modelRef, initialModel.modelRef);
+  assert.equal(await addedModel.locator('xpath=ancestor::div[contains(@class,"catalog-row")]').getByText('Default model for new Work', {exact: true}).count(), 0);
+  const secondModel = (await apiRead('models')).models.find(model => model.name === 'Settings mock model');
+  assert.ok(secondModel);
+
+  const modelPatches = [];
+  const runtimePuts = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/admin/default-work') && request.method() === 'PATCH') {
+      modelPatches.push(request.postDataJSON());
+    }
+    if (url.pathname.endsWith('/admin/runtime') && request.method() === 'PUT') {
+      runtimePuts.push(request.postDataJSON());
+    }
+  });
+  const runtimeAPI = '**/_desktop/api/core/admin/runtime';
+  let failRuntimeReadback = false;
+  await runtimeNav.click();
+  await settings.getByText('Runtime details', {exact: true}).click();
+  await settings.getByRole('button', {name: 'Edit runtime', exact: true}).click();
+  await page.route(runtimeAPI, async route => {
+    if (route.request().method() === 'PUT') {
+      const response = await route.fetch();
+      assert.equal(response.status(), 200);
+      return route.abort('failed');
+    }
+    if (failRuntimeReadback) return route.abort('failed');
+    return route.continue();
+  });
+  await settings.getByRole('button', {name: 'Save runtime', exact: true}).click();
+  await readRuntime.waitFor();
+  await modelLibrary.click();
+  await addedModel.click();
+  const setModelDefault = settings.getByRole('button', {name: 'Set as default model', exact: true});
+  const goToRuntimeReadback = settings.getByRole('link', {name: 'Read current runtime', exact: true});
+  await goToRuntimeReadback.waitFor();
+  assert.equal(await setModelDefault.isDisabled(), true);
+
+  await goToRuntimeReadback.click();
+  await readRuntime.waitFor();
+  failRuntimeReadback = true;
+  const failedRead = page.waitForEvent('requestfailed', request =>
+    request.method() === 'GET' && request.url().endsWith('/admin/runtime'));
+  await readRuntime.click();
+  await failedRead;
+  const retryRuntime = settings.locator('.owned-feedback.unknown [data-action="readback"]');
+  await retryRuntime.waitFor();
+  await page.waitForFunction(() => !document.querySelector('.owned-feedback.unknown [data-action="readback"]')?.disabled);
+  await modelLibrary.click();
+  await addedModel.click();
+  await goToRuntimeReadback.waitFor();
+  assert.equal(await setModelDefault.isDisabled(), true);
+  assert.deepEqual(modelPatches, []);
+  failRuntimeReadback = false;
+
+  await goToRuntimeReadback.click();
+  await retryRuntime.click();
+  await retryRuntime.waitFor({state: 'hidden'});
+  await modelLibrary.click();
+  await addedModel.click();
+  await setModelDefault.waitFor();
+  assert.equal(await setModelDefault.isEnabled(), true);
+  assert.deepEqual(runtimePuts, [{modelRef: initialModel.modelRef}]);
+  assert.deepEqual(modelPatches, []);
+  await page.unroute(runtimeAPI);
+  runtimePuts.length = 0;
+
+  await runtimeNav.click();
+  await settings.getByRole('button', { name: 'Change default model', exact: true }).click();
+  await settings.locator('#modelRef').selectOption(secondModel.modelRef);
+  await settings.getByRole('button', { name: 'Set as default model', exact: true }).click();
+  await waitForModel(secondModel.name);
+  await settings.locator('.notice-host').getByText('Default model saved for new Work.', {exact: true}).waitFor();
+  await page.waitForFunction(() => ['edit-default-model', 'verify-runtime', 'refresh'].every(action => {
+    const control = document.querySelector('#core-settings-dialog [data-action="' + action + '"]');
+    const rect = control?.getBoundingClientRect();
+    return rect && control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  }));
+  await page.setViewportSize({width: 360, height: 720});
+  await settings.locator('.notice-host').getByText('Default model saved for new Work.', {exact: true}).waitFor();
+  await page.waitForFunction(() => {
+    const notices = document.querySelector('#core-settings-dialog > .notice-host[data-modal-region]');
+    if (!notices || parseFloat(getComputedStyle(notices).maxHeight) > innerHeight * .28 + 1) return false;
+    const links = [...document.querySelectorAll('#core-settings-dialog .core-settings-nav a')];
+    return links.length === 4 && links.every(link => {
+      const rect = link.getBoundingClientRect();
+      return link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    });
+  });
+  await page.setViewportSize({width: 1200, height: 780});
+  assert.deepEqual(modelPatches, [{modelRef: secondModel.modelRef}]);
+  assert.equal(runtimePuts.length, 0);
+  assert.equal((await apiRead('runtime')).agentImage, initialRuntime.agentImage);
+  assert.equal((await apiRead('runtime')).modelRef, secondModel.modelRef);
+  await defaultsNav.click();
+  await waitForModel(secondModel.name);
+  await modelLibrary.click();
+  await addedModel.locator('xpath=ancestor::div[contains(@class,"catalog-row")]').getByText('Default model for new Work', {exact: true}).waitFor();
+  await settings.getByRole('link', {name: initialModel.name, exact: true}).click();
+
+  await page.route('**/_desktop/api/core/admin/default-work', async route => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    const response = await route.fetch();
+    assert.equal(response.status(), 200);
+    await route.abort('failed');
+  });
+  await settings.getByRole('button', { name: 'Set as default model', exact: true }).click();
+  const readDefault = settings.getByRole('button', {name: 'Check saved default model', exact: true});
+  await readDefault.waitFor();
+  assert.equal(await settings.getByRole('button', {name: 'Set as default model', exact: true}).isDisabled(), true);
+  await readDefault.click();
+  await readDefault.waitFor({state: 'hidden'});
+  await settings.locator('.settings-model-badges').getByText('Default model for new Work', {exact: true}).waitFor();
+  await page.unroute('**/_desktop/api/core/admin/default-work');
+  assert.deepEqual(modelPatches, [{modelRef: secondModel.modelRef}, {modelRef: initialModel.modelRef}]);
+
+  await runtimeNav.click();
+  await settings.getByText('Runtime details', {exact: true}).click();
+  await settings.getByRole('button', {name: 'Edit runtime', exact: true}).click();
+  assert.match(await settings.locator('#runtime-form').innerText(), /uses this release’s Agent image/);
+  await settings.getByRole('button', {name: 'Save runtime', exact: true}).click();
+  await page.waitForFunction(() => !document.querySelector('#runtime-form'));
+  assert.deepEqual(runtimePuts, [{modelRef: initialModel.modelRef}]);
+  assert.equal((await apiRead('runtime')).agentImage, (await apiRead('runtime-defaults')).agentImage);
+
+  await libraryNav.click();
+  const selectFromLibrary = settings.getByRole('button', {name: 'Select in New Work defaults', exact: true});
+  const skillName = 'private-entry-skill';
+  const defaultSkill = settings.locator('[data-default-skill="private-entry-skill"]');
+  await selectFromLibrary.click();
+  await defaultSkill.waitFor();
+  assert.equal(await defaultSkill.evaluate(input => document.activeElement === input), true);
+  assert.equal(await defaultSkill.isChecked(), false);
+  assert.equal(modelPatches.length, 2);
+  await defaultSkill.check();
+
+  await settings.getByRole('button', {name: 'Go to Library to add', exact: true}).click();
+  const returnToSkills = settings.getByRole('button', {name: 'Return to Skills selection', exact: true});
+  await returnToSkills.waitFor();
+  await settings.locator('[data-action=close-settings]').click();
+  const journeyDiscardDetail = 'Closing Settings will discard the New Work defaults draft.';
+  await discard.getByText(journeyDiscardDetail, {exact: true}).waitFor();
+  await discard.locator('[data-discard-choice=cancel]').click();
+  await returnToSkills.waitFor();
+
+  await page.evaluate(() => {
+    const current = location.href;
+    const state = history.state;
+    history.replaceState(null, '', '/#/works');
+    history.pushState(state, '', current);
+  });
+  await page.goBack();
+  await discard.getByText(journeyDiscardDetail, {exact: true}).waitFor();
+  await discard.locator('[data-discard-choice=cancel]').click();
+
+  await editor.fill('Unsaved library file and default draft');
+  await page.keyboard.press('Escape');
+  const closeBoth = page.locator('.unsaved-dialog');
+  await closeBoth.getByText(journeyDiscardDetail, {exact: true}).waitFor();
+  await closeBoth.getByRole('button', {name: 'Continue editing', exact: true}).click();
+  assert.equal(await editor.inputValue(), 'Unsaved library file and default draft');
+  await returnToSkills.waitFor();
+  await settings.locator('[data-action=close-settings]').click();
+  await closeBoth.locator('[data-action=discard-transition]').click();
+  await settings.waitFor({state: 'hidden'});
+  await page.evaluate(() => { location.hash = '#/core/defaults'; });
+  await settings.getByRole('button', {name: 'Edit Skills', exact: true}).click();
+  assert.equal(await defaultSkill.isChecked(), false);
+  assert.deepEqual(modelPatches, [{modelRef: secondModel.modelRef}, {modelRef: initialModel.modelRef}]);
+
+  await defaultSkill.check();
+  await settings.getByRole('button', {name: 'Go to Library to add', exact: true}).click();
+  await returnToSkills.waitFor();
+  assert.equal(await editor.inputValue(), updated);
+  await editor.fill('Unsaved library draft');
+  await returnToSkills.click();
+  await page.locator('.unsaved-dialog [data-action=cancel-transition]').last().click();
+  assert.equal(await editor.inputValue(), 'Unsaved library draft');
+  await returnToSkills.click();
+  await page.locator('.unsaved-dialog [data-action=discard-transition]').click();
+  await defaultSkill.waitFor();
+  assert.equal(await defaultSkill.isChecked(), true);
+
+  await settings.getByRole('button', {name: 'Edit instructions', exact: true}).click();
+  const instructions = 'Settings smoke fixture instructions.';
+  await settings.locator('#agents-file').setInputFiles({
+    name: 'AGENTS.md', mimeType: 'text/markdown', buffer: Buffer.from(instructions),
+  });
+  await page.waitForFunction(value => document.querySelector('#agentsMd')?.value === value, instructions);
+  assert.match(await settings.locator('#dirty-label').innerText(), /Skills: added private-entry-skill.*AGENTS.md changed/);
+  await libraryNav.click();
+  await discard.locator('[data-discard-choice=cancel]').click();
+  assert.equal(await settings.locator('#agentsMd').inputValue(), instructions);
+  assert.equal(modelPatches.length, 2);
+  const saveDefaults = settings.getByRole('button', {name: 'Save defaults', exact: true});
+  await saveDefaults.click();
+  await settings.locator('#dirty-label').filter({hasText: 'No unsaved changes'}).waitFor();
+  assert.deepEqual(modelPatches[2], {skills: [skillName], agentsMd: instructions});
+  const savedDefaults = await apiRead('default-work');
+  assert.deepEqual(savedDefaults.configuration.skills, [skillName]);
+  assert.equal(savedDefaults.configuration.agentsMd, instructions);
+
+  await libraryNav.click();
+  await settings.locator('.settings-library-default').getByText('Used for new Work', {exact: true}).waitFor();
+  assert.equal(await selectFromLibrary.count(), 0);
+  await defaultsNav.click();
+  await settings.getByRole('button', {name: 'Edit Skills', exact: true}).click();
+  await settings.getByRole('button', {name: 'Clear all', exact: true}).click();
+  await saveDefaults.click();
+  await settings.locator('#dirty-label').filter({hasText: 'No unsaved changes'}).waitFor();
+  assert.deepEqual(modelPatches[3], {skills: []});
+
+  await libraryNav.click();
+  await selectFromLibrary.waitFor();
+  await page.route('**/_desktop/api/core/admin/skills', async route => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    const skill = json.skills.find(skill => skill.name === skillName);
+    skill.enabled = false;
+    await route.fulfill({response, json});
+  });
+  await selectFromLibrary.click();
+  const unavailable = settings.locator('[data-default-target-unavailable]');
+  await unavailable.waitFor();
+  assert.match(await unavailable.innerText(), /private-entry-skill.*[Dd]isabled/);
+  assert.equal(await unavailable.evaluate(element => document.activeElement === element), true);
+  assert.equal(modelPatches.length, 4);
+  await page.unroute('**/_desktop/api/core/admin/skills');
+
   const modelId = await page.evaluate(async () => {
     const response = await fetch('/_desktop/api/core/admin/models');
     return (await response.json()).models[0].id;
@@ -278,7 +549,7 @@ try {
   await settings.locator('[data-model-form]').waitFor();
   assert.equal(await settings.locator('#model-key').inputValue(), '');
 
-  await settings.getByRole('link', {name: 'Models', exact: true}).click();
+  await settingsNav.getByRole('link', {name: 'Model library', exact: true}).click();
   await settings.locator('[data-model-form]').waitFor({state: 'hidden'});
   const modelHash = '#/core/models/' + encodeURIComponent(modelId);
   await page.evaluate(hash => { location.hash = hash; }, modelHash);
@@ -294,7 +565,7 @@ try {
   assert.equal(await modelName.inputValue(), 'Unsaved settings verification draft');
   assert.equal(await settings.isVisible(), true);
   assert.deepEqual(errors,[]);
-  console.log('Private Core navigation and first-time model setup verified.');
+  console.log('Private Core Settings navigation, model selection, and default configuration verified.');
 
 } catch(e) {
   console.error(errorOutput);
@@ -302,7 +573,7 @@ try {
 }
 finally {
   if(browser)await browser.close();
-  if (child.exitCode === null) {
+  if (child?.exitCode === null) {
     child.kill('SIGTERM');
     await once(child, 'exit');
   }

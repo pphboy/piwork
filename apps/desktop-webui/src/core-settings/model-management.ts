@@ -222,13 +222,15 @@ export class ModelManagement{
    this.notify(event);
   }
  }
- markup(){this.publishNote();
+ markup(defaultRef?: string, defaultActionDisabled = false){this.publishNote();
+ const defaultBadge = (model: ModelConfig) => model.modelRef === defaultRef
+   ? StatusLabel(t('coreSettings.defaultModel'), 'neutral') : '';
  const m=this.model();
- let body=PageHeader(t('models.pageTitle'),t('models.pageDescription'),`<button class="btn secondary" data-model-action="read" ${this.reading||this.saving?'disabled':''} ${this.busy('read')}>${this.pendingText('read',t('models.read'))}</button>${NavLink(t('models.configureRuntime'),'/runtime','btn secondary')}`,this.path!=='/models'?NavLink(t('models.all'),'/models'):'');
+ let body=PageHeader(t('coreSettings.models'),t('models.pageDescription'),`<button class="btn secondary" data-model-action="read" ${this.reading||this.saving?'disabled':''} ${this.busy('read')}>${this.pendingText('read',t('models.read'))}</button>${NavLink(t('models.configureRuntime'),'/runtime','btn secondary')}`,this.path!=='/models'?NavLink(t('models.all'),'/models'):'');
  body+=`<div id="model-pending-note" role="status">${this.pendingAction&&Date.now()-this.pendingStarted>=10000?t('models.pendingNote',{target:this.pendingAction==='read'?t('models.pendingRead'):t('models.pendingWrite'),seconds:Math.floor((Date.now()-this.pendingStarted)/1000)}):''}</div><div id="model-note">${this.note&&this.noteError?`<div class="owned-feedback warning" role="status">${esc(messageText(this.note))}</div>`:''}</div>`;
- if(this.path==='/models')return body+Section(t('models.sectionModels'),t('models.sectionModelsDescription'),`<div class="section-body">${this.models.length?this.models.map(m=>`<div class="catalog-row"><div><a href="/models/${part(m.id)}" data-nav><strong>${esc(m.name)}</strong></a><p>${esc(m.api==='openai-responses'?'OpenAI Responses':'Anthropic Messages')} · <code>${esc(m.model)}</code> · <small>${esc(m.id.slice(-8))}</small></p><p>${m.credentialAvailable?t('models.keyAvailable'):t('models.keyUnavailable')}</p></div>${StatusLabel(m.enabled?t('models.enabled'):t('models.disabled'),m.enabled?'success':'neutral')}</div>`).join(''):`<p>${t('models.empty')}</p>`}</div>`)+Section(t('models.addSection'),t('models.addDescription'),`<div class="section-body">${this.form()}<div id="model-test-result">${this.testMarkup()}</div></div>`);
+ if(this.path==='/models')return body+Section(t('models.sectionModels'),t('models.sectionModelsDescription'),`<div class="section-body">${this.models.length?this.models.map(m=>`<div class="catalog-row"><div><a href="/models/${part(m.id)}" data-nav><strong>${esc(m.name)}</strong></a><p>${esc(m.api==='openai-responses'?'OpenAI Responses':'Anthropic Messages')} · <code>${esc(m.model)}</code> · <small>${esc(m.id.slice(-8))}</small></p><p>${m.credentialAvailable?t('models.keyAvailable'):t('models.keyUnavailable')}</p></div><div class="settings-model-badges">${StatusLabel(m.enabled?t('models.enabled'):t('models.disabled'),m.enabled?'success':'neutral')}${defaultBadge(m)}</div></div>`).join(''):`<p>${t('models.empty')}</p>`}</div>`)+Section(t('models.addSection'),t('models.addDescription'),`<div class="section-body">${this.form()}<div id="model-test-result">${this.testMarkup()}</div></div>`);
  if(!m)return body+Feedback(t('models.unavailable'),'warning');
- return body+Section(m.name,m.api==='openai-responses'?'OpenAI Responses':'Anthropic Messages',`<div class="section-body"><p>${StatusLabel(m.enabled?t('models.enabled'):t('models.disabled'),m.enabled?'success':'neutral')}</p>${this.form(m)}<div id="model-test-result">${this.testMarkup()}</div><div class="form-actions"><button class="btn secondary" data-model-action="${m.enabled?'disable':'enable'}" data-id="${esc(m.id)}" ${this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy(m.enabled?'disable':'enable')}>${this.pendingText(m.enabled?'disable':'enable',m.enabled?t('models.disableModel'):t('models.enableModel'))}</button><button class="btn danger" data-model-action="delete" data-id="${esc(m.id)}" ${this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy('delete')}>${this.pendingText('delete',t('models.deleteModel'))}</button><button class="btn secondary" data-model-action="default" data-id="${esc(m.id)}" ${!m.enabled||!m.credentialAvailable||this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy('default')}>${this.pendingText('default',t('models.useForFuture'))}</button></div><p class="help">${t('models.helpExisting')}</p></div>`);
+ return body+Section(m.name,m.api==='openai-responses'?'OpenAI Responses':'Anthropic Messages',`<div class="section-body"><p class="settings-model-badges">${StatusLabel(m.enabled?t('models.enabled'):t('models.disabled'),m.enabled?'success':'neutral')}${defaultBadge(m)}</p>${this.form(m)}<div id="model-test-result">${this.testMarkup()}</div><div class="form-actions"><button class="btn secondary" data-model-action="${m.enabled?'disable':'enable'}" data-id="${esc(m.id)}" ${this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy(m.enabled?'disable':'enable')}>${this.pendingText(m.enabled?'disable':'enable',m.enabled?t('models.disableModel'):t('models.enableModel'))}</button><button class="btn danger" data-model-action="delete" data-id="${esc(m.id)}" ${this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy('delete')}>${this.pendingText('delete',t('models.deleteModel'))}</button><button class="btn secondary" data-action="choose-default-model" data-model-ref="${esc(m.modelRef)}" ${defaultActionDisabled||!defaultRef||m.modelRef===defaultRef||!m.enabled||!m.credentialAvailable||this.saving||this.reading||this.uncertain?'disabled':''}>${t('coreSettings.setDefaultModel')}</button></div><p class="help">${t('models.helpExisting')}</p></div>`);
  }
  private async save(){if(this.saving||this.reading||this.uncertain)return;
  this.capture();
@@ -311,18 +313,17 @@ export class ModelManagement{
  if(this.saving||this.reading||this.uncertain)return;
  const m=this.models.find(m=>m.id===id);
  if(!m)return;
- if(action!=='default'&&!confirm(action==='delete'?t('models.confirm.delete',{name:m.name}):action==='disable'?t('models.confirm.disable',{name:m.name}):t('models.confirm.enable',{name:m.name})))return;
+ if(!confirm(action==='delete'?t('models.confirm.delete',{name:m.name}):action==='disable'?t('models.confirm.disable',{name:m.name}):t('models.confirm.enable',{name:m.name})))return;
  const path=this.path,epoch=this.port.identityEpoch,view=this.view;
  let committed=false;
  this.saving=true;
  this.beginPending(action);
  this.render();
- try{if(action==='default')await this.port.chooseForFutureWork(m.modelRef);
- else if(action==='delete')await this.port.remove(m.id);
+ try{if(action==='delete')await this.port.remove(m.id);
  else await this.port.setEnabled(m.id,action==='enable');
  committed=true;
  if(!this.sameView(path,epoch,view))return;
- this.note=new LocalizedMessage(action==='default'?'models.defaultSaved':'models.stateSaved');
+ this.note=new LocalizedMessage('models.stateSaved');
  this.noteError=false;
  this.render();
  await this.load(path,true);}catch(e){if(this.sessionError(e,epoch))return;

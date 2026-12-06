@@ -254,6 +254,10 @@ export class ConsoleAdapter {
     this.store.defaults = defaultsView(await this.request("admin/default-work"));
     return this.store.defaults;
   }
+  async saveDefaultModel(modelRef: string) {
+    this.store.defaults = defaultsView(await this.request("admin/default-work", "PATCH", { modelRef }));
+    return this.store.defaults;
+  }
   async saveDefaults(patch: Partial<Pick<Defaults, "agentImage" | "skills" | "packages" | "agentsMd">>) {
     const { agentImage, ...other } = patch;
     this.store.defaults = defaultsView(await this.request("admin/default-work", "PATCH", { ...other, ...(agentImage !== undefined ? { baseImage: agentImage } : {}) }));

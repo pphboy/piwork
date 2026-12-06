@@ -5690,8 +5690,8 @@ html:has(.settings-task-dialog:modal) {
 }
 
 #core-settings-dialog {
-  width: min(980px, calc(100% - 36px));
-  height: min(650px, calc(100dvh - 40px));
+  width: min(1060px, calc(100% - 36px));
+  height: min(680px, calc(100dvh - 40px));
   max-width: none;
   max-height: calc(100dvh - 40px);
   margin: auto;
@@ -5720,7 +5720,7 @@ html:has(.settings-task-dialog:modal) {
 }
 #core-settings-dialog .core-settings-layout {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: 190px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -5757,14 +5757,81 @@ html:has(.settings-task-dialog:modal) {
   min-width: 0;
   min-height: 0;
   margin: 0;
-  padding: 18px 22px 24px;
+  padding: 24px 30px;
   overflow: auto;
   overscroll-behavior: contain;
 }
 #core-settings-dialog .settings-pending .btn {
   margin-left: 8px;
 }
+#core-settings-dialog .core-setting-rows {
+  border-top: 1px solid var(--border);
+}
+#core-settings-dialog .core-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-height: 64px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+#core-settings-dialog .core-setting-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#core-settings-dialog .core-setting-row h2 {
+  margin: 0 0 3px;
+  font-size: 14px;
+}
+#core-settings-dialog .core-setting-row p {
+  margin: 0;
+}
+#core-settings-dialog .core-setting-editor {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+#core-settings-dialog .core-setting-editor > .btn {
+  justify-self: start;
+}
+#core-settings-dialog .settings-runtime-details {
+  margin-top: 16px;
+}
+#core-settings-dialog .settings-runtime-details > summary {
+  width: fit-content;
+  margin-bottom: 10px;
+  color: var(--muted);
+  cursor: pointer;
+}
+#core-settings-dialog .settings-runtime-details > .summary-list {
+  margin-bottom: 12px;
+}
+#core-settings-dialog .settings-default-commit strong {
+  overflow-wrap: anywhere;
+}
+#core-settings-dialog .settings-library-journey .btn {
+  margin-top: 8px;
+}
+#core-settings-dialog .settings-model-badges,
+#core-settings-dialog .settings-library-default {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+#core-settings-dialog .settings-library-default {
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+#core-settings-dialog .editor-pane .settings-library-default {
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--border);
+}
 @media (max-width: 760px) {
+  #core-settings-dialog > .notice-host[data-modal-region] {
+    max-height: min(var(--notice-modal-max-height), 28vh);
+  }
   #core-settings-dialog {
     width: calc(100% - 16px);
     height: calc(100dvh - 16px);
@@ -5783,7 +5850,14 @@ html:has(.settings-task-dialog:modal) {
     border-bottom: 1px solid var(--border);
   }
   #core-settings-dialog .core-settings-nav a {
-    padding: 7px 9px;
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    padding: 7px 4px;
+    font-size: 13px;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
   }
   #core-settings-dialog .core-settings-nav a svg {
     display: none;

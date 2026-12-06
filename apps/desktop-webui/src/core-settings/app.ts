@@ -11,6 +11,7 @@ import { startupShell } from './startup-shell.js';
 import { mountQuickSetup, type QuickSetup } from './quick-setup.js';
 import { randomUUID } from './browser-crypto.js';
 import { packagePhaseView, packageSteps } from './package-phase.js';
+import { modelPort } from './model-port.js';
 import { ModelManagement, type ModelTestDialog } from './model-management.js';
 import { ActionState, renderActionStates, type ActionIntent, type ActionRecord } from './action-state.js';
 import { SkillEditor, type SkillFileEntry, type SkillSaveOutcome } from './skill-editor.js';
@@ -88,8 +89,19 @@ function syncNotices() {
   const modal = [...scope.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1) ?? (surface?.open ? surface : null);
   const parent = modal || scope;
   if (noticeHost!.element.parentElement !== parent) parent.append(noticeHost!.element);
+  let headerBoundary = modal?.querySelector<HTMLElement>('.dialog-heading') ?? null;
+  if (modal && modal === surface) {
+    const nav = modal.querySelector<HTMLElement>('.core-settings-nav');
+    const runtime = modal.querySelector<HTMLElement>('.settings-runtime-primary');
+    if (nav && getComputedStyle(nav).flexDirection === 'row') headerBoundary = nav;
+    else if (runtime && !runtime.querySelector('#runtime-form')) headerBoundary = runtime;
+    else {
+      headerBoundary = modal.querySelector<HTMLElement>('main .owned-feedback.unknown')
+        ?? modal.querySelector<HTMLElement>('.page-header, .library-toolbar') ?? headerBoundary;
+    }
+  }
   noticeHost!.setModalRegion(modal ? { container: modal,
-    header: modal.querySelector<HTMLElement>('.dialog-heading'), footer: modal.querySelector<HTMLElement>('.dialog-footer') } : null);
+    header: headerBoundary, footer: modal.querySelector<HTMLElement>('.dialog-footer') } : null);
   const header = scope.querySelector<HTMLElement>('.topbar');
   noticeHost!.setPageRegion(header ? { header } : null);
   noticeHost!.render();
@@ -214,17 +226,18 @@ let dialog: HTMLDialogElement | null = null,
   packageSourceDraft = "",
   intentLocked = false,
   rateUntil = 0;
-type DefaultSection = "agentImage" | "skills" | "packages" | "agentsMd";
+const defaultFields = ['skills', 'packages', 'agentsMd'] as const;
+type DefaultSection = (typeof defaultFields)[number];
 let defaultConflicts: DefaultSection[] = [];
 let setupJourney: {
   draft: Defaults;
   baseline: Defaults;
   section: DefaultSection;
 } | null = null;
+let defaultTarget: { kind: 'skills' | 'packages'; name: string } | null = null;
 let productInfo:Record<string,any>|null=null;
-let runtimeEditing = false,
+let runtimeEditing: "full" | "default" | null = null,
   defaultEditSection: DefaultSection | null = null,
-  defaultLastSaved = false,
   overviewDataConfirmed = false,
   rememberedOperation: Operation | null = null,
   referenceReturn: {
@@ -239,6 +252,7 @@ let pendingNavigation: (() => void) | null = null,
 let preflightPending = false, selectionVersion = 0;
 const actions = new ActionState(() => renderConsoleActions());
 const modelManagement = new ModelManagement(()=>{if(path==='/models'||path.startsWith('/models/'))renderPage();},value=>{dirty=value;},(error,identity)=>isCurrentSessionError(error,identity),openModelTestDialog,publishNotice,undefined,owner=>notices.resolve(owner),scope);
+let defaultModelReadFailed = false;
 let modelCatalogError='';
 const pageReadState = new PageReadState();
 let shellView = '', preparation: Record<string, any> | null = null;
@@ -266,11 +280,12 @@ let mobileDetail = false;
 let discardDialog: HTMLDialogElement | null = null;
 let libraryMenu: { kind: "skills" | "packages"; name: string; trigger: HTMLElement } | null = null;
 let transitionDialog: HTMLDialogElement | null = null;
-let pendingTransition: (() => void) | null = null;
-const manualLabelKeys: Record<string, string> = { 'save-defaults': 'intent.savingDefaults', refresh: 'intent.readingPage', 'verify-runtime': 'intent.verifyingRuntime', 'refresh-status': 'intent.checkingStatus', 'refresh-operation': 'intent.checkingOperation', 'resume-observation': 'intent.resumingObservation', readback: 'intent.readingConfiguration', 'sign-out': 'intent.signingOut', 'retry-connection': 'intent.checkingConnection' };
+let pendingTransition: { next: () => void; discardDefaultDraft: boolean } | null = null;
+const manualLabelKeys: Record<string, string> = { 'save-defaults': 'intent.savingDefaults', refresh: 'intent.readingPage', 'verify-runtime': 'intent.verifyingRuntime', 'refresh-status': 'intent.checkingStatus', 'refresh-operation': 'intent.checkingOperation', 'resume-observation': 'intent.resumingObservation', readback: 'intent.readingConfiguration', 'read-default-model': 'intent.readingConfiguration', 'sign-out': 'intent.signingOut', 'retry-connection': 'intent.checkingConnection' };
 function consoleIntent(button: HTMLElement): ActionIntent | undefined {
   if (button.closest('#quick-setup')) return;
   const name = button.dataset.action || '', label = manualLabelKeys[name] ? t(manualLabelKeys[name]) : undefined;
+  if (name === 'choose-default-model') return defaultModelIntent(button.dataset.modelRef || '', '[data-action="choose-default-model"]');
   if (!label) return;
   if (name === 'save-defaults') return { key: 'save-defaults', kind: 'configuration', resource: 'defaults', label, target: t('term.defaultWork'), anchor: '[data-action="save-defaults"]', view: path };
   return { key: name === 'sign-out' ? `manual:${path}:${name}` : `read:${path}`, kind: name === 'sign-out' ? 'identity' : 'read', label, target: path.startsWith('/operations/') ? routeId() : name === 'sign-out' ? adapter.account : path === '/runtime' ? t('term.runtime') : path === '/default-work' ? t('term.defaultWork') : t('term.core'), anchor: `[data-action="${name}"]`, view: path };
@@ -421,10 +436,10 @@ function shell(body: string) {
   const navigationOpen = preserve && !!app.querySelector('.nav')?.classList.contains('open');
   if (!preserve) closeAccountMenu();
   const nav: [string, string, boolean, string][] = [
-    [t('term.runtime'), '/runtime', ['/', '/runtime', '/setup'].includes(path), 'admin-overview'],
-    [t('shell.navModelsShort'), '/models', path === '/models' || path.startsWith('/models/'), 'admin-models'],
+    [t(surface ? 'coreSettings.runtime' : 'term.runtime'), '/runtime', ['/', '/runtime', '/setup'].includes(path), 'admin-overview'],
+    [t(surface ? 'coreSettings.models' : 'shell.navModelsShort'), '/models', path === '/models' || path.startsWith('/models/'), 'admin-models'],
     [t('workSetup.libraryTab'), '/skills', /^\/(skills|packages|operations)(\/|$)/.test(path), 'grid'],
-    [t('workSetup.defaultsTab'), '/default-work', path === '/default-work', 'admin-setup'],
+    [t(surface ? 'coreSettings.defaults' : 'workSetup.defaultsTab'), '/default-work', path === '/default-work', 'admin-setup'],
   ];
   const navigation = nav.map(([name, url, active, glyph]) =>
     `<a href="${url}" data-nav class="${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''}>${icon(glyph, 18)}<span>${name}</span></a>`
@@ -597,6 +612,12 @@ function renderQuickSetup() {
     },
   });
 }
+function hasDefaultDraftInLibrary() {
+  const journey = setupJourney;
+  return journey !== null && defaultFields.some(field =>
+    JSON.stringify(journey.draft[field]) !== JSON.stringify(journey.baseline[field]));
+}
+
 function leaveForWorkbench(href = '/#/works') {
   const leave = () => {
     dirty = false;
@@ -611,8 +632,10 @@ function leaveForWorkbench(href = '/#/works') {
     }
   };
   if (settingsWritePending()) return;
+  const discardDefaultDraft = hasDefaultDraftInLibrary();
   if (quickSetup) quickSetup.requestLeave(leave);
-  else if (skillEditor.dirty || skillEditor.unknown) requestSkillLeave(leave);
+  else if (skillEditor.dirty || skillEditor.unknown) requestSkillLeave(leave, discardDefaultDraft);
+  else if (discardDefaultDraft) confirmDiscard(leave, t('journey.discardOnClose'));
   else if (dirty || dialogDirty) confirmDiscard(leave);
   else leave();
 }
@@ -659,6 +682,7 @@ scope.addEventListener('pointerup', event => {
 scope.addEventListener('pointercancel', () => { accountPointerOutside = false; });
 window.addEventListener('resize', () => {
   if (scope.querySelector<HTMLElement>('#account-dropdown')?.hidden === false) closeAccountMenu(true);
+  if (surface?.open) syncNotices();
 });
 scope.addEventListener('keydown', event => {
   const target = event.target as HTMLElement, menu = scope.querySelector<HTMLElement>('#account-dropdown');
@@ -798,7 +822,7 @@ function setSettingsRoute(next: string, search = '', fromHistory = false) {
   pageURL = currentURL();
 }
 
-function navigate(next: string, force = false, fromHistory = false) {
+function navigate(next: string, force = false, fromHistory = false, focusDefault?: { kind: 'skills' | 'packages'; name: string }) {
   if (settingsWritePending() && !force) return;
   const url = new URL(next, location.origin);
   const destination = settingsLocation(url) ?? url;
@@ -823,6 +847,7 @@ function navigate(next: string, force = false, fromHistory = false) {
     packageIntent = null;
     intentLocked = false;
     closeDialog(true);
+    defaultTarget = focusDefault ?? null;
     setSettingsRoute(next, destination.search, fromHistory);
     if (surface ? path === '/setup' : path !== '/setup') {
       dirty = false;
@@ -883,13 +908,13 @@ function closeDiscardDialog() {
   discardDialog = null;
 }
 
-function confirmDiscard(action: () => void) {
+function confirmDiscard(action: () => void, detail = t('discard.detail')) {
   if (discardDialog || transitionDialog) return;
   const origin = document.activeElement as HTMLElement;
   const confirm = document.createElement("dialog");
   discardDialog = confirm;
   confirm.setAttribute("aria-labelledby", "discard-title");
-  confirm.innerHTML = `<div class="dialog-heading"><div><h2 id="discard-title">${t('discard.title')}</h2><p>${t('discard.detail')}</p></div></div><div class="dialog-body"><p class="muted">${t('discard.note')}</p></div><div class="dialog-footer"><button type="button" class="btn secondary" data-discard-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn danger" data-discard-choice="discard">${t('discard.discard')}</button></div>`;
+  confirm.innerHTML = `<div class="dialog-heading"><div><h2 id="discard-title">${t('discard.title')}</h2><p>${esc(detail)}</p></div></div><div class="dialog-body"><p class="muted">${t('discard.note')}</p></div><div class="dialog-footer"><button type="button" class="btn secondary" data-discard-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn danger" data-discard-choice="discard">${t('discard.discard')}</button></div>`;
   scope.append(confirm);
   const cancel = () => {
     closeDiscardDialog();
@@ -922,7 +947,8 @@ function followSettingsHistory() {
   closeAccountMenu();
   const target = currentSettings();
   const confirming = !!discardDialog || !!transitionDialog;
-  const protect = confirming || dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown || settingsWritePending();
+  const protect = confirming || dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown ||
+    (!target && hasDefaultDraftInLibrary()) || settingsWritePending();
   if (protect) history.pushState({ path }, '', pageURL);
   if (confirming || settingsWritePending()) return;
   if (!target) {
@@ -1001,6 +1027,15 @@ async function readPage(preserve: boolean, ticket: number) {
   const existingRead = [...actions.records.values()].find(record => record.pending && record.kind === 'read' && record.view === path);
   const record = existingRead || actions.begin({key:`read:${path}`,kind:'read',label:t('intent.readingPage'),target:moduleTitle(path, t('term.core')),anchor:'#page-read-status',view:path});
   renderConsoleActions();
+  const readDefaultModel = async () => {
+    try {
+      defaults = await read(adapter.defaults());
+      defaultModelReadFailed = false;
+    } catch (error) {
+      if (error instanceof ConsoleViewChanged || isSessionError(error)) throw error;
+      defaultModelReadFailed = true;
+    }
+  };
   try {
     if (path === "/") {
       try {
@@ -1022,10 +1057,14 @@ async function readPage(preserve: boolean, ticket: number) {
         overviewDataConfirmed = true;
       }
     } else if (path === "/about") productInfo=await read(adapter.about());
-    else if (path==='/models'||path.startsWith('/models/')) await read(modelManagement.load(path,preserve));
+    else if (path === '/models' || path.startsWith('/models/')) {
+      await read(modelManagement.load(path, preserve));
+      await readDefaultModel();
+    }
     else if (path === "/runtime") {
       const needsReadback = readbackRequired;
       runtime = await read(adapter.runtime());
+      await readDefaultModel();
       releaseAgentImage='';
       runtimeDefaultsError='';
       try{releaseAgentImage=await read(adapter.runtimeDefaults());}catch(error){
@@ -1040,8 +1079,7 @@ async function readPage(preserve: boolean, ticket: number) {
         modelCatalogError=err(error);
       }
       if (!preserve) {
-        runtimeEditing = !runtime || needsReadback;
-        if (needsReadback) showConfigurationReadback('recovery.readRuntime');
+        runtimeEditing = !runtime || needsReadback ? 'full' : null;
       }
       try {
         health = await read(adapter.health());
@@ -1057,7 +1095,7 @@ async function readPage(preserve: boolean, ticket: number) {
             provider: runtime.provider,
             modelId: runtime.modelId,
             baseUrl: runtime.baseUrl,
-            modelRef: runtime.modelRef || '',
+            modelRef: confirmedDefaultModel() ?? runtime.modelRef ?? '',
           }
         : { agentImage: releaseAgentImage, provider: "", modelId: "", baseUrl: "",modelRef:"" };
     } else if (path === "/default-work") {
@@ -1067,6 +1105,12 @@ async function readPage(preserve: boolean, ticket: number) {
         adapter.skills(),
         adapter.packages(),
       ]));
+      defaultModelReadFailed = false;
+      try {
+        await read(modelManagement.load('/models', true));
+      } catch (error) {
+        if (error instanceof ConsoleViewChanged || isSessionError(error)) throw error;
+      }
       if (!preserve) {
         if (readbackRequired) {
           dirty = changedDefaults();
@@ -1076,9 +1120,8 @@ async function readPage(preserve: boolean, ticket: number) {
         }
         defaultConflicts = [];
         defaultEditSection = null;
-        defaultLastSaved = false;
       } else if (defaults && defaultDraft && previousDefaults) {
-        for (const key of ['agentImage','skills','packages','agentsMd'] as DefaultSection[]) {
+        for (const key of defaultFields) {
           if (JSON.stringify(defaultDraft[key]) === JSON.stringify(previousDefaults[key])) Object.assign(defaultDraft, {[key]:structuredClone(defaults[key])});
           else if (JSON.stringify(defaults[key]) !== JSON.stringify(previousDefaults[key]) && JSON.stringify(defaults[key]) !== JSON.stringify(defaultDraft[key]) && !defaultConflicts.includes(key)) defaultConflicts.push(key);
         }
@@ -1086,12 +1129,7 @@ async function readPage(preserve: boolean, ticket: number) {
       } else if (!dirty) defaultDraft = defaults ? structuredClone(defaults) : null;
       if (setupJourney && defaults && defaultDraft) {
         const kept = setupJourney;
-        for (const key of [
-          "agentImage",
-          "skills",
-          "packages",
-          "agentsMd",
-        ] as DefaultSection[]) {
+        for (const key of defaultFields) {
           if (
             JSON.stringify(kept.draft[key]) !==
             JSON.stringify(kept.baseline[key])
@@ -1110,6 +1148,8 @@ async function readPage(preserve: boolean, ticket: number) {
         defaultEditSection = kept.section;
         dirty = changedDefaults();
         setupJourney = null;
+      } else if (defaultTarget) {
+        defaultEditSection = defaultTarget.kind;
       } else if (
         referenceReturn &&
         defaults?.[referenceReturn.kind].includes(referenceReturn.name)
@@ -1171,6 +1211,16 @@ async function readPage(preserve: boolean, ticket: number) {
     }
     if (preserve && !statusError && !readbackRequired && ![...actions.records.values()].some(record => record.view === path && record.blocked)) feedback = '';
     renderPage();
+    if (!preserve && path === '/default-work' && defaultTarget) {
+      const { kind, name } = defaultTarget;
+      const selector = kind === 'skills' ? 'data-default-skill' : 'data-default-package';
+      const picker = scope.querySelector<HTMLElement>(`[data-default-picker="${kind}"]`);
+      const target = picker?.querySelector<HTMLElement>(`[${selector}="${CSS.escape(name)}"]:not(:disabled)`) ??
+        picker?.querySelector<HTMLElement>('[data-default-target-unavailable]') ??
+        scope.querySelector<HTMLElement>('#core-settings-main');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest' });
+    }
     if (path === '/' && statusError) schedulePageRetry(ticket, originalPath, identity);
     if (path.startsWith("/operations/") && operation?.state === "running")
       scheduleOperation();
@@ -1240,7 +1290,9 @@ function renderPage() {
   if (path === "/") body = statusPage();
   else if (path === "/about") body=productInfoPage();
   else if (path === "/runtime") body = runtimePage();
-  else if (path==='/models'||path.startsWith('/models/')) body=modelManagement.markup();
+  else if (path === '/models' || path.startsWith('/models/')) {
+    body = feedback + defaultModelRecovery() + modelManagement.markup(confirmedDefaultModel(), defaultModelBusy());
+  }
   else if (path === "/default-work") body = defaultsPage();
   else if (path === "/skills" || path.startsWith("/skills/")) body = setupJourneyBanner() + capabilityLibrary("skills");
   else if (path === "/packages" || path.startsWith("/packages/")) body = setupJourneyBanner() + capabilityLibrary("packages");
@@ -1252,21 +1304,6 @@ function renderPage() {
   shell(body);
   modelManagement.afterRender();
   renderConsoleActions();
-}
-function taskRail(
-  steps: {
-    title: string;
-    detail: string;
-    state: "complete" | "current" | "upcoming";
-    action?: string;
-  }[],
-  context: string,
-) {
-  return `<aside class="task-rail"><p class="rail-label">${t('rail.thisTask')}</p><ol>${steps.map((s, i) => `<li class="${s.state}"><span class="step-mark">${s.state === "complete" ? icon("check", 13) : i + 1}</span><div>${s.action ? `<button class="rail-link" type="button" data-action="${s.action}">${esc(s.title)}</button>` : `<strong>${esc(s.title)}</strong>`}<p>${esc(s.detail)}</p></div></li>`).join("")}</ol><div class="task-context">${context}</div></aside>`;
-}
-function taskFrame(rail: string, body: string) {
-  if (!rail) return body;
-  return `<div class="task-layout">${rail}<div class="task-content">${body}</div></div>`;
 }
 function taskAction(
   iconName: string,
@@ -1349,67 +1386,123 @@ function statusPage() {
     </section>${retainedTask}
     <div class="task-section-label"><h2>${t('status.manageCore')}</h2><span>${t('status.chooseObject')}</span></div><section class="task-actions overview-choices" aria-label="${t('status.adminTasks')}">${cards}</section><details class="core-diagnostics" id="core-checks"><summary><span>${icon("server", 16)} ${t('status.diagnostics')}</span><span>${StatusLabel(stale ? t('status.unconfirmed') : ready ? t('status.ready') : t('status.notReady'), stale || !ready ? "warning" : "success")}${icon("down", 14)}</span></summary><div class="diagnostics-body"><div class="diagnostic-facts"><div><span>${t('status.coreConnection')}</span><strong>${stale ? t('status.unreachable') : health ? t('status.reachable') : t('status.unknown')}</strong></div><div><span>${t('status.processHealth')}</span><strong>${health ? (stale ? t('status.lastKnownHealthy') : t('status.healthy')) : t('status.unknown')}</strong></div><div><span>${t('status.runtimeReadiness')}</span><strong>${health ? (stale ? t('status.lastKnown') : "") + (health.ready ? t('status.ready') : t('status.notReady')) : t('status.unknown')}</strong></div></div>${stale ? OwnedFeedback(statusError + " " + t('status.staleSuffix'), "warning") : ""}${health ? health.checks.map((c) => `<div class="check-row">${icon(c.state === true ? "check" : "warning", 15)}<span class="check-name">${esc(c.name)}</span><span class="check-note">${esc(c.detail)}</span>${StatusLabel(stale ? t('status.stale') : t(c.state === true ? 'adapter.health.ready' : c.state === false ? 'adapter.health.notReady' : 'adapter.health.unknown'), stale ? "neutral" : c.state === true ? "success" : "warning")}</div>`).join("") : Empty(t('status.noConfirmedChecks'), t('status.noConfirmedChecksDetail'))}<div class="section-footer"><span>${t('status.administratorValue', { account: esc(adapter.account) })}</span><span>${t('status.refreshInterval')}</span></div>${Disclosure(t('status.publicTechnicalFields'), `<pre>${esc(JSON.stringify({ core: "piwork-core", connection: "Console to Core loopback", health: health?.healthy ?? null, ready: health?.ready ?? null, reason: health?.reason ?? null, lastChecked: health?.checkedAt ?? null }, null, 2))}</pre>`)}</div></details>`;
 }
+function confirmedDefaultModel(value: Defaults | null = defaults): string | undefined {
+  const ref = value?.publicConfiguration?.modelRef;
+  return typeof ref === 'string' && ref ? ref : undefined;
+}
+
+function defaultModelBusy() {
+  const record = actions.records.get('change-default-model');
+  return saving || runtimeWriteUnconfirmed() || defaultModelReadFailed || !!record?.blocked || !!record?.pending;
+}
+
+function runtimeWriteUnconfirmed() {
+  return actions.records.get('save-runtime')?.blocked === true;
+}
+
+function defaultModelRecovery() {
+  if (runtimeWriteUnconfirmed()) {
+    const label = t('recovery.readRuntime');
+    const recovery = path === '/runtime'
+      ? Button(label, 'readback')
+      : NavLink(label, '/runtime', 'btn secondary');
+    return OwnedFeedback(t('coreSettings.runtimeSaveUnknown'), 'unknown', recovery);
+  }
+  const blocked = actions.records.get('change-default-model')?.blocked;
+  if (!blocked && !defaultModelReadFailed) return '';
+  return OwnedFeedback(
+    t(blocked ? 'coreSettings.defaultModelUnknown' : 'coreSettings.defaultModelReadFailed'),
+    blocked ? 'unknown' : 'warning',
+    Button(t('coreSettings.readDefaultModel'), 'read-default-model'),
+  );
+}
+
+function defaultModelIntent(modelRef: string, anchor: string): ActionIntent {
+  return {
+    key: 'change-default-model', kind: 'configuration', resource: modelRef,
+    label: t('intent.saving'), target: t('coreSettings.defaultModel'), anchor, view: path,
+  };
+}
+
+function runtimeSubmitDisabled() {
+  return defaultModelBusy() || readbackRequired || (runtimeEditing === 'default'
+    ? !runtimeDraft.modelRef || runtimeDraft.modelRef === confirmedDefaultModel()
+    : !releaseAgentImage);
+}
+
+function runtimeModelForm() {
+  const defaultOnly = runtimeEditing === 'default';
+  const options = modelManagement.models.map(model => {
+    const reason = !model.enabled ? t('runtime.optionDisabled')
+      : !model.credentialAvailable ? t('runtime.optionKeyUnavailable') : '';
+    const description = model.name + ' (' + model.model + ') · ' + model.id.slice(-8) + reason;
+    return `<option ${reason ? 'disabled' : ''} ${model.modelRef === runtimeDraft.modelRef ? 'selected' : ''} value="${esc(model.modelRef)}">${esc(description)}</option>`;
+  }).join('');
+  const missingSelection = runtimeDraft.modelRef && !modelManagement.models.some(model => model.modelRef === runtimeDraft.modelRef)
+    ? `<option selected disabled value="${esc(runtimeDraft.modelRef)}">${t('runtime.savedModelOption')}</option>` : '';
+  const formDisabled = runtimeSubmitDisabled();
+  const label = defaultOnly ? t('coreSettings.setDefaultModel') : t('coreSettings.saveRuntime');
+  return `<form id="runtime-form" class="form-grid">
+    ${!defaultOnly && runtimeDefaultsError ? OwnedFeedback(runtimeDefaultsError, 'warning') : ''}
+    ${Field('modelRef', t('runtime.aiModel'), `<select id="modelRef" name="modelRef" required>
+      <option value="">${t('runtime.chooseModel')}</option>${options}${missingSelection}
+    </select>`, t(defaultOnly ? 'coreSettings.defaultModelHelp' : 'coreSettings.runtimeSaveHelp'))}
+    ${NavLink(t('coreSettings.models'), '/models')}
+    ${modelCatalogError ? OwnedFeedback(t('runtime.modelListFailed', { error: modelCatalogError }), 'warning')
+      : !modelManagement.models.length ? OwnedFeedback(t('runtime.noModels'), 'info') : ''}
+    <div class="form-actions">
+      <button type="submit" class="btn primary" ${formDisabled ? 'disabled' : ''}>${saving ? t('common.saving') : label}</button>
+      ${runtime ? Button(t('runtime.cancelEditing'), 'cancel-runtime-edit', 'secondary', saving ? 'disabled' : '') : ''}
+    </div>
+  </form>`;
+}
+
 function runtimePage() {
-  const ready = !!health?.ready && !statusError;
-  const configured = !!runtime;
-  const model = modelManagement.models.find(model => model.modelRef === runtime?.modelRef);
-  const rail = surface && configured ? '' : configured ? `<aside class="task-rail summary-context"><p class="rail-label">${t('runtime.scopeLabel')}</p><p>${t('runtime.changesFutureOnly')}</p><div class="task-context">${NavLink(t('runtime.manageModels'),'/models')}${NavLink(t('status.shapeWork'),'/default-work')}${hosted ? `<a href="/#/works" data-workbench>${t('status.openWorkbench')}</a>` : NavLink(t('runtime.backOverview'),'/')}</div></aside>` : taskRail(
-    [
-      {
-        title: t('runtime.configure'),
-        detail: configured ? t('runtime.savedDetail') : t('runtime.requiredBeforeWork'),
-        state: runtimeEditing || !configured ? "current" : "complete",
-        action: "edit-runtime",
-      },
-      {
-        title: t('runtime.confirmStep'),
-        detail: ready
-          ? t('runtime.coreReady')
-          : configured
-            ? t('runtime.checkSavedRuntime')
-            : t('runtime.afterSave'),
-        state: ready
-          ? "complete"
-          : configured && !runtimeEditing
-            ? "current"
-            : "upcoming",
-        action: configured && !runtimeEditing ? "verify-runtime" : undefined,
-      },
-    ],
-    `<p class="rail-label">${t('runtime.scope')}</p><p>${t('runtime.changesFutureOnly')}</p><p class="rail-label">${t('runtime.afterSetup')}</p>${NavLink(t('status.shapeWork'), "/default-work")}`,
-  );
-  const summary = runtime
-    ? `<dl class="summary-list"><dt>${t('runtime.aiModel')}</dt><dd>${esc(model?.name || runtime.modelId)}</dd><dt>${t('runtime.protocol')}</dt><dd>${esc(model?.api || runtime.provider)}</dd><dt>${t('runtime.modelId')}</dt><dd><code>${esc(runtime.modelId)}</code></dd><dt>${t('runtime.customBaseUrl')}</dt><dd>${model?.baseUrl || runtime.baseUrl ? `<code>${esc(model?.baseUrl || runtime.baseUrl)}</code>` : t('runtime.providerDefault')}</dd><dt>${t('runtime.credential')}</dt><dd>${StatusLabel(runtime.credentialAvailable ? t('runtime.available') : t('shell.unavailable'), runtime.credentialAvailable ? "success" : "warning")}</dd><dt>${t('runtime.updated')}</dt><dd>${date(runtime.updatedAt)}</dd></dl>`
-    : Empty(
-        t('runtime.noRuntime'),
-        t('runtime.noRuntimeDetail'),
-      );
-  const body = runtimeEditing
-    ? Section(
-        configured ? t('runtime.editTitle') : t('runtime.configure'),
-        t('runtime.configureDetail'),
-        `<div class="section-body"><form id="runtime-form" class="form-grid">${runtimeDefaultsError?OwnedFeedback(runtimeDefaultsError,"warning"):""}${Field("modelRef",t('runtime.aiModel'),`<select id="modelRef" name="modelRef" required><option value="">${t('runtime.chooseModel')}</option>${modelManagement.models.map(m=>`<option ${!m.enabled||!m.credentialAvailable?'disabled':''} value="${esc(m.modelRef)}" ${m.modelRef===runtimeDraft.modelRef?'selected':''}>${esc(m.api+' / '+m.name+' ('+m.model+') · '+m.id.slice(-8)+(!m.enabled?t('runtime.optionDisabled'):!m.credentialAvailable?t('runtime.optionKeyUnavailable'):''))}</option>`).join('')}${runtimeDraft.modelRef&&!modelManagement.models.some(m=>m.modelRef===runtimeDraft.modelRef)?`<option selected disabled value="${esc(runtimeDraft.modelRef)}">${t('runtime.savedModelOption')}</option>`:''}</select>`,t('runtime.modelHelp'))}${NavLink(t('runtime.manageModels'),"/models")}${modelCatalogError?OwnedFeedback(t('runtime.modelListFailed', { error: modelCatalogError }),"warning"):!modelManagement.models.length?OwnedFeedback(t('runtime.noModels'),"info"):''}<div class="form-actions"><button type="submit" class="btn primary" ${saving || readbackRequired || !releaseAgentImage ? "disabled" : ""}>${saving ? t('common.saving') : t('status.saveRuntime')}</button>${Button(t('runtime.cancelEditing'), "cancel-runtime-edit", "secondary")}</div><p class="help form-notice">${t('runtime.saveNote')}</p></form></div>${configured ? Disclosure(t('runtime.compareSaved'), summary) : ""}`,
-      )
-    : Section(
-        t('runtime.configurationTitle'),
-        t('runtime.configurationDetail'),
-        `<div class="section-body">${summary}</div><div class="section-footer"><span>${t('runtime.keyNeverShown')}</span>${Button(t('runtime.editTitle'), "edit-runtime", "secondary")}</div>`,
-      ) +
-      Section(
-        t('runtime.readiness'),
-        t('runtime.readinessDetail'),
-        `<div class="section-body"><div class="readiness-answer"><span class="system-icon ${ready ? "" : "warning"}">${icon(ready ? "check" : "warning", 19)}</span><div><h3>${ready ? t('runtime.readyForWork') : statusError ? t('runtime.readinessUnconfirmed') : t('runtime.savedNotReady')}</h3><p>${esc(statusError || health?.reason || t('runtime.readinessNeeded'))}</p><small>${health ? t('runtime.lastChecked', { time: date(health.checkedAt) }) : t('runtime.notChecked')}</small></div></div></div><div class="section-footer"><span>${t('runtime.existingWorkKeeps')}</span>${Button(t('runtime.verify'), "verify-runtime", "secondary")}</div>`,
-      );
-  return (
-    PageHeader(
-      configured ? t('module.runtime') : t('runtime.configure'),
-      t('runtime.pageDetail'),
-      Button(`${icon("refresh", 15)} ${t('common.refresh')}`, "refresh"),
-      NavLink(t('shell.navOverview'), "/") + " / " + t('module.runtime'),
-    ) +
-    feedback +
-    taskFrame(rail, body + Disclosure(t('runtime.diagnostics'), `<dl class="summary-list"><dt>${t('runtime.modelReference')}</dt><dd><code>${esc(runtime?.modelRef || t('runtime.notConfigured'))}</code></dd><dt>${t('runtime.releaseAgentImage')}</dt><dd><code data-runtime-agent-image>${esc(releaseAgentImage || t('shell.unavailable'))}</code></dd><dt>${t('runtime.savedAgentImage')}</dt><dd><code>${esc(runtime?.agentImage || t('runtime.notConfigured'))}</code></dd></dl><p class="help">${t('runtime.saveExplicitNote')}</p>`))
-  );
+  const modelRef = confirmedDefaultModel();
+  const model = modelManagement.models.find(entry => entry.modelRef === modelRef);
+  const state = statusError || !health ? t('runtime.readinessUnconfirmed')
+    : t(health.ready ? 'runtime.readyForWork' : 'status.notReady');
+  const healthReason = statusError || (health?.reason === 'RECOVERING' ? t('status.preparingDescription') : health?.reason) || '';
+  const diagnostics = Disclosure(t('runtime.diagnostics'), `<dl class="summary-list">
+    <dt>${t('runtime.modelReference')}</dt><dd><code>${esc(modelRef ?? runtime?.modelRef ?? t('runtime.notConfigured'))}</code></dd>
+    <dt>${t('runtime.releaseAgentImage')}</dt><dd><code data-runtime-agent-image>${esc(releaseAgentImage || t('shell.unavailable'))}</code></dd>
+    <dt>${t('runtime.savedAgentImage')}</dt><dd><code>${esc(runtime?.agentImage || t('runtime.notConfigured'))}</code></dd>
+  </dl>`);
+  const heading = PageHeader(t(runtime ? 'coreSettings.runtime' : 'runtime.configure'), '',
+    Button(`${icon('refresh', 15)} ${t('common.refresh')}`, 'refresh', 'secondary'));
+  if (!runtime) {
+    return heading + feedback + defaultModelRecovery() +
+      Section(t('runtime.configurationTitle'), t('runtime.configureDetail'), `<div class="section-body">${runtimeModelForm()}</div>`) +
+      diagnostics;
+  }
+  const modelName = model?.name || (!modelRef || runtime.modelRef === modelRef ? runtime.modelId : modelRef);
+  const details = `<details class="settings-runtime-details" ${runtimeEditing === 'full' ? 'open' : ''}>
+    <summary>${t('coreSettings.runtimeDetails')}</summary>
+    <dl class="summary-list">
+      <dt>${t('runtime.modelId')}</dt><dd><code>${esc(model?.model || runtime.modelId)}</code></dd>
+      <dt>${t('runtime.protocol')}</dt><dd>${esc(model?.api || runtime.provider)}</dd>
+      <dt>${t('runtime.customBaseUrl')}</dt><dd>${esc(model?.baseUrl || runtime.baseUrl || t('runtime.providerDefault'))}</dd>
+      <dt>${t('runtime.credential')}</dt><dd>${StatusLabel((model?.credentialAvailable ?? runtime.credentialAvailable) ? t('runtime.available') : t('shell.unavailable'), 'neutral')}</dd>
+      <dt>${t('runtime.updated')}</dt><dd>${date(runtime.updatedAt)}</dd>
+    </dl>
+    ${runtimeEditing === 'full' ? runtimeModelForm() : Button(t('runtime.editTitle'), 'edit-runtime', 'secondary',
+      runtimeEditing || defaultModelBusy() ? 'disabled' : '')}
+    ${diagnostics}
+  </details>`;
+  return `<div class="settings-runtime-primary">${heading}${feedback}${defaultModelRecovery()}<div class="core-setting-rows">
+    <div class="core-setting-row">
+      <div><h2>${t('coreSettings.defaultModel')}</h2><p data-setting-default-model>${esc(modelName)}</p></div>
+      ${Button(t('coreSettings.changeDefaultModel'), 'edit-default-model', 'secondary',
+        runtimeEditing || defaultModelBusy() || !modelRef || readbackRequired ? 'disabled' : '')}
+    </div>
+    ${runtimeEditing === 'default' ? `<div class="core-setting-editor">${runtimeModelForm()}</div>` : ''}
+    <div class="core-setting-row">
+      <div><h2>${t('runtime.readiness')}</h2><p>${esc(state)}</p>
+        ${healthReason ? `<p class="muted">${esc(healthReason)}</p>` : ''}
+        <small class="muted">${health ? t('runtime.lastChecked', { time: date(health.checkedAt) }) : t('runtime.notChecked')}</small>
+      </div>${Button(t('coreSettings.checkReadiness'), 'verify-runtime', 'secondary')}
+    </div>
+  </div></div>` + details;
 }
 function defaultsSelection(kind: "skills" | "packages", d: Defaults) {
   if (kind === "skills")
@@ -1476,23 +1569,26 @@ function defaultsEditor(section: DefaultSection, d: Defaults) {
               `<textarea class="editor" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea><div class="count-row"><span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span><label class="btn small" for="agents-file">${icon("upload", 13)} ${t('defaults.importFile')}</label><input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`,
               t('defaults.agentsHelp'),
             );
-  const label =
-    section === "skills"
-      ? t('defaults.chooseOrderSkills')
-      : section === "packages"
-        ? t('defaults.choosePackages')
-        : t('defaults.writeInstructions');
-  return Section(
-    label,
-    t('defaults.editorDetail'),
-    `<div class="section-body"><form id="defaults-form" class="form-grid">${content}<div class="form-actions">${Button(t('defaults.doneEditing'), "finish-default-edit", "secondary")}${section === "skills" || section === "packages" ? Button(section === "skills" ? t('defaults.addSkillToLibrary') : t('defaults.installPackage'), "open-capability-library", "ghost", `data-kind="${section}"`) : ""}</div></form></div>`,
-  );
+  let targetNotice = '';
+  if (defaultTarget?.kind === section) {
+    const { kind, name } = defaultTarget;
+    const item = libraryItems(kind).find(item => item.name === name);
+    if (!item?.enabled) {
+      const reason = t(item ? 'defaults.disabled' : 'defaults.removedFromCatalog');
+      targetNotice = `<p tabindex="-1" data-default-target-unavailable>${esc(name)} · ${reason}</p>`;
+    }
+  }
+  return `<section class="core-setting-editor form-grid" id="default-editor-${section}" data-default-picker="${section}">
+    ${targetNotice}
+    ${content}
+    ${section === 'skills' || section === 'packages'
+      ? Button(t('coreSettings.openLibrary'), 'open-capability-library', 'ghost',
+        `data-kind="${section}" ${readbackRequired ? 'disabled' : ''}`) : ''}
+  </section>`;
 }
 function defaultChangedFields() {
   return defaults && defaultDraft
-    ? (
-        ["agentImage", "skills", "packages", "agentsMd"] as DefaultSection[]
-      ).filter(
+    ? defaultFields.filter(
         (k) =>
           JSON.stringify(defaults![k]) !== JSON.stringify(defaultDraft![k]),
       )
@@ -1506,107 +1602,67 @@ function referenceContext() {
   const verb = referenceReturn.action === "enable" ? t('reference.verbEnable') : referenceReturn.action === "disable" ? t('reference.verbDisable') : t('reference.verbRemove');
   return `<div class="journey-notice"><span>${icon(selected ? "warning" : "check", 17)}</span><div><strong>${selected ? t('reference.resolve') : t('reference.removed')}</strong><p>${selected ? t('reference.stillSelected', { name: esc(referenceReturn.name), action: referenceReturn.action === "remove" ? t('reference.actionRemoving') : t('reference.actionDisabling') }) : t('reference.notChanged', { action: verb })}</p></div>${selected ? Button(referenceReturn.kind === "skills" ? t('reference.editSkills') : t('reference.editPackages'), "edit-defaults", "secondary", `data-section="${referenceReturn.kind}"`) : NavLink(referenceReturn.kind === "skills" ? t('reference.returnSkill') : t('reference.returnPackage'), "/" + referenceReturn.kind + "/" + encodeURIComponent(referenceReturn.name), "btn primary")}</div>`;
 }
+function defaultChangeSummary() {
+  if (!defaultDraft || !defaults) return '';
+  const parts: string[] = [];
+  for (const [kind, label] of [['skills', t('module.skills')], ['packages', t('module.packages')]] as const) {
+    const previous = defaults[kind];
+    const next = defaultDraft[kind];
+    const added = next.filter(name => !previous.includes(name));
+    const removed = previous.filter(name => !next.includes(name));
+    if (added.length) parts.push(t('coreSettings.defaultsAdded', { label, names: added.join(', ') }));
+    if (removed.length) parts.push(t('coreSettings.defaultsRemoved', { label, names: removed.join(', ') }));
+    if (JSON.stringify(previous.filter(name => next.includes(name))) !== JSON.stringify(next.filter(name => previous.includes(name)))) {
+      parts.push(t('coreSettings.defaultsReordered', { label }));
+    }
+  }
+  if (defaultDraft.agentsMd !== defaults.agentsMd) parts.push(t('coreSettings.instructionsChanged'));
+  return parts.join(' / ');
+}
+
 function defaultsPage() {
-  if (!defaults || !defaultDraft)
-    return (
-      PageHeader(
-        t('status.shapeWork'),
-        t('defaults.pageDetail'),
-      ) +
-      feedback +
-      Section(
-        t('defaults.notAvailable'),
-        t('defaults.notAvailableDetail'),
-        Empty(
-          t('defaults.configureFirst'),
-          t('defaults.configureFirstDetail'),
-          NavLink(t('runtime.configure'), "/runtime", "btn primary"),
-        ),
-      )
-    );
-  const d = defaultDraft,
-    changes = defaultChangedFields(),
-    changed = (key: DefaultSection) =>
-      changes.includes(key) ? `<span class="draft-tag">${t('defaults.edited')}</span>` : "";
-  const rows: [DefaultSection, string, string, string][] = [
-    [
-      "skills",
-      t('module.skills'),
-      t('defaults.skillsDesc'),
-      d.skills.length
-        ? d.skills
-            .map(
-              (name, i) =>
-                `<span class="summary-token"><b>${i + 1}</b>${esc(name)}${!skills.some((s) => s.name === name && s.enabled) ? `<i>${t('shell.unavailable')}</i>` : ""}</span>`,
-            )
-            .join("")
-        : `<span class="muted">${t('defaults.noSkills')}</span>`,
-    ],
-    [
-      "packages",
-      t('module.packages'),
-      t('defaults.packagesDesc'),
-      d.packages.length
-        ? d.packages
-            .map((name) => `<span class="summary-token">${esc(name)}</span>`)
-            .join("")
-        : `<span class="muted">${t('defaults.noPackages')}</span>`,
-    ],
-    [
-      "agentsMd",
-      t('defaults.instructions'),
-      t('defaults.instructionsMeta'),
-      `<span>${d.agentsMd ? t('defaults.bytesValue', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) }) : t('defaults.noInstructions')}</span>${d.agentsMd ? `<p class="instruction-preview">${esc(d.agentsMd.split("\n").filter(Boolean).slice(0, 2).join(" · "))}</p>` : ""}`,
-    ],
-  ];
-  const summary = `<section class="starting-point"><div class="starting-point-heading"><div><h2>${dirty ? t('defaults.draftStartingPoint') : t('defaults.currentStartingPoint')}</h2><p>${dirty ? t('defaults.draftUnsavedDetail') : t('defaults.usedForNewWork')}</p></div>${StatusLabel(dirty ? t('defaults.unsavedDraft') : t('defaults.saved'), dirty ? "warning" : "success")}</div>${rows.map(([key, title, description, value]) => `<div class="setup-config-row" data-testid="default-summary-${key}"><div class="setup-config-label"><h3>${title} ${changed(key)}</h3><p>${description}</p></div><div class="setup-config-value">${value}</div>${Button(t('defaults.editTarget', { target: key === "agentsMd" ? t('defaults.editInstructionsTarget') : title }), "edit-defaults", "ghost small", `data-section="${key}"`)}</div>`).join("")}</section>`;
-  const rail =
-    !defaultEditSection && !dirty && !defaultLastSaved
-      ? `<aside class="task-rail summary-context"><p class="rail-label">${t('defaults.railLabel')}</p><div class="saved-context">${icon("check", 16)}<strong>${t('defaults.savedOnCore')}</strong></div><p class="help">${t('defaults.newWorkUses')}</p><div class="task-context"><p class="rail-label">${t('defaults.needCapability')}</p>${Button(t('defaults.addUpdateSkill'), "open-capability-library", "ghost", `data-kind="skills"`)}${Button(t('defaults.installUpdatePackage'), "open-capability-library", "ghost", `data-kind="packages"`)}<p class="rail-note">${t('defaults.catalogSeparate')}</p></div></aside>`
-      : taskRail(
-          [
-            {
-              title: t('status.chooseStartingPoint'),
-              detail: defaultEditSection
-                ? t('defaults.editing', { target: defaultEditSection === "agentsMd" ? t('defaults.editInstructionsTarget') : defaultEditSection === "skills" ? t('defaults.targetSkills') : t('defaults.targetPackages') })
-                : t('defaults.reviewCurrent'),
-              state: defaultLastSaved ? "complete" : "current",
-            },
-            {
-              title: t('defaults.stepSave'),
-              detail: defaultLastSaved
-                ? t('defaults.savedConfirmed')
-                : t('defaults.existingUnchanged'),
-              state: defaultLastSaved ? "complete" : "upcoming",
-            },
-          ],
-          `<p class="rail-label">${t('defaults.needCapability')}</p>${Button(t('defaults.addUpdateSkill'), "open-capability-library", "ghost", `data-kind="skills"`)}${Button(t('defaults.installUpdatePackage'), "open-capability-library", "ghost", `data-kind="packages"`)}<p class="rail-note">${t('defaults.catalogSeparate')}</p>`,
-        );
-  const commit = `<div class="draft-commit ${dirty ? "has-changes" : ""}"><div><strong id="dirty-label">${dirty ? t('defaults.fieldsChanged', { count: changes.length }) : t('defaults.noUnsavedChanges')}</strong><p>${t('defaults.commitNote')}</p></div><div>${Button(t('defaults.discardDraft'), "discard-defaults", "secondary", dirty ? "" : "disabled")}${Button(t('defaults.review'), "review-defaults", "ghost", !dirty ? "disabled" : "")}${Button(saving ? t('common.saving') : t('defaults.saveDefaults'), "save-defaults", "primary", !dirty || saving || readbackRequired || defaultConflicts.length > 0 ? "disabled" : "")}</div></div>`;
-  return (
-    PageHeader(
-      t('status.shapeWork'),
-      t('defaults.pageDetailFull'),
-      Button(`${icon("refresh", 15)} ${t('common.refresh')}`, "refresh"),
-    ) +
-    feedback +
-    referenceContext() +
-    defaultConflictNotice() +
-    taskFrame(
-      rail,
-      (defaultEditSection ? defaultsEditor(defaultEditSection, d) : summary) +
-        commit +
-        Disclosure(t('runtime.diagnostics'), `<dl class="summary-list"><dt>${t('defaults.defaultWorkImage')}</dt><dd><code>${esc(d.agentImage)}</code></dd><dt>${t('runtime.releaseAgentImage')}</dt><dd><code>${esc(releaseAgentImage || t('shell.unavailable'))}</code></dd></dl>`) +
-        Disclosure(
-          t('defaults.completeConfiguration'),
-          `<pre>${esc(JSON.stringify(defaults?.publicConfiguration ?? null, null, 2))}</pre>`,
-        ),
-    )
-  );
+  const heading = PageHeader(t('coreSettings.defaults'), t('defaults.usedForNewWork'),
+    Button(`${icon('refresh', 15)} ${t('common.refresh')}`, 'refresh'));
+  if (!defaults || !defaultDraft) {
+    return heading + feedback + Section(t('defaults.notAvailable'), t('defaults.notAvailableDetail'),
+      Empty(t('defaults.configureFirst'), t('defaults.configureFirstDetail'), NavLink(t('runtime.configure'), '/runtime', 'btn primary')));
+  }
+  const d = defaultDraft;
+  const defaultRef = confirmedDefaultModel();
+  const model = modelManagement.models.find(item => item.modelRef === defaultRef);
+  const rows = [
+    { section: 'skills', label: t('module.skills'), value: d.skills.join(', ') || t('defaults.noSkills') },
+    { section: 'packages', label: t('module.packages'), value: d.packages.join(', ') || t('defaults.noPackages') },
+    { section: 'agentsMd', label: 'AGENTS.md', value: d.agentsMd.trim().split('\n').find(line => line.trim()) || t('defaults.noInstructions') },
+  ] as const;
+  return heading + feedback + referenceContext() + defaultConflictNotice() +
+    `<div class="core-setting-rows">
+      <div class="core-setting-row">
+        <div><h2>${t('coreSettings.defaultModel')}</h2><p data-setting-default-model>${esc(model?.name || defaultRef || t('runtime.notConfigured'))}</p></div>
+        ${NavLink(t('coreSettings.openRuntime'), '/runtime', 'btn secondary')}
+      </div>
+      ${rows.map(({ section, label, value }) => {
+        const expanded = defaultEditSection === section;
+        return `<div class="core-setting-row" data-testid="default-summary-${section}">
+          <div><h2>${esc(label)}</h2><p data-default-summary="${section}" ${section === 'agentsMd' ? 'class="instruction-preview"' : ''}>${esc(value)}</p></div>
+          ${Button(t('defaults.editTarget', { target: section === 'agentsMd' ? t('defaults.editInstructionsTarget') : label }),
+            'edit-defaults', 'secondary', `data-section="${section}" aria-controls="default-editor-${section}" aria-expanded="${expanded}"`)}
+        </div>
+        ${expanded ? defaultsEditor(section, d) : `<div id="default-editor-${section}" hidden></div>`}`;
+      }).join('')}
+    </div>
+    <div class="draft-commit settings-default-commit ${dirty ? 'has-changes' : ''}">
+      <div><strong id="dirty-label" role="status">${esc(dirty ? defaultChangeSummary() : t('defaults.noUnsavedChanges'))}</strong></div>
+      <div>${Button(t('defaults.discardDraft'), 'discard-defaults', 'quiet', !dirty || saving || readbackRequired ? 'disabled' : '')}
+        ${Button(saving ? t('common.saving') : t('defaults.saveDefaults'), 'save-defaults', 'primary',
+          !dirty || saving || readbackRequired || defaultConflicts.length > 0 ? 'disabled' : '')}</div>
+    </div>` +
+    Disclosure(t('runtime.diagnostics'), `<dl class="summary-list"><dt>${t('defaults.defaultWorkImage')}</dt><dd><code>${esc(defaults.agentImage)}</code></dd></dl>`) +
+    Disclosure(t('defaults.completeConfiguration'), `<pre>${esc(JSON.stringify(defaults.publicConfiguration ?? null, null, 2))}</pre>`);
 }
 function defaultConflictNotice() {
   return defaultConflicts.length
-    ? `<div class="journey-notice"><span>${icon("warning", 17)}</span><div><strong>${t('conflicts.editedTitle')}</strong><p>${t('conflicts.fields', { fields: defaultConflicts.map((k) => (k === "agentsMd" ? "AGENTS.md" : k === "agentImage" ? t('conflicts.fieldAgentImage') : k === "skills" ? t('conflicts.fieldSkills') : t('conflicts.fieldPackages'))).join(", ") })}</p></div>${Button(t('conflicts.reviewFields'), "review-default-conflicts", "primary")}</div>`
+    ? `<div class="journey-notice"><span>${icon("warning", 17)}</span><div><strong>${t('conflicts.editedTitle')}</strong><p>${t('conflicts.fields', { fields: defaultConflicts.map((k) => (k === "agentsMd" ? "AGENTS.md" : k === "skills" ? t('conflicts.fieldSkills') : t('conflicts.fieldPackages'))).join(", ") })}</p></div>${Button(t('conflicts.reviewFields'), "review-default-conflicts", "primary")}</div>`
     : "";
 }
 function reviewDefaultConflicts() {
@@ -1624,51 +1680,13 @@ function reviewDefaultConflicts() {
     },
   );
 }
-function reviewDefaults() {
-  if (defaultConflicts.length) {
-    reviewDefaultConflicts();
-    return;
-  }
-  if (!dirty || !defaults || !defaultDraft || readbackRequired) return;
-  const names: Record<DefaultSection, string> = {
-    agentImage: t('conflicts.fieldAgentImage'),
-    skills: t('conflicts.fieldSkills'),
-    packages: t('conflicts.fieldPackages'),
-    agentsMd: "AGENTS.md",
-  };
-  const format = (value: unknown, key: DefaultSection) =>
-    key === "agentsMd"
-      ? t('review.utf8Bytes', { count: new TextEncoder().encode(String(value)).length })
-      : Array.isArray(value)
-        ? value.length
-          ? value.join(", ")
-          : t('review.none')
-        : String(value);
-  openDialog(
-    t('review.title'),
-    t('review.detail'),
-    `<div class="review-list">${defaultChangedFields()
-      .map(
-        (key) =>
-          `<div><h3>${names[key]}</h3><p><span>${t('review.saved')}</span>${esc(format(defaults![key], key))}</p><p><span>${t('review.draft')}</span>${esc(format(defaultDraft![key], key))}</p></div>`,
-      )
-      .join(
-        "",
-      )}</div><p class="help">${t('review.help')}</p>`,
-    t('defaults.saveDefaults'),
-    async () => {
-      closeDialog(true);
-      await saveDefaults();
-    },
-  );
-}
-
 function setupJourneyBanner() {
   return setupJourney
-    ? `<div class="journey-notice"><span>${icon("settings", 17)}</span><div><strong>${t('journey.title')}</strong><p>${t('journey.detail')}</p></div>${Button(setupJourney.section === "skills" ? t('journey.returnSkills') : t('journey.returnPackages'), "return-to-setup", "secondary")}</div>`
+    ? `<div class="journey-notice settings-library-journey"><span>${icon("settings", 17)}</span><div><strong>${t('journey.title')}</strong><p>${t('journey.detail')}</p>${Button(setupJourney.section === "skills" ? t('journey.returnSkills') : t('journey.returnPackages'), "return-to-setup", "secondary")}</div></div>`
     : "";
 }
 function openCapabilityLibrary(kind: "skills" | "packages") {
+  if (settingsWritePending() || readbackRequired) return;
   if (defaultDraft && defaults)
     setupJourney = {
       draft: structuredClone(defaultDraft),
@@ -1712,13 +1730,22 @@ function filteredLibraryItems(kind: "skills" | "packages") {
 function isDefaultSelection(kind: "skills" | "packages", name: string) {
   return !!defaults && (kind === "skills" ? defaults.skills : defaults.packages).includes(name);
 }
+function libraryDefaultStatus(kind: 'skills' | 'packages', name: string) {
+  if (!defaults) return t('common.notConfirmed');
+  return t(isDefaultSelection(kind, name) ? 'coreSettings.libraryUsed' : 'coreSettings.libraryUnused');
+}
+function libraryDefaultShortcut(kind: 'skills' | 'packages', item: Skill | Package) {
+  return defaults && item.enabled && !isDefaultSelection(kind, item.name) ?
+    Button(t('coreSettings.locateDefaultItem'), 'locate-default-item', 'secondary',
+      `data-kind="${kind}" data-name="${esc(item.name)}"`) : '';
+}
 function libraryTabButton(kind: "skills" | "packages") {
   return `<button type="button" role="tab" class="type-tab ${kind === libraryKind ? "active" : ""}" data-action="library-kind" data-kind="${kind}" aria-selected="${kind === libraryKind}" tabindex="${kind === libraryKind ? "0" : "-1"}">${kind === "skills" ? t('module.skills') : t('module.packages')}<span class="count">${libraryItems(kind).length}</span></button>`;
 }
 function libraryRow(kind: "skills" | "packages", item: Skill | Package) {
   const selected = item.name === librarySelectedName(kind);
   const isSkill = kind === "skills";
-  const note = !item.enabled ? t('common.disabled') : isDefaultSelection(kind, item.name) ? t('common.default') : "";
+  const note = !item.enabled ? t('common.disabled') : isDefaultSelection(kind, item.name) ? t('coreSettings.libraryUsed') : "";
   const menuOpen = libraryMenu?.kind === kind && libraryMenu.name === item.name;
   return `<div class="skill-group"><div class="skill-row-wrap">
     <button type="button" class="navigator-item ${selected ? "selected" : ""} ${item.enabled ? "" : "item-disabled"}" data-action="library-select" data-kind="${kind}" data-name="${esc(item.name)}" ${isSkill ? `aria-expanded="${selected}"` : `aria-pressed="${selected}"`} title="${esc(item.name)}">
@@ -1742,7 +1769,7 @@ function capabilityLibrary(kind: "skills" | "packages") {
   if (routeName && !libraryItems(kind).some(item => item.name === routeName))
     return missingPage(kind === "skills" ? "skill" : "package", "/" + kind);
   const items = filteredLibraryItems(kind);
-  return `<div class="library-toolbar"><div class="library-heading"><h1>${t('library.title')}</h1><p>${t('library.detail')}</p></div><div class="heading-actions">${Button(icon("refresh", 15) + " " + t('common.refresh'), "refresh")}${Button(icon("plus", 15) + " " + (kind === "skills" ? t('skills.add') : t('packages.install')), kind === "skills" ? "add-skill" : "install-package", "primary")}</div></div>
+  return `<div class="library-toolbar"><div class="library-heading"><h1>${t('workSetup.libraryTab')}</h1><p>${t('library.detail')}</p></div><div class="heading-actions">${Button(icon("refresh", 15) + " " + t('common.refresh'), "refresh")}${Button(icon("plus", 15) + " " + (kind === "skills" ? t('skills.add') : t('packages.install')), kind === "skills" ? "add-skill" : "install-package", "primary")}</div></div>
     ${feedback}
     <section class="inspector-layout ${mobileDetail ? "mobile-inspecting" : ""}" aria-label="${t('library.aria')}">
       <div class="navigator">
@@ -1809,6 +1836,9 @@ function skillWorkspace(skill: Skill | null) {
   const editable = ready && !skillEditor.unknown;
   return `<button type="button" class="mobile-detail-back" data-action="back-to-list">${icon("left", 14)}${t('library.backToFiles')}</button>
     <div class="file-heading"><h2 id="detail-title"><span class="file-owner">${esc(skill.name)}</span>${icon("chevron", 12)}<span class="file-path">${esc(pathLabel)}</span></h2><div class="inspector-actions">${Button(t('editor.save'), "save-file", "primary", `${editable && skillEditor.dirty ? "" : "disabled"}`)}</div></div>
+    <div class="settings-library-default">
+      <span>${libraryDefaultStatus('skills', skill.name)}</span>${libraryDefaultShortcut('skills', skill)}
+    </div>
     ${skillEditor.unknown ? `<div class="inline-error editor-notice" role="alert">${icon("warning", 16)}<div><span>${t('editor.unknown')}</span><div class="feedback-actions">${Button(t('editor.verify'), "verify-skill-file", "secondary")}</div></div></div>` : ""}
     ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", 25)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", 25)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${esc(skillEditor.draft)}</textarea></div>` : `<div class="detail-empty">${icon("file", 24)}<p>${t('library.selectFile')}</p></div>`}
     <div class="editor-footer"><span>${skillEditor.status === "not-text" ? t('editor.binary') : fileTypeLabel(pathLabel)}${ready ? `<span class="editor-encoding">UTF-8</span>` : ""}</span><span><span id="editor-save-state" class="${skillEditor.dirty ? "dirty" : ""}">${editorStatusLabel()}</span>${ready ? `<span id="editor-cursor">${t('editor.cursor', { line: 1, column: 1 })}</span>` : ""}</span></div>`;
@@ -1818,7 +1848,8 @@ function packageWorkspace(item: Package | null) {
   const resources = item.resources ?? 0;
   return `<button type="button" class="mobile-detail-back" data-action="back-to-list">${icon("left", 14)}${t('module.packages')}</button>
     <div class="inspector-heading"><div><h2 id="detail-title">${esc(item.name)}</h2><p>${t('packages.piPackage')}</p></div></div>
-    <dl class="inspector-properties"><dt>${t('field.status')}</dt><dd>${StatusLabel(item.enabled ? t('common.enabled') : t('common.disabled'), item.enabled ? "success" : "neutral")}</dd><dt>${t('term.defaultWork')}</dt><dd>${isDefaultSelection("packages", item.name) ? t('common.default') : t('common.notSelected')}</dd><dt>${t('field.version')}</dt><dd>${esc(item.version || t('packages.notDeclared'))}</dd><dt>${t('field.sourceKind')}</dt><dd>${esc(sourceLabel(item.sourceKind))}</dd><dt>${t('field.resolvedSource')}</dt><dd class="source-address">${esc(item.resolvedSource)}</dd><dt>${t('field.resources')}</dt><dd>${resources}</dd><dt>${t('field.updated')}</dt><dd>${date(item.updatedAt)}</dd></dl>
+    <dl class="inspector-properties"><dt>${t('field.status')}</dt><dd>${StatusLabel(item.enabled ? t('common.enabled') : t('common.disabled'), item.enabled ? "success" : "neutral")}</dd><dt>${t('term.defaultWork')}</dt><dd>${libraryDefaultStatus("packages", item.name)}</dd><dt>${t('field.version')}</dt><dd>${esc(item.version || t('packages.notDeclared'))}</dd><dt>${t('field.sourceKind')}</dt><dd>${esc(sourceLabel(item.sourceKind))}</dd><dt>${t('field.resolvedSource')}</dt><dd class="source-address">${esc(item.resolvedSource)}</dd><dt>${t('field.resources')}</dt><dd>${resources}</dd><dt>${t('field.updated')}</dt><dd>${date(item.updatedAt)}</dd></dl>
+    <div class="settings-library-default">${libraryDefaultShortcut('packages', item)}</div>
     <p class="inspector-footnote">${t('library.packageFootnote')}</p>`;
 }
 function libraryInfoDialog(kind: "skills" | "packages", name: string) {
@@ -1831,7 +1862,7 @@ function libraryInfoDialog(kind: "skills" | "packages", name: string) {
   openDialog(
     t('library.infoTitle', { name }),
     isSkill ? t('library.skillInfoDetail') : t('library.packageInfoDetail'),
-    `<dl class="inspector-properties"><dt>${t('field.status')}</dt><dd>${StatusLabel(item.enabled ? t('common.enabled') : t('common.disabled'), item.enabled ? "success" : "neutral")}</dd><dt>${t('term.defaultWork')}</dt><dd>${isDefaultSelection(kind, name) ? t('common.default') : t('common.notSelected')}</dd>${details}</dl><p class="detail-note">${t('library.existingCopiesNote')}</p>`,
+    `<dl class="inspector-properties"><dt>${t('field.status')}</dt><dd>${StatusLabel(item.enabled ? t('common.enabled') : t('common.disabled'), item.enabled ? "success" : "neutral")}</dd><dt>${t('term.defaultWork')}</dt><dd>${libraryDefaultStatus(kind, name)}</dd>${details}</dl><p class="detail-note">${t('library.existingCopiesNote')}</p>`,
     t('common.close'),
     () => closeDialog(true),
     "primary",
@@ -1875,21 +1906,30 @@ function openLibraryMenu(trigger: HTMLElement) {
   menu.style.top = `${box.bottom + height + 5 < innerHeight ? box.bottom + 5 : Math.max(8, box.top - height - 5)}px`;
   menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
 }
-function requestSkillLeave(next: () => void) {
+function requestSkillLeave(next: () => void, discardDefaultDraft = false) {
   if (!skillEditor.dirty && !skillEditor.unknown) {
     next();
     return;
   }
-  openUnsavedDialog(next);
-}
-function openUnsavedDialog(next: () => void) {
   if (transitionDialog) return;
-  pendingTransition = next;
+  pendingTransition = { next, discardDefaultDraft };
   const unknown = skillEditor.unknown;
   const dialogElement = document.createElement("dialog");
   dialogElement.className = "unsaved-dialog";
   dialogElement.setAttribute("aria-labelledby", "unsaved-title");
-  dialogElement.innerHTML = `<div class="dialog-heading"><div><h2 id="unsaved-title">${t('editor.unsavedTitle')}</h2><p>${esc(skillEditor.path)}</p></div>${Button(icon("close", 17), "cancel-transition", "icon-button", `aria-label="${t('common.close')}"`)}</div><div class="dialog-body"><p class="confirm-note">${unknown ? t('editor.unknownTransition') : t('editor.unsavedTransition')}</p><div id="unsaved-feedback"></div></div><div class="dialog-footer">${Button(t('editor.continueEditing'), "cancel-transition", "secondary")}${Button(t('editor.discardChanges'), "discard-transition", "danger")}${unknown ? Button(t('editor.verify'), "verify-transition", "primary") : Button(t('editor.saveAndSwitch'), "save-transition", "primary")}</div>`;
+  dialogElement.innerHTML = `<div class="dialog-heading">
+    <div><h2 id="unsaved-title">${t('editor.unsavedTitle')}</h2><p>${esc(skillEditor.path)}</p></div>
+    ${Button(icon('close', 17), 'cancel-transition', 'icon-button', `aria-label="${t('common.close')}"`)}
+  </div><div class="dialog-body">
+    <p class="confirm-note">${t(unknown ? 'editor.unknownTransition' : 'editor.unsavedTransition')}</p>
+    ${discardDefaultDraft ? `<p>${t('journey.discardOnClose')}</p>` : ''}
+    <div id="unsaved-feedback"></div>
+  </div><div class="dialog-footer">
+    ${Button(t('editor.continueEditing'), 'cancel-transition', 'secondary')}
+    ${Button(t('editor.discardChanges'), 'discard-transition', 'danger')}
+    ${unknown ? Button(t('editor.verify'), 'verify-transition', 'primary')
+      : Button(t(discardDefaultDraft ? 'journey.saveFileAndClose' : 'editor.saveAndSwitch'), 'save-transition', 'primary')}
+  </div>`;
   scope.append(dialogElement);
   transitionDialog = dialogElement;
   dialogElement.addEventListener("cancel", event => {
@@ -1906,29 +1946,33 @@ function cancelTransition() {
   pendingTransition = null;
 }
 async function finishTransition(save: boolean) {
-  const next = pendingTransition;
+  const transition = pendingTransition;
+  if (!transition) return;
   if (save) {
     const outcome = await saveCurrentFile();
     if (outcome !== "saved" && outcome !== "stale") return;
+    if (pendingTransition !== transition) return;
   } else if (skillEditor.unknown) {
     skillEditor.leave();
   } else {
     skillEditor.discard();
   }
   cancelTransition();
-  next?.();
+  transition.next();
 }
 async function verifyTransition() {
+  const transition = pendingTransition;
+  if (!transition) return;
   const result = await skillEditor.verify();
-  if (!result) return;
+  if (!result || pendingTransition !== transition) return;
   const feedbackNode = scope.querySelector("#unsaved-feedback");
   if (feedbackNode) feedbackNode.innerHTML = result.matchesSubmission
     ? Feedback(t('editor.verifyConfirmed'), "success")
     : Feedback(t('editor.verifyDifferent'), "warning");
   if (!result.matchesSubmission) return;
-  const next = pendingTransition;
   cancelTransition();
-  next?.();
+  if (transition.discardDefaultDraft) confirmDiscard(transition.next, t('journey.discardOnClose'));
+  else transition.next();
 }
 async function refreshSkillFiles(skill: string) {
   if (!skill) {
@@ -2708,58 +2752,32 @@ async function refreshOperation(manual = false): Promise<void> {
   return task.promise;
 }
 function changedDefaults() {
-  if (!defaultDraft || !defaults) return false;
-  return ["agentImage", "skills", "packages", "agentsMd"].some(
-    (k) =>
-      JSON.stringify(defaultDraft![k as keyof Defaults]) !==
-      JSON.stringify(defaults![k as keyof Defaults]),
-  );
+  return defaultChangedFields().length > 0;
 }
 function updateDirty() {
-  dirty = path === "/default-work" ? changedDefaults() : true;
-  if (path === "/default-work") {
-    defaultLastSaved = false;
-    const review = scope.querySelector<HTMLButtonElement>(
-      "[data-action=review-defaults]",
-    );
-    if (review) review.disabled = !dirty;
-    const save = scope.querySelector<HTMLButtonElement>(
-      "[data-action=save-defaults]",
-    );
-    if (save)
-      save.disabled = saving || !dirty || readbackRequired || defaultConflicts.length > 0;
-    const discard = scope.querySelector<HTMLButtonElement>(
-      "[data-action=discard-defaults]",
-    );
-    if (discard) discard.disabled = !dirty;
-    const label = scope.querySelector("#dirty-label");
-    if (label)
-      label.textContent = dirty
-        ? t('defaults.fieldsChanged', { count: defaultChangedFields().length })
-        : t('defaults.noUnsavedChanges');
-    document
-      .querySelector(".draft-commit")
-      ?.classList.toggle("has-changes", dirty);
+  dirty = path === '/default-work' ? changedDefaults() : true;
+  if (path === '/runtime') {
+    const submit = scope.querySelector<HTMLButtonElement>('#runtime-form button[type="submit"]');
+    if (submit) submit.disabled = runtimeSubmitDisabled();
   }
-  const form = scope.querySelector<HTMLFormElement>("#defaults-form");
-  if (form) {
-    const save = form.querySelector<HTMLButtonElement>("button[type=submit]");
-    if (save) save.disabled = saving || !dirty || readbackRequired;
-    const discard = form.querySelector<HTMLButtonElement>(
-      '[data-action="discard-defaults"]',
-    );
-    if (discard) discard.disabled = !dirty;
-    const label = scope.querySelector("#dirty-label");
-    if (label)
-      label.textContent = dirty ? t('defaults.unsavedChanges') : t('defaults.noUnsavedChanges');
-  }
-  if (path === "/runtime") {
-    const discard = scope.querySelector<HTMLButtonElement>(
-      '[data-action="discard-runtime"]',
-    );
-    if (discard) discard.disabled = !dirty;
-  }
+  if (path !== '/default-work') return;
+  const save = scope.querySelector<HTMLButtonElement>('[data-action="save-defaults"]');
+  if (save) save.disabled = saving || !dirty || readbackRequired || defaultConflicts.length > 0;
+  const discard = scope.querySelector<HTMLButtonElement>('[data-action="discard-defaults"]');
+  if (discard) discard.disabled = saving || !dirty || readbackRequired;
+  const label = scope.querySelector('#dirty-label');
+  if (label) label.textContent = dirty ? defaultChangeSummary() : t('defaults.noUnsavedChanges');
+  const agents = scope.querySelector('[data-default-summary="agentsMd"]');
+  if (agents) agents.textContent = defaultDraft?.agentsMd.trim().split('\n').find(line => line.trim()) || t('defaults.noInstructions');
+  scope.querySelector('.draft-commit')?.classList.toggle('has-changes', dirty);
 }
+function retireConfigurationWrite(key: string) {
+  const record = actions.records.get(key);
+  if (!record?.blocked) return;
+  actions.records.delete(key);
+  notices.resolve({ identity: String(adapter.identityEpoch), object: record.view ?? path, task: key, generation: record.token });
+}
+
 function showConfigurationReadback(label: string) {
   feedback = localizedFeedback(() => OwnedFeedback(
     t('read.note'), 'unknown', Button(t(label), 'readback'),
@@ -2771,9 +2789,16 @@ async function readback() {
     const draft = { ...runtimeDraft };
     try {
       runtime = await awaitCurrent(adapter.runtime());
-      actions.reviewed(undefined, ['configuration'], path);
+      retireConfigurationWrite('save-runtime');
       readbackRequired = false;
       const matches = runtime?.modelRef === draft.modelRef && runtime?.agentImage === draft.agentImage;
+      try {
+        defaults = await awaitCurrent(adapter.defaults());
+        defaultModelReadFailed = false;
+      } catch (error) {
+        if (error instanceof ConsoleViewChanged || isSessionError(error)) throw error;
+        defaultModelReadFailed = true;
+      }
       feedback = localizedFeedback(() => resultFeedback(
         matches
           ? t('runtime.readbackMatches')
@@ -2789,7 +2814,7 @@ async function readback() {
     const draft = defaultDraft ? structuredClone(defaultDraft) : null;
     try {
       defaults = await awaitCurrent(adapter.defaults());
-      actions.reviewed(undefined, ['configuration'], path);
+      retireConfigurationWrite('save-defaults');
       readbackRequired = false;
       dirty = changedDefaults();
       const hasUnsaved = dirty;
@@ -2809,7 +2834,80 @@ async function readback() {
     await loadPage();
   }
 }
+async function readDefaultModelBack() {
+  const record = actions.records.get('change-default-model');
+  const snapshot = await awaitCurrent(adapter.defaults());
+  const ref = confirmedDefaultModel(snapshot);
+  if (record?.blocked && !ref) throw new ConsoleError('INVALID_RESPONSE', t('coreSettings.defaultModelReadFailed'));
+  defaults = snapshot;
+  defaultModelReadFailed = false;
+  if (record?.blocked && actions.current(record)) {
+    retireConfigurationWrite(record.key);
+    const matches = ref === record.resource;
+    feedback = localizedFeedback(() => resultFeedback(t(matches
+      ? 'coreSettings.defaultModelSaved' : 'coreSettings.defaultModelDifferent'), matches ? 'success' : 'warning'));
+    if (matches && path === '/runtime' && runtimeEditing === 'default' && runtimeDraft.modelRef === ref) {
+      dirty = false;
+      runtimeEditing = null;
+    }
+  }
+  renderPage();
+  if (path === '/runtime') {
+    runtime = await awaitCurrent(adapter.runtime());
+    if (record?.blocked) {
+      health = null;
+      statusError = '';
+    }
+    renderPage();
+    if (record?.blocked) await refreshHealth(false);
+  }
+}
+
+async function saveDefaultModel(modelRef: string) {
+  const record = actions.records.get('change-default-model');
+  if (!record?.pending || !modelRef || modelRef === confirmedDefaultModel() ||
+    saving || runtimeWriteUnconfirmed() || defaultModelReadFailed) return;
+  if (!modelManagement.models.some(model => model.modelRef === modelRef && model.enabled && model.credentialAvailable)) {
+    throw new ConsoleError('INVALID_REQUEST', t('runtime.selectModel'));
+  }
+  const valid = currentView();
+  saving = true;
+  renderPage();
+  try {
+    const value = await awaitCurrent(modelPort.chooseForFutureWork(modelRef));
+    if (confirmedDefaultModel(value) !== modelRef) throw new ConsoleError('RESULT_UNKNOWN', t('coreSettings.defaultModelUnknown'));
+    defaults = value;
+    if (runtimeEditing === 'default' && path === '/runtime') {
+      dirty = runtimeDraft.modelRef !== modelRef;
+      if (!dirty) runtimeEditing = null;
+    }
+    const result = () => t('coreSettings.defaultModelSaved');
+    record.resultText = result;
+    actions.confirm(record, result());
+    feedback = localizedFeedback(() => resultFeedback(result(), 'success'));
+    if (path === '/runtime') {
+      health = null;
+      statusError = '';
+      renderPage();
+      await actions.refresh(record, async () => {
+        runtime = await awaitCurrent(adapter.runtime());
+        await refreshHealth(false);
+      });
+    }
+  } catch (error) {
+    if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
+    actions.fail(record, error);
+    if (!record.blocked) feedback = localizedFeedback(() => OwnedFeedback(err(error), 'error'));
+  } finally {
+    if (valid()) {
+      saving = false;
+      renderPage();
+    }
+  }
+}
+
 async function saveRuntime(form: FormData) {
+  if (runtimeWriteUnconfirmed() || actions.records.get('change-default-model')?.blocked) return;
   const agentImage=releaseAgentImage,modelRef=String(form.get('modelRef')||'');
   if(!agentImage){feedback = localizedFeedback(() => resultFeedback(t('runtime.releaseUnavailable'), 'warning'));
   renderPage();
@@ -2830,26 +2928,35 @@ async function saveRuntime(form: FormData) {
     runtime=await awaitCurrent(adapter.saveRuntimeSelection(modelRef));
     if(!runtime||runtime.modelRef!==modelRef)throw new ConsoleError('RESULT_UNKNOWN',t('runtime.readBeforeSave'));
     dirty=JSON.stringify(runtimeDraft)!==submittedVersion;
-    runtimeEditing=dirty;
+    runtimeEditing = dirty ? 'full' : null;
     readbackRequired=false;
     if(!dirty)runtimeDraft={agentImage:runtime.agentImage,provider:runtime.provider,modelId:runtime.modelId,baseUrl:runtime.baseUrl,modelRef:runtime.modelRef||''};
     confirmedMutation(t('runtime.savedLabel'));
+    health = null;
+    statusError = '';
     feedback = localizedFeedback(() => resultFeedback(t('runtime.savedVerifying'), 'success'));
     renderPage();
-    try{health=await awaitCurrent(adapter.health());
-    statusError='';
-    const result=health;
-    feedback=result.ready?'':localizedFeedback(()=>resultFeedback(t('runtime.savedNotReadyWithReason',{reason:result.reason || t('adapter.health.unknown')}),'warning'));}
-    catch(error){if(error instanceof ConsoleViewChanged)return;
-    statusError=localizedStatusError(()=>t('runtime.readinessUnconfirmedValue'));
-    feedback = localizedFeedback(() => resultFeedback(t('runtime.savedReadinessUnconfirmed'), 'warning'));}
-  }catch(error){if(error instanceof ConsoleViewChanged||isSessionError(error))return;
-  readbackRequired=error instanceof ConsoleError&&error.code==='RESULT_UNKNOWN';
-  const unknown=readbackRequired;
-  const record=actions.records.get('save-runtime');
-  if(record?.pending)actions.fail(record,error);
-  feedback=localizedFeedback(()=>OwnedFeedback(err(error),unknown?'unknown':'error',unknown?Button(t('recovery.readRuntime'),'readback'):''));}
-  finally{
+    try {
+      defaults = await awaitCurrent(adapter.defaults());
+      defaultModelReadFailed = false;
+    } catch (error) {
+      if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
+      defaultModelReadFailed = true;
+    }
+    try {
+      health = await awaitCurrent(adapter.health());
+      statusError = '';
+    } catch (error) {
+      if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
+      statusError = localizedStatusError(() => err(error));
+    }
+  } catch (error) {
+    if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
+    const record = actions.records.get('save-runtime');
+    if (record?.pending) actions.fail(record, error);
+    readbackRequired = runtimeWriteUnconfirmed();
+    feedback = readbackRequired ? '' : localizedFeedback(() => OwnedFeedback(err(error), 'error'));
+  } finally {
     if(valid()){
       saving=false;
       renderPage();
@@ -2866,30 +2973,28 @@ async function saveDefaults() {
     defaultConflicts.length > 0
   )
     return;
-  const d = structuredClone(defaultDraft), submittedVersion = JSON.stringify(defaultDraft), valid = currentView();
-  if (new TextEncoder().encode(d.agentsMd).length > 262144) {
+  const submitted = structuredClone(defaultDraft), valid = currentView();
+  if (new TextEncoder().encode(submitted.agentsMd).length > 262144) {
     defaultEditSection = "agentsMd";
     renderPage();
     setFieldError("agentsMd", t('defaults.agentsTooLarge'));
     return;
   }
-  const patch: Partial<
-    Pick<Defaults, "agentImage" | "skills" | "packages" | "agentsMd">
-  > = {};
-  (["skills", "packages", "agentsMd"] as const).forEach((k) => {
-    if (JSON.stringify(d[k]) !== JSON.stringify(defaults![k]))
-      Object.assign(patch, { [k]: d[k] });
-  });
+  const patch = Object.fromEntries(defaultChangedFields().map(field => [field, submitted[field]]));
   saving = true;
   renderPage();
   try {
-    defaults = await awaitCurrent(adapter.saveDefaults(patch));
-    if (JSON.stringify(defaultDraft) === submittedVersion) {
-      defaultDraft = structuredClone(defaults);
-      defaultEditSection = null;
+    const confirmed = await awaitCurrent(adapter.saveDefaults(patch));
+    if (!confirmed || !defaultDraft) throw new ConsoleError('RESULT_UNKNOWN', t('defaults.notAvailable'));
+    const rebased = structuredClone(confirmed);
+    for (const field of defaultFields) {
+      if (JSON.stringify(defaultDraft[field]) !== JSON.stringify(submitted[field])) {
+        Object.assign(rebased, { [field]: defaultDraft[field] });
+      }
     }
+    defaults = confirmed;
+    defaultDraft = rebased;
     confirmedMutation(t('defaults.savedOutcome'));
-    defaultLastSaved = true;
     dirty = changedDefaults();
     readbackRequired = false;
     feedback = localizedFeedback(() => resultFeedback(t('defaults.savedOutcome'), "success"));
@@ -2922,6 +3027,7 @@ async function importAgents(file: File, stillCurrent = () => true) {
       await file.arrayBuffer(),
     );
   } catch {
+    if (!stillCurrent()) return;
     feedback = localizedFeedback(() => resultFeedback(t('defaults.importNotUtf8'), "error"));
     renderPage();
     return;
@@ -2930,8 +3036,10 @@ async function importAgents(file: File, stillCurrent = () => true) {
   const apply = () => {
     if (!stillCurrent() || !defaultDraft) return;
     defaultDraft.agentsMd = text;
+    const field = scope.querySelector<HTMLTextAreaElement>('#agentsMd');
+    if (field) field.value = text;
     dirty = changedDefaults();
-    feedback = localizedFeedback(() => resultFeedback(t('defaults.imported'), "info"));
+    feedback = localizedFeedback(() => resultFeedback(t('defaults.imported'), 'success'));
     renderPage();
   };
   if (defaultDraft.agentsMd !== defaults?.agentsMd) {
@@ -3051,9 +3159,12 @@ scope.addEventListener("change", async (event) => {
     const submit = scope.querySelector<HTMLButtonElement>('#dialog-submit');
     if (submit) submit.disabled = true;
     const record = actions.begin({ key: `preflight:${version}`, kind: 'read', label: t('intent.checkingFiles'), target: files[0]!.name,
-      anchor: el.id === 'upload-files' ? '#dialog-feedback' : '#defaults-form', view: path })!;
+      anchor: el.id === 'upload-files' ? '#dialog-feedback' : '#default-editor-agentsMd', view: path })!;
     try {
-      if (el.id === 'agents-file') await importAgents(files[0]!, () => version === selectionVersion && previousPath === path);
+      if (el.id === 'agents-file') {
+        const owner = currentView(false);
+        await importAgents(files[0]!, () => owner() && version === selectionVersion);
+      }
       else {
         const selection = type === 'skill' ? await inspectSkillFiles(files, target) : await inspectPackageFiles(files, kind);
         if (version !== selectionVersion || previousDialog !== dialog || previousPath !== path) return;
@@ -3099,8 +3210,16 @@ scope.addEventListener("submit", async (event) => {
     }
     return;
   }
-  if (form.id === "runtime-form") await tracked({ key: 'save-runtime', kind: 'configuration', resource: 'runtime', label: t('intent.saving'), target: t('term.runtime'), anchor: '#runtime-form', view: path }, async () => { await saveRuntime(new FormData(form)); });
-  if (form.id === "defaults-form") await tracked({ key: 'save-defaults', kind: 'configuration', resource: 'defaults', label: t('intent.saving'), target: t('term.defaultWork'), anchor: '#defaults-form', view: path }, async () => { await saveDefaults(); });
+  if (form.id === 'runtime-form' && !form.querySelector<HTMLButtonElement>('button[type=submit]')?.disabled) {
+    const data = new FormData(form);
+    if (runtimeEditing === 'default') {
+      const ref = String(data.get('modelRef') || '');
+      await tracked(defaultModelIntent(ref, '#runtime-form'), () => saveDefaultModel(ref));
+    } else {
+      await tracked({ key: 'save-runtime', kind: 'configuration', resource: 'runtime', label: t('intent.saving'),
+        target: t('term.runtime'), anchor: '#runtime-form', view: path }, () => saveRuntime(data));
+    }
+  }
 
 });
 scope.addEventListener("click", async (event) => {
@@ -3234,18 +3353,25 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     navigate("/default-work", true);
   } else if (action === "open-capability-library") {
     openCapabilityLibrary(button.dataset.kind as "skills" | "packages");
-  } else if (action === "return-to-setup") {
-    navigate("/default-work", true);
-  } else if (action === "edit-runtime") {
+  } else if (action === 'return-to-setup') {
+    navigate('/default-work');
+  } else if (action === 'locate-default-item' && kind && name) {
+    navigate('/default-work', false, false, { kind, name });
+  } else if (action === 'choose-default-model') {
+    await saveDefaultModel(button.dataset.modelRef || '');
+  } else if (action === 'read-default-model') {
+    await readDefaultModelBack();
+  } else if (action === 'edit-runtime' || action === 'edit-default-model') {
     if (!runtimeEditing) {
-      runtimeEditing = true;
+      runtimeEditing = action === 'edit-runtime' ? 'full' : 'default';
+      runtimeDraft.modelRef = confirmedDefaultModel() ?? runtime?.modelRef ?? '';
       renderPage();
       scope.querySelector<HTMLElement>("#modelRef")?.focus();
     }
   } else if (action === "cancel-runtime-edit") {
     const cancel = () => {
       dirty = false;
-      runtimeEditing = false;
+      runtimeEditing = null;
       runtimeDraft = runtime
         ? {
             agentImage: releaseAgentImage,
@@ -3261,20 +3387,13 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     else cancel();
   } else if (action === "verify-runtime") {
     await refreshHealth();
-  } else if (action === "edit-defaults") {
-    defaultEditSection = button.dataset.section as DefaultSection;
-    defaultLastSaved = false;
+  } else if (action === 'edit-defaults') {
+    const section = button.dataset.section;
+    if (section !== 'skills' && section !== 'packages' && section !== 'agentsMd') return;
+    defaultTarget = null;
+    defaultEditSection = defaultEditSection === section ? null : section;
     renderPage();
-    document
-      .querySelector<HTMLElement>(
-        "#defaults-form input,#defaults-form textarea",
-      )
-      ?.focus();
-  } else if (action === "finish-default-edit") {
-    defaultEditSection = null;
-    renderPage();
-  } else if (action === "review-defaults") {
-    reviewDefaults();
+    if (defaultEditSection) scope.querySelector<HTMLElement>(`#default-editor-${section} input, #default-editor-${section} textarea`)?.focus();
   } else if (action === "save-defaults") {
     await saveDefaults();
   } else if (action === "menu") {
@@ -3582,6 +3701,8 @@ function endCoreSettings() {
   cancelTransition();
   closeDialog(true);
   skillEditor.leave();
+  setupJourney = null;
+  defaultTarget = null;
   dirty = false;
   saving = false;
   feedback = '';

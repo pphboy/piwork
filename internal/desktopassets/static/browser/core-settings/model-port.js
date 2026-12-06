@@ -6,7 +6,7 @@ export const modelPort = {
     update: (id, input) => adapter.modelRequest(`models/${encodeURIComponent(id)}`, 'PATCH', input),
     setEnabled: (id, enabled) => adapter.modelRequest(`models/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}`, 'POST', {}),
     remove: id => adapter.modelRequest(`models/${encodeURIComponent(id)}`, 'DELETE'),
-    chooseForFutureWork: modelRef => adapter.modelRequest('default-work', 'PATCH', { modelRef }),
+    chooseForFutureWork: modelRef => adapter.saveDefaultModel(modelRef),
     test: input => adapter.modelRequest('model-tests', 'POST', input),
 };
 //# sourceMappingURL=model-port.js.map
