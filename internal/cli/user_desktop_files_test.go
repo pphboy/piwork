@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"piwork/internal/client"
+	"piwork/internal/contracts"
 )
 
 func TestNativeDesktopFilesBridgeUsesCoreWebDAVAndKeepsTokenLocal(t *testing.T) {
@@ -25,6 +26,9 @@ func TestNativeDesktopFilesBridgeUsesCoreWebDAVAndKeepsTokenLocal(t *testing.T) 
 		}
 		if r.Header.Get("Authorization") != "Bearer core-token" {
 			t.Error("Desktop did not authenticate Core file call")
+		}
+		if r.Header.Get(contracts.CoreClientHeader) != contracts.CoreClientVersion || r.Header.Get("Sec-Fetch-Site") != "" || r.Header.Get("Access-Control-Request-Method") != "" {
+			t.Error("Desktop did not replace browser admission headers before forwarding")
 		}
 		switch r.URL.Path {
 		case "/api/v1/file-access":
@@ -74,6 +78,9 @@ func TestNativeDesktopFilesBridgeUsesCoreWebDAVAndKeepsTokenLocal(t *testing.T) 
 		r := httptest.NewRequest(method, d.origin+path, strings.NewReader(body))
 		r.Header.Set("Cookie", d.cookieName()+"=local")
 		r.Header.Set("Origin", d.origin)
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Access-Control-Request-Method", method)
+		r.Header.Set(contracts.CoreClientHeader, "browser-value")
 		r.Header.Set("Depth", "1")
 		if csrf != "" {
 			r.Header.Set("X-Piwork-Csrf", csrf)

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const roots = ['apps/ui-shared', 'apps/desktop-webui/src', 'apps/console-webui/src'];
 const flatShared = new Set(['i18n.js', 'boot.js', 'read-deadline.js', 'browser-crypto.js', 'notices.js', 'feedback-primitives.js', 'startup-shell.js']);
-const entry = /^apps\/(?:desktop|console)-webui\/src\/(?:app|main|setup)\.ts$/;
+const entry = /^apps\/(?:desktop|console)-webui\/src\/(?:entry|app|main|setup|core-settings\/app)\.ts$/;
 
 export function importSpecifiers(source) {
   const tokens = scanSourceTokens(source);

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,7 +21,11 @@ func TestNativeDesktopHelperProcess(t *testing.T) {
 	if os.Getenv("PIWORK_TEST_DESKTOP_CHILD") != "1" {
 		return
 	}
-	api, err := client.New("http://192.0.2.1:1", "")
+	coreURL := os.Getenv("PIWORK_TEST_DESKTOP_CORE")
+	if coreURL == "" {
+		coreURL = "http://127.0.0.1:1"
+	}
+	api, err := client.New(coreURL, "")
 	if err != nil {
 		os.Exit(91)
 	}
@@ -106,7 +111,11 @@ func TestNativeDesktopEmbeddedProcessLoadsFromArbitraryDirectory(t *testing.T) {
 	_ = free.Close()
 	command := nativeTestCommand(t, "-test.run=^TestNativeDesktopHelperProcess$")
 	command.Dir = t.TempDir()
-	command.Env = []string{"PIWORK_TEST_DESKTOP_CHILD=1", "PIWORK_TEST_DESKTOP_PORT=" + strconv.Itoa(port), "PATH=" + filepath.Join(t.TempDir(), "no-host-tools"), "HOME=" + t.TempDir()}
+	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(unavailable.Close)
+	command.Env = []string{"PIWORK_TEST_DESKTOP_CHILD=1", "PIWORK_TEST_DESKTOP_PORT=" + strconv.Itoa(port), "PIWORK_TEST_DESKTOP_CORE=" + unavailable.URL, "PATH=" + filepath.Join(t.TempDir(), "no-host-tools"), "HOME=" + t.TempDir()}
 	stdout, err := command.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +178,7 @@ func TestNativeDesktopEmbeddedProcessLoadsFromArbitraryDirectory(t *testing.T) {
 	}
 	response = request("GET", "/_desktop/api/session", "", "")
 	var session map[string]any
-	if json.NewDecoder(response.Body).Decode(&session) != nil || response.StatusCode != 200 || session["state"] != "signed-out" {
+	if json.NewDecoder(response.Body).Decode(&session) != nil || response.StatusCode != 200 || session["state"] != "offline" {
 		t.Fatal("offline Desktop session failed", response.StatusCode, session)
 	}
 	cookie := response.Header.Get("Set-Cookie")

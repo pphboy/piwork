@@ -23,6 +23,12 @@ await writeFile(resolve(root,"internal/coreapp/model-sdk-catalog.json"), `${JSON
 const schemas = JSON.parse(await readFile(resolve(root, "internal/contracts/schemas.json"), "utf8"));
 // The frozen base also contains historical DTOs; retire the removed setup gate.
 for (const name of ["WebSetupProofInputSchema", "WebSetupSessionSchema", "WebSetupLinkSchema"]) delete schemas[name];
+const privateAdminStatus = structuredClone(schemas.AdminStatusSchema);
+privateAdminStatus.properties.adminApiVersion.const = 2;
+privateAdminStatus.properties.state.anyOf = privateAdminStatus.properties.state.anyOf.filter(item => item.const !== "ADMIN_REQUIRED");
+delete privateAdminStatus.properties.checks.properties.administrator;
+privateAdminStatus.properties.checks.required = privateAdminStatus.properties.checks.required.filter(name => name !== "administrator");
+schemas.PrivateAdminStatusSchema = privateAdminStatus;
 Object.assign(schemas, modelManagementSchemas);
 Object.assign(schemas, Object.fromEntries(Object.entries(onboardingSchemas).filter(([name])=>name.endsWith("Schema"))));
 Object.assign(schemas, Object.fromEntries(Object.entries(chatSchemas).filter(([name])=>name.endsWith("Schema"))));

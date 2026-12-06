@@ -103,17 +103,8 @@ func (d *nativeDesktop) serveRunEvents(w http.ResponseWriter, r *http.Request) b
 	if modern {
 		eventQuery.Set("responseProfile", contracts.HistoryResponseProfile)
 	}
-	u := api.Base.ResolveReference(&url.URL{Path: corePath + "/events", RawQuery: eventQuery.Encode()})
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		desktopError(w, 503, "RUN_STREAM_UNAVAILABLE")
-		return true
-	}
-	request.Header.Set("Authorization", "Bearer "+token)
-	request.Header.Set("Accept", "application/x-ndjson")
-	streamClient := *api.HTTP
-	streamClient.Timeout = 0
-	response, err := streamClient.Do(request)
+	headers := http.Header{"Accept": {"application/x-ndjson"}}
+	response, err := api.Binary(ctx, http.MethodGet, corePath+"/events?"+eventQuery.Encode(), headers, nil, -1)
 	if err != nil {
 		desktopError(w, 503, "RUN_STREAM_UNAVAILABLE")
 		return true

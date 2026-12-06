@@ -22,11 +22,10 @@ import (
 	"time"
 
 	usercli "piwork/internal/cli"
-	userclient "piwork/internal/client"
 )
 
 func TestNativeCLIProxyServiceAndWebDAVShareRealWorkspace(t *testing.T) {
-	a, base, authorization, workID, ctx := nativeApplyFixture(t)
+	a, base, authorization, workID, ctx := nativeApplyFixtureMode(t, false, true)
 	script := `const fs=require('node:fs'),http=require('node:http');const root='/var/data/workspace';http.createServer((req,res)=>{if(req.url==='/health'){res.end('ok');return;}if(req.url==='/file'){res.end(fs.readFileSync(root+'/cli-file.txt'));return;}res.end('service-ready');}).listen(8099,'0.0.0.0')`
 	definition := map[string]any{"name": "cli-proxy", "image": map[string]string{"reference": a.options.Initialization.Runtime.AgentImage},
 		"command": "node", "args": []string{"-e", script}, "workingDirectory": "/var/data/workspace",
@@ -45,11 +44,6 @@ func TestNativeCLIProxyServiceAndWebDAVShareRealWorkspace(t *testing.T) {
 	}
 	hostname := service["access"].(map[string]any)["hostname"].(string)
 	credentialPath := filepath.Join(t.TempDir(), "credentials", "client.json")
-	if err := (userclient.CredentialStore{Path: credentialPath}).Save(userclient.Credential{Version: 1, CoreURL: base,
-		Token: strings.TrimPrefix(authorization, "Bearer "), ExpiresAt: "2099-01-01T00:00:00Z",
-		User: userclient.Identity{ID: "cli-test-user", Account: "admin", Role: "admin"}}); err != nil {
-		t.Fatal(err)
-	}
 	t.Setenv("PIWORK_CONFIG_PATH", credentialPath)
 	_, source, _, _ := runtime.Caller(0)
 	binary := filepath.Join(filepath.Dir(source), "..", "..", "dist", "go", "piwork-cli")

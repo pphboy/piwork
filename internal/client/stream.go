@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"piwork/internal/contracts"
 )
 
 // StreamNDJSON preserves transport backpressure and stops at the first invalid
@@ -27,6 +29,7 @@ func (c *Client) StreamNDJSON(ctx context.Context, path string, consume func(jso
 		return err
 	}
 	req.Header.Set("Accept", "application/x-ndjson")
+	req.Header.Set(contracts.CoreClientHeader, contracts.CoreClientVersion)
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}

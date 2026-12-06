@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"piwork/internal/consoleassets"
 	"piwork/internal/coreapp"
 )
 
@@ -54,6 +55,16 @@ func TestUnifiedHelpVersionAndWrongUserCommandsHaveNoStartupEffects(t *testing.T
 			for _, option := range []string{"--ui-port", "--core-port", "--data-dir"} {
 				if !strings.Contains(out.String(), option) {
 					t.Fatal("help lost a startup option", option)
+				}
+			}
+			for _, stale := range []string{"PIWORK_ADMIN_", "Configure users", "accept local and remote"} {
+				if strings.Contains(out.String(), stale) {
+					t.Fatal("help still advertises the retired access mode", stale)
+				}
+			}
+			for _, guidance := range []string{"127.0.0.1", "authorized forwarding", "configure a model"} {
+				if !strings.Contains(out.String(), guidance) {
+					t.Fatal("help lost private installation guidance", guidance)
 				}
 			}
 		}
@@ -114,7 +125,7 @@ func TestNoArgumentsStartsOnePersistentApplicationAndReleasesItsLock(t *testing.
 	var out, stderr lockedOutput
 	done := make(chan int, 1)
 	go func() {
-		done <- RunWithRPCListener(ctx, nil, &out, &stderr, func() (net.Listener, error) { return net.Listen("tcp4", "0.0.0.0:0") })
+		done <- RunWithRPCListener(ctx, nil, &out, &stderr, func() (net.Listener, error) { return net.Listen("tcp4", "0.0.0.0:0") }, consoleassets.FS)
 	}()
 	var origin string
 	for i := 0; i < 200 && origin == ""; i++ {
@@ -210,17 +221,47 @@ func TestMissingBrowserOpenerKeepsManualAccessGuidance(t *testing.T) {
 	}
 }
 
-func TestInvalidAdminEnvironmentHasNoFilesystemEffects(t *testing.T) {
-	t.Setenv("PIWORK_ADMIN_ACCOUNT", "admin")
+func TestPrivateStartupIgnoresRetiredAdministratorEnvironment(t *testing.T) {
+	t.Setenv("PIWORK_ADMIN_ACCOUNT", "retired-account-fixture")
 	t.Setenv("PIWORK_ADMIN_PASSWORD", "short")
-	directory := filepath.Join(t.TempDir(), "missing-parent", "server")
-	var stderr bytes.Buffer
-	if code := Run(context.Background(), []string{"--data-dir", directory}, io.Discard, &stderr); code != 2 || !strings.Contains(stderr.String(), "PIWORK_ADMIN_PASSWORD") || strings.Contains(stderr.String(), "short") {
-		t.Fatal("invalid admin bootstrap projection", code)
+	ui, api := freePort(t), freePort(t)
+	root := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	var log lockedOutput
+	done := make(chan int, 1)
+	go func() {
+		done <- run(ctx, []string{"--data-dir", root, "--ui-port", ui, "--core-port", api}, io.Discard, &log,
+			func() (net.Listener, error) { return net.Listen("tcp4", "127.0.0.1:0") }, true, nil)
+	}()
+	defer func() {
+		cancel()
+		select {
+		case code := <-done:
+			if code != 0 {
+				t.Log("private startup exit", code, log.text())
+			}
+		case <-time.After(12 * time.Second):
+			t.Error("private startup did not shut down")
+		}
+	}()
+	client := &http.Client{Timeout: 500 * time.Millisecond}
+	url := "http://127.0.0.1:" + ui + "/_desktop/api/session"
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) {
+		res, err := client.Get(url)
+		if err == nil {
+			data, _ := io.ReadAll(res.Body)
+			res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				if strings.Contains(string(data), "retired-account-fixture") || !strings.Contains(string(data), "/#/core/setup") || strings.Contains(log.text(), "short") {
+					t.Fatal("legacy environment became user configuration")
+				}
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	if _, err := os.Stat(filepath.Dir(directory)); !os.IsNotExist(err) {
-		t.Fatal("invalid admin bootstrap created a parent")
-	}
+	t.Fatal("private setup did not start", log.text())
 }
 
 func TestEitherListenerConflictClosesPartialStartup(t *testing.T) {

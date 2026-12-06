@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"piwork/internal/client"
+	"piwork/internal/contracts"
 )
 
 func TestHelpAndUsageDoNotReadCredentials(t *testing.T) {
@@ -34,95 +34,28 @@ func TestHelpAndUsageDoNotReadCredentials(t *testing.T) {
 	}
 }
 
-func TestUserCLIStatusIdentityAndOfflineLogout(t *testing.T) {
-	var logoutAllowed bool
+func TestPrivateCLIReusesSavedAddressWithoutSendingBearer(t *testing.T) {
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("sent the retired platform bearer")
+		}
+		if r.Header.Get(contracts.CoreClientHeader) != contracts.CoreClientVersion {
+			t.Error("missing private Core marker")
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/healthz":
-			if r.Header.Get("Authorization") != "" {
-				t.Error("status sent bearer token")
-			}
-			json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+			_, _ = w.Write([]byte(`{"status":"healthy"}`))
 		case "/readyz":
-			w.WriteHeader(503)
-			json.NewEncoder(w).Encode(map[string]string{"code": "NOT_READY", "status": "unavailable"})
-		case "/api/v1/me":
-			if r.Header.Get("Authorization") != "Bearer secret-token" {
-				t.Error("missing selected Core token")
-			}
-			json.NewEncoder(w).Encode(map[string]string{"id": "user-1", "account": "owner"})
-		case "/api/v1/logout":
-			if !logoutAllowed {
-				w.WriteHeader(503)
-				json.NewEncoder(w).Encode(map[string]string{"code": "UNAVAILABLE", "message": "offline"})
-				return
-			}
-			w.WriteHeader(204)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"status":"unavailable","ready":false}`))
+		default:
+			t.Error("unexpected request", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer core.Close()
-	path := filepath.Join(t.TempDir(), "credentials", "client.json")
-	t.Setenv("PIWORK_CONFIG_PATH", path)
-	store := client.CredentialStore{Path: path}
-	if err := store.Save(client.Credential{Version: 1, CoreURL: core.URL + "/", Token: "secret-token",
-		ExpiresAt: "2099-01-01T00:00:00Z", User: client.Identity{ID: "user-1", Account: "owner", Role: "user"}}); err != nil {
-		t.Fatal(err)
-	}
-	call := func(args ...string) (int, string) {
-		t.Helper()
-		var out, err bytes.Buffer
-		code := runUser(args, &out, &err)
-		return code, out.String() + err.String()
-	}
-	if code, output := call("status"); code != 5 || !strings.Contains(output, "unavailable") {
-		t.Fatal("readiness contract", code, output)
-	}
-	if code, output := call("whoami"); code != 0 || !strings.Contains(output, "user-1") {
-		t.Fatal("whoami contract", code, output)
-	}
-	if code, _ := call("logout"); code == 0 {
-		t.Fatal("offline logout succeeded")
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatal("offline logout removed credential", err)
-	}
-	logoutAllowed = true
-	if code, output := call("logout"); code != 0 || !strings.Contains(output, "loggedOut") {
-		t.Fatal("logout contract", code, output)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatal("logout retained credential", err)
-	}
-}
-
-func TestSelectedCoreNeverReceivesAnotherCoresCredential(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "credentials", "client.json")
-	t.Setenv("PIWORK_CONFIG_PATH", path)
-	if err := (client.CredentialStore{Path: path}).Save(client.Credential{Version: 1,
-		CoreURL: "http://127.0.0.1:7171/", Token: "private-token", ExpiresAt: "2099-01-01T00:00:00Z",
-		User: client.Identity{ID: "user-1", Account: "owner", Role: "user"}}); err != nil {
-		t.Fatal(err)
-	}
-	foreign := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Error("foreign Core received an authenticated request", r.Header.Get("Authorization"))
-	}))
-	defer foreign.Close()
-	var out, diagnostic bytes.Buffer
-	if code := runUser([]string{"--core", foreign.URL, "whoami"}, &out, &diagnostic); code != 3 || !strings.Contains(diagnostic.String(), "log in") {
-		t.Fatal(code, diagnostic.String())
-	}
-}
-
-func TestFailedLoginPreservesSavedCredentialAndSendsNoOldBearer(t *testing.T) {
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "" {
-			t.Error("login sent old bearer token")
-		}
-		w.WriteHeader(401)
-		json.NewEncoder(w).Encode(map[string]string{"code": "INVALID_LOGIN", "message": "invalid login"})
-	}))
-	defer core.Close()
+	t.Setenv("PIWORK_CORE_URL", "")
 	path := filepath.Join(t.TempDir(), "credentials", "client.json")
 	t.Setenv("PIWORK_CONFIG_PATH", path)
 	store := client.CredentialStore{Path: path}
@@ -131,25 +64,18 @@ func TestFailedLoginPreservesSavedCredentialAndSendsNoOldBearer(t *testing.T) {
 	if err := store.Save(old); err != nil {
 		t.Fatal(err)
 	}
-	reader, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reader.Close()
-	if _, err := writer.WriteString("wrong-password\n"); err != nil {
-		t.Fatal(err)
-	}
-	writer.Close()
-	prior := os.Stdin
-	os.Stdin = reader
-	defer func() { os.Stdin = prior }()
 	var out, diagnostic bytes.Buffer
-	if code := runUser([]string{"login", "--account", "owner", "--password-stdin"}, &out, &diagnostic); code != 3 {
-		t.Fatal("failed login exit", code, diagnostic.String())
+	if code := runUser([]string{"status"}, &out, &diagnostic); code != 5 || !strings.Contains(out.String(), "unavailable") {
+		t.Fatal("status contract", code, out.String(), diagnostic.String())
+	}
+	for _, args := range [][]string{{"whoami"}, {"logout"}, {"login", "--account", "owner"}, {"desktop", "logout"}} {
+		if code := runUser(args, &out, &diagnostic); code != 2 {
+			t.Fatal("retired command did not return usage failure", args, code)
+		}
 	}
 	got, err := store.Load()
 	if err != nil || *got != old {
-		t.Fatal("failed login changed credential", err)
+		t.Fatal("address selection or usage changed old file", err)
 	}
 }
 
@@ -157,8 +83,8 @@ func TestWorkWaitObservesAcceptedOperationWithoutResubmitting(t *testing.T) {
 	creates, polls := 0, 0
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Header.Get("Authorization") != "Bearer work-token" {
-			t.Error("Work request lost bearer")
+		if r.Header.Get("Authorization") != "" || r.Header.Get(contracts.CoreClientHeader) != contracts.CoreClientVersion {
+			t.Error("Work request did not use private Core admission")
 		}
 		switch r.URL.Path {
 		case "/api/v1/works":

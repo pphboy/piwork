@@ -2,6 +2,7 @@ package consoleapp
 
 import (
 	"errors"
+	"io/fs"
 	"net/http"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ type HostedOptions struct {
 	CoreURL, DataDirectory string
 	Origin                 func(*http.Request) string
 	Transport              *http.Transport
+	LegacyAssets           fs.FS
 	Resolve                func(*http.Request) (HostedSession, error)
 }
 

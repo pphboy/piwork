@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createServer,request} from 'node:http';
+import {createServer as createTCPServer} from 'node:net';
 import {mkdtemp,readFile,writeFile,copyFile,mkdir,rm} from 'node:fs/promises';
 import {join,resolve,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -13,7 +14,9 @@ export async function verifyNativeRelease(directory) {
  const bin=resolve(directory), manifest=JSON.parse(await readFile(join(dirname(bin),'release-manifest.json'),'utf8'));
  const name='piwork-release-'+randomUUID(), engine=name+'-engine', host=name+':scratch', network=name+'-network';
  const socket=name+'-socket', data=name+'-data', root=await mkdtemp(join(tmpdir(),name));
- const containers=[];let browser,gateway;let gatewayCalls=0;
+ const containers=[], forwards=[];
+ let browser,gateway;
+ let gatewayCalls=0;
  async function run(args,input,allowFailure=false) {
   const child=spawn('docker',args,{stdio:['pipe','pipe','pipe']});let stdout='',stderr='';
   child.stdout.on('data',b=>stdout+=b);child.stderr.on('data',b=>stderr+=b);child.stdin.end(input);
@@ -22,6 +25,35 @@ export async function verifyNativeRelease(directory) {
   return {code,stdout:stdout.trim(),stderr};
  }
  const docker=async args=>(await run(args)).stdout;
+ const marker={'X-Piwork-Core-Client':'2'};
+ // Docker exec is the authorized forwarding boundary for this isolated
+ // Engine. Bind the browser-facing side on loopback as well.
+ async function forwardLoopback() {
+  const owned=new Set();
+  const listener=createTCPServer(socket=>{
+   const relay=spawn('docker',['exec','-i',engine,'nc','127.0.0.1',String(listener.address().port)],{stdio:['pipe','pipe','ignore']});
+   owned.add(relay);
+   relay.on('error',()=>socket.destroy());
+   relay.on('close',()=>{
+     owned.delete(relay);
+     socket.destroy();
+   });
+   relay.stdin.on('error',()=>socket.destroy());
+   socket.on('error',()=>relay.kill());
+   socket.on('close',()=>relay.kill());
+   socket.pipe(relay.stdin);
+   relay.stdout.pipe(socket);
+  });
+  await new Promise((done,reject)=>{
+   listener.once('error',reject);
+   listener.listen(0,'127.0.0.1',done);
+  });
+  forwards.push(async()=>{
+    for(const relay of owned)relay.kill();
+    await new Promise(r=>listener.close(r));
+  });
+  return listener.address().port;
+ }
  async function wait(check,label,timeout=180000){const end=Date.now()+timeout;while(Date.now()<end){try{const v=await check();if(v)return v;}catch{}await new Promise(r=>setTimeout(r,400));}throw new Error('Timeout: '+label);}
  async function launch(role,program,args,extra=[]) {
   const id=name+'-'+role;
@@ -50,34 +82,53 @@ export async function verifyNativeRelease(directory) {
   const source=spawn('docker',['save',...images],{stdio:['ignore','pipe','inherit']});
   const target=spawn('docker',['exec','-i',engine,'docker','load'],{stdio:['pipe','ignore','inherit']});source.stdout.pipe(target.stdin);
   assert.deepEqual(await Promise.all([source,target].map(c=>new Promise(r=>c.on('close',r)))),[0,0]);
-  const core=await launch('core','piwork-core',['--data-dir','/data/core']);
-  let base=`http://${ip}:17871`, ui=`http://${ip}:17891`;
-  await wait(async()=>(await fetch(base+'/healthz')).ok,'Core health');
-  for(const hostIP of [ip,otherIP])assert.equal((await fetch(`http://${hostIP}:17891/login`)).status,200);
-  assert.equal(await new Promise((done,reject)=>{const req=request(ui+'/login',{headers:{Host:'untrusted.invalid:17891'}},res=>{res.resume();done(res.statusCode);});req.on('error',reject);req.end();}),400);
-  console.log('Final artifacts: isolated Engine, scratch Core and two IPv4 interfaces ready.');
+  const uiPort=await forwardLoopback(), corePort=await forwardLoopback();
+  const core=await launch('core','piwork-core',['--data-dir','/data/core','--ui-port',String(uiPort),'--core-port',String(corePort)]);
+  const base='http://127.0.0.1:'+corePort, ui='http://127.0.0.1:'+uiPort;
+  await wait(async()=>(await fetch(base+'/healthz')).ok,'Core health through protected forwarding');
+  for(const address of [ip,otherIP]) {
+   for(const port of [uiPort,corePort])await assert.rejects(fetch('http://'+address+':'+port+'/healthz',{signal:AbortSignal.timeout(2000)}));
+  }
+  assert.equal(await new Promise((done,reject)=>{
+    const req=request(ui+'/',{headers:{Host:'untrusted.invalid:'+uiPort}},res=>{
+      res.resume();
+      done(res.statusCode);
+    });
+    req.on('error',reject);
+    req.end();
+  }),400);
+  console.log('Final artifacts: scratch Core through protected forwarding; both direct IPv4 interfaces rejected.');
   browser=await chromium.launch({headless:true,channel:'chromium'});
   const context=await browser.newContext(),page=await context.newPage();
   const browserOrigins=new Set();page.on('request',r=>{if(r.url().startsWith('http'))browserOrigins.add(new URL(r.url()).origin);});
-  await page.goto(ui+'/');await expect(page.getByRole('heading',{name:'Create your administrator'})).toBeVisible();
-  await page.getByLabel('Account',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('release-synthetic-password');await page.getByLabel('Confirm password',{exact:true}).fill('release-synthetic-password');
-  await page.getByRole('button',{name:'Create administrator',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Sign in to Piwork'})).toBeVisible();
-  await page.getByLabel('Account',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('release-synthetic-password');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL('**/admin/setup');
-  console.log('Final artifacts: browser created and signed in the administrator.');
-  const login=await fetch(base+'/api/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account:'admin',password:'release-synthetic-password'})});assert.equal(login.status,200);const {token}=await login.json();
-  const api=async(path,method='GET',body)=>{const r=await fetch(base+'/api/v1'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok){const failure=await r.json();throw new Error(`${method} ${path}: ${r.status} ${failure.code} ${failure.field||""}`);}return r.status===204?null:r.json();};
+  await page.goto(ui+'/');
+  await expect(page.locator('#quick-setup')).toBeVisible();
+  await expect(page.getByLabel('API Key',{exact:true})).toBeVisible();
+  assert.equal(new URL(page.url()).hash,'#/core/setup');
+  assert.equal((await fetch(ui+'/login')).status,404);
+  const api=async(path,method='GET',body)=>{
+    const r=await fetch(base+'/api/v1'+path,{method,headers:{...marker,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+    if(!r.ok){
+      const failure=await r.json();
+      throw new Error(method+' '+path+': '+r.status+' '+failure.code+' '+(failure.field||''));
+    }
+    return r.status===204?null:r.json();
+  };
   const credential=(await docker(['exec',engine,'cat','/data/core/operator.credential'])).trim();
   const control=async path=>{const r=await fetch(base+'/control/'+path,{headers:{Authorization:'Operator '+credential}});assert.equal(r.status,200);return r.json();};
-  assert((await control('status')).hasUsers);
-  assert.equal((await fetch(base+'/api/v1/works',{headers:{Authorization:'Operator '+credential}})).status,401);
-  assert.equal((await fetch(base+'/control/runtime',{headers:{Authorization:'Bearer '+token}})).status,401);
+  assert.equal((await fetch(base+'/api/v1/works')).status,401);
+  assert.equal((await fetch(base+'/api/v1/works',{headers:{...marker,Authorization:'Operator '+credential}})).status,401);
+  assert.equal((await fetch(base+'/control/runtime',{headers:marker})).status,401);
+  assert.equal((await fetch(base+'/api/v1/admin/users',{headers:marker})).status,404);
   const browserCookie=(await context.cookies()).map(c=>c.name+'='+c.value).join('; ');
-  assert.equal((await fetch(`http://${otherIP}:17891/_web/api/onboarding`,{headers:{Cookie:browserCookie}})).status,401,'Browser session must remain bound to its original entry');
-  await api('/admin/users','POST',{account:'reader',password:'release-reader-password'});
-  const readerLogin=await fetch(base+'/api/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account:'reader',password:'release-reader-password'})});assert.equal(readerLogin.status,200);
-  const readerAuth={Authorization:'Bearer '+(await readerLogin.json()).token};
-  assert.equal((await fetch(base+'/api/v1/admin/users',{headers:readerAuth})).status,403);
+  assert.equal(await new Promise((done,reject)=>{
+    const req=request(ui+'/_web/api/onboarding',{headers:{Host:'localhost:'+uiPort,Cookie:browserCookie}},res=>{
+      res.resume();
+      done(res.statusCode);
+    });
+    req.on('error',reject);
+    req.end();
+  }),401,'Browser context is bound to its original origin');
   // Real production SDK over an ordinary configured HTTP model provider.
   gateway=createServer(async(req,res)=>{
    const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks).toString());gatewayCalls++;
@@ -98,10 +149,10 @@ export async function verifyNativeRelease(directory) {
   assert.equal((await control('runtime')).agentImage,manifest.images.agent.reference);
   await wait(async()=>(await fetch(base+'/readyz?profile=docker-delivery')).ok,'production runtime');
   console.log('Final artifacts: production runtime prepared.');
+  await docker(['exec',engine,'mkdir','-p','/data/client']);
   const cli=async(args,input)=>{const r=await run(['exec','-i','-e','PIWORK_CONFIG_PATH=/data/client/client.json',core,'/bin/piwork-cli','--core',base,'--json',...args],input);return JSON.parse(r.stdout);};
-  await cli(['login','--account','admin','--password-stdin'],'release-synthetic-password\n');
   const created=await cli(['work','create','--name','Release Work','--wait']);assert.equal(created.state,'succeeded');const work=created.workId;
-  assert.equal((await fetch(base+`/api/v1/works/${work}`,{headers:readerAuth})).status,404,'Another user cannot read this Work');
+  assert.equal((await fetch(base+`/api/v1/works/${work}`)).status,401,'Unadmitted clients cannot read this Work');
   const agent=await docker(['exec',engine,'docker','ps','-q','--filter','label=piwork.work_id='+work,'--filter','label=piwork.resource_kind=agent']);assert(agent);
   // A test-only loopback relay exposes the synthetic provider to the unchanged
   // Agent namespace. It does not alter the production image or TLS policy.
@@ -120,7 +171,8 @@ export async function verifyNativeRelease(directory) {
   assert((await page.evaluate(async path=>(await fetch(path+'events')).text(),servicePath)).includes('release sse'));
   const ws=await page.evaluate(path=>new Promise((done,reject)=>{const socket=new WebSocket(location.origin.replace('http:','ws:')+path);socket.onmessage=e=>{done(e.data);socket.close();};socket.onerror=()=>reject(new Error('WebSocket failed'));}),servicePath);assert.equal(ws,'release ws');
   console.log('Final artifacts: SDK deployed Service; browser prefix, Cookie, SSE and WebSocket passed.');
-  const file=await fetch(base+`/api/v1/works/${work}/files/release.txt`,{method:'PUT',headers:{Authorization:'Bearer '+token},body:'release durable bytes'});assert([201,204].includes(file.status));
+  const file=await fetch(base+`/api/v1/works/${work}/files/release.txt`,{method:'PUT',headers:marker,body:'release durable bytes'});
+  assert([201,204].includes(file.status));
   const desktop=await launch('desktop','piwork-cli',['--core',base,'desktop','--port','7174','--no-open'],['-e','PIWORK_CONFIG_PATH=/data/client/client.json']);
   await wait(async()=>(await docker(['logs',desktop])).includes('Piwork Desktop:'),'native Desktop');
   await docker(['stop','--time','10',desktop]);assert((await fetch(base+'/healthz')).ok);
@@ -132,7 +184,8 @@ export async function verifyNativeRelease(directory) {
   assert((await cli(['work','package','inspect','/data/client/release.work'])).integrityVerified);
   const imported=await cli(['work','import','/data/client/release.work','--name','Release restored','--wait']);assert.equal(imported.state,'succeeded');
   await cli(['work','start',imported.workId,'--wait']);
-  const copied=await fetch(base+`/api/v1/works/${imported.workId}/files/release.txt`,{headers:{Authorization:'Bearer '+token}});assert.equal(await copied.text(),'release durable bytes');
+  const copied=await fetch(base+`/api/v1/works/${imported.workId}/files/release.txt`,{headers:marker});
+  assert.equal(await copied.text(),'release durable bytes');
   await cli(['work','start',work,'--wait']);
   const before=(await api(`/works/${work}/sessions/${session.sessionId}`)).runs;
   const foreign=await docker(['exec',engine,'docker','run','-d','--label','piwork.managed=true','--label','piwork.installation_id=fixture-other-installation','--entrypoint','node',manifest.images.agent.reference,'-e','setInterval(()=>{},1000)']);
@@ -142,18 +195,21 @@ export async function verifyNativeRelease(directory) {
   await docker(['exec',engine,'docker','rm','-f',foreign]);
   assert.equal((await docker(['exec',engine,'cat','/data/core/operator.credential'])).trim(),credential);
   await docker(['start',core]);await wait(async()=>(await fetch(base+'/healthz')).ok,'Core restart');
-  assert.equal((await cli(['whoami'])).account,'admin');
+  assert((await cli(['work','list'])).works.some(item=>item.id===work || item.workId===work));
   await wait(async()=>(await api(`/works/${work}`)).observedState==='ready','Work recovery');
   assert.deepEqual((await api(`/works/${work}/sessions/${session.sessionId}`)).runs,before);
-  const restored=await fetch(base+`/api/v1/works/${work}/files/release.txt`,{headers:{Authorization:'Bearer '+token}});assert.equal(await restored.text(),'release durable bytes');
+  const restored=await fetch(base+`/api/v1/works/${work}/files/release.txt`,{headers:marker});
+  assert.equal(await restored.text(),'release durable bytes');
   await docker(['stop','--time','60',core]);
-  const custom=await launch('custom','piwork-core',['--data-dir','/data/core','--ui-port','18891','--core-port','18871']);
-  await wait(async()=>(await fetch(`http://${ip}:18891/healthz`)).ok,'custom UI port');
-  assert((await fetch(`http://${otherIP}:18871/healthz`)).ok);
+  const customUI=await forwardLoopback(), customCore=await forwardLoopback();
+  const custom=await launch('custom','piwork-core',['--data-dir','/data/core','--ui-port',String(customUI),'--core-port',String(customCore)]);
+  await wait(async()=>(await fetch('http://127.0.0.1:'+customUI+'/healthz')).ok,'custom UI port');
+  assert((await fetch('http://127.0.0.1:'+customCore+'/healthz')).ok);
   await docker(['stop','--time','60',custom]);
-  console.log(JSON.stringify({result:'PASS',release:manifest.releaseId,engine:engineVersion,host:'scratch, two unchanged production binaries',model:'synthetic HTTP responses; actual production SDK and MCP',checks:['browser bootstrap/login','two real IPv4 interfaces','operator/admin/user separation and cross-origin session rejection','native CLI/Desktop','SDK MCP','Service prefix, server-side Cookie, SSE and WebSocket','Files','Snapshot export/import','Core shutdown/restart','other installation untouched','custom HTTP ports','operator credentials and history preserved']}));
+  console.log(JSON.stringify({result:'PASS',release:manifest.releaseId,engine:engineVersion,host:'scratch, two unchanged production binaries',model:'synthetic HTTP responses; actual production SDK and MCP',checks:['browser opens model configuration directly','rejected direct IPv4 and protected forwarding','operator and owner separation and cross-origin context rejection','native CLI/Desktop','SDK MCP','Service prefix, server-side Cookie, SSE and WebSocket','Files','Snapshot export/import','Core shutdown/restart','other installation untouched','custom HTTP ports','operator credentials and history preserved']}));
  }finally{
   await browser?.close();await new Promise(r=>gateway?gateway.close(r):r());
+  for(const close of forwards)await close();
   for(const id of containers.reverse())await run(['rm','-fv',id],undefined,true);
   for(const id of [socket,data])await run(['volume','rm',id],undefined,true);
   await run(['network','rm',network],undefined,true);await run(['image','rm',host],undefined,true);await rm(root,{recursive:true,force:true});

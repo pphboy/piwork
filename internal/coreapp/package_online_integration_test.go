@@ -26,7 +26,11 @@ import (
 // the SDK model and all child responses remain deterministic and local.
 func TestNativeOnlinePiSubagentsInstallApplyAndExecute(t *testing.T) {
 	baseURL := "http://127.0.0.1:8080/v1"
-	a, base, auth, id, ctx := nativeApplyFixture(t, RuntimeInput{Provider: "groq", Model: "llama-3.1-8b-instant", BaseURL: &baseURL, Credential: "online-acceptance-only"})
+	a, base, auth, id, _ := nativeApplyFixture(t, RuntimeInput{Provider: "groq", Model: "llama-3.1-8b-instant", BaseURL: &baseURL, Credential: "online-acceptance-only"})
+	// Installing from the real registry and exercising the three SDK child
+	// runs need a separate budget from fixture readiness.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
 	accepted := func(path, key string, source map[string]string) string {
 		t.Helper()
 		status, result := packageHTTPCall(t, base, path, "POST", auth, map[string]any{"source": source, "idempotencyKey": key})

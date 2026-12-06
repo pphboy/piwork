@@ -248,7 +248,7 @@ func TestLocalPackageStagesNativeZipAndObservesAcceptedJob(t *testing.T) {
 func TestPackageCommandsPreserveRemoteAndCoreSourcesWithFreshKeys(t *testing.T) {
 	var requests []map[string]any
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer package-token" ||
+		if r.Method != http.MethodPost || (r.Header.Get("Authorization") != "" || r.Header.Get("X-Piwork-Core-Client") != "2") ||
 			r.URL.Path != "/api/v1/works/work-1/packages" && r.URL.Path != "/api/v1/works/work-1/packages/tools/update" {
 			t.Error("unexpected package request", r.Method, r.URL.Path)
 			w.WriteHeader(404)

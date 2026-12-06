@@ -1,14 +1,8 @@
 export function menuCommands(context) {
     if (context.identity !== context.currentIdentity)
         return [];
-    if (context.scope === 'global-account') {
-        return context.hosted && context.administrator
-            ? [
-                { action: 'quick-setup', icon: 'settings', labelKey: 'account.quickSetup', href: '/admin/setup' },
-                { action: 'administration', icon: 'grid', labelKey: 'account.administration', href: '/admin' },
-            ]
-            : [];
-    }
+    if (context.scope === 'global-account')
+        return [];
     const workId = context.targetWorkId;
     if (!workId)
         return [];

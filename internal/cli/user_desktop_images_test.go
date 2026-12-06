@@ -11,12 +11,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"piwork/internal/chatimages"
-	"piwork/internal/client"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"piwork/internal/chatimages"
+	"piwork/internal/client"
+	"piwork/internal/contracts"
 )
 
 func paddedChatPNG(t *testing.T, n int) []byte {
@@ -64,6 +66,16 @@ func TestDesktopImageSubmitHasOwnLimitAndPreservesEmptyText(t *testing.T) {
 	}
 }
 func TestDesktopOriginalImageProxyKeepsAuthorizationAndBinaryHeaders(t *testing.T) {
+	t.Run("private installation", func(t *testing.T) { testDesktopOriginalImageProxy(t, "") })
+	t.Run("legacy fixture", func(t *testing.T) { testDesktopOriginalImageProxy(t, "private-fixture-token") })
+}
+
+func testDesktopOriginalImageProxy(t *testing.T, token string) {
+	t.Helper()
+	expectedAuthorization := ""
+	if token != "" {
+		expectedAuthorization = "Bearer " + token
+	}
 	png, err := os.ReadFile("../../fixtures/chat-images/png.png")
 	if err != nil {
 		t.Fatal(err)
@@ -74,8 +86,8 @@ func TestDesktopOriginalImageProxyKeepsAuthorizationAndBinaryHeaders(t *testing.
 			io.WriteString(w, `{"id":"owner","account":"owner","role":"user"}`)
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer private-fixture-token" {
-			t.Error("wrong Core authorization")
+		if r.Header.Get(contracts.CoreClientHeader) != contracts.CoreClientVersion || r.Header.Get("Authorization") != expectedAuthorization {
+			t.Error("image read used incorrect Core admission headers")
 		}
 		if r.URL.Path != "/api/v1/works/work-1/sessions/session-1/runs/run-1/images/0" {
 			w.WriteHeader(404)
@@ -88,7 +100,7 @@ func TestDesktopOriginalImageProxyKeepsAuthorizationAndBinaryHeaders(t *testing.
 	}))
 	defer core.Close()
 	api, _ := client.New(core.URL, "")
-	d := &nativeDesktop{api: api, port: 17891, origin: "http://desktop.localhost:17891", store: client.CredentialStore{Path: filepath.Join(t.TempDir(), "credentials", "client.json")}, sessions: map[string]desktopSession{"local": {csrf: "csrf", end: time.Now().Add(time.Hour)}}, identity: desktopIdentity{coreURL: core.URL, checked: true, credential: &client.Credential{Version: 1, CoreURL: core.URL, Token: "private-fixture-token", ExpiresAt: "2099-01-01T00:00:00Z", User: client.Identity{ID: "owner", Account: "owner", Role: "user"}}}}
+	d := &nativeDesktop{api: api, private: token == "", port: 17891, origin: "http://desktop.localhost:17891", store: client.CredentialStore{Path: filepath.Join(t.TempDir(), "credentials", "client.json")}, sessions: map[string]desktopSession{"local": {csrf: "csrf", end: time.Now().Add(time.Hour)}}, identity: desktopIdentity{coreURL: core.URL, checked: true, credential: &client.Credential{Version: 1, CoreURL: core.URL, Token: token, ExpiresAt: "2099-01-01T00:00:00Z", User: client.Identity{ID: "owner", Account: "owner", Role: "user"}}}}
 	path := "/_desktop/api/works/work-1/sessions/session-1/runs/run-1/images/0"
 	for _, cookie := range []string{"", d.cookieName() + "=local"} {
 		r := httptest.NewRequest("GET", d.origin+path, nil)

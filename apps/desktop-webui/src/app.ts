@@ -1,3 +1,4 @@
+import { settingsHref } from './settings-navigation.js';
 import { resolveServiceViewTarget, type ServiceViewAttempt } from "./service-view-controls.js";
 import { sessionLabel } from './session-label.js';
 import { thinkingName } from './chat-model-labels.js';
@@ -1563,9 +1564,14 @@ function scenarioBar() { return ""; }
 function brand() {
   return `<a href="#/works" class="brand" aria-label="${esc(t('brand.worksAria'))}"><img class="brand-logo" src="/desktop/piwork-logo.png" alt="" width="40" height="40"><span class="brand-product">Desktop</span></a>`;
 }
+function coreSettingsLink(path = '/runtime') {
+  if (!adapter.hosted || !adapter.state.signedIn || adapter.state.core.role !== 'admin') return '';
+  const label = t(path === '/setup' ? 'account.quickSetup' : 'topbar.coreSettings');
+  return `<a class="button quiet small core-settings-link" href="${settingsHref(path)}">${icon('settings', 16)}<span>${esc(label)}</span></a>`;
+}
 function topbar(toolbar = '') {
   if (adapter.state.sessionState !== "ready") return `<header class="topbar">${brand()}<div class="topbar-right">${languageTrigger()}</div></header>`;
-  return `<header class="topbar${toolbar ? ' topbar-works' : ''}">${brand()}${toolbar}${view.modal !== "connection" && route()[0] !== "works" ? coreConnectionStatus() : ""}<div class="topbar-right">${toolbar ? connection() : ''}${!adapter.state.signedIn ? languageTrigger() : ''}${btn(`<span class="avatar">${esc(adapter.state.core.account.slice(0, 1).toUpperCase() || "?")}</span>${toolbar ? `<span class="works-account-name">${esc(adapter.state.core.account)}</span>` : ''}`, "account", "account-button quiet", `aria-label="${esc(t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }))}" aria-haspopup="dialog" aria-expanded="${view.modal === 'account'}"`)}</div></header>`;
+  return `<header class="topbar${toolbar ? ' topbar-works' : ''}">${brand()}${toolbar}${view.modal !== "connection" && route()[0] !== "works" ? coreConnectionStatus() : ""}<div class="topbar-right">${toolbar ? connection() : ''}${coreSettingsLink()}${!adapter.state.signedIn ? languageTrigger() : ''}${btn(`<span class="avatar">${adapter.privateAccess ? icon('more', 16) : esc(adapter.state.core.account.slice(0, 1).toUpperCase() || "?")}</span>${toolbar && !adapter.privateAccess ? `<span class="works-account-name">${esc(adapter.state.core.account)}</span>` : ''}`, "account", "account-button quiet", `aria-label="${esc(adapter.privateAccess ? t('topbar.globalMenu') : t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }))}" aria-haspopup="dialog" aria-expanded="${view.modal === 'account'}"`)}</div></header>`;
 }
 function defaultCorePreferences() {
   const p = adapter.preferences, blocked = ['saving','clearing','unconfirmed'].includes(p.phase);
@@ -1599,6 +1605,17 @@ function signIn() {
   const loading = adapter.state.sessionState === 'loading';
   const retryAvailable = !loading || !!adapter.state.sessionError;
   const importHint = importSignInSuspended && adapter.inspection ? `<p class="auth-import-context">${t('action.signInImport')}</p>` : '';
+  if (adapter.privateAccess) {
+    return `${topbar()}<main class="auth-main">
+      <h1>${t('auth.connectToCore')}</h1>
+      ${adapter.state.sessionError ? feedback(esc(adapter.state.sessionError), 'warning') : ''}
+      ${adapter.hosted || adapter.state.sessionState !== 'ready'
+        ? btn(t('auth.retry'), 'retry-session', 'primary')
+        : `<label class="field">${t('auth.coreAddress')}<input id="auth-core" value="${esc(view.coreAddress || adapter.state.core.address)}"></label>
+          ${defaultCorePreferences()}${btn(t('switchCore.connect'), 'confirm-switch-core', 'primary full')}
+          <div class="auth-divider">${t('auth.inspectDivider')}</div>${btn(t('auth.inspectPackage'), 'import', 'quiet')}`}
+    </main>`;
+  }
   if (adapter.hosted) return `${topbar()}<main class="auth-main"><h1>${loading ? t('auth.opening') : t('auth.connectToPiwork')}</h1><p class="muted" role="status">${loading && !adapter.state.sessionError ? pendingStatus(t('auth.readingServerSession'), 'retry-session') : esc(adapter.state.sessionError || t('auth.signInContinue'))}</p>${loading ? '' : `<a class="button primary" href="/login">${t('auth.signIn')}</a>`}${retryAvailable ? btn(t('auth.retry'),'retry-session','quiet') : ''}</main>`;
   if (adapter.state.sessionState !== 'ready') return `${topbar()}<main class="auth-main"><div class="auth-symbol">${icon('lock',26)}</div><h1>${loading ? t('auth.opening') : t('auth.desktopUnavailable')}</h1><p class="muted" role="status" aria-live="polite">${loading && !adapter.state.sessionError ? pendingStatus(t('auth.connectingLocal'), 'retry-session') : esc(adapter.state.sessionError || t('auth.retryConnection'))}</p>${adapter.signInUnknown ? feedback(t('d.error.signInUnknown'), 'warning') : ''}${retryAvailable ? btn(t('auth.retry'),'retry-session','primary full') : ''}${loading ? '' : `<p class="muted">${t('auth.startDesktop', { command: `<code>${esc(adapter.startCommand())}</code>` })}</p>`}</main>`;
   return `${topbar()}<main class="auth-main"><div class="auth-symbol">${icon("lock",26)}</div><h1>${t('auth.connectToCore')}</h1><p class="muted">${t('auth.coreAccountHelp')}</p>${importHint}${adapter.state.cleanupRequired ? feedback(t('auth.cleanupIncomplete', { command: `<code>${esc(adapter.logoutCommand())}</code>` }), 'warning') : ''}${adapter.signInUnknown ? feedback(t('d.error.signInUnknown'), 'warning') + btn(t('auth.retry'), 'check-sign-in', 'quiet') : ''}<label class="field">${t('auth.coreAddress')}<input id="auth-core" value="${esc(view.coreAddress || adapter.state.core.address)}" placeholder="http://127.0.0.1:7181"></label>${defaultCorePreferences()}<label class="field">${t('auth.account')}<input id="auth-account" autocomplete="username" value="${esc(view.authAccount)}"></label><label class="field">${t('auth.password')}<input id="auth-password" type="password" autocomplete="current-password"></label>${btn(t('auth.signIn'), "sign-in", "primary full", adapter.signInUnknown ? 'disabled' : '')}<div class="auth-divider">${t('auth.inspectDivider')}</div>${btn(`${icon("upload",16)} ${t('auth.inspectPackage')}`, "import", "quiet")}</main>`;
@@ -1606,7 +1623,7 @@ function signIn() {
 function coreStartupPage() {
   const gate = adapter.coreGate, starting = gate.phase === 'recovering', checking = gate.phase === 'checking';
   const phase = gate.phase;
-  return `${topbar()}<main class="core-startup-page"><section class="core-startup-state" aria-labelledby="core-startup-title"><div class="core-startup-symbol ${starting ? 'is-starting' : ''}">${starting ? '<span class="core-startup-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : icon(checking ? 'clock' : 'info', 28)}</div><h1 id="core-startup-title">${t('coreGate.title.' + phase)}</h1><p>${t('coreGate.body.' + phase)}</p>${starting ? `<p class="core-startup-wait" role="status"><i class="core-starting-spinner" aria-hidden="true"></i>${t('coreGate.autoChecking')}</p>` : checking ? `<p role="status">${pendingDots()} ${t('conn.checking')}</p>` : `<p class="core-startup-reason">${esc(adapter.connectionCheck.error || adapter.status.readiness?.error || adapter.status.health?.error || adapter.status.readiness?.value?.reason || '')}</p>`}<div class="core-startup-actions">${!starting && !checking ? btn(t('coreGate.checkAgain'),'check-connection','primary') : ''}${btn(t('coreGate.viewStatus'),'connection','text-button')}</div><p class="core-startup-hint">${t('coreGate.hint')}</p></section></main>`;
+  return `${topbar()}<main class="core-startup-page"><section class="core-startup-state" aria-labelledby="core-startup-title"><div class="core-startup-symbol ${starting ? 'is-starting' : ''}">${starting ? '<span class="core-startup-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : icon(checking ? 'clock' : 'info', 28)}</div><h1 id="core-startup-title">${t('coreGate.title.' + phase)}</h1><p>${t('coreGate.body.' + phase)}</p>${starting ? `<p class="core-startup-wait" role="status"><i class="core-starting-spinner" aria-hidden="true"></i>${t('coreGate.autoChecking')}</p>` : checking ? `<p role="status">${pendingDots()} ${t('conn.checking')}</p>` : `<p class="core-startup-reason">${esc(adapter.connectionCheck.error || adapter.status.readiness?.error || adapter.status.health?.error || adapter.status.readiness?.value?.reason || '')}</p>`}<div class="core-startup-actions">${!starting && !checking ? btn(t('coreGate.checkAgain'),'check-connection','primary') : ''}${btn(t('coreGate.viewStatus'),'connection','text-button')}${gate.phase === 'unconfigured' ? coreSettingsLink('/setup') : ''}</div><p class="core-startup-hint">${t('coreGate.hint')}</p></section></main>`;
 }
 function coreSafeAction(action: string) {
   return ['account','connection','check-connection','retry-known-operations','retry-session','retry-sign-in','sign-out','switch-core','confirm-switch-core','read-default-core','save-default-core','clear-default-core','close-modal','back-works','back-work','language','choose-language','copy','log-export','check-log-export','download-log-export','operation','check-operation','work-history','work-current-tasks','history-filter','find-work-task','check-work','check-work-progress','check-task-operation','cancel-navigation','discard-navigation','dirty-discard','dirty-config-discard','copy-local','about-piwork','refresh-about','export-logs','export-logs-again','retry-log-export'].includes(action) || action.startsWith('locale-');
@@ -1674,7 +1691,7 @@ function workHeader(w: Work, standalone = false, navigation = '') {
   });
   const status = presentation === 'control' ? controlMarkup(control, true)
     : badge(adapter.project(w).label);
-  return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", 19), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.png" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}<div class="actions header-actions">${quickAction(w)}${btn(icon("more"), "work-menu", "icon-button quiet", `data-menu-scope="work-header" data-id="${w.id}" aria-label="${esc(t('work.optionsAria'))}"`)}</div></header>`;
+  return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", 19), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.png" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}<div class="actions header-actions">${quickAction(w)}${standalone ? '' : coreSettingsLink()}${btn(icon("more"), "work-menu", "icon-button quiet", `data-menu-scope="work-header" data-id="${w.id}" aria-label="${esc(t('work.optionsAria'))}"`)}</div></header>`;
 }
 function workTabs(settings: boolean) {
   return `<nav class="work-tabs" aria-label="${esc(t('work.areasAria'))}"><div>${([['Services', t('work.tabServices')], ['Files', t('work.tabFiles')], ['Chat', t('work.tabChat')]] as const).map(([value, label]) => btn(`${icon(`nav-${value.toLowerCase()}`, 18)}<span>${label}</span>`, `tab-${value}`, !settings && view.tab === value ? "tab active" : "tab")).join("")}</div></nav>`;
@@ -2119,7 +2136,7 @@ function executionMarkup(w: Work, sessionId: string, runId: string) {
 function modelFailureHelp(run: Run | undefined) {
   if (!run || !['MODEL_AUTHENTICATION_FAILED', 'MODEL_PERMISSION_DENIED'].includes(run.errorCode ?? '')) return '';
   if (adapter.state.core.role !== 'admin') return `<p class="muted">${t('merge.askAdmin')}</p>`;
-  return adapter.hosted ? `<p class="muted">${t('merge.hostedAdminBefore')} <strong>${t('merge.admin')}</strong>${t('merge.hostedAdminAfter')}</p>` : `<p class="muted">${t('merge.localAdmin')}</p>`;
+  return adapter.hosted ? `<p class="muted">${t('merge.hostedAdminBefore')} <strong>${t('topbar.coreSettings')}</strong>${t('merge.hostedAdminAfter')}</p>` : `<p class="muted">${t('merge.localAdmin')}</p>`;
 }
 function unmatchedExecutions(w: Work, sessionId: string, messages: import('./models.js').Message[]) {
   const bound=new Set(activityGroups(messages).flatMap(group=>group.messages.map(message=>message.runId)).filter(Boolean));
@@ -2690,15 +2707,11 @@ function modalMarkup() {
       footer=close();
       break;
     case "account": {
-      title = esc(adapter.state.core.account || t('topbar.account'));
-      const administration = menuCommands({
-        scope: 'global-account', identity: adapter.identityEpoch, currentIdentity: adapter.identityEpoch,
-        hosted: adapter.hosted, administrator: adapter.state.core.role === 'admin',
-      }).map(command => `<a class="button" href="${command.href}" role="menuitem" tabindex="-1">${icon(command.icon)} ${t(command.labelKey)}</a>`).join('');
-      body = `<p class="account-context"><span>${t('account.roleLine', { role: esc(adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role) })}</span><span title="${esc(adapter.state.core.address)}">${t('account.coreLine', { address: esc(adapter.state.core.address) })}</span></p>
+      title = adapter.privateAccess ? t('topbar.globalMenu') : esc(adapter.state.core.account || t('topbar.account'));
+      body = `<p class="account-context">${adapter.privateAccess ? '' : '<span>' + t('account.roleLine', { role: esc(adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role) }) + '</span>'}<span title="${esc(adapter.state.core.address)}">${t('account.coreLine', { address: esc(adapter.state.core.address) })}</span></p>
         <div class="menu-list">${btn(`${icon('info')} ${t('account.about')}`, 'about-piwork')}${adapter.state.core.role === 'admin' ? btn(`${icon('download')} ${t('account.exportLogs')}`, 'export-logs') : ''}</div>
         ${languageMenuItems()}<div class="menu-separator" role="separator"></div>
-        <div class="menu-list">${adapter.hosted ? administration : btn(`${icon('refresh')} ${t('account.switchCore')}`, 'switch-core')}${btn(`${icon('logout')} ${t('account.signOut')}`, 'sign-out', 'danger')}</div>`;
+        <div class="menu-list">${adapter.hosted ? '' : btn(`${icon('refresh')} ${t('account.switchCore')}`, 'switch-core')}${adapter.privateAccess ? '' : btn(`${icon('logout')} ${t('account.signOut')}`, 'sign-out', 'danger')}</div>`;
       break;
     }
     case "connection":
@@ -3126,7 +3139,7 @@ function modalMarkup() {
       const cleanups = [...adapter.cleanupPending]
         .map(([id, pending]) => feedback(`${esc(pending.message)} <code>${esc(id)}</code>`, "warning", btn(t('standalone.retryCleanup'), "retry-inspection-cleanup", "small", `data-id="${esc(id)}"`))).join('');
       body = `<p>${adapter.hosted ? t('import.hostedBody') : t('import.localBody', { package: '<code>.work</code>' })}</p><div class="file-drop">${icon("upload",28)}<strong>${esc(view.inspectFilename || t('import.choosePackage'))}</strong>${btn(t('import.chooseFile'), "choose-work-file", "", locked ? "disabled" : "")}</div>${cleanups}${locked ? '' : importTransferMarkup()}${importResultMarkup()}${nameField}${submitted}`;
-      footer = `${cancel()}${adapter.inspection && (unsubmitted || context?.importState === 'submitting') ? btn(adapter.state.signedIn ? t('import.title') : t('import.signIn'), adapter.state.signedIn ? "confirm-import" : "import-sign-in", "primary", context?.importState === 'submitting' ? 'disabled' : '') : ""}`;
+      footer = `${cancel()}${adapter.inspection && (unsubmitted || context?.importState === 'submitting') ? btn(adapter.state.signedIn ? t('import.title') : t(adapter.privateAccess ? 'auth.connectToCore' : 'import.signIn'), adapter.state.signedIn ? "confirm-import" : "import-sign-in", "primary", context?.importState === 'submitting' ? 'disabled' : '') : ""}`;
       break;
     }
     case "operations": {
@@ -6245,7 +6258,17 @@ window.addEventListener('piwork:startup-connection-recovered', () => {
 });
 const initialization = adapter.initialize();
 const initializationContext = { epoch: adapter.identityEpoch, route: location.hash };
-void initialization.then(async () => { view.coreAddress = adapter.state.core.address; if (adapter.state.sessionState === 'ready') void adapter.loadPreferences(); await loadRoute(); }).catch(error => reportInitializationFailure(error, initializationContext.epoch, initializationContext.route));
+void initialization.then(async () => {
+  view.coreAddress = adapter.state.core.address;
+  if (adapter.hosted && adapter.state.signedIn && adapter.state.core.role === 'admin'
+    && location.pathname === '/' && !location.hash
+    && adapter.status.readiness?.value?.state === 'RUNTIME_NOT_CONFIGURED') {
+    location.replace(settingsHref('/setup'));
+    return;
+  }
+  if (adapter.state.sessionState === 'ready' && !adapter.hosted) void adapter.loadPreferences();
+  await loadRoute();
+}).catch(error => reportInitializationFailure(error, initializationContext.epoch, initializationContext.route));
 
 let packageFiles: File[] = [];
 let pendingUploadFiles: File[] = [];

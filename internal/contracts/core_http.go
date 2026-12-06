@@ -1,5 +1,10 @@
 package contracts
 
+// CoreClientHeader marks server-to-server requests on the private HTTP
+// listener. It is a protocol discriminator, not an authentication secret.
+const CoreClientHeader = "X-Piwork-Core-Client"
+const CoreClientVersion = "2"
+
 // CoreStatus is the public, non-secret projection used by native clients and
 // the browser control plane. HasUsers is deliberately separate from readiness:
 // disabling an administrator must never reopen first-user creation.

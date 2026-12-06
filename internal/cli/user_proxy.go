@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"piwork/internal/client"
+	"piwork/internal/contracts"
 )
 
 const proxyDefaultPort = 17890
@@ -241,6 +242,8 @@ func (p *userProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					pr.Out.Header.Del(name)
 				}
 			}
+			pr.Out.Header.Set(contracts.CoreClientHeader, contracts.CoreClientVersion)
+			pr.Out.Header.Del("Sec-Fetch-Site")
 			pr.Out.Header.Set("X-Piwork-Gateway-Token", p.api.Token)
 		},
 		ModifyResponse: func(response *http.Response) error {

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -16,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/term"
 	"piwork/internal/buildinfo"
 	"piwork/internal/client"
 	"piwork/internal/contracts"
@@ -26,14 +24,11 @@ import (
 const userUsage = `usage: piwork-cli [--core <url>] [--json] [command]
   No command starts Desktop. Use --help or help for this command list.
   Empty --json prints help without starting Desktop.
-  Desktop Core: --core > PIWORK_CORE_URL > saved Desktop default > credential > loopback.
-  Business Core: --core > PIWORK_CORE_URL > credential > loopback.
+  Desktop Core: --core > PIWORK_CORE_URL > saved Desktop default > legacy saved address > loopback.
+  Business Core: --core > PIWORK_CORE_URL > legacy saved address > loopback.
   A saved Desktop default applies to the next launch; --core overrides this launch only.
 
   status
-  login --account <name> [--password-stdin]
-  whoami
-  logout
   skills <list|show> [name]
   packages <list|show> [name]
   work create --name <name> [--wait]
@@ -58,7 +53,6 @@ const userUsage = `usage: piwork-cli [--core <url>] [--json] [command]
   proxy [--port <1..65535>]
   desktop [--port <1..65535>] [--no-open]
   desktop open [--port <1..65535>] [--no-open]
-  desktop logout [--port <1..65535>]
 `
 
 type userCommand struct {
@@ -132,9 +126,9 @@ func runUserWithDesktop(args []string, stdout, stderr io.Writer, launch func(*cl
 		return 2
 	}
 
-	if command.args[0] == "desktop" && len(command.args) > 1 && (command.args[1] == "open" || command.args[1] == "logout") {
+	if command.args[0] == "desktop" && len(command.args) > 1 && command.args[1] == "open" {
 		if command.core != "" {
-			fmt.Fprintln(stderr, "desktop open/logout select an existing local instance; --core is unavailable")
+			fmt.Fprintln(stderr, "desktop open selects an existing local instance; --core is unavailable")
 			return 2
 		}
 		return runDesktopControl(command.args[1:], stdout, stderr)
@@ -167,35 +161,15 @@ func runUserWithDesktop(args []string, stdout, stderr io.Writer, launch func(*cl
 		return 1
 	}
 	store := client.CredentialStore{Path: path}
-	credential, err := store.Load()
+	coreURL, err := userCoreAddress(command, store)
 	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	saved := ""
-	if credential != nil {
-		saved = credential.CoreURL
-	}
-	coreURL, err := client.ResolveCoreURL(command.core, saved)
-	if command.args[0] == "desktop" {
-		coreURL, err = client.ResolveDesktopCoreURL(command.core, saved, client.DesktopPreferencesStore{CredentialPath: path})
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		if errors.Is(err, client.ErrDesktopPreferencesUnavailable) {
+		fmt.Fprintln(stderr, client.SafeErrorMessage(err.Error()))
+		if errors.Is(err, client.ErrDesktopPreferencesUnavailable) || errors.Is(err, errSavedCoreAddress) {
 			return 1
 		}
 		return 2
 	}
-	token := ""
-	if credential != nil && sameCoreOrigin(credential.CoreURL, coreURL) {
-		token = credential.Token
-	}
-	if command.args[0] != "status" && command.args[0] != "login" && command.args[0] != "desktop" && token == "" {
-		fmt.Fprintln(stderr, "No credential belongs to the selected Core; log in first.")
-		return 3
-	}
-	api, err := client.New(coreURL, token)
+	api, err := client.New(coreURL, "")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
@@ -204,7 +178,7 @@ func runUserWithDesktop(args []string, stdout, stderr io.Writer, launch func(*cl
 		return runUserProxy(api, command.args[1:], command.json, stdout, stderr)
 	}
 	if command.args[0] == "desktop" {
-		return launch(api, store, credential, command.args[1:], stdout, stderr)
+		return launch(api, store, nil, command.args[1:], stdout, stderr)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -229,30 +203,6 @@ func runUserWithDesktop(args []string, stdout, stderr io.Writer, launch func(*cl
 			}
 			if json.Unmarshal(ready, &state) == nil && !state.Ready && state.Status != "ready" {
 				exitCode = 5
-			}
-		}
-	case "login":
-		api.Token = ""
-		var password string
-		password, err = userPassword(command.args[1:], stderr)
-		if err == nil {
-			var record client.Credential
-			record, err = api.Login(ctx, command.args[2], password)
-			if err == nil {
-				err = store.Save(record)
-				output = map[string]any{"user": record.User, "expiresAt": record.ExpiresAt, "coreUrl": record.CoreURL}
-			}
-		}
-	case "whoami":
-		var identity json.RawMessage
-		err = api.Request(ctx, "GET", "/api/v1/me", nil, &identity)
-		output = identity
-	case "logout":
-		err = api.Logout(ctx)
-		if err == nil || confirmedInvalidLogoutSession(err) {
-			err = store.ClearSession(coreURL, token)
-			if err == nil {
-				output = map[string]bool{"loggedOut": true}
 			}
 		}
 	case "work":
@@ -440,18 +390,40 @@ func sameCoreOrigin(left, right string) bool {
 	return client.SameCoreOrigin(left, right)
 }
 
+var errSavedCoreAddress = errors.New("saved Core address could not be read safely")
+
+func userCoreAddress(command userCommand, store client.CredentialStore) (string, error) {
+	if command.core != "" || os.Getenv("PIWORK_CORE_URL") != "" {
+		return client.ResolveCoreURL(command.core, "")
+	}
+	if command.args[0] == "desktop" {
+		preferences := client.DesktopPreferencesStore{CredentialPath: store.Path}
+		savedDefault, err := preferences.Load()
+		if err != nil {
+			return "", err
+		}
+		if savedDefault != nil {
+			return *savedDefault, nil
+		}
+	}
+	legacy, err := store.Load()
+	if err != nil {
+		return "", errSavedCoreAddress
+	}
+	saved := ""
+	if legacy != nil {
+		saved = legacy.CoreURL
+	}
+	return client.ResolveCoreURL("", saved)
+}
+
 func validateUserCommand(args []string) error {
 	if len(args) == 0 {
 		return errors.New("command required")
 	}
 	switch args[0] {
-	case "status", "whoami", "logout":
+	case "status":
 		if len(args) == 1 {
-			return nil
-		}
-	case "login":
-		if len(args) >= 3 && args[1] == "--account" && args[2] != "" && !strings.HasPrefix(args[2], "--") &&
-			(len(args) == 3 || len(args) == 4 && args[3] == "--password-stdin") {
 			return nil
 		}
 	case "operation":
@@ -513,7 +485,7 @@ func validateUserCommand(args []string) error {
 		_, err := parseUserProxyPort(args[1:])
 		return err
 	case "desktop":
-		if len(args) > 1 && (args[1] == "open" || args[1] == "logout") {
+		if len(args) > 1 && args[1] == "open" {
 			_, err := parseDesktopControlOptions(args[1:])
 			return err
 		}
@@ -521,23 +493,6 @@ func validateUserCommand(args []string) error {
 		return err
 	}
 	return errors.New("invalid or unsupported command arguments; run piwork-cli --help")
-}
-
-func userPassword(args []string, stderr io.Writer) (string, error) {
-	if len(args) == 3 && args[2] == "--password-stdin" {
-		line, err := bufio.NewReader(io.LimitReader(os.Stdin, 16<<10)).ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return "", err
-		}
-		return strings.TrimRight(line, "\r\n"), nil
-	}
-	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return "", errors.New("use --password-stdin when stdin is not a terminal")
-	}
-	fmt.Fprint(stderr, "Password: ")
-	raw, err := term.ReadPassword(int(os.Stdin.Fd()))
-	fmt.Fprintln(stderr)
-	return string(raw), err
 }
 
 func runUserWork(ctx context.Context, api *client.Client, args []string, stderr io.Writer) (any, error) {

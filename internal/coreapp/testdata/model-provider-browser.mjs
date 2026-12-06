@@ -12,14 +12,13 @@ async function port(){const s=createServer();await new Promise(r=>s.listen(0,'12
 async function wait(check,label){for(let i=0;i<240;i++){try{const v=await check();if(v)return v;}catch{}await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out: '+label);}
 function child(binary,args,env={}){const p=spawn(binary,args,{stdio:['ignore','pipe','pipe'],env:{...e,PATH:'/nonexistent',...env}});children.push(p);let output='';p.stdout.on('data',b=>output+=b);p.stderr.on('data',b=>output+=b);return()=>output;}
 try{
-  const [consolePort,desktopPort]=await Promise.all([port(),port()]);
-  const origin=`http://127.0.0.1:${consolePort}`;
-  const output=child(e.PIWORK_TEST_HOSTED_FIXTURE,[JSON.stringify({Core:e.PIWORK_TEST_MODEL_CORE_URL,Directory:join(root,'admin'),Listen:`127.0.0.1:${consolePort}`})]);
+  const [hostedPort,desktopPort]=await Promise.all([port(),port()]);
+  const origin=`http://127.0.0.1:${hostedPort}`;
+  const output=child(e.PIWORK_TEST_HOSTED_FIXTURE,[JSON.stringify({Core:e.PIWORK_TEST_MODEL_CORE_URL,Directory:join(root,'admin'),Listen:`127.0.0.1:${hostedPort}`,Private:true})]);
   await wait(()=>output().includes('hosted fixture listening'),'hosted UI startup');
   browser=await chromium.launch({headless:true,channel:'chromium'});
   const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1000}}),page=await context.newPage();
-  await page.goto(origin+'/login');await page.getByLabel('Account',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('development-fixture-pass');await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.waitForURL(url=>url.pathname!=='/login');await page.goto(origin+'/admin/models');
+  await page.goto(origin+'/#/core/models');
   for(const [name,api,key,id] of [['Browser first','openai-responses','synthetic-browser-first'],['Browser second','openai-responses','synthetic-browser-second'],['Browser Messages','anthropic-messages','synthetic-browser-messages'],['Browser known','openai-responses','synthetic-browser-known','gpt-4.1-mini']]){
     await page.getByLabel('Display name (optional)',{exact:true}).fill(name);
     await page.getByLabel('Model ID',{exact:true}).fill(id || 'browser-custom-unknown');
@@ -34,8 +33,11 @@ try{
   }
   const desktopOutput=child(e.PIWORK_TEST_NATIVE_CLI,['--core',e.PIWORK_TEST_MODEL_CORE_URL,'desktop','--port',String(desktopPort),'--no-open'],{PIWORK_CONFIG_PATH:join(root,'client.json')});
   const launch=await wait(()=>desktopOutput().match(/http:\/\/desktop\.localhost:\d+\/(?:#ticket=[\w-]+)?/)?.[0],'Desktop startup');
-  desktop=await context.newPage();await desktop.goto(launch);await desktop.getByRole('heading',{name:'Connect to your Core',exact:true}).waitFor();await desktop.getByRole('textbox',{name:'Account',exact:true}).fill('admin');await desktop.getByLabel('Password',{exact:true}).fill('development-fixture-pass');await desktop.getByRole('button',{name:'Sign in',exact:true}).click();await desktop.locator('.works-page').waitFor();
-  await desktop.goto(new URL(launch).origin+'/#/work/'+e.PIWORK_TEST_MODEL_WORK_ID);await desktop.locator('[data-action=tab-Chat]').click();
+  desktop=await context.newPage();
+  await desktop.goto(launch);
+  await desktop.locator('.works-page').waitFor();
+  await desktop.goto(new URL(launch).origin+'/#/work/'+e.PIWORK_TEST_MODEL_WORK_ID);
+  await desktop.getByRole('button',{name:'Chat',exact:true}).click();
   async function choose(target, name, thinking) {
     await target.locator('#response-settings-trigger').click();
     await target.getByRole('option').filter({ hasText: name }).click();
@@ -68,7 +70,9 @@ try{
   await expect(desktop.locator('[data-action=send-message]')).toBeEnabled();
   await desktop.locator('[data-action=send-message]').click();
   await expect(desktop.locator('#messages')).toContainText('gateway:openai-responses:gpt-4.1-mini',{timeout:60000});
-  await page.setViewportSize({width:360,height:900});await page.goto(origin+'/#/work/'+e.PIWORK_TEST_MODEL_WORK_ID);await page.locator('[data-action=tab-Chat]').click();
+  await page.setViewportSize({width:360,height:900});
+  await page.goto(origin+'/#/work/'+e.PIWORK_TEST_MODEL_WORK_ID);
+  await page.getByRole('button',{name:'Chat',exact:true}).click();
   await choose(page,'Browser Messages','minimal');
   await page.locator('#composer').fill('Use minimal Thinking in hosted Chat.');
   await expect(page.locator('[data-action=send-message]')).toBeEnabled();

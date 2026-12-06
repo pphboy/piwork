@@ -27792,6 +27792,81 @@
     },
     "additionalProperties": false
   },
+  "PrivateAdminStatusSchema": {
+    "type": "object",
+    "required": [
+      "adminApiVersion",
+      "state",
+      "ready",
+      "checks"
+    ],
+    "properties": {
+      "adminApiVersion": {
+        "type": "number",
+        "const": 2
+      },
+      "state": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "STORE_OPEN"
+          },
+          {
+            "type": "string",
+            "const": "LISTENING"
+          },
+          {
+            "type": "string",
+            "const": "RUNTIME_NOT_CONFIGURED"
+          },
+          {
+            "type": "string",
+            "const": "RUNTIME_UNAVAILABLE"
+          },
+          {
+            "type": "string",
+            "const": "FILESYSTEM_MIGRATION_REQUIRED"
+          },
+          {
+            "type": "string",
+            "const": "RECOVERING"
+          },
+          {
+            "type": "string",
+            "const": "READY"
+          },
+          {
+            "type": "string",
+            "const": "SHUTTING_DOWN"
+          }
+        ]
+      },
+      "ready": {
+        "type": "boolean"
+      },
+      "checks": {
+        "type": "object",
+        "required": [
+          "runtimeConfigured",
+          "runtimeAvailable",
+          "filesystemMigrationReady"
+        ],
+        "properties": {
+          "runtimeConfigured": {
+            "type": "boolean"
+          },
+          "runtimeAvailable": {
+            "type": "boolean"
+          },
+          "filesystemMigrationReady": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "additionalProperties": false
+  },
   "ProductBuildSchema": {
     "type": "object",
     "required": [

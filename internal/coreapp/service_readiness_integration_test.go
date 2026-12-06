@@ -78,6 +78,12 @@ func TestNativeServiceExitDiagnosisAndWorkRecovery(t *testing.T) {
 				time.Sleep(100 * time.Millisecond)
 			}
 			status, work := packageHTTPCall(t, base, path, "GET", auth, nil)
+			// Automatic recovery publishes the Service diagnosis before it
+			// refreshes the Work aggregate. A terminal create does both together.
+			for afterReady && status == 200 && work["observedState"] == "ready" && time.Now().Before(deadline) && ctx.Err() == nil {
+				time.Sleep(100 * time.Millisecond)
+				status, work = packageHTTPCall(t, base, path, "GET", auth, nil)
+			}
 			if status != 200 || work["observedState"] != "degraded" {
 				t.Fatal("failed optional service did not degrade Work", status, work)
 			}

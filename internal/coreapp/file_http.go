@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -118,12 +117,8 @@ func (a *Application) handleFiles(w *fileHTTPWriter, r *http.Request, rangeSize 
 	if size > 32<<10 {
 		return fileprotocol.Failure("HEADERS_TOO_LARGE")
 	}
-	tokens := r.Header.Values("Authorization")
-	if len(tokens) != 1 || !strings.HasPrefix(tokens[0], "Bearer ") {
-		return fileprotocol.Failure("AUTH_REQUIRED")
-	}
-	token := strings.TrimPrefix(tokens[0], "Bearer ")
-	if token == "" || strings.ContainsAny(token, " \t\r\n") {
+	token, err := a.userAuthorization(r)
+	if err != nil {
 		return fileprotocol.Failure("AUTH_REQUIRED")
 	}
 	session, err := a.Identity.Authenticate(r.Context(), token)

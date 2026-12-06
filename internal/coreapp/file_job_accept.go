@@ -95,7 +95,7 @@ func (a *Application) acceptFileJob(ctx context.Context, input fileExecutionInpu
 		if count != 1 {
 			return fileprotocol.Failure("FILE_RUNTIME_UNAVAILABLE")
 		}
-		accepted, err := corestore.AcceptFileJob(tx, job, &attempt)
+		accepted, err := corestore.AcceptFileJob(ctx, tx, job, &attempt)
 		if err != nil {
 			return err
 		}

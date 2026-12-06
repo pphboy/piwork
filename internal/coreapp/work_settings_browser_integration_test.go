@@ -21,7 +21,7 @@ func TestNativeWorkSettingsBrowserEditorRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal("Node is required for the Work Settings browser driver", err)
 	}
-	a, base, auth, workID, ctx := nativeApplyFixture(t)
+	a, base, auth, workID, ctx := nativeApplyFixtureMode(t, false, true)
 	const name = "editor-browser-skill"
 	manifest := "---\nname: " + name + "\ndescription: Verify independent Work Skill files\n---\nSupporting file: references/note.txt\n"
 	source := filepath.Join(t.TempDir(), name)
@@ -67,7 +67,7 @@ func TestNativeWorkSettingsBrowserEditorRoundTrip(t *testing.T) {
 
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	web, err := webapp.New(ctx, webapp.Options{Origin: origin, CoreURL: base, SetupSecret: "editor-browser-fixture", DataDirectory: t.TempDir()})
+	web, err := webapp.New(ctx, webapp.Options{Origin: origin, CoreURL: base, DataDirectory: t.TempDir(), PrivateInstallation: true})
 	if err != nil {
 		server.Close()
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestNativeWorkSettingsBrowserEditorRoundTrip(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	script := filepath.Join(filepath.Dir(file), "..", "..", "apps", "desktop-webui", "test", "work-settings-real-core.mjs")
 	input, err := json.Marshal(map[string]string{
-		"origin": origin, "coreURL": base, "authorization": auth, "workID": workID, "skillName": name,
+		"origin": origin, "coreURL": base, "workID": workID, "skillName": name,
 		"originalManifest": currentManifest, "originalSupport": currentSupport,
 		"editedManifest": manifest + "Work-only editor instructions\n", "editedSupport": "EDITOR_ONLY\n",
 		"output": t.TempDir(),

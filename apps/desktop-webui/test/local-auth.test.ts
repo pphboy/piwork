@@ -93,7 +93,8 @@ test('local auth: checking is visible and valid Cookie discards an old ticket wi
   const { page, records } = await fixture(t, async r => { if (r.path === 'session') { await gate.promise; return { json: signedIn() }; } }, 'used-or-expired');
   await expect(page.locator('.startup-screen')).toContainText('Opening Piwork');
   assert.equal(await page.locator('[data-action="account"]').count(), 0);
-  assert.equal(new URL(page.url()).hash, ''); gate.resolve();
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  gate.resolve();
   await expect(page.getByRole('heading', { name: 'Start with your first Work' })).toBeVisible();
   assert.equal(records.filter(r => r.path === 'bootstrap').length, 0);
 });
@@ -148,6 +149,7 @@ for (const hosted of [false, true]) test(`ordinary session: hung ${hosted ? 'hos
   }, '', hosted, true);
   await expect(page.locator('.startup-screen')).toContainText('Opening Piwork');
   await expect(button(page, 'retry-session')).toHaveCount(0);
+  await expect.poll(() => reads).toBe(1);
   await page.clock.fastForward(10000);
   await expect(page.locator('body')).toContainText('The read timed out. The current state has not been confirmed.');
   await expect(button(page, 'retry-session')).toBeVisible();
@@ -166,6 +168,7 @@ test('ordinary session: a timed-out startup read automatically retries without a
     if (++reads === 1) { await gate.promise; return { json: signedIn(1, 'old-owner') }; }
     return { json: signedIn(2, 'current-owner') };
   }, '', false, true);
+  await expect.poll(() => reads).toBe(1);
   await page.clock.fastForward(10000);
   await expect(page.locator('body')).toContainText('The read timed out');
   await page.clock.fastForward(1000);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,renameSync,rmSync,symlinkSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,renameSync,rmSync,symlinkSync,unlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {managedOutput,commitOutput,recoverOutput} from './managed-output.mjs';
@@ -30,7 +30,8 @@ test('managed output refuses roots, data and symlinks',()=>{
   for(const value of ['.','dist','dist/data','../go','/tmp'])assert.throws(()=>managedOutput(value,base));
   mkdirSync(join(base,'dist'));symlinkSync(tmpdir(),join(base,'dist/go'));
   assert.throws(()=>managedOutput('dist/go',base));
-  rmSync(join(base,'dist/go'));symlinkSync(join(base,'missing'),join(base,'dist/go'));
+  unlinkSync(join(base,'dist/go'));
+  symlinkSync(join(base,'missing'),join(base,'dist/go'));
   assert.throws(()=>managedOutput('dist/go',base));
  }finally{rmSync(base,{recursive:true,force:true});}
 });

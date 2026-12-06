@@ -120,7 +120,7 @@ func memoryCarryPackage(t *testing.T, ctx context.Context, source *os.File, veri
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { result.Close() })
-	err = workpackage.Encode(ctx, spec, func(blob contracts.WorkBlob) (io.ReadCloser, error) {
+	openDecoded := func(blob contracts.WorkBlob) (io.ReadCloser, error) {
 		switch string(blob.Digest) {
 		case memoryDigest:
 			return io.NopCloser(bytes.NewReader(raw)), nil
@@ -129,8 +129,17 @@ func memoryCarryPackage(t *testing.T, ctx context.Context, source *os.File, veri
 		default:
 			return verified.Open(source)(blob)
 		}
-	}, result)
-	if err != nil {
+	}
+	openStored := openDecoded
+	if spec.FormatVersion == 2 {
+		var cleanup func()
+		spec, openStored, cleanup, err = workpackage.PrepareV2(ctx, spec, openDecoded, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cleanup()
+	}
+	if err := workpackage.Encode(ctx, spec, openStored, result); err != nil {
 		t.Fatal(err)
 	}
 	return result

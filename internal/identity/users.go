@@ -29,6 +29,9 @@ func (s *Service) assertAdmin(tx *sql.Tx, actor Principal) error {
 	if actor.operator {
 		return nil
 	}
+	if s.store.OwnerID() != "" {
+		return s.authorizeOwner(actor)
+	}
 	user, err := readUser(tx, actor.UserID)
 	if err != nil {
 		return contracts.NewError("AUTHENTICATION_FAILED", "")
@@ -65,6 +68,9 @@ func (s *Service) AuthorizeAdministratorTx(tx *sql.Tx, actor Principal) error {
 // commit boundary as a Work configuration mutation. It does not accept an
 // operator credential as a user identity.
 func (s *Service) AuthorizePrincipalTx(tx *sql.Tx, actor Principal) error {
+	if s.store.OwnerID() != "" {
+		return s.authorizeOwner(actor)
+	}
 	if actor.operator || actor.UserID == "" || actor.SessionID == "" {
 		return contracts.NewError("AUTHENTICATION_FAILED", "")
 	}
@@ -79,6 +85,13 @@ func (s *Service) AuthorizePrincipalTx(tx *sql.Tx, actor Principal) error {
 	}
 	deadline, err := time.Parse(time.RFC3339Nano, expiry)
 	if err != nil || revoked != nil || !deadline.After(s.now()) {
+		return contracts.NewError("AUTHENTICATION_FAILED", "")
+	}
+	return nil
+}
+
+func (s *Service) authorizeOwner(actor Principal) error {
+	if actor.IsOperator() || actor.UserID != s.store.OwnerID() || !actor.access.Valid(actor.UserID, actor.SessionID) {
 		return contracts.NewError("AUTHENTICATION_FAILED", "")
 	}
 	return nil

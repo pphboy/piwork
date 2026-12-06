@@ -56,7 +56,7 @@ func (s *Server) serveSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) onboarding(w http.ResponseWriter, r *http.Request, ss *session) {
-	status, err := s.api("").ControlStatus(r.Context())
+	status, err := s.installationStatus(r.Context())
 	if err != nil {
 		sendError(w, err)
 		return

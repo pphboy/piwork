@@ -133,6 +133,8 @@ func executeDesktopControl(d *nativeDesktop, instance string, port int, action s
 		d.mu.Lock()
 		reply.LaunchURL = d.origin + "/"
 		d.mu.Unlock()
+	} else if d.private {
+		reply.Error = "CONTROL_ACTION_UNAVAILABLE"
 	} else {
 		result := d.logoutIdentity()
 		reply.LocalCleared = result.LocalCleared

@@ -67,6 +67,7 @@ func parseUserDesktopOptions(args []string) (desktopOptions, error) {
 type nativeDesktop struct {
 	serviceEntryMu     sync.Mutex
 	hosted             *HostedDesktopOptions
+	private            bool
 	api                *client.Client
 	store              client.CredentialStore
 	port               int
@@ -123,10 +124,7 @@ func runUserDesktop(api *client.Client, store client.CredentialStore, saved *cli
 	d := &nativeDesktop{api: api, store: store, port: options.port, origin: origin,
 		sessions: make(map[string]desktopSession), fileWrites: make(map[string]bool),
 		serviceEntries: make(map[string]*desktopServiceEntry), serviceGrants: make(map[string]string), serviceConns: make(map[string]int),
-		identity: desktopIdentity{coreURL: api.Base.Scheme + "://" + api.Base.Host}}
-	if saved != nil && sameCoreOrigin(saved.CoreURL, api.Base.String()) {
-		d.identity.credential = saved
-	}
+		identity: desktopIdentity{coreURL: api.Base.Scheme + "://" + api.Base.Host}, private: true}
 	launchURL := origin + "/"
 
 	control, err := startDesktopControl(d)
@@ -216,10 +214,14 @@ func (d *nativeDesktop) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		desktopError(w, 501, "DESKTOP_ROUTE_UNAVAILABLE")
 		return
 	}
-	d.serveStatic(w, r)
+	serveDesktopStatic(w, r, d.hosted != nil, d.private, d.port)
 }
 
-func (d *nativeDesktop) serveStatic(w http.ResponseWriter, r *http.Request) {
+func ServeHostedDesktopAsset(w http.ResponseWriter, r *http.Request) {
+	serveDesktopStatic(w, r, true, true, 0)
+}
+
+func serveDesktopStatic(w http.ResponseWriter, r *http.Request, hosted, private bool, port int) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		desktopError(w, 405, "METHOD_NOT_ALLOWED")
 		return
@@ -229,6 +231,8 @@ func (d *nativeDesktop) serveStatic(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/style.css":
 		path, contentType = "static/public/style.css", "text/css; charset=utf-8"
+	case hosted && r.URL.Path == "/desktop/core-settings.css":
+		path, contentType = "static/public/core-settings.css", "text/css; charset=utf-8"
 	case r.URL.Path == "/desktop/piwork-logo.png":
 		path, contentType = "static/public/piwork-logo.png", "image/png"
 	case strings.HasPrefix(r.URL.Path, "/desktop/browser/") && nativeBrowserAsset.MatchString(strings.TrimPrefix(r.URL.Path, "/desktop/browser/")):
@@ -247,8 +251,11 @@ func (d *nativeDesktop) serveStatic(w http.ResponseWriter, r *http.Request) {
 		desktopError(w, 404, "DESKTOP_ASSET_UNAVAILABLE")
 		return
 	}
-	if d.hosted != nil && contentType == "text/html; charset=utf-8" {
+	if hosted && contentType == "text/html; charset=utf-8" {
 		content = []byte(strings.Replace(string(content), "<head>", `<head><meta name="piwork-mode" content="hosted">`, 1))
+	}
+	if private && contentType == "text/html; charset=utf-8" {
+		content = []byte(strings.Replace(string(content), "<head>", `<head><meta name="piwork-access" content="private">`, 1))
 	}
 	if strings.HasPrefix(contentType, "text/html") {
 		content = bootrecovery.HTML(content, r)
@@ -260,8 +267,8 @@ func (d *nativeDesktop) serveStatic(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Origin-Agent-Cluster", "?1")
 	w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
-	w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src http://*.desktop.localhost:%d; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", d.port))
-	if d.hosted != nil {
+	w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src http://*.desktop.localhost:%d; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", port))
+	if hosted {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	}
 	if strings.HasPrefix(contentType, "text/html") {

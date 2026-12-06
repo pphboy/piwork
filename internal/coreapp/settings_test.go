@@ -89,7 +89,10 @@ func TestCustomOperatorRejectsUnsafeFilesAndParentsWithoutChangingThem(t *testin
 			case "fifo":
 				err = unix.Mkfifo(path, 0600)
 			case "public":
-				err = os.WriteFile(path, []byte(strings.Repeat("e", 64)), 0644)
+				err = os.WriteFile(path, []byte(strings.Repeat("e", 64)), 0600)
+				if err == nil {
+					err = os.Chmod(path, 0644)
+				}
 			case "public-parent":
 				err = os.Chmod(parent, 0755)
 			case "parent-link":

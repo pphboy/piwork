@@ -15,17 +15,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"piwork/internal/client"
-	"piwork/internal/contracts"
-	"piwork/internal/identity"
-	"piwork/internal/sessionhistory"
 	"strings"
 	"testing"
 	"time"
+
+	"piwork/internal/client"
+	"piwork/internal/contracts"
+	"piwork/internal/sessionhistory"
 )
 
 func TestNativeLargeSessionHistory(t *testing.T) {
-	a, base, auth, work, ctx := nativeApplyFixture(t)
+	a, base, auth, work, _ := nativeApplyFixtureMode(t, false, true)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	path := "/api/v1/works/" + work
@@ -41,24 +41,23 @@ func TestNativeLargeSessionHistory(t *testing.T) {
 		t.Fatal("seed", raw)
 	}
 
-	for _, role := range []string{"user", "admin"} {
-		account := "history-" + role
-		if _, err := a.Identity.CreateUser(ctx, identity.OperatorPrincipal(), account, "synthetic-history-pass", role); err != nil {
-			t.Fatal(err)
-		}
-		login, err := a.Identity.Login(ctx, account, "synthetic-history-pass", "history-denial")
+	for _, resource := range []string{"history-capabilities", "sessions/" + session + "/history", "sessions/" + session + "/history?content=result&runId=" + seeded.Run} {
+		endpoint := path + "/" + resource
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+endpoint, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		expected := 404
-		if role == "admin" {
-			expected = 403
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, resource := range []string{"history-capabilities", "sessions/" + session + "/history", "sessions/" + session + "/history?content=result&runId=" + seeded.Run} {
-			modelNativeCall(t, base, "Bearer "+login.Token, path+"/"+resource, "GET", nil, expected)
+		response.Body.Close()
+		if response.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("history without private admission returned %d for %s", response.StatusCode, resource)
 		}
+		modelNativeCall(t, base, "Bearer synthetic-retired-history-token", endpoint, http.MethodGet, nil, http.StatusUnauthorized)
 	}
-	api, err := client.New(base, strings.TrimPrefix(auth, "Bearer "))
+	api, err := client.New(base, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,16 +174,13 @@ func TestNativeLargeSessionHistory(t *testing.T) {
 		t.Fatal("unknown cursor accepted")
 	}
 
-	credential := filepath.Join(t.TempDir(), "credentials", "client.json")
-	if err := (client.CredentialStore{Path: credential}).Save(client.Credential{Version: 1, CoreURL: base, Token: api.Token, ExpiresAt: "2099-01-01T00:00:00Z", User: client.Identity{ID: "fixture", Account: "admin", Role: "admin"}}); err != nil {
-		t.Fatal(err)
-	}
+	preferences := filepath.Join(t.TempDir(), "client.json")
 	binary, err := filepath.Abs("../../dist/go/piwork-cli")
 	if err != nil {
 		t.Fatal(err)
 	}
 	command := exec.CommandContext(ctx, binary, "--core", base, "--json", "session", "show", work, session)
-	command.Env = append(os.Environ(), "PIWORK_CONFIG_PATH="+credential, "PATH=/nonexistent")
+	command.Env = append(os.Environ(), "PIWORK_CONFIG_PATH="+preferences, "PATH=/nonexistent")
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
 	command.Stderr = &stderr
@@ -271,7 +267,7 @@ func TestNativeLargeSessionHistory(t *testing.T) {
 	file.Seek(0, 0)
 	request, _ := http.NewRequestWithContext(ctx, "POST", base+"/api/v1/work-packages", file)
 	request.ContentLength = info.Size()
-	request.Header.Set("Authorization", auth)
+	request.Header.Set(contracts.CoreClientHeader, contracts.CoreClientVersion)
 	request.Header.Set("Content-Type", snapshotMIME)
 	request.Header.Set("X-Piwork-SHA256", hex.EncodeToString(hash.Sum(nil)))
 	response, err := http.DefaultClient.Do(request)
@@ -324,16 +320,14 @@ func TestNativeLargeSessionHistory(t *testing.T) {
 	if err != nil || record.DesiredState != "stopped" {
 		t.Fatal("Core restart started imported Work", err)
 	}
-	login, err := b.Identity.Login(restartCtx, "admin", "development-fixture-pass", "history-restart")
+	targetPath := "/api/v1/works/" + target
+	modelNativeCall(t, newBase, auth, targetPath+"/sessions/"+session+"/history", "GET", nil, 503)
+	started := modelNativeCall(t, newBase, auth, targetPath+"/start", "POST", map[string]string{"idempotencyKey": "history-import-start"}, 202)
+	waitWorkOperation(t, restartCtx, b, started["operationId"].(string))
+	recipient, err := client.New(newBase, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	newAuth := "Bearer " + login.Token
-	targetPath := "/api/v1/works/" + target
-	modelNativeCall(t, newBase, newAuth, targetPath+"/sessions/"+session+"/history", "GET", nil, 503)
-	started := modelNativeCall(t, newBase, newAuth, targetPath+"/start", "POST", map[string]string{"idempotencyKey": "history-import-start"}, 202)
-	waitWorkOperation(t, restartCtx, b, started["operationId"].(string))
-	recipient, _ := client.New(newBase, login.Token)
 	ref := contracts.HistoryResultRef{WorkId: contracts.Identifier(target), SessionId: contracts.Identifier(session), RunId: contracts.Identifier(seeded.Run), Content: "result"}
 	answer, err := recipient.HistoryResult(restartCtx, ref)
 	if err != nil || len(answer) != 7*1024*1024 {

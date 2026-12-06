@@ -38,8 +38,8 @@ export const generatedChains = {
   },
   ui: {
     command: ['make', 'webui-assets'],
-    sources: ['apps/ui-shared', 'apps/desktop-webui/src', 'apps/desktop-webui/public', 'apps/console-webui/src', 'apps/console-webui/public'],
-    outputs: ['internal/desktopassets/static', 'internal/consoleassets/static'],
+    sources: ['apps/ui-shared', 'apps/desktop-webui/src', 'apps/desktop-webui/public'],
+    outputs: ['internal/desktopassets/static'],
   },
 };
 

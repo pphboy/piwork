@@ -1361,6 +1361,17 @@ type PortableWorkSpecV2 struct {
 	} `json:"blobs"`
 }
 
+type PrivateAdminStatus struct {
+	AdminApiVersion float64 `json:"adminApiVersion"`
+	State           string  `json:"state"`
+	Ready           bool    `json:"ready"`
+	Checks          struct {
+		RuntimeConfigured        bool `json:"runtimeConfigured"`
+		RuntimeAvailable         bool `json:"runtimeAvailable"`
+		FilesystemMigrationReady bool `json:"filesystemMigrationReady"`
+	} `json:"checks"`
+}
+
 type ProductBuild struct {
 	Program       string        `json:"program"`
 	Version       string        `json:"version"`
