@@ -74,7 +74,7 @@
 
 只有当前有效快照的 `status.ready` 和 `preparation.ready` 均为 true，且 docker、agent、packageHelper、defaultContext、fileHelper、snapshotHelper 六项均明确为 ready、没有当前读取失败时，准备页 SHALL 显示 `Piwork is ready`、完成准备步骤并启用完成区主要出口 `Open workbench`。仅基础 Work ready 而任何 helper 尚未完成时 SHALL 继续说明正在等待剩余依赖，完成出口保持不可激活且附近可读到原因；缺少准备状态不视为全部 Ready。就绪后 SHALL 保留手动进入，并仅在本次主动首设导航意图仍有效时单次自动进入工作台：意图由当前安装所有者在尚未配置 Runtime 的首设流程中直接选择 Save and continue 建立，且该次模型/Runtime 保存已确认，当前有效回读匹配原已确认配置，页面、身份和草稿未被后续操作替换。普通背景状态更新、已配置安装主动管理、直接打开已 Ready 页面及“保存后前往另一目的地” SHALL 不建立自动进入意图；用户最新明确目的地优先。刷新、关闭、回退、重新挂载、离开、身份切换、新编辑或新选择 SHALL 失效该内存意图，不跨恢复持久保存。该标记 SHALL 仅在现有 Quick setup 中复用 view/identity/readGeneration 及已确认配置归属，不引入全局导航框架或新的后端代次字段。读取中断或保存未知时不自动导航，已接受准备可按既有规则继续；再次进入只恢复持久步骤与手动出口。该完成条件只约束本准备页的完成出口，Desktop 的全局 Works 导航、Core 基础 Work 准入、局部能力降级和已有安装的工作台访问规则保持。
 
-准备页底部 MUST NOT 显示 `Change model` 或 `Review Runtime in Admin`。Desktop 壳的 Core 设置导航、手动 `Read current state` 和按需只读诊断 SHALL 保留，管理员仍可离开修复配置并返回；页面不重复嵌套一套 CoreSetup 顶栏。重试中 SHALL 说明对应依赖、可理解的原因及服务端报告的下次重试等待；明确失败 SHALL 给出相应修复方向，不继续声称仅需等待或所有失败都会自动重试。读取中断 SHALL 保留并标明最后确认状态及恢复读取入口，不将旧快照冒充新确认或将读取失败视为 Ready。
+准备页底部 MUST NOT 显示 `Change model` 或 `Review Runtime in Admin`。准备页保留手动 `Read current state`、按需只读诊断及合法的配置修复入口。需要管理配置时 SHALL 从首设进入同一 Desktop 的 Settings 弹窗，返回时按已确认的持久状态恢复首设步骤。重试中 SHALL 说明对应依赖、可理解的原因及服务端报告的下次重试等待；明确失败 SHALL 给出相应修复方向，不继续声称仅需等待或所有失败都会自动重试。读取中断 SHALL 保留并标明最后确认状态及恢复读取入口，不将旧快照冒充新确认或将读取失败视为 Ready。
 
 关闭/刷新页面或重启服务器后 SHALL 读回已确认的持久状态并继续缺失步骤；不依赖浏览器完成标记，不保存密码/Key 草稿。用户可以离开等待页面，后台准备按既有重试/取消规则执行，不自动创建 Work 或提交 Run。背景读取 SHALL 只更新所属状态，不重建正在编辑的表单、抢焦点或覆盖非敏感草稿；页面/身份切换后的旧响应不得覆盖当前视图或释放新写锁。普通浏览器上下文和 CSRF 可自动刷新。网络、模型、Docker、发行元数据或准入失败显示实际原因及恢复动作，未知写入只读核对。
 
@@ -142,11 +142,11 @@
 
 **Identifier:** ONBOARD-004
 
-Core 已配置时普通地址 SHALL 进入 Works。模型、Runtime 和 Quick setup 从 Core 设置可发现；旧 /setup 与 /admin/setup 进入同一模型设置。真实就绪是首次配置完成出口的条件。配置缺失或依赖问题时仍可访问已获准的管理和诊断。全局配置只作为以后创建 Work 的默认值，页面导航或打开现有配置不写业务数据。
+Core 已配置时普通地址 SHALL 进入 Works。模型和 Runtime 可从 Works 的 Settings 弹窗维护，原 Quick setup 从设置内的适用入口可达。旧 `/setup` 与 `/admin/setup` 继续进入模型首设。真实就绪是首次配置完成出口的条件。配置缺失或依赖问题时仍可访问已获准的管理和诊断。全局配置只作为以后创建 Work 的默认值，页面导航或打开现有配置不写业务数据。
 
 #### Scenario: 重启进入已有安装
 - **WHEN** 已获准浏览器刷新正常地址或升级已配置安装
-- **THEN** 进入 Works 并读回原模型与 Runtime。旧模型配置链接打开同一 Desktop 设置，浏览行为不触发 Test、保存或创建 Work
+- **THEN** 进入 Works 并读回原模型与 Runtime。旧模型管理链接定位弹窗中的对应内容，首设链接仍定位模型首设，浏览行为不触发 Test、保存或创建 Work
 
 #### Scenario: 修改默认不改变已有 Work
 - **WHEN** 在 Core 设置保存不同 Runtime 或默认选项
@@ -154,7 +154,7 @@ Core 已配置时普通地址 SHALL 进入 Works。模型、Runtime 和 Quick se
 
 #### Scenario: 管理配置后返回
 - **WHEN** 用户从首次配置进入模型管理再返回
-- **THEN** 读回同一持久模型和保存状态，草稿离开保护仍在
+- **THEN** 管理内容在 Settings 弹窗打开。返回首设后读回同一持久模型与保存状态，继续对应步骤，草稿离开保护仍适用
 
 #### Scenario: 首次身份入口与管理内配置衔接
 - **WHEN** 空安装的已获准浏览器直接打开普通地址
@@ -162,7 +162,7 @@ Core 已配置时普通地址 SHALL 进入 Works。模型、Runtime 和 Quick se
 
 #### Scenario: 旧入口和直接管理深链接
 - **WHEN** 用户打开旧 /setup、/admin/setup 或模型管理链接
-- **THEN** 在同一 Desktop 外壳中定位对应对象，前进、后退与刷新仍可操作
+- **THEN** 旧首设链接显示原首设，模型管理链接显示 Settings 中的对应对象，两者均支持前进、后退与刷新
 
 #### Scenario: 普通用户访问快速配置
 - **WHEN** 浏览器尚未通过私有接入边界即请求设置
