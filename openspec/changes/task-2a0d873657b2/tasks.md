@@ -3,7 +3,7 @@
 ## 1. 同基线与生产接入验证
 
 - [ ] 1.1 在实施所用的同一基线提交和等价环境重跑 Desktop/Console 类型、静态、浏览器及可运行的现有业务验证，记录命令、结果、环境阻点和复现项。核对托管/CLI 的消费者和样式来源、DOM 所有权、业务写入及确认入口，记录生产与 v1 夹具分别保留的引用。Phase 0 的两项类型检查、边界检查及 11 个边界测试已通过，不作全套基线证据。
-- [ ] 1.2 接入最小 React/Radix 构建链，验证 Node 24 与仓库 TypeScript 7.0.2 的 TSX 类型、Docker 的 workspace 锁安装和 `--ignore-scripts` 模式、现有 URL 在 CSP 下加载及生成输出可重建；锁定兼容版本。先迁移 Work/Service 的一个真实命令菜单，补充浏览器检查：键盘进出、外侧一次点击原动作、回焦点、Chat 草稿、同一 Service iframe/祖先连接及同一文档不重载。未通过不得扩迁。
+- [x] 1.2 接入最小 React/Radix 构建链，验证 Node 24 与仓库 TypeScript 7.0.2 的 TSX 类型、Docker 的 workspace 锁安装和 `--ignore-scripts` 模式、现有 URL 在 CSP 下加载及生成输出可重建；锁定兼容版本。先迁移 Work/Service 的一个真实命令菜单，补充浏览器检查：键盘进出、外侧一次点击原动作、回焦点、Chat 草稿、同一 Service iframe/祖先连接及同一文档不重载。未通过不得扩迁。
 - [ ] 1.3 在一个实际编辑或危险确认流程中验证受控 Dialog、焦点循环、Escape/取消、外侧不误关、提交保护与即时释放背景；用请求计数及输入证据验证，快速切换和旧结果不覆盖新弹层。未通过先修正或回退接缝。
 
 ## 2. 组件、主题和单一生产构建
@@ -25,6 +25,7 @@
 ## 4. 删除已替代实现并验收整套候选
 
 - [ ] 4.1 核对源码、测试、脚本与生成资源的静态/动态引用；删除已迁且无消费者的生产 helper、重复样式、菜单/模态事件和过渡接缝。清单逐项证实删除或保留的消费者；确认同类控件不再有第二生产实现，仍有消费者的 iframe/Popover/领域守卫、公共资产和 v1 Console 夹具不删。
+  - 恢复横幅账号入口复用 `ui/account-menu.tsx`，`app.ts` 继续负责身份、动作与 Core 准入，双挂载按各自节点回焦；后续删除无调用方的旧账号 modal 分支、语言子菜单模板、专属样式及 overlay 分类，同步嵌入资源。账号与语言浏览器回归通过。Agent/Files 仍有活动消费者：Requests 的返回焦点绑定菜单入口，Files 行菜单将路径传入后续确认流程，上传菜单还展示在途进度；针对这些路径的既有浏览器测试通过，但尚未建立 Radix 替代后的焦点和路径连续性证据，因此本批未强行迁移。通用 anchored 行为继续服务现有菜单及值选择；4.1 未完成。
   - 深色局部批次：读取 `theme.css`、Desktop `public/style.css` 的 Service/Chat 和 `public/core-settings.css` 表单/表格，使用现有语义变量映射其主要表面；Core 样式由 `copy-static.mjs` 保留首设及设置 Dialog 作用域。生成资源通过 Desktop 构建同步。旧账号、值选择及原生弹层仍由 `app.ts` 消费，本批未删除 helper/CSS；未完成全量消费者清点。1440/360 系统颜色切换检查覆盖实际 Service/Chat 的草稿和 iframe 节点/祖先/请求次数，以及真实 Core 首设输入和设置表面；未涵盖全部页面与视觉对比。
 - [ ] 4.2 在同一候选按影响运行锁安装、TypeScript、ESLint、`make build`、`make build-cli`、`make check-generated-ui`、`make check-maintenance`、`make test`、Desktop 与 Console 浏览器套件及托管/CLI 嵌入资产与真实 Core 的相关回归，验证 Docker Core 构建兼容。用相同环境/命令分辨候选回归与基线问题；工具链、Docker 或真实用例未能运行时列明实际阻点，不用替代检查冒充。
 - [ ] 4.3 浏览器整体验收在浅/深偏好与 1440px/360px 覆盖实际 Works、Services/Chat、Files、Work Settings、Core 首设/日常设置，包含系统偏好运行中切换、文字/焦点对比、排版和层级、普通/减少动态效果、Tab/Shift+Tab、Escape、方向键/Home/End、子菜单、外侧按下/抬起、快速重开、禁用/加载防重复、合法回焦点、草稿及 iframe 稳定。区分浏览器实测、合成边界与真实 Core 证据。

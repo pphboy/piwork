@@ -2,7 +2,7 @@ import { buttonVariants, checkboxClass, cn, fieldClass, mountAccountMenu, mountC
 let worksLayoutMount;
 let stopConfirmationMount;
 const workCommandMounts = new Map();
-let accountCommandMount;
+const accountCommandMounts = new Map();
 let serviceCommandMount;
 import { settingsHref, settingsLocation } from './settings-navigation.js';
 import { resolveServiceViewTarget } from "./service-view-controls.js";
@@ -148,7 +148,6 @@ const btn = (label, action, cls = "", extra = "") => {
 };
 const languageName = () => languageChoices().find(choice => choice.selected)?.label || '';
 const languageTrigger = (cls = 'account-button quiet', key = 'topbar') => btn(`${icon('globe', 16)}<span>${t('lang.menu')}</span>${icon('down', 12)}`, 'language', `${cls} language-trigger`, `data-language-trigger="${key}" aria-label="${esc(t('lang.triggerAria', { language: languageName() }))}" aria-haspopup="listbox" aria-expanded="${typeof languagePicker !== 'undefined' && languagePicker.isOpen}"`);
-const languageMenuItems = () => `<div class="menu-list language-menu">${btn(`${icon('globe', 16)}<span>${t('lang.menu')}</span><span class="language-current">${esc(languageName())}</span>${icon('chevron', 14)}`, 'language', 'language-trigger', `role="menuitem" tabindex="-1" data-language-trigger="menu" data-language-submenu="true" aria-haspopup="listbox" aria-expanded="${languagePicker.isSubmenu}"`)}</div>`;
 const workLink = (label, id, cls = '', withIcon = true) => `<a class="button ${cls}" data-action="open-work" data-id="${esc(id)}" href="#/work/${encodeURIComponent(id)}">${withIcon ? icon('open-work') : ''}${label}</a>`;
 const badge = (status, label) => `<span class="status ${status.toLowerCase().replaceAll(" ", "-")}"><i></i>${esc(label ?? stateText(status))}</span>`;
 const feedback = (text, tone = "info", action = "") => `<div class="feedback owner-recovery ${tone}" role="status">${icon(tone === "success" ? "check" : "info")}<div>${text}</div>${action}</div>`;
@@ -3207,14 +3206,6 @@ function modalMarkup() {
             body = `<label class="check-row"><input id="include-identity" type="checkbox" ${view.includeIdentity ? 'checked' : ''}> ${t('inputOptions.includeIdentity')}</label>${current() && (view.drafts[draftKey(current())] || '').trimStart().startsWith('/') && !view.literalSlash ? `<p class="muted">${t('inputOptions.commandsNote')}</p>` : ''}<p class="muted">${t('inputOptions.ordinaryNote')}</p><details><summary>${t('inputOptions.whatIncluded')}</summary><p>${t('inputOptions.identityOnly')}</p></details>`;
             footer = close();
             break;
-        case "account": {
-            title = adapter.privateAccess ? t('topbar.globalMenu') : esc(adapter.state.core.account || t('topbar.account'));
-            body = `<p class="account-context">${adapter.privateAccess ? '' : '<span>' + t('account.roleLine', { role: esc(adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role) }) + '</span>'}<span title="${esc(adapter.state.core.address)}">${t('account.coreLine', { address: esc(adapter.state.core.address) })}</span></p>
-        <div class="menu-list">${canOpenCoreSettings() && route()[0] === 'works' ? btn(`${icon('settings')} ${t('account.settings')}`, 'open-core-settings') : ''}${btn(`${icon('info')} ${t('account.about')}`, 'about-piwork')}${adapter.state.core.role === 'admin' ? btn(`${icon('download')} ${t('account.exportLogs')}`, 'export-logs') : ''}</div>
-        ${languageMenuItems()}<div class="menu-separator" role="separator"></div>
-        <div class="menu-list">${adapter.hosted ? '' : btn(`${icon('refresh')} ${t('account.switchCore')}`, 'switch-core')}${adapter.privateAccess ? '' : btn(`${icon('logout')} ${t('account.signOut')}`, 'sign-out', 'danger')}</div>`;
-            break;
-        }
         case "connection":
             title = t('connection.title');
             body = `<dl class="connection-properties"><dt>${t('term.core')}</dt><dd>${esc(adapter.state.core.address)}</dd><dt>${t('connection.lastChecked')}</dt><dd>${esc(adapter.state.lastChecked ? formatDateTime(adapter.state.lastChecked) : t('text.notProvided'))}</dd></dl><div class="connection-status-list">${[[t('term.core'), adapter.status.health], [t('term.runtime'), adapter.status.readiness], [t('connection.services'), adapter.status.service], [t('connection.files'), adapter.status.files]].map(([name, state]) => `<div class="connection-status-row"><span>${name}</span>${badge(state?.available ? name === t('term.runtime') && state.value?.ready === false ? t(coreRuntimeUnavailable() ? 'conn.runtimeUnavailable' : 'conn.runtimeNotReady') : t('connection.available') : state ? t('connection.unavailable') : t('common.notConfirmed'))}</div>`).join('')}</div><p class="muted">${t('connection.separate')}</p>`;
@@ -3657,13 +3648,13 @@ function modalMarkup() {
         // Command rows get a menu role only when they do not already carry one;
         // language rows keep their radio-menu semantics.
         body = body.replaceAll('<div class="menu-list', '<div role="group" class="menu-list').replace(/<button (?![^>]*\brole=)/g, '<button role="menuitem" tabindex="-1" ');
-        return `<dialog id="modal" role="menu" aria-label="${title}" class="modal anchored-overlay command-dropdown compact-menu ${view.modal === 'account' ? 'account-command-menu' : ''}"><div class="dropdown-title">${title}</div><div class="modal-body">${view.modalError ? feedback(esc(view.modalError), 'warning') : ''}${body}</div></dialog>`;
+        return `<dialog id="modal" role="menu" aria-label="${title}" class="modal anchored-overlay command-dropdown compact-menu"><div class="dropdown-title">${title}</div><div class="modal-body">${view.modalError ? feedback(esc(view.modalError), 'warning') : ''}${body}</div></dialog>`;
     }
     if (view.modal === 'chat-response-settings') {
         return `<dialog id="modal" tabindex="-1" aria-modal="false" aria-labelledby="modal-title" class="modal anchored-overlay chat-response-settings compact-response-picker ${view.data.expanded === 'thinking' ? 'thinking-options' : 'model-options'}"><div id="modal-title" class="dropdown-title">${title}</div><div class="modal-body">${view.modalError ? feedback(esc(view.modalError), 'warning') : ''}${body}</div></dialog>`;
     }
     const submissionError = view.modal === 'chat-submission' ? target?.sessions.find(s => s.id === view.data.sessionId)?.messages.find(m => m.submission?.key === view.data.submissionKey)?.submission?.error : undefined;
-    return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal ${role === 'popover' ? 'anchored-overlay selection-popover' : role === 'drawer' ? 'inspector-drawer' : ''} ${isRequestInspector() ? 'request-inspector' : ''} ${view.modal === 'account' ? 'account-menu' : view.modal === 'export' ? 'export-panel' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal === 'new-folder' || view.modal === 'file-transfer' && view.data.transfer === 'rename' ? 'modal-name' : ''} ${view.modal === "new-work" ? "modal-create" : ""} ${view.modal === 'chat-response-settings' ? 'chat-response-settings' : ''} ${view.modal === 'sessions' ? 'session-picker' : ''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${['chat-submission', 'chat-history-status'].includes(view.modal) ? 'chat-submission-popover' : ''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head">${view.modal === 'pi-request-detail' && requestNavigationCurrent() ? btn(`${icon('arrow', 16)} ${t('pi.back')}`, 'back-pi-requests', 'quiet inspector-back') : ''}<h2 id="modal-title">${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", 14)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", 20), "close-modal", "icon-button quiet", `aria-label="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body">${view.modalError && view.modalError !== submissionError && view.modal !== "new-work" && !(view.modal === 'sessions' && view.modalError === target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal === "new-work" ? "create-action-status" : ""}" data-action-status-slot>${view.modal === "new-work" && view.modalError ? feedback(esc(view.modalError), "warning") : ""}</div>${footer ? `<div class="modal-footer">${footer}</div>` : ""}</dialog>`;
+    return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal ${role === 'popover' ? 'anchored-overlay selection-popover' : role === 'drawer' ? 'inspector-drawer' : ''} ${isRequestInspector() ? 'request-inspector' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal === 'new-folder' || view.modal === 'file-transfer' && view.data.transfer === 'rename' ? 'modal-name' : ''} ${view.modal === "new-work" ? "modal-create" : ""} ${view.modal === 'chat-response-settings' ? 'chat-response-settings' : ''} ${view.modal === 'sessions' ? 'session-picker' : ''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${['chat-submission', 'chat-history-status'].includes(view.modal) ? 'chat-submission-popover' : ''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head">${view.modal === 'pi-request-detail' && requestNavigationCurrent() ? btn(`${icon('arrow', 16)} ${t('pi.back')}`, 'back-pi-requests', 'quiet inspector-back') : ''}<h2 id="modal-title">${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", 14)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", 20), "close-modal", "icon-button quiet", `aria-label="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body">${view.modalError && view.modalError !== submissionError && view.modal !== "new-work" && !(view.modal === 'sessions' && view.modalError === target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal === "new-work" ? "create-action-status" : ""}" data-action-status-slot>${view.modal === "new-work" && view.modalError ? feedback(esc(view.modalError), "warning") : ""}</div>${footer ? `<div class="modal-footer">${footer}</div>` : ""}</dialog>`;
 }
 function importExitButtons(op) {
     const work = adapter.getWork(op.workId), start = importStarts.get(op.id);
@@ -4224,9 +4215,7 @@ async function handleAction(action, el, record, requestEntry) {
         case 'language': {
             const key = el.dataset.languageTrigger || 'topbar';
             const trigger = root.querySelector(`[data-language-trigger="${key}"]`) || el;
-            const parentMenu = view.modal === 'account' ? root.querySelector('#modal') || undefined : undefined;
             languagePicker.open(trigger, {
-                parentMenu,
                 restoreFocus: () => root.querySelector(`[data-language-trigger="${key}"]`) || root.querySelector('[data-action="account"]'),
             });
             break;
@@ -4510,7 +4499,6 @@ async function handleAction(action, el, record, requestEntry) {
                 resetCreateFields();
             openModal('new-work');
             break;
-        case "account":
         case "connection":
         case "import":
         case "agent-menu":
@@ -6576,7 +6564,7 @@ function render() {
         lastAdmittedView = `${adapter.identityEpoch}:${location.hash}`;
     }
     if (retainedCoreView)
-        html += `<aside id="core-recovery-banner" class="core-recovery-banner" role="status"><span>${t('coreGate.title.' + gate.phase)} · ${t('coreGate.workspacePaused')}</span>${btn(t('coreGate.viewStatus'), 'connection', 'small')}${gate.phase !== 'recovering' ? btn(t('coreGate.checkAgain'), 'check-connection', 'small') : ''}${btn(t('work.backToWorks'), 'back-works', 'small')}${btn(esc(adapter.state.core.account), 'account', 'small')}</aside>`;
+        html += `<aside id="core-recovery-banner" class="core-recovery-banner" role="status"><span>${t('coreGate.title.' + gate.phase)} · ${t('coreGate.workspacePaused')}</span>${btn(t('coreGate.viewStatus'), 'connection', 'small')}${gate.phase !== 'recovering' ? btn(t('coreGate.checkAgain'), 'check-connection', 'small') : ''}${btn(t('work.backToWorks'), 'back-works', 'small')}<span id="recovery-account-command-mount" data-ui-leaf></span></aside>`;
     if (!gate.blocked && view.modal === 'chat-response-settings' && (!chatSettingsContextCurrent() || !html.includes('id="composer"'))) {
         if (pendingWebCommand && !pendingWebCommand.pair && ['model', 'thinking'].includes(pendingWebCommand.kind))
             pendingWebCommand = undefined;
@@ -6591,7 +6579,7 @@ function render() {
     // The Import dialog renders its own cleanup retries so they stay actionable
     // above the modal backdrop; the page-level banner covers every other view.
     const pageCleanup = view.modal === 'import' ? '' : [...adapter.cleanupPending].map(([id, pending]) => feedback(`${esc(pending.message)} <code>${esc(id)}</code>`, "warning", btn(t('standalone.retryCleanup'), "retry-inspection-cleanup", "small", `data-id="${esc(id)}"`))).join('');
-    reconcileHTML(root, `${html}${pageCleanup}${view.modal === 'stop-work' && !gate.blocked ? '<div id="stop-confirmation-mount" data-ui-leaf></div>' : view.modal && (!gate.blocked || ["account", "connection", "switch-core", "operation", "operations", "log-export", "dirty-file", "dirty-settings", "about-piwork"].includes(view.modal)) ? modalMarkup() : ""}<input type="file" id="chat-image-input" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" id="upload-input" multiple hidden><input type="file" id="agents-input" accept=".md,.txt" hidden><input type="file" id="create-agents-input" accept=".md,.txt" hidden><input type="file" id="work-file-input" accept=".work" hidden><input type="file" id="package-zip-input" accept=".zip" hidden><input type="file" id="package-directory-input" webkitdirectory multiple hidden><input type="file" id="skill-directory-input" webkitdirectory multiple hidden>`);
+    reconcileHTML(root, `${html}${pageCleanup}${view.modal === 'stop-work' && !gate.blocked ? '<div id="stop-confirmation-mount" data-ui-leaf></div>' : view.modal && (!gate.blocked || ["connection", "switch-core", "operation", "operations", "log-export", "dirty-file", "dirty-settings", "about-piwork"].includes(view.modal)) ? modalMarkup() : ""}<input type="file" id="chat-image-input" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" id="upload-input" multiple hidden><input type="file" id="agents-input" accept=".md,.txt" hidden><input type="file" id="create-agents-input" accept=".md,.txt" hidden><input type="file" id="work-file-input" accept=".work" hidden><input type="file" id="package-zip-input" accept=".zip" hidden><input type="file" id="package-directory-input" webkitdirectory multiple hidden><input type="file" id="skill-directory-input" webkitdirectory multiple hidden>`);
     syncWorksLayout(!gate.blocked);
     syncServiceCommandMenu(!gate.blocked);
     syncWorkCommandMenus(!gate.blocked);
@@ -6650,8 +6638,6 @@ function render() {
         }
         positionSessionRowMenu(dialog);
     }
-    if (languagePicker.isSubmenu)
-        languagePicker.reanchor(view.modal === 'account' ? root.querySelector('[data-language-trigger="menu"]') : null, view.modal === 'account' ? dialog : null);
     const noticeParent = dialog?.matches(':modal') ? dialog : document.body;
     if (noticeHost.element.parentElement !== noticeParent)
         noticeParent.append(noticeHost.element);
@@ -6976,7 +6962,7 @@ root.addEventListener('toggle', event => {
 }, true);
 root.addEventListener("click", (e) => {
     const el = e.target.closest("[data-action]");
-    if (el?.closest('#account-command-mount, #service-command-mount, #stop-confirmation-mount, [data-work-command]'))
+    if (el?.closest('#account-command-mount, #recovery-account-command-mount, #service-command-mount, #stop-confirmation-mount, [data-work-command]'))
         return;
     if (!el || el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true" || el.closest('[inert]'))
         return;
@@ -8072,15 +8058,15 @@ function syncServiceCommandMenu(admitted) {
     });
 }
 function syncAccountCommandMenu() {
-    const node = root.querySelector('#account-command-mount');
-    if (accountCommandMount && (accountCommandMount.node !== node || accountCommandMount.epoch !== adapter.identityEpoch)) {
-        accountCommandMount.menu.dispose();
-        accountCommandMount = undefined;
+    const nodes = [...root.querySelectorAll('#account-command-mount, #recovery-account-command-mount')];
+    for (const [node, mount] of accountCommandMounts) {
+        if (!nodes.includes(node) || mount.epoch !== adapter.identityEpoch) {
+            mount.menu.dispose();
+            accountCommandMounts.delete(node);
+        }
     }
-    if (!node)
+    if (!nodes.length)
         return;
-    if (!accountCommandMount)
-        accountCommandMount = { node, epoch: adapter.identityEpoch, menu: mountAccountMenu(node) };
     const items = [];
     if (canOpenCoreSettings() && route()[0] === 'works')
         items.push({ action: 'open-core-settings', label: t('account.settings'), icon: icon('settings') });
@@ -8091,15 +8077,21 @@ function syncAccountCommandMenu() {
         items.push({ action: 'switch-core', label: t('account.switchCore'), icon: icon('refresh'), separatorBefore: true });
     if (!adapter.privateAccess)
         items.push({ action: 'sign-out', label: t('account.signOut'), icon: icon('logout'), danger: true, separatorBefore: true });
-    accountCommandMount.menu.render({
-        label: adapter.privateAccess ? t('topbar.globalMenu') : t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }),
-        avatar: adapter.privateAccess ? icon('more', 16) : esc(adapter.state.core.account.slice(0, 1).toUpperCase() || '?'),
-        name: route()[0] === 'works' && !adapter.privateAccess ? adapter.state.core.account : undefined,
-        context: [...(adapter.privateAccess ? [] : [t('account.roleLine', { role: adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role })]), t('account.coreLine', { address: adapter.state.core.address })],
-        languageLabel: t('lang.menu'), languageIcon: icon('globe', 16), choices: languageChoices(), items,
-        onLocale: locale => chooseLocale(locale),
-        onAction: element => { focusReturn = '[data-action="account"]'; void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
-    });
+    for (const node of nodes) {
+        const recovery = node.id === 'recovery-account-command-mount';
+        if (!accountCommandMounts.has(node))
+            accountCommandMounts.set(node, { epoch: adapter.identityEpoch, menu: mountAccountMenu(node) });
+        accountCommandMounts.get(node).menu.render({
+            recovery,
+            label: adapter.privateAccess ? t('topbar.globalMenu') : t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }),
+            avatar: adapter.privateAccess ? icon('more', 16) : esc(adapter.state.core.account.slice(0, 1).toUpperCase() || '?'),
+            name: recovery || route()[0] === 'works' && !adapter.privateAccess ? adapter.state.core.account : undefined,
+            context: [...(adapter.privateAccess ? [] : [t('account.roleLine', { role: adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role })]), t('account.coreLine', { address: adapter.state.core.address })],
+            languageLabel: t('lang.menu'), languageIcon: icon('globe', 16), choices: languageChoices(), items,
+            onLocale: locale => chooseLocale(locale),
+            onAction: element => { focusReturn = `#${node.id} [data-action="account"]`; void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
+        });
+    }
 }
 function syncWorkCommandMenus(admitted) {
     const nodes = admitted ? [...root.querySelectorAll('[data-work-command]')] : [];

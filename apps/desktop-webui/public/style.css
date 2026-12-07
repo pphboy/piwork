@@ -3376,14 +3376,8 @@ dd > .button {
 .work-header + .object-control-progress { margin: 8px 20px; }
 
 /* Keep management and progress subordinate to the current workspace. */
-.modal.account-menu { position: fixed; inset: 70px 24px auto auto; margin: 0; width: min(310px, calc(100vw - 32px)); box-shadow: 0 12px 40px #17345020; }
-.account-menu::backdrop { background: transparent; }
-.account-menu .modal-head { padding: 14px 18px 8px; border-bottom: 0; }
-.account-menu .modal-head h2 { font-size: 15px; }
-.account-menu .modal-body { padding: 0 10px 10px; }
 .account-context { display: flex; flex-direction: column; padding: 0 8px 10px; font-size: 11px; line-height: 1.6; }
 .account-context span { overflow-wrap: anywhere; }
-.account-menu .menu-list .button { justify-content: flex-start; min-height: 40px; }
 .account-management { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .modal.export-panel { position: fixed; inset: auto 24px 24px auto; margin: 0; width: min(390px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 32px)); z-index: 40; box-shadow: 0 10px 36px #17345024; }
 .export-panel .modal-head { padding: 14px 18px; }
@@ -3405,7 +3399,6 @@ dd > .button {
 .export-details .feedback { padding: 10px; }
 .export-details .feedback > div { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
-  .modal.account-menu { right: 16px; top: 62px; }
   .modal.export-panel { right: 16px; bottom: 16px; }
   .file-toolbar-actions .selection-count { font-size: 10px; }
   .files-toolbar > .file-toolbar-actions { min-height: 40px; }
@@ -4409,24 +4402,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   }
 }
 
-/* Explicit compact surfaces;
-form and confirmation dialogs keep their density. */ .modal.anchored-overlay.compact-menu.account-command-menu {
-  width: min(248px, calc(100vw - 16px));
-}
-.modal.compact-menu .account-context {
-  margin: 2px 6px 8px;
-  font-size: 11px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-
-.modal.compact-menu .language-menu {
-  margin-top: 1px;
-}
-.modal.compact-menu .language-current {
-  margin-left: auto;
-  font-size: 11px;
-}
 .header-read-slot {
   width: 32px;
   height: 14px;

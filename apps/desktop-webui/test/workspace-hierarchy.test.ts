@@ -122,7 +122,7 @@ test('independent Service options omit Chat and split commands',()=>{
 });
 
 test('narrow service-chat remains visible before resize can add the local narrow-chat class',()=>{
- const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');assert.match(css,/\.service-focused\[data-layout="service-chat"\] \.work-layout\.service-workspace > \.agent-side,[\s\S]*?display:block/);assert.doesNotMatch(css,/\.service-focused\[data-layout="service-only"\][^}]*display:block/);
+ const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');assert.match(css,/\.service-focused\[data-layout="service-chat"\] \.work-layout\.service-workspace > \.agent-side,[\s\S]*?display:\s*block/);assert.doesNotMatch(css,/\.service-focused\[data-layout="service-only"\][^}]*display:\s*block/);
 });
 
 test('an associated Run reply in request detail renders constrained file links for its Work', () => {

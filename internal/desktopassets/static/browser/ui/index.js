@@ -22910,10 +22910,10 @@ var import_react_dom3 = __toESM(require_react_dom(), 1);
 var import_jsx_runtime15 = __toESM(require_jsx_runtime(), 1);
 function AccountMenu(props) {
   return /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(DropdownMenu2, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(DropdownMenuTrigger3, { asChild: true, children: /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)("button", { type: "button", className: "account-button quiet", "data-action": "account", "aria-label": props.label, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(DropdownMenuTrigger3, { asChild: true, children: /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("button", { type: "button", className: props.recovery ? "small" : "account-button quiet", "data-action": "account", "aria-label": props.label, children: props.recovery ? props.name : /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(import_jsx_runtime15.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "avatar", dangerouslySetInnerHTML: { __html: props.avatar } }),
       props.name && /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { className: "works-account-name", children: props.name })
-    ] }) }),
+    ] }) }) }),
     /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(DropdownMenuContent3, { "data-menu-scope": "global-account", className: "account-command-menu", children: [
       /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("div", { className: "account-context", children: props.context.map((line, index2) => /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { children: line }, index2)) }),
       props.items.filter((item) => !item.separatorBefore).map((item) => /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(DropdownMenuItem3, { "data-action": item.action, onSelect: (event) => {

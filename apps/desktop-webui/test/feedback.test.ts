@@ -3380,6 +3380,25 @@ test('recovered Work keeps five failed retries in history, never as menu progres
 });
 
 
+test('recovery banner account dropdown keeps its own focus anchor and blocks unsafe actions',async t=>{
+ const {page,requests}=await fixture(t,()=>undefined);
+ await button(page,'tab-Chat').click();
+ await page.locator('#composer').fill('recovery draft');
+ await api(page,"Object.defineProperty(adapter,'coreGate',{configurable:true,get:()=>({blocked:true,phase:'paused'})}); window.dispatchEvent(new Event('resize')); ");
+ const trigger=page.locator('#recovery-account-command-mount [data-action=account]');
+ await expect(trigger).toBeVisible();
+ await trigger.focus(); await page.keyboard.press('Enter');
+ const menu=page.locator('[data-menu-scope=global-account]');
+ await expect(menu).toBeVisible();
+ await page.keyboard.press('Escape'); await expect(trigger).toBeFocused();
+ await trigger.click(); await menu.locator('[data-action=about-piwork]').click();
+ await expect(page.locator('#modal')).toBeVisible();
+ await button(page,'close-modal').click(); await expect(trigger).toBeFocused();
+ assert.equal(requests.filter(r=>r.method!=='GET').length,0);
+ await api(page,"delete adapter.coreGate; window.dispatchEvent(new Event('resize'));");
+ await expect(page.locator('#composer')).toHaveValue('recovery draft');
+});
+
 test('default recovery preserves an already verified Work composer without pausing it',async t=>{
  let recovering=false;
  const {page,requests}=await fixture(t,r=>{

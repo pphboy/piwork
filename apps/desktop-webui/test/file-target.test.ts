@@ -127,6 +127,6 @@ test('preview layout stays inside the Files region at narrow widths', () => {
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.file-target-heading \{[^}]*min-width: 0/);
   assert.match(css, /\.file-image-preview img \{[^}]*max-width: 100%/);
-  assert.match(css, /\.file-image-preview img \{ max-height: 55vh; \}/);
-  assert.match(css, /\.file-image-preview \{ padding: 12px 8px; \}/);
+  assert.match(css, /\.file-image-preview img \{\s*max-height:\s*55vh;\s*\}/);
+  assert.match(css, /\.file-image-preview \{\s*padding:\s*12px 8px;\s*\}/);
 });

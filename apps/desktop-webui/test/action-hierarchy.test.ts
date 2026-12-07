@@ -242,7 +242,7 @@ for (const menu of ['account', 'work-menu', 'agent-menu', 'service-menu', 'file-
       if (menu === 'file-menu') {
         assert.deepEqual(rows.map(row => row[1]), ['open-file', 'download-file', 'file-rename', 'file-move', 'file-copy', 'file-delete']);
         assert.equal((html.match(/data-path="\/notes.txt"/g) || []).length, 6);
-        assert.match(html, /class="button danger"[^>]*data-action="file-delete"/);
+        assert.match(html, /class="[^"]*\bbutton\b[^\"]*\bdanger\b[^\"]*"[^>]*data-action="file-delete"/);
         work.files[0].kind = 'directory';
         assert.match(c.modalMarkup(), /data-action="download-file"[^>]*disabled/);
       }

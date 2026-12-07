@@ -77,7 +77,7 @@ for(const open of [false,true])test(`Files add is a nonmodal command menu: open=
 });
 for(const width of [500,1440])for(const visible of [false,true])test(`Chat toggle is the same panel button at ${width}px visible=${visible}`,()=>{
  const {c,work}=fixture();c.view.tab='Services';c.view.layout='workspace';c.route=()=>['work'];c.innerWidth=width;c.workspacePanels={get:()=>({narrowChat:visible,collapsed:!visible})};
- vm.runInContext(extract('layoutButton','workspaceChatToggle'),c);const html=c.workspaceChatToggle(work);assert.match(html,/class="button icon-button quiet"/);assert.match(html,new RegExp('aria-label="'+(visible?'Hide':'Show')+' chat"'));assert.match(html,new RegExp('aria-expanded="'+visible+'"'));assert.match(html,/aria-controls="workspace-chat"/);assert.doesNotMatch(html,/m10 5-7 7 7 7/);
+ vm.runInContext(extract('layoutButton','workspaceChatToggle'),c);const html=c.workspaceChatToggle(work);assert.match(html,/class="[^"]*\bbutton\b[^\"]*\bicon-button\b[^\"]*\bquiet\b[^\"]*"/);assert.match(html,new RegExp('aria-label="'+(visible?'Hide':'Show')+' chat"'));assert.match(html,new RegExp('aria-expanded="'+visible+'"'));assert.match(html,/aria-controls="workspace-chat"/);assert.doesNotMatch(html,/m10 5-7 7 7 7/);
 });
 test('Chat toggle has one stable Service header slot and no Work navigation or Agent duplicate',()=>{
  assert.equal((extract('services').match(/workspaceChatToggle\(w\)/g)||[]).length,1);assert.doesNotMatch(extract('workPage','agentLayoutControls'),/workspaceChatToggle|toggle-workspace-chat/);
@@ -180,15 +180,15 @@ test('Packages aligns identity/status separately from commands and groups catalo
  assert.match(html,/class="package-status">[\s\S]*?Saved · Loaded<\/span><\/div><div class="package-actions">/);
  assert.match(html,/<h3>Available from Core<\/h3><div class="catalog-actions">/);
  for(const action of ['package-detail','toggle-package','update-package','remove-package']) assert.match(html,new RegExp(`data-action="${action}"[^>]*data-id="a-very-long-package-name"`));
- assert.match(html,/class="button small danger"[^>]*data-action="remove-package"/);
+ assert.match(html,/class="[^"]*\bbutton\b[^\"]*\bsmall\b[^\"]*\bdanger\b[^\"]*"[^>]*data-action="remove-package"/);
  assert.match(html,/data-action="install-core-package"[^>]*data-id="catalog-package"/);
  c.adapter.catalog.packages.confirmed=false;
  assert.match(c.packagesSettings(work,config),/data-action="install-core-package"[^>]*disabled/);
  config.packages[0]!.enabled=false;assert.match(c.packagesSettings(work,config),/>Enable<\/button>/);
  const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
- assert.match(css,/\.package-capability \{ display:grid;grid-template-columns:36px minmax\(0,1fr\) auto/);
- assert.match(css,/\.package-copy \{ min-width:0;flex:1;overflow-wrap:anywhere/);
- assert.match(css,/\.package-status,.package-actions \{ grid-column:2; \}/);
+ assert.match(css,/\.package-capability \{\s*display:\s*grid;\s*grid-template-columns:\s*36px minmax\(0,\s*1fr\) auto/);
+ assert.match(css,/\.package-copy \{\s*min-width:\s*0;\s*flex:\s*1;\s*overflow-wrap:\s*anywhere/);
+ assert.match(css,/\.package-status,\s*\.package-actions \{\s*grid-column:\s*2;\s*\}/);
 });
 
 for(const hasRows of [true,false]) test(`Works refresh preserves confirmed ${hasRows?'rows':'empty list'} with only in-place busy`,()=>{
@@ -272,12 +272,12 @@ for(const viaRecord of [false,true]) test(`Works initial-error retry retains one
 test('Works initial static shapes are immediately visible, scoped and distinguishable from their surface',()=>{
  // dist/public/style.css is the built sheet: tokens + shared controls + page styles.
  const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
- assert.match(css,/\.loading-list \.skeleton > i \{[^}]*height:40px;border-radius:8px; \}/);assert.match(css,/\.loading-list \.skeleton span \{[^}]*height:14px;max-width:60%/);
+ assert.match(css,/\.loading-list \.skeleton > i \{[^}]*height:\s*40px;\s*border-radius:\s*8px;\s*\}/);assert.match(css,/\.loading-list \.skeleton span \{[^}]*height:\s*14px;\s*max-width:\s*60%/);
  assert.doesNotMatch(css,/[^{}]*\.loading-list[^{}]*\{[^}]*animation:/);
  // The shared low-contrast fill owns brightness and its static reduced-motion form.
  assert.match(css,/\.skeleton-fill \{[^}]*background-image:\s*linear-gradient/);
- assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{\s*\.skeleton-fill \{ animation: none;[^}]*background-image: none/);
- assert.match(css,/\.works-error-cause \{[^}]*overflow-wrap:anywhere/);
+ assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{\s*\.skeleton-fill \{\s*animation: none;[^}]*background-image: none/);
+ assert.match(css,/\.works-error-cause \{[^}]*overflow-wrap:\s*anywhere/);
 });
 
 for(const scenario of ['normal','core-offline','env-not-ready','empty']) test(`Works unconfirmed idle ${scenario} never claims empty or search-empty`,()=>{
@@ -309,7 +309,8 @@ test('Works rows project one compact state; original details and checks live in 
  const html=c.works();
  // The row keeps the object's own status slot and never adds a progress block.
  assert.match(html,/data-probe="compact"/);assert.doesNotMatch(html,/data-probe="block"/);
- assert.ok(html.indexOf('data-probe="compact"')<html.indexOf('data-action="work-menu"'));
+ assert.match(html, /data-work-command="row" data-work-id="work-a"/);
+ assert.ok(html.indexOf('data-probe="compact"')<html.indexOf('data-work-command="row"'));
 });
 
 test('a task without a visible Work uses a fixed header entry, not a row above search',()=>{

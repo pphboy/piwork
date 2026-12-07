@@ -7,6 +7,7 @@ export interface AccountMenuProps {
   label: string;
   avatar: string;
   name?: string;
+  recovery?: boolean;
   context: string[];
   languageLabel: string;
   languageIcon: string;
@@ -17,7 +18,7 @@ export interface AccountMenuProps {
 }
 
 function AccountMenu(props: AccountMenuProps) {
-  return <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className="account-button quiet" data-action="account" aria-label={props.label}><span className="avatar" dangerouslySetInnerHTML={{ __html: props.avatar }} />{props.name && <span className="works-account-name">{props.name}</span>}</button></DropdownMenuTrigger>
+  return <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className={props.recovery ? 'small' : 'account-button quiet'} data-action="account" aria-label={props.label}>{props.recovery ? props.name : <><span className="avatar" dangerouslySetInnerHTML={{ __html: props.avatar }} />{props.name && <span className="works-account-name">{props.name}</span>}</>}</button></DropdownMenuTrigger>
     <DropdownMenuContent data-menu-scope="global-account" className="account-command-menu">
       <div className="account-context">{props.context.map((line, index) => <span key={index}>{line}</span>)}</div>
       {props.items.filter(item => !item.separatorBefore).map(item => <DropdownMenuItem key={item.action} data-action={item.action} onSelect={event => { if (event.target instanceof HTMLElement) props.onAction(event.target); }}><span dangerouslySetInnerHTML={{ __html: item.icon }} />{item.label}</DropdownMenuItem>)}

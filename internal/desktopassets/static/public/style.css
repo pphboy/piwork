@@ -5437,26 +5437,6 @@ dd > .button {
 .work-header + .object-control-progress {
   margin: 8px 20px;
 }
-.modal.account-menu {
-  position: fixed;
-  inset: 70px 24px auto auto;
-  margin: 0;
-  width: min(310px, calc(100vw - 32px));
-  box-shadow: 0 12px 40px #17345020;
-}
-.account-menu::backdrop {
-  background: transparent;
-}
-.account-menu .modal-head {
-  padding: 14px 18px 8px;
-  border-bottom: 0;
-}
-.account-menu .modal-head h2 {
-  font-size: 15px;
-}
-.account-menu .modal-body {
-  padding: 0 10px 10px;
-}
 .account-context {
   display: flex;
   flex-direction: column;
@@ -5466,10 +5446,6 @@ dd > .button {
 }
 .account-context span {
   overflow-wrap: anywhere;
-}
-.account-menu .menu-list .button {
-  justify-content: flex-start;
-  min-height: 40px;
 }
 .account-management {
   margin-top: 8px;
@@ -5565,10 +5541,6 @@ dd > .button {
   overflow-wrap: anywhere;
 }
 @media (max-width: 600px) {
-  .modal.account-menu {
-    right: 16px;
-    top: 62px;
-  }
   .modal.export-panel {
     right: 16px;
     bottom: 16px;
@@ -7773,22 +7745,6 @@ a.button.primary {
     align-items: flex-start;
     gap: 2px;
   }
-}
-.modal.anchored-overlay.compact-menu.account-command-menu {
-  width: min(248px, calc(100vw - 16px));
-}
-.modal.compact-menu .account-context {
-  margin: 2px 6px 8px;
-  font-size: 11px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.modal.compact-menu .language-menu {
-  margin-top: 1px;
-}
-.modal.compact-menu .language-current {
-  margin-left: auto;
-  font-size: 11px;
 }
 .header-read-slot {
   width: 32px;
