@@ -212,7 +212,7 @@ for(const action of ['select-service','open-controlled-service'])test(`independe
 
 test('late first route cannot change area under a newly opened overlay',async()=>{
  const {c,work}=fixture(),gate=deferred();c.selectionWorkId='';work.services=[];work.sessions=[];work.resourceChecked={services:'now',agent:'now'};c.workReadErrors=new Map();c.adapter.modelReady=()=>true;c.adapter.loadWork=async(_id:string,_includeChat:boolean,decide:(work:any,stage:string)=>Promise<void>)=>{await gate.promise;await decide(work,'services');await decide(work,'agent');return work;};
- vm.runInContext(extract(['loadRoute']),c);const loading=c.loadRoute();c.modalChoice++;c.view.modal='work-menu';gate.resolve();await loading;assert.equal(c.view.tab,'Services');assert.equal(c.view.modal,'work-menu');
+ vm.runInContext(extract(['loadRoute']),c);const loading=c.loadRoute();c.modalChoice++;c.view.modal='work-info';gate.resolve();await loading;assert.equal(c.view.tab,'Services');assert.equal(c.view.modal,'work-info');
  assert.ok(c.pendingWorkArea?.resume, 'the unresolved area remains pending under the overlay');
  c.view.modal='';c.modalChoice++;const resume=c.pendingWorkArea.resume;c.pendingWorkArea.resume=undefined;resume();await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal(c.view.tab,'Chat');assert.equal(c.pendingWorkArea,undefined);
@@ -220,7 +220,7 @@ test('late first route cannot change area under a newly opened overlay',async()=
 
 test('a user area choice while an overlay defers routing wins on close',async()=>{
  const {c,work}=fixture(),gate=deferred();c.selectionWorkId='';work.services=[];work.sessions=[];work.resourceChecked={services:'now',agent:'now'};c.adapter.modelReady=()=>true;c.adapter.loadWork=async(_id:string,_includeChat:boolean,decide:(work:any,stage:string)=>Promise<void>)=>{await gate.promise;await decide(work,'agent');return work;};
- vm.runInContext(extract(['loadRoute']),c);const loading=c.loadRoute();c.modalChoice++;c.view.modal='work-menu';gate.resolve();await loading;
+ vm.runInContext(extract(['loadRoute']),c);const loading=c.loadRoute();c.modalChoice++;c.view.modal='work-info';gate.resolve();await loading;
  const resume=c.pendingWorkArea.resume;c.areaChoice++;c.view.tab='Files';c.view.modal='';resume();await new Promise(resolve=>setTimeout(resolve,0));assert.equal(c.view.tab,'Files');
 });
 for(const action of ['focus-chat','reset-workspace-split'])test(`independent window rejects inapplicable ${action} dispatch`,async()=>{

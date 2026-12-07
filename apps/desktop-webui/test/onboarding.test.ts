@@ -816,6 +816,43 @@ test('hosted management opens Settings from the Works menu with the keyboard',as
  }finally{await browser.close();await server.stop();}
 });
 
+test('hosted Library command menu stays in native modal and selects once',async()=>{
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
+ try {
+  const page=await browser.newPage();
+  await page.addInitScript(() => {
+    const show = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function () {
+      if (this.querySelector('#dialog-title')) document.documentElement.dataset.libraryDialogCount = String(Number(document.documentElement.dataset.libraryDialogCount || 0) + 1);
+      return show.call(this);
+    };
+  });
+  await page.route('**/admin/skills',async route=>{ if(route.request().method()==='GET') await route.fulfill({json:{skills:[{name:'example',enabled:true,files:1,bytes:10}]}}); else await route.continue(); });
+  const response=await page.goto(server.origin+'/');
+  assert.match(response?.headers()['content-security-policy'] || '', /style-src 'self'/);
+  await page.locator('.workbench-link').click();
+  await page.locator('[data-action=account]').click();
+  await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
+  const modal=page.locator('#core-settings-dialog');
+  await modal.getByRole('link',{name:'Library',exact:true}).click();
+  const trigger=modal.locator('[data-action=catalog-more][data-name=example]');
+  await expect(trigger).toBeVisible();
+  await trigger.focus(); await page.keyboard.press('Enter');
+  const menu=modal.locator('[role=menu][data-menu-scope=library]');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[role=menuitem]').first()).toBeFocused();
+  await page.keyboard.press('End'); await expect(menu.locator('[role=menuitem]').last()).toBeFocused();
+  await page.keyboard.press('Escape'); await expect(trigger).toBeFocused();
+  await trigger.click();
+  await menu.locator('[data-action=library-info]').click();
+  await expect(page.locator('dialog:modal').filter({hasText:'example'})).toHaveCount(2);
+  await expect(page.locator('#dialog-title')).toBeVisible();
+  await expect(page.locator('#dialog-title')).toContainText('example');
+  await expect(page.locator('html')).toHaveAttribute('data-library-dialog-count','1');
+  await expect.poll(() => page.evaluate(() => document.querySelector('#dialog-title')?.closest('dialog')?.contains(document.activeElement))).toBe(true);
+ }finally{await browser.close();await server.stop();}
+});
+
 test('Admin Quick setup is canonical, explicit and can observe an unchanged Runtime without another write',async()=>{
  const server=await start({PIWORK_ADMIN_ACCOUNT:'admin',PIWORK_ADMIN_PASSWORD:'synthetic-password'}),browser=await chromium.launch(browserOptions);
  try{

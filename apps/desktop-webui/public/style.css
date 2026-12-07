@@ -3351,9 +3351,6 @@ dd > .button {
 .work-header .object-control-state { margin:0; max-width:28ch; }
 .work-status { display:flex; align-items:center; gap:6px; min-width:0; }
 .work-status .object-control-state:not(.has-problem), .work-header .object-control-state:not(.has-problem) { display:inline-block; min-width:0; max-width:18ch; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.work-menu-tasks, .work-menu-task { display:grid; gap:3px; }
-.work-menu-task { padding:6px 12px; font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
-.work-menu-task .actions { display:flex; flex-wrap:wrap; gap:4px; }
 .recovery-tasks { display: grid; gap: 8px; margin: 16px 0; }
 .recovery-task { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .recovery-task-copy { display: grid; flex: 1 1 0; min-width: 0; gap: 3px; overflow-wrap: anywhere; font-size: 13px; }

@@ -3068,14 +3068,14 @@ function skillsSettings(w, c) {
         ? `<p class="muted settings-no-match" data-skill-no-match role="status">${t('settings.skillSearchNoMatch')}</p>`
         : `<p class="muted">${t('settings.noSkillsTitle')}</p>`;
     const menu = `<details class="skill-menu" data-menu-work="${esc(w.id)}" data-menu-skill="${esc(skillName)}" data-menu-epoch="${adapter.identityEpoch}"><summary id="settings-skill-actions" aria-haspopup="menu" aria-expanded="false">${t('settings.skillActions')} ${icon('more', 14)}</summary><div class="menu-list" role="menu" aria-label="${esc(t('settings.skillActions'))}"><div class="settings-menu-target"><strong>${esc(skillName)}</strong><span>${esc(w.name)}</span></div>${btn(t('common.details'), 'skill-detail', 'menu-item', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}${btn(t('settings.removeFromWork'), 'remove-skill', 'menu-item danger', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}</div></details>`;
-    const fileSelector = `<div class="settings-file-toolbar"><label for="settings-file-selector" class="sr-only">${t('settings.file')}</label><select id="settings-file-selector" data-action="settings-file" ${info.length ? '' : 'disabled'}>${info.map(item => `<option value="${esc(item.path)}" ${item.path === path ? 'selected' : ''} ${item.editable ? '' : 'disabled'}>${esc(item.path)}${item.editable ? '' : ` · ${t(`settings.fileNotEditableShort.${item.reason ?? 'binary'}`)}`}</option>`).join('')}</select><span class="settings-file-state" data-file-state="${fileState}">${t(saveUnknown ? 'settings.saveNotConfirmed' : fileDirty ? 'settings.unsavedChanges' : 'settings.fileSaved')}</span></div>`;
+    const fileSelector = `<div class="settings-file-toolbar"><label for="settings-file-selector" class="sr-only">${t('settings.file')}</label><select id="settings-file-selector" class="${fieldClass}" data-action="settings-file" ${info.length ? '' : 'disabled'}>${info.map(item => `<option value="${esc(item.path)}" ${item.path === path ? 'selected' : ''} ${item.editable ? '' : 'disabled'}>${esc(item.path)}${item.editable ? '' : ` · ${t(`settings.fileNotEditableShort.${item.reason ?? 'binary'}`)}`}</option>`).join('')}</select><span class="settings-file-state" data-file-state="${fileState}">${t(saveUnknown ? 'settings.saveNotConfirmed' : fileDirty ? 'settings.unsavedChanges' : 'settings.fileSaved')}</span></div>`;
     const editor = file && text !== undefined ? `<label class="field" id="settings-file-${encodeURIComponent(JSON.stringify([w.id, skillName, path]))}"><span class="sr-only">${esc(path)}</span><textarea id="skill-file-editor" class="${cn(fieldClass, 'code-editor')}" rows="16">${textareaContent(text)}</textarea></label>` : `<div class="settings-file-empty"><p class="muted">${t('settings.fileNotRead')}</p>${btn(t('settings.readFile'), 'settings-file', 'quiet small', `data-path="${esc(path)}"`)}</div>`;
     const addButton = (style, control) => btn(`${icon('plus', 15)} ${t('settings.add')}`, 'open-add-skill', style, `data-control="${control}" aria-label="${esc(t('settings.addSkill'))}" ${writeBlocked || view.addSkillSubmitting ? 'disabled' : ''}`);
     const undoMarkup = canUndo ? `<div class="settings-undo"><span>${t('settings.skillRemovedDraft', { name: esc(lastRemovedSkill) })}</span>${btn(t('settings.undoRemove'), 'undo-remove-skill', 'quiet small', removalSaving ? 'disabled' : '')}</div>` : '';
     const narrow = typeof innerWidth === 'number' && innerWidth <= 700;
-    const mobile = narrow ? `<div class="settings-mobile-objects"><label for="settings-skill-selector">${t('settings.skillsTitle')}</label><select id="settings-skill-selector" data-action="settings-skill" ${c.skills.length ? '' : 'disabled'}>${c.skills.map(name => `<option value="${esc(name)}" ${name === skillName ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>${addButton('quiet small', 'skill-mobile-add')}${catalogButton()}</div>${catalogFeedback('skills')}${undoMarkup}` : '';
+    const mobile = narrow ? `<div class="settings-mobile-objects"><label for="settings-skill-selector">${t('settings.skillsTitle')}</label><select id="settings-skill-selector" class="${fieldClass}" data-action="settings-skill" ${c.skills.length ? '' : 'disabled'}>${c.skills.map(name => `<option value="${esc(name)}" ${name === skillName ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>${addButton('quiet small', 'skill-mobile-add')}${catalogButton()}</div>${catalogFeedback('skills')}${undoMarkup}` : '';
     const emptyEditor = empty('note', t('settings.noSkillsTitle'), t('settings.noSkillsBody'), btn(`${icon('plus', 15)} ${t('settings.addSkill')}`, 'open-add-skill', 'primary', `data-control="skill-empty-add" ${writeBlocked || view.addSkillSubmitting ? 'disabled' : ''}`));
-    return `<div class="settings-columns"><div class="settings-objects"><div class="section-heading settings-objects-heading"><h2>${t('settings.skillsTitle')}</h2>${addButton('quiet small', 'skill-list-add')}</div><label class="search settings-search">${icon('search', 14)}<input id="settings-skill-search" value="${esc(view.skillSearch)}" placeholder="${esc(t('settings.skillSearchPlaceholder'))}" aria-label="${esc(t('settings.skillSearchPlaceholder'))}"></label><div class="object-list" data-skill-objects>${objects || emptyList}</div>${narrow ? '' : `${catalogFeedback('skills')}<div class="settings-objects-tools">${catalogButton()}</div>`}${narrow ? '' : undoMarkup}</div><div class="settings-editor">${mobile}${skillName ? `<div class="section-heading"><div><h2>${esc(skillName)}</h2><p>${w.config.skills.includes(skillName) ? skillState(w, skillName, 'loaded') : t('settings.savedNotApplied')}</p></div>${menu}</div>${fileSelector}${editor}` : emptyEditor}</div></div>`;
+    return `<div class="settings-columns"><div class="settings-objects"><div class="section-heading settings-objects-heading"><h2>${t('settings.skillsTitle')}</h2>${addButton('quiet small', 'skill-list-add')}</div><label class="search settings-search">${icon('search', 14)}<input id="settings-skill-search" class="${fieldClass}" value="${esc(view.skillSearch)}" placeholder="${esc(t('settings.skillSearchPlaceholder'))}" aria-label="${esc(t('settings.skillSearchPlaceholder'))}"></label><div class="object-list" data-skill-objects>${objects || emptyList}</div>${narrow ? '' : `${catalogFeedback('skills')}<div class="settings-objects-tools">${catalogButton()}</div>`}${narrow ? '' : undoMarkup}</div><div class="settings-editor">${mobile}${skillName ? `<div class="section-heading"><div><h2>${esc(skillName)}</h2><p>${w.config.skills.includes(skillName) ? skillState(w, skillName, 'loaded') : t('settings.savedNotApplied')}</p></div>${menu}</div>${fileSelector}${editor}` : emptyEditor}</div></div>`;
 }
 function packagesSettings(w, c) {
     const packageRead = `${w.resourceErrors?.packages ? feedback(t('package.observationUnavailable', { error: esc(w.resourceErrors.packages) }), 'warning') : ''}${btn(`<span class="button-pending-content${w.resourceLoading?.packages ? ' is-pending' : ''}"><span>${esc(t('settings.refreshPackageStatus'))}</span>${w.resourceLoading?.packages ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-packages', 'quiet small', w.resourceLoading?.packages ? 'disabled aria-busy="true"' : '')}`;
@@ -3170,7 +3170,7 @@ function packageSourceReady() {
 }
 function modalMarkup() {
     const w = adapter.getWork(view.data.workId || view.data.id || route()[1] || "");
-    const target = ['work-menu', 'export-recovery'].includes(view.modal) ? w : w || current();
+    const target = view.modal === 'export-recovery' ? w : w || current();
     let title = "", body = "", footer = "";
     const cancel = () => btn(t('common.cancel'), "close-modal");
     const close = () => btn(t('common.close'), "close-modal");
@@ -3224,17 +3224,6 @@ function modalMarkup() {
             body = `<p>${t('switchCore.body')}</p><label class="field">${t('switchCore.address')}<input id="auth-core" value="${esc(view.coreAddress)}"></label><p class="muted">${t('switchCore.clears')}</p>${defaultCorePreferences()}`;
             footer = `${cancel()}${btn(t('switchCore.connect'), "confirm-switch-core", "primary")}`;
             break;
-        case "work-menu": {
-            const commands = menuCommands({
-                scope: view.data.scope,
-                identity: Number(view.data.epoch), currentIdentity: adapter.identityEpoch,
-                targetWorkId: target?.id, openedWorkId: current()?.id,
-                canStop: !!target && adapter.project(target).action === 'stop',
-            });
-            title = target ? esc(target.name) : t('workMenu.options');
-            body = `${target && commands.length ? workMenuTasks(target) : ''}<div class="menu-list">${commands.map(command => `${command.separatorBefore ? '<div class="menu-separator" role="separator"></div>' : ''}${btn(`${icon(command.icon)} ${t(command.labelKey)}`, command.action, command.danger ? 'danger' : '', `data-id="${esc(command.workId)}" data-menu-scope="${esc(view.data.scope)}" data-menu-epoch="${esc(view.data.epoch)}"`)}`).join('')}</div>`;
-            break;
-        }
         case "works-tasks": {
             // The same original-task entry survives an unavailable record list.
             const records = adapter.operationRecords;
@@ -3283,7 +3272,7 @@ function modalMarkup() {
             break;
         case "delete-work":
             title = t('deleteWork.title', { name: esc(target?.name) });
-            body = `<p>${t('deleteWork.body')}</p><p>${t('deleteWork.differs')}</p><label class="check-row"><input id="delete-confirm" type="checkbox" ${view.deleteConfirmed ? "checked" : ""}>${t('deleteWork.ack')}</label>`;
+            body = `<p>${t('deleteWork.body')}</p><p>${t('deleteWork.differs')}</p><label class="check-row"><input id="delete-confirm" class="${checkboxClass}" type="checkbox" ${view.deleteConfirmed ? "checked" : ""}>${t('deleteWork.ack')}</label>`;
             footer = `${cancel()}${btn(t('workMenu.delete'), "confirm-delete", "danger-solid", `data-id="${target?.id}" ${view.deleteConfirmed ? "" : "disabled"}`)}`;
             break;
         case "sessions": {
@@ -4362,16 +4351,12 @@ async function handleAction(action, el, record, requestEntry) {
             }
             break;
         case 'restore-layout':
-            if (view.modal === 'agent-menu')
-                closeModal();
             restoreChatLayout();
             break;
         case 'exit-service-focus':
             await exitWorkspaceFocus();
             break;
         case 'service-fullscreen':
-            if (['agent-menu', 'service-menu'].includes(view.modal))
-                closeModal();
             try {
                 if (document.fullscreenElement === root)
                     await document.exitFullscreen();
@@ -4512,9 +4497,6 @@ async function handleAction(action, el, record, requestEntry) {
         }
         case "works-tasks":
             openModal('works-tasks', { recordsRecovery: adapter.operationRecords.error ? 'true' : '' });
-            break;
-        case "work-menu":
-            openModal(action, { id: w?.id || '', scope: el.dataset.menuScope || 'work-row', epoch: String(adapter.identityEpoch) });
             break;
         case "work-info": {
             // Radix menu items live in a portal and disappear after selection. Anchor

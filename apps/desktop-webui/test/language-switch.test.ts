@@ -466,6 +466,8 @@ test('在 Works 页切换语言不导航、不丢搜索输入', async () => {
     await menu.locator('[data-action="language"]').hover();
     await expect(page.locator('[role="menuitemradio"][data-locale="zh-CN"]')).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
+    await expect(menu.locator('[data-action="language"]')).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(account).toBeFocused();
     await account.click();
     await menu.locator('[data-action="about-piwork"]').click();
@@ -641,8 +643,9 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
     await page.locator('[data-action=work-menu]').click();
     await page.locator('[role=menu] [data-action=stop-work]').click();
     await expect(stopDialog).toBeVisible();
-    await page.waitForTimeout(50); // Radix installs its outside-pointer listener after mount.
     await page.mouse.click(2, 2);
+    await expect(stopDialog).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(stopDialog).toHaveCount(0);
     await expect(composer).toHaveValue('unsaved chat draft');
     assert.equal(frameLoads, beforeFrameLoads);

@@ -22837,9 +22837,10 @@ function usePortalContainer() {
 }
 var contentClass = "z-[1004] min-w-40 rounded-control border border-border bg-surface p-1 text-sm text-ink shadow-lg";
 var itemClass = "relative flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 outline-none data-[highlighted]:bg-accent-soft data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
-var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ className, sideOffset = 4, onPointerDownOutside, onFocusOutside, ...props }, ref) {
+var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ className, sideOffset = 4, container: owner, onPointerDownOutside, onFocusOutside, onCloseAutoFocus, ...props }, ref) {
   const content = React36.useRef(null);
-  const container = usePortalContainer();
+  const fullscreen = usePortalContainer();
+  const container = owner && (!fullscreen || fullscreen.contains(owner)) ? owner : fullscreen;
   const closeRoot = React36.useContext(RootCloseContext);
   React36.useEffect(() => {
     let outside = false;
@@ -22868,7 +22869,15 @@ var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ cl
     content.current = node;
     if (typeof ref === "function") ref(node);
     else if (ref) ref.current = node;
-  }, sideOffset, className: cn(contentClass, className), onPointerDownOutside: (event) => {
+  }, sideOffset, className: cn(contentClass, className), onCloseAutoFocus: (event) => {
+    onCloseAutoFocus?.(event);
+    const closing = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    const triggerId = closing?.getAttribute("aria-labelledby");
+    const trigger = triggerId ? document.getElementById(triggerId) : null;
+    const currentId = trigger?.getAttribute("aria-controls");
+    const current = currentId && document.getElementById(currentId);
+    if (current && current !== closing && current.getAttribute("data-state") === "open") event.preventDefault();
+  }, onPointerDownOutside: (event) => {
     onPointerDownOutside?.(event);
     event.preventDefault();
   }, onFocusOutside: (event) => {
@@ -22920,13 +22929,15 @@ function DropdownMenuShortcut({ className, ...props }) {
 
 // src/ui/command-menu.tsx
 var import_jsx_runtime14 = __toESM(require_jsx_runtime(), 1);
-function CommandMenu({ label, icon, scope, items, onAction }) {
+function CommandMenu({ label, icon, scope, items, onAction, container }) {
   const kind = scope.kind || "service";
   return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(DropdownMenu2, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuTrigger3, { asChild: true, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "button icon-button quiet", "data-action": kind === "service" ? "service-menu" : kind === "file-row" ? "file-menu" : kind === "agent" ? "agent-menu" : "work-menu", "data-path": scope.path, "data-id": scope.work, "data-menu-scope": kind, "aria-label": label, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { dangerouslySetInnerHTML: { __html: icon } }) }) }),
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuContent3, { "data-menu-scope": kind, "data-menu-epoch": scope.epoch, "data-menu-work": scope.work, "data-menu-service": scope.service, children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(React37.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuTrigger3, { asChild: true, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "button icon-button quiet", "data-action": kind === "service" ? "service-menu" : kind === "file-row" ? "file-menu" : kind === "agent" ? "agent-menu" : kind === "library" ? "catalog-more" : "work-menu", "data-kind": scope.libraryKind, "data-name": scope.name, "data-path": scope.path, "data-id": scope.work, "data-menu-scope": kind, "aria-label": label, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { dangerouslySetInnerHTML: { __html: icon } }) }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuContent3, { container, onCloseAutoFocus: (event) => {
+      if (kind === "library" && document.querySelector("dialog:modal:not(#core-settings-dialog)")) event.preventDefault();
+    }, "data-menu-scope": kind, "data-menu-epoch": scope.epoch, "data-menu-work": scope.work, "data-menu-service": scope.service, children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(React37.Fragment, { children: [
       item.separatorBefore && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuSeparator3, {}),
-      /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(DropdownMenuItem3, { disabled: item.disabled, "data-path": scope.path, "data-action": item.action, "data-id": kind === "service" ? void 0 : scope.work, "data-menu-scope": kind === "service" ? void 0 : kind, "data-menu-epoch": kind === "service" ? void 0 : scope.epoch, className: item.danger ? "danger" : void 0, "aria-label": item.label, "aria-pressed": item.pressed, onSelect: (event) => {
+      /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(DropdownMenuItem3, { disabled: item.disabled, "data-kind": scope.libraryKind, "data-name": scope.name, "data-path": scope.path, "data-action": item.action, "data-id": kind === "service" ? void 0 : scope.work, "data-menu-scope": kind === "service" ? void 0 : kind, "data-menu-epoch": kind === "service" ? void 0 : scope.epoch, className: item.danger ? "danger" : void 0, "aria-label": item.label, "aria-pressed": item.pressed, onSelect: (event) => {
         if (event.target instanceof HTMLElement) onAction(event.target);
       }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { dangerouslySetInnerHTML: { __html: item.icon } }),
@@ -23459,7 +23470,7 @@ function mountStopConfirmation(container) {
     render(props) {
       (0, import_react_dom4.flushSync)(() => root.render(/* @__PURE__ */ (0, import_jsx_runtime19.jsx)(Dialog2, { open: true, onOpenChange: (open) => {
         if (!open) props.onClose();
-      }, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(DialogContent3, { container, staticOverlay: true, id: "modal", "aria-modal": "true", onCloseAutoFocus: (event) => event.preventDefault(), children: [
+      }, children: /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)(DialogContent3, { container, staticOverlay: true, id: "modal", "aria-modal": "true", onPointerDownOutside: (event) => event.preventDefault(), onCloseAutoFocus: (event) => event.preventDefault(), children: [
         /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { className: "modal-head", children: /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(DialogTitle3, { children: props.title }) }),
         /* @__PURE__ */ (0, import_jsx_runtime19.jsxs)("div", { className: "modal-body", children: [
           /* @__PURE__ */ (0, import_jsx_runtime19.jsx)(DialogDescription3, { children: props.body }),

@@ -5331,21 +5331,6 @@ dd > .button {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.work-menu-tasks, .work-menu-task {
-  display: grid;
-  gap: 3px;
-}
-.work-menu-task {
-  padding: 6px 12px;
-  font-size: 11px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.work-menu-task .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
 .recovery-tasks {
   display: grid;
   gap: 8px;

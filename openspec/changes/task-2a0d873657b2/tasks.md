@@ -8,15 +8,15 @@
 
 ## 2. 组件、主题和单一生产构建
 
-- [ ] 2.1 完成 `src/ui/index.ts`、`ui/primitives/` 和 `cn.ts`，实现设计中的 Button、Dialog、四向 Sheet、Dropdown Menu、原生优先 Select、Input、Textarea、Checkbox、Switch、Tooltip、Badge、Avatar、Separator。直接导入实际实现验证公开类型，补充浏览器契约覆盖按钮变体/尺寸/图标、加载/禁用（含 Slot）、四方向、菜单子项/复选/单选、键盘和表单语义；无真实方向消费者的覆盖留在测试，不添加产品入口。
+- [x] 2.1 完成 `src/ui/index.ts`、`ui/primitives/` 和 `cn.ts`，实现设计中的 Button、Dialog、四向 Sheet、Dropdown Menu、原生优先 Select、Input、Textarea、Checkbox、Switch、Tooltip、Badge、Avatar、Separator。直接导入实际实现验证公开类型，补充浏览器契约覆盖按钮变体/尺寸/图标、加载/禁用（含 Slot）、四方向、菜单子项/复选/单选、键盘和表单语义；无真实方向消费者的覆盖留在测试，不添加产品入口。
 - [ ] 2.2 生成唯一生产全局 Tailwind CSS 4.x，采用 CSS-first `@theme` 和运行时语义变量，保留浅色与页面局部布局，实现系统深色。在已迁真实控件验证状态、文字对比、焦点和宽窄布局；同时验证 Preflight、作用域 CSS、原生控件及 Service iframe 无全局样式串扰（DUL-007、UIL-011）。
 - [ ] 2.3 完成统一 workspace 构建入口及静态复制/同步；接齐 CLI 输入 hash、Core 镜像构建、生成校验及构建验证入口。用空 `dist` 重建生产资源，确认启动 shell、watchdog、原路径、同源加载、CSP/样式失败恢复兼容；检查 `make check-generated-ui` 和相关资产/构建脚本测试。v1 Console 独立构建和资源生成不依赖新生产控件。
-- [ ] 2.4 增加新/迁移 TS/TSX 的 ESLint 命令和构建验证接入，`tsconfig{,.test}.json` 与依赖扫描覆盖 TSX；用合成负例证明 `check-webui-boundaries` 拦截 UI 反向依赖、循环及绕过公开入口（WMB-002、WMB-004）。不排除实际生产实现，也不扩大为全仓 lint 重排。
+- [x] 2.4 增加新/迁移 TS/TSX 的 ESLint 命令和构建验证接入，`tsconfig{,.test}.json` 与依赖扫描覆盖 TSX；用合成负例证明 `check-webui-boundaries` 拦截 UI 反向依赖、循环及绕过公开入口（WMB-002、WMB-004）。不排除实际生产实现，也不扩大为全仓 lint 重排。
 
 ## 3. 迁移真实页面并逐批验收
 
 - [ ] 3.1 Works、账号及 Work 行/头部复用公共控件。验证长名称、搜索、List/Grid、创建、生命周期、导入和导出，原对象作用域、无重复提交、菜单二级语言、确认及关闭焦点保持；Export 非模态且仍可操作背景。
-  - 本批仅复用创建/导入/搜索及 Export 的共享呈现；原生 reconciler 和 ExportFlows 保留状态与事件所有权，非模态容器不变。来源为 `app.ts` 的 Works/弹层和 `export-panel.ts`，消费者为 Desktop 及其嵌入资源；执行类型、构建、生成检查及相应浏览器回归。恢复横幅仍真实调用旧账号菜单，保留锚点不做无证据替换。
+  - 本批仅复用创建/导入/搜索及 Export 的共享呈现；原生 reconciler 和 ExportFlows 保留状态与事件所有权，非模态容器不变。来源为 `app.ts` 的 Works/弹层和 `export-panel.ts`，消费者为 Desktop 及其嵌入资源；执行类型、构建、生成检查及相应浏览器回归。恢复横幅后来改用公共账号菜单，保留独立回焦锚点。
 - [ ] 3.2 Services 与 Chat 的生产控件迁入同一基础，保留原有值选择 Popover、读写准入与 App shell 布局。回归 iframe 顺序与身份/授权保护、同一 Service Header 唯一 Show/Hide Chat、窄屏恢复、Session、布局后的草稿/选区、IME 与 Enter/Shift+Enter、独立停止/Stop and send、设置与未知提交锁（DUL-COMPOSER-001、DWUI-002）。
 - [ ] 3.3 Files 迁移按钮、输入、复选与对应弹层样式；回归文件与菜单作用域、触控/键盘命中、预览失败、文件编辑／版本／未知写入保护、脏离开及批量操作不触发行导航或产生额外写入。
 - [ ] 3.4 Work Settings 迁移各分类真实控件与表单、包详情及确认；用 `redesign-work-settings` 完成项对应的原回归验证跨分类共享草稿、Save 与 Apply 区分、禁止重复写入、快捷键和错误/晚结果下的焦点（DUL-CONSISTENCY-004）。
@@ -25,9 +25,10 @@
 ## 4. 删除已替代实现并验收整套候选
 
 - [ ] 4.1 核对源码、测试、脚本与生成资源的静态/动态引用；删除已迁且无消费者的生产 helper、重复样式、菜单/模态事件和过渡接缝。清单逐项证实删除或保留的消费者；确认同类控件不再有第二生产实现，仍有消费者的 iframe/Popover/领域守卫、公共资产和 v1 Console 夹具不删。
-  - 恢复横幅账号入口复用 `ui/account-menu.tsx`，`app.ts` 继续负责身份、动作与 Core 准入，双挂载按各自节点回焦；后续删除无调用方的旧账号 modal 分支、语言子菜单模板、专属样式及 overlay 分类，同步嵌入资源。账号与语言浏览器回归通过。Agent/Files 仍有活动消费者：Requests 的返回焦点绑定菜单入口，Files 行菜单将路径传入后续确认流程，上传菜单还展示在途进度；针对这些路径的既有浏览器测试通过，但尚未建立 Radix 替代后的焦点和路径连续性证据，因此本批未强行迁移。通用 anchored 行为继续服务现有菜单及值选择；4.1 未完成。
-  - Files 行菜单批次：读取 `app.ts` 的 Files 列表、modal 分支、动作分发、reconciler 和公共 `ui/command-menu.tsx`；行菜单改为公共 Dropdown，显式传 Work、路径和 identity，由原 owner 分发动作并回焦行触发器；上传/进度菜单保留原实现。删除行菜单旧 modal 渲染、分发及 overlay 分类，生成资源由 Desktop 构建同步。浏览器覆盖键盘、禁用目录下载、回焦及四种路径操作；未运行全量浏览器或真实 Core，3.3/4.1 仍未完成。
+  - 恢复横幅账号入口复用 `ui/account-menu.tsx`，`app.ts` 继续负责身份、动作与 Core 准入，双挂载按各自节点回焦；后续删除无调用方的旧账号 modal 分支、语言子菜单模板、专属样式及 overlay 分类，同步嵌入资源。账号与语言浏览器回归通过。Agent 命令和 Files 行菜单后来也迁入公共 Dropdown；Requests 返回焦点及 Files 行显式 Work/路径均有定向浏览器回归。上传/进度、值选择和只读 inspector 仍有独立消费者，不因菜单迁移删除。
+  - Files 行菜单批次：读取 `app.ts` 的 Files 列表、modal 分支、动作分发、reconciler 和公共 `ui/command-menu.tsx`；行菜单改为公共 Dropdown，显式传 Work、路径和 identity，由原 owner 分发动作并回焦行触发器；上传/进度菜单保留原实现。删除行菜单旧 modal 渲染、分发及 overlay 分类，生成资源由 Desktop 构建同步。浏览器覆盖键盘、禁用目录下载、回焦及四种路径操作；该批仅运行定向测试。其后的 `3630908` 已跑全量，见 4.2。
   - 深色局部批次：读取 `theme.css`、Desktop `public/style.css` 的 Service/Chat 和 `public/core-settings.css` 表单/表格，使用现有语义变量映射其主要表面；Core 样式由 `copy-static.mjs` 保留首设及设置 Dialog 作用域。生成资源通过 Desktop 构建同步。旧账号、值选择及原生弹层仍由 `app.ts` 消费，本批未删除 helper/CSS；未完成全量消费者清点。1440/360 系统颜色切换检查覆盖实际 Service/Chat 的草稿和 iframe 节点/祖先/请求次数，以及真实 Core 首设输入和设置表面；未涵盖全部页面与视觉对比。
 - [ ] 4.2 在同一候选按影响运行锁安装、TypeScript、ESLint、`make build`、`make build-cli`、`make check-generated-ui`、`make check-maintenance`、`make test`、Desktop 与 Console 浏览器套件及托管/CLI 嵌入资产与真实 Core 的相关回归，验证 Docker Core 构建兼容。用相同环境/命令分辨候选回归与基线问题；工具链、Docker 或真实用例未能运行时列明实际阻点，不用替代检查冒充。
+  - 中间候选 `3630908`：严格 OpenSpec、生成资源、CLI 构建、控件契约和定向 Chromium 通过；同快照隔离 `npm ci --ignore-scripts`、`make test`、Console 浏览器（292 项）和两端真实 Core 通过。Desktop 全量 1,752 通过、2 失败、2 跳过；两项失败分别为语言子菜单逐级 Escape 的旧断言及快速重开后旧回焦夺走 Service 菜单焦点。修正后语言文件 12 项及原焦点场景连续 20 次通过；尚非最终全量证据。
 - [ ] 4.3 浏览器整体验收在浅/深偏好与 1440px/360px 覆盖实际 Works、Services/Chat、Files、Work Settings、Core 首设/日常设置，包含系统偏好运行中切换、文字/焦点对比、排版和层级、普通/减少动态效果、Tab/Shift+Tab、Escape、方向键/Home/End、子菜单、外侧按下/抬起、快速重开、禁用/加载防重复、合法回焦点、草稿及 iframe 稳定。区分浏览器实测、合成边界与真实 Core 证据。
 - [ ] 4.4 交付汇报列出实际架构/目录树、直接依赖锁定版本、组件与迁移模块、删除项及保留理由、同基线包体积/请求变化、已通过/失败/跳过与未解决项。实际验收引用归本 OpenSpec 变更，临时输出放忽略的 `dist/`；运行 `openspec validate <change> --type change --strict --no-interactive` 和 `git diff --check`。

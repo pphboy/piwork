@@ -1,4 +1,10 @@
 // Browser integration against built production Desktop assets and synthetic HTTP responses.
+// 4.3 evidence map (separate scenarios, not claims that every interaction runs in every cell):
+// - language-switch.test.ts: Service/Chat light/dark at 1440/360, iframe and drafts;
+//   the same scenario covers Tab/Shift+Tab, Escape, Home/End, arrows and outside click.
+// - feedback.test.ts: Session chooser keyboard switching, drafts, pending and retry states.
+// - private-entry.mjs: real Core setup, 1440/360 light/dark and stylesheet recovery.
+// These references retain their own run results and skips; this script does not run them.
 // Run after the Desktop build: PIWORK_TEST_BROWSER_BIN=/usr/bin/chromium-browser node apps/desktop-webui/test/ui-page-matrix.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -58,6 +64,29 @@ try {
       await page.emulateMedia({ colorScheme: 'light' }); assert.equal(await value(), light, `${label} returns to light`);
       console.log(JSON.stringify({ width, label, property, light, dark }));
     }
+    // Measure actual rendered text against the editor's opaque surface, not token values.
+    async function editorContrast(label, node) {
+      for (const scheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: scheme });
+        const colors = await node.evaluate(el => {
+          const style = getComputedStyle(el);
+          return { foreground: style.color, background: style.backgroundColor };
+        });
+        const luminance = color => {
+          const parts = color.match(/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/);
+          assert.ok(parts, `${label}: expected opaque RGB, got ${color}`);
+          const channels = parts.slice(1).map(Number).map(value => {
+            const c = value / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+        };
+        const a = luminance(colors.foreground), b = luminance(colors.background);
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        assert.ok(ratio >= 4.5, `${label} ${width} ${scheme}: ${ratio.toFixed(2)}`);
+        console.log(JSON.stringify({ width, label, scheme, ...colors, contrast: ratio.toFixed(2) }));
+      }
+    }
     await page.goto(base + '/#/work/work-1');
     await expect(page.getByRole('heading', { name: 'Matrix Work', exact: true })).toBeVisible();
     await action('back-works').click();
@@ -69,15 +98,44 @@ try {
     await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
     const editor = page.locator('#file-editor'); await expect(editor).toBeVisible(); await editor.fill('matrix unsaved draft');
     await themeCheck('Files editor', '#file-editor');
+    await editorContrast('Files editor text', editor);
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      // Keyboard modality is required for :focus-visible; Tab reaches the editor from its predecessor.
+      await editor.focus();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      await expect(editor).toBeFocused();
+      const focus = await editor.evaluate(el => {
+        const style = getComputedStyle(el);
+        return { outline: style.outline, outlineWidth: parseFloat(style.outlineWidth), style: style.outlineStyle, color: style.outlineColor, background: style.backgroundColor };
+      });
+      assert.ok(focus.style !== 'none' && focus.outlineWidth >= 2 && focus.color !== focus.background, `Files editor focus ${width} ${scheme}: ${JSON.stringify(focus)}`);
+      console.log(JSON.stringify({ width, scheme, label: 'Files editor focus', ...focus }));
+    }
     await expect(editor).toHaveValue('matrix unsaved draft');
     // Avoid leaving a dirty editor while navigating to settings.
     await editor.fill('saved version\n');
-    await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
-    await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
+    const trigger = page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]');
+    const menu = page.locator('[role="menu"][data-menu-scope="work-header"]');
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      await page.emulateMedia({ reducedMotion });
+      await trigger.click();
+      await expect(menu).toBeVisible();
+      const open = await menu.evaluate(el => ({ state: el.getAttribute('data-state'), animations: el.getAnimations().filter(a => a.playState === 'running').length }));
+      assert.equal(open.state, 'open');
+      assert.equal(open.animations, 0, `menu opens immediately: ${reducedMotion}`);
+      await page.keyboard.press('Escape');
+      assert.equal(await menu.count(), 0, `menu closes immediately: ${reducedMotion}`);
+      console.log(JSON.stringify({ width, label: 'Work menu immediate open/close', reducedMotion, ...open }));
+    }
+    await trigger.click();
+    await menu.locator('[data-action="settings"]').click();
     if (width === 1440) await themeCheck('Work Settings selection', '.settings-page .object-item');
     await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
     const agents = page.locator('#agents-editor'); await expect(agents).toBeVisible(); await agents.fill('matrix settings draft');
     await themeCheck('Work Settings editor', '#agents-editor', 'color');
+    await editorContrast('Work Settings editor text', agents);
     await page.emulateMedia({ colorScheme: 'dark' }); await expect(agents).toHaveValue('matrix settings draft');
     await page.emulateMedia({ colorScheme: 'light' }); await expect(agents).toHaveValue('matrix settings draft');
     await page.close();

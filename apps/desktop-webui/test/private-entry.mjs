@@ -36,7 +36,59 @@ try {
     if(i===75 || child.exitCode!==null) throw new Error(errorOutput);
     await new Promise(r=>setTimeout(r,100));
   }
-  browser=await chromium.launch();
+  browser=await chromium.launch({executablePath: process.env.PIWORK_TEST_BROWSER_BIN || undefined});
+  const themePage = await browser.newPage({locale:'en'});
+  await themePage.goto(origin + '/');
+  await themePage.locator('#quick-setup').waitFor();
+  for (const width of [1440, 360]) {
+    await themePage.setViewportSize({width, height:780});
+    await themePage.emulateMedia({colorScheme:'light'});
+    const light = await themePage.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    await themePage.emulateMedia({colorScheme:'dark'});
+    const dark = await themePage.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    assert.notEqual(light, dark);
+    console.log(JSON.stringify({width, light, dark}));
+  }
+  await themePage.close();
+  // Exercise the real entry and its watchdog without changing the response or CSP.
+  const recovery = await browser.newPage({locale:'en', viewport:{width:1440,height:780}});
+  let stylesheetRequests = 0;
+  let blockStylesheet = true;
+  await recovery.route(origin + '/style.css', route => {
+    stylesheetRequests++;
+    return blockStylesheet ? route.abort('failed') : route.continue();
+  });
+  // Keep the failure active through the root's transition to the setup entry.
+  const entry = await recovery.goto(origin + '/');
+  const csp = entry.headers()['content-security-policy'];
+  assert.ok(csp && /style-src\s+'self'/.test(csp), 'real entry retains same-origin style CSP');
+  assert.equal(new URL(recovery.url()).origin, origin);
+  const warning = recovery.locator('#piwork-boot-style-warning');
+  await recovery.locator('#quick-setup').waitFor();
+  await warning.waitFor();
+  assert.equal(await recovery.locator('#model-key').isEnabled(), true);
+  assert.equal(await warning.isVisible(), true, 'style recovery stays available after Core setup renders');
+  blockStylesheet = false;
+  await Promise.all([
+    recovery.waitForNavigation({timeout: 5000}),
+    warning.locator('button[data-boot-recovery]').click({timeout: 5000}),
+  ]);
+  await recovery.locator('#quick-setup').waitFor();
+  assert.ok(stylesheetRequests >= 2, 'reload retries the same-origin stylesheet');
+  assert.equal(await warning.count(), 0);
+  assert.equal(new URL(recovery.url()).origin, origin);
+  for (const width of [1440, 360]) {
+    await recovery.setViewportSize({width, height:780});
+    await recovery.emulateMedia({colorScheme:'light'});
+    const light = await recovery.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    await recovery.emulateMedia({colorScheme:'dark'});
+    const dark = await recovery.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    assert.notEqual(light, dark, `recovered setup follows appearance at ${width}px`);
+    console.log(JSON.stringify({recoveryWidth:width, light, dark}));
+  }
+  await recovery.locator('#model-key').fill('recovered-fixture');
+  assert.equal(await recovery.locator('#model-key').inputValue(), 'recovered-fixture');
+  await recovery.close();
   const page=await browser.newPage({locale:'en',viewport:{width:1200,height:780}});
   page.setDefaultTimeout(5000);
   const errors=[];
@@ -86,7 +138,34 @@ try {
     await page.emulateMedia({colorScheme:'dark'});
     const dark = await settings.locator('.section').first().evaluate(element => getComputedStyle(element).backgroundColor);
     assert.notEqual(dark, light, 'scoped Core settings follows system appearance');
+    console.log(JSON.stringify({settingsWidth:width, light, dark}));
   }
+  // Reload the actual hosted Settings route with CSS blocked, not an admin URL
+  // that redirects before the watchdog has observed the final document.
+  let settingsStylesheetRequests = 0;
+  let blockSettingsStylesheet = true;
+  await page.route(origin + '/style.css', route => {
+    settingsStylesheetRequests++;
+    return blockSettingsStylesheet ? route.abort('failed') : route.continue();
+  });
+  await page.reload();
+  await heading('Configure runtime');
+  const settingsWarning = page.locator('#piwork-boot-style-warning');
+  await settingsWarning.waitFor();
+  assert.equal(await settings.isVisible(), true);
+  assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.id), 'core-settings-dialog');
+  const settingsRoute = new URL(page.url()).hash;
+  blockSettingsStylesheet = false;
+  // The warning must remain actionable while the hosted native dialog is open.
+  await settingsWarning.locator('button[data-boot-recovery]').click({timeout: 5000, noWaitAfter: true});
+  await settingsWarning.waitFor({state: 'hidden', timeout: 5000});
+  await heading('Configure runtime');
+  assert.equal(await settings.isVisible(), true);
+  assert.equal(new URL(page.url()).hash, settingsRoute, 'reload preserves the hosted Settings route');
+  assert.equal(await settings.locator('#modelRef').isEnabled(), true);
+  assert.equal(await settingsWarning.count(), 0);
+  assert.ok(settingsStylesheetRequests >= 2, 'hosted Settings reload retries stylesheet');
+  await page.unroute(origin + '/style.css');
   await page.emulateMedia({colorScheme:'light'});
   await page.setViewportSize({width:1200,height:780});
   assert.equal(await page.locator('#modal').count(), 0);

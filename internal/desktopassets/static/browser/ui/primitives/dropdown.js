@@ -29,9 +29,10 @@ function usePortalContainer() {
 }
 const contentClass = 'z-[1004] min-w-40 rounded-control border border-border bg-surface p-1 text-sm text-ink shadow-lg';
 const itemClass = 'relative flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 outline-none data-[highlighted]:bg-accent-soft data-[disabled]:pointer-events-none data-[disabled]:opacity-50';
-export const DropdownMenuContent = React.forwardRef(function DropdownMenuContent({ className, sideOffset = 4, onPointerDownOutside, onFocusOutside, ...props }, ref) {
+export const DropdownMenuContent = React.forwardRef(function DropdownMenuContent({ className, sideOffset = 4, container: owner, onPointerDownOutside, onFocusOutside, onCloseAutoFocus, ...props }, ref) {
     const content = React.useRef(null);
-    const container = usePortalContainer();
+    const fullscreen = usePortalContainer();
+    const container = owner && (!fullscreen || fullscreen.contains(owner)) ? owner : fullscreen;
     const closeRoot = React.useContext(RootCloseContext);
     React.useEffect(() => {
         let outside = false;
@@ -57,7 +58,18 @@ export const DropdownMenuContent = React.forwardRef(function DropdownMenuContent
     return _jsx(Menu.Portal, { container: container, children: _jsx(Menu.Content, { ref: node => { content.current = node; if (typeof ref === 'function')
                 ref(node);
             else if (ref)
-                ref.current = node; }, sideOffset: sideOffset, className: cn(contentClass, className), onPointerDownOutside: event => { onPointerDownOutside?.(event); event.preventDefault(); }, onFocusOutside: event => { onFocusOutside?.(event); event.preventDefault(); }, ...props }) });
+                ref.current = node; }, sideOffset: sideOffset, className: cn(contentClass, className), onCloseAutoFocus: event => {
+                onCloseAutoFocus?.(event);
+                // FocusScope runs close autofocus asynchronously. An earlier instance must
+                // not steal focus from a menu reopened before its cleanup timer fires.
+                const closing = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+                const triggerId = closing?.getAttribute('aria-labelledby');
+                const trigger = triggerId ? document.getElementById(triggerId) : null;
+                const currentId = trigger?.getAttribute('aria-controls');
+                const current = currentId && document.getElementById(currentId);
+                if (current && current !== closing && current.getAttribute('data-state') === 'open')
+                    event.preventDefault();
+            }, onPointerDownOutside: event => { onPointerDownOutside?.(event); event.preventDefault(); }, onFocusOutside: event => { onFocusOutside?.(event); event.preventDefault(); }, ...props }) });
 });
 export const DropdownMenuSubContent = React.forwardRef(function DropdownMenuSubContent({ className, onEscapeKeyDown, ...props }, ref) {
     const container = usePortalContainer();

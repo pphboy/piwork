@@ -3768,6 +3768,63 @@ test('Reconcile import: anonymous Inspect survives login, a name conflict and a 
   assert.equal(await api(page, 'return adapter.inspectionTransfer;'), transfer);
 });
 
+test('production Stop dialog keeps pointer drags and releases background on cancellation', async t => {
+  const { page, requests } = await fixture(t, focusFixture);
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.locator('#composer').fill('Stop dialog draft');
+  await page.frameLocator('iframe').getByLabel('Application draft').fill('Service draft');
+  const frame = await page.locator('iframe').elementHandle();
+  const doc = await page.frameLocator('iframe').locator('body').elementHandle();
+  const open = async () => { await button(page, 'work-menu').click(); await button(page, 'stop-work').click(); };
+  await open();
+  const dialog = page.getByRole('dialog', { name: /Stop.*Recovery Work/i });
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await page.mouse.click(2, 2);
+  await expect(dialog).toBeVisible();
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 2, y: 2 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(dialog).toBeVisible();
+  await touch.detach();
+  const box = await dialog.boundingBox(); assert.ok(box);
+  await page.mouse.move(2, 2); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(2, 2); await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await button(page, 'close-modal').click();
+  await expect(dialog).toHaveCount(0);
+  await open(); await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#composer')).toHaveValue('Stop dialog draft');
+  await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('Service draft');
+  assert.equal(await frame!.evaluate(node => node.isConnected), true);
+  assert.equal(await doc!.evaluate(node => node.isConnected), true);
+  assert.equal(requests.filter(r => r.path === 'works/work-1/stop').length, 0);
+});
+
+test('production Stop pending completion does not replace a later dialog', async t => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  t.after(async () => release());
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path === 'works/work-1/stop') { await gate; return { status: 202, json: { operationId: 'stop-original', workId: 'work-1' } }; }
+    return focusFixture(r);
+  });
+  await button(page, 'work-menu').click(); await button(page, 'stop-work').click();
+  await button(page, 'confirm-stop').click();
+  await expect.poll(() => requests.filter(r => r.path === 'works/work-1/stop').length).toBe(1);
+  await expect(button(page, 'confirm-stop')).toBeDisabled();
+  await button(page, 'close-modal').click();
+  await button(page, 'work-menu').click(); await button(page, 'work-info').click();
+  const dialog = page.locator('#modal'); await expect(dialog).toBeVisible();
+  const title = await dialog.locator('h2').textContent();
+  release();
+  await expect.poll(() => requests.some(r => r.path === 'operations/stop-original')).toBe(true);
+  await expect(dialog).toBeVisible(); await expect(dialog.locator('h2')).toHaveText(title!);
+  assert.equal(requests.filter(r => r.path === 'works/work-1/stop').length, 1);
+});
+
 test('B continuity preserves a mounted application and composer through Work 503, but not accepted Stop', async t => {
   let offline = false;
   const { page, requests } = await fixture(t, r => {

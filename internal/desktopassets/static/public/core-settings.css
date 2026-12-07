@@ -3552,44 +3552,6 @@ dialog::backdrop {
   height: 29px;
 }
 .catalog-more:hover, .catalog-more:focus-visible, .skill-row-wrap:focus-within .catalog-more { opacity: 1; }
-#catalog-menu[hidden] { display: none; }
-.catalog-menu {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  width: 190px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100dvh - 16px);
-  overflow-y: auto;
-  z-index: 200;
-  padding: 5px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 5px 18px #1b263418;
-}
-.catalog-menu button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 8px 9px;
-  font-size: 12px;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  color: var(--ink);
-}
-.catalog-menu button:hover, .catalog-menu button:focus { background: var(--accent-soft); }
-.catalog-menu .danger-text { color: var(--danger); }
-.menu-target {
-  padding: 8px 9px 10px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
 .skill-files, .skill-files ul {
   list-style: none;
   margin: 0;
