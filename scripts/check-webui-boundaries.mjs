@@ -41,7 +41,7 @@ export function checkWebuiBoundaries(root) {
     for (const item of readdirSync(join(root, directory), { withFileTypes: true })) {
       const path = `${directory}/${item.name}`;
       if (item.isDirectory()) walk(path);
-      else if (/\.(?:ts|js|mjs)$/.test(path) && !/\.d\.ts$|\.test\.(?:ts|js|mjs)$/.test(path)) files.set(path, readFileSync(join(root, path), 'utf8'));
+      else if (/\.(?:ts|tsx|js|mjs)$/.test(path) && !/\.d\.ts$|\.test\.(?:ts|tsx|js|mjs)$/.test(path)) files.set(path, readFileSync(join(root, path), 'utf8'));
     }
   }
   roots.forEach(walk);
@@ -50,7 +50,7 @@ export function checkWebuiBoundaries(root) {
   function targetFor(from, specifier) {
     if (!specifier.startsWith('.')) return undefined;
     const path = relative(root, resolve(root, dirname(from), specifier)).replaceAll('\\', '/');
-    const candidates = [path, path.replace(/\.js$/, '.ts'), `${path}.ts`, `${path}.js`, `${path}/index.ts`];
+    const candidates = [path, path.replace(/\.js$/, '.ts'), path.replace(/\.js$/, '.tsx'), `${path}.ts`, `${path}.tsx`, `${path}.js`, `${path}/index.ts`, `${path}/index.tsx`];
     const target = candidates.find(candidate => files.has(candidate));
     if (target) return target;
     // Browser compilation keeps shared modules flat; their only source lives in ui-shared.
@@ -65,6 +65,9 @@ export function checkWebuiBoundaries(root) {
       if (!target) continue; // External/library imports are checked by typecheck/native-boundary.
       dependencies.push(target);
       if (file.startsWith('apps/ui-shared/') && !target.startsWith('apps/ui-shared/')) errors.push(`Shared-to-feature dependency: ${file} -> ${target}`);
+      const uiRoot = 'apps/desktop-webui/src/ui/';
+      if (file.startsWith(uiRoot) && !target.startsWith(uiRoot)) errors.push(`UI-to-feature dependency: ${file} -> ${target}`);
+      if (!file.startsWith(uiRoot) && target.startsWith(uiRoot) && target !== `${uiRoot}index.ts`) errors.push(`UI public entry bypass: ${file} -> ${target}`);
       if (!entry.test(file) && entry.test(target)) errors.push(`Feature-to-entry dependency: ${file} -> ${target}`);
       const app = /^apps\/(desktop|console)-webui\//.exec(file)?.[1];
       const other = /^apps\/(desktop|console)-webui\//.exec(target)?.[1];

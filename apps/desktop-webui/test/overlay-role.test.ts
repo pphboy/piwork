@@ -1,3 +1,4 @@
+const { cn, buttonVariants, fieldClass, checkboxClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 const { sessionLabel } = await import(new URL('../browser/session-label.js', import.meta.url).href);
 const { ReadFeedbackBindings } = await import(new URL('../browser/read-feedback.js', import.meta.url).href);
 const { sharedIcon } = await import(new URL('../browser/feedback-primitives.js', import.meta.url).href);
@@ -32,7 +33,6 @@ test('compact response picker placement retains positive bounds at narrow and sh
 const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8');
 const extract=(name:string)=>{const value=source.match(new RegExp('^function '+name+'\\([\\s\\S]*?^}', 'm'));assert.ok(value,name);return value[0];};
 test('commands, value choices and sustained Service tools have explicit bounded roles',()=>{
- for(const name of ['account','work-menu','agent-menu','service-menu','file-menu'])assert.equal(overlayRole(name),'menu');
  for(const name of ['service-picker','sessions','chat-response-settings','chat-input-options','connection','work-info','skill-detail','chat-submission','chat-history-status','service-details'])assert.equal(overlayRole(name),'popover');
  for(const name of ['operations','operation','run-details','package-detail'])assert.equal(overlayRole(name),'drawer');
  for(const name of ['delete-work','stop-work','service-control','import','new-work','dirty-file','upload-overwrite','unrecognized']){assert.equal(overlayRole(name),'modal');assert.equal(anchoredOverlay(name),false);}
@@ -57,12 +57,12 @@ test('value choices are listboxes and options, not command menu items',()=>{
 test('narrow chat preserves the same Service header and its original iframe ancestor',()=>{
  const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),work=extract('workPage'),services=extract('services');
  assert.doesNotMatch(work,/workspaceChatToggle\(w\)/);assert.match(services,/workspaceChatToggle\(w\)/);assert.doesNotMatch(work,/narrowChat \|\| view.layout === "chat-only" \? "inert"/);
- assert.match(css,/narrow-chat > \.main-panel > :not\(\.service-toolbar\) \{ display:none/);assert.doesNotMatch(css,/modal-in|modal-out|modal-exit-/);
+ assert.match(css,/narrow-chat > \.main-panel > :not\(\.service-toolbar\) \{\s*display:\s*none/);assert.doesNotMatch(css,/modal-in|modal-out|modal-exit-/);
 });
 const {uploadReview}=await import(new URL('../browser/file-results.js',import.meta.url).href);
 function rendererFixture(){
  const work:any={id:'a',name:'A',services:[],sessions:[],resourceChecked:{services:'now',agent:'now'},resourceErrors:{}};
- const c:any={...localeSandbox,sessionLabel,sessionReplacement:undefined,sessionChoice:0,location:{hash:'#/work/a'},resourceReadOwnedActions:new ReadFeedbackBindings(),sharedIcon,signInActionFeedbackVisible,serviceToolbarModel,pendingDots,actions:{records:new Map()},overlayRole,uploadReview,innerWidth:500,view:{modal:'',data:{},path:'/',session:'',drafts:{},layout:'workspace',tab:'Services'},adapter:{getWork:()=>work,historyNotice:()=>'',directories:new Map(),models:new Map(),cancelAndSendCapabilities:new Map(),activeRuns:new Map(),imageCapabilities:new Map([['a',{}]]),activateChat:()=>{},modelReady:()=>true,project:()=>({usable:true}),sessionManagement:{operation:()=>undefined,capabilities:new Map()},sessionCreations:new Map(),chatSubmissions:new Map()},route:()=>['work','a'],current:()=>work,isRequestInspector:()=>false,fileModalResults:()=>'',fileAttempt:undefined,decodePaths:JSON.parse,modalTransfers:[],workspaceChatToggle:()=>'<button>Show chat</button>',focusControls:()=>'',activeService:()=>undefined,sessionDisplayName:()=>'',draftKey:()=>'',imageDrafts:{get:()=>[],move:()=>{}},imageDraftErrors:new Map(),textDraftRevisions:new Map(),webCommands:[],agentLayoutControls:()=>'',submissionMarkup:()=>'',imageDraftMarkup:()=>'',modelComposer:()=>'',commandPalette:()=>'',modelFeedback:()=>'',messageFormRenderer:()=>undefined,messageMarkup:()=>'<p>Preserved history</p>',unmatchedExecutions:()=>''};
+ const c:any={...localeSandbox,cn,buttonVariants,fieldClass,checkboxClass,sessionLabel,sessionReplacement:undefined,sessionChoice:0,location:{hash:'#/work/a'},resourceReadOwnedActions:new ReadFeedbackBindings(),sharedIcon,signInActionFeedbackVisible,serviceToolbarModel,pendingDots,actions:{records:new Map()},overlayRole,uploadReview,innerWidth:500,view:{modal:'',data:{},path:'/',session:'',drafts:{},layout:'workspace',tab:'Services'},adapter:{getWork:()=>work,historyNotice:()=>'',directories:new Map(),models:new Map(),cancelAndSendCapabilities:new Map(),activeRuns:new Map(),imageCapabilities:new Map([['a',{}]]),activateChat:()=>{},modelReady:()=>true,project:()=>({usable:true}),sessionManagement:{operation:()=>undefined,capabilities:new Map()},sessionCreations:new Map(),chatSubmissions:new Map()},route:()=>['work','a'],current:()=>work,isRequestInspector:()=>false,fileModalResults:()=>'',fileAttempt:undefined,decodePaths:JSON.parse,modalTransfers:[],workspaceChatToggle:()=>'<button>Show chat</button>',focusControls:()=>'',activeService:()=>undefined,sessionDisplayName:()=>'',draftKey:()=>'',imageDrafts:{get:()=>[],move:()=>{}},imageDraftErrors:new Map(),textDraftRevisions:new Map(),webCommands:[],agentLayoutControls:()=>'',submissionMarkup:()=>'',imageDraftMarkup:()=>'',modelComposer:()=>'',commandPalette:()=>'',modelFeedback:()=>'',messageFormRenderer:()=>undefined,messageMarkup:()=>'<p>Preserved history</p>',unmatchedExecutions:()=>''};
  c.adapter.commands = new Map();
  vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);
@@ -92,7 +92,7 @@ test('failed first conversation reads do not show starter welcome while model-on
  work.sessions=[{id:'s',messages:[{}],checkedAt:'2026-10-14T00:00:00Z',loading:true}];html=c.agent(work,false);assert.match(html,/Preserved history/);assert.doesNotMatch(html,/Loading conversation/);
 });
 test('navigation uses real Work URLs and modified clicks preserve native browser behavior',()=>{
- const c:any={...localeSandbox,sharedIcon};
+ const c:any={...localeSandbox,cn,buttonVariants,fieldClass,checkboxClass,sharedIcon};
  vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);
  const html=vm.runInContext("workLink('Open Work','a/b?c','primary')",c);
@@ -253,15 +253,15 @@ test('first reads render one labelled skeleton shape, never dots plus text plus 
 
 test('first-read reveal is CSS-only, static, and does not reintroduce modal animations',()=>{
  const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
- assert.match(css,/animation:read-placeholder-reveal 0s 150ms both/);
- assert.match(css,/@keyframes read-placeholder-reveal \{ from \{ opacity:0; \} to \{ opacity:1; \} \}/);
+ assert.match(css,/animation:\s*read-placeholder-reveal 0s 150ms both/);
+ assert.match(css,/@keyframes read-placeholder-reveal \{\s*from \{\s*opacity:\s*0;\s*\}\s*to \{\s*opacity:\s*1;\s*\}\s*\}/);
  // UIL-PENDING-001 allows one low-contrast skeleton gradient that only changes
  // brightness. Modal presentation stays immediate and no page adds its own
  // spinner/pulse of its own, except the Core and message submission indicators.
  assert.doesNotMatch(css,/modal-in|modal-out|modal-exit-/);
  const coreSpinner = 'animation: core-starting-spin 1s linear infinite';
  assert.ok(css.includes(coreSpinner));
- const chatSpinner='animation:chat-send-spin 1s linear infinite';
+ const chatSpinner='animation: chat-send-spin 1s linear infinite';
  assert.ok(css.includes(chatSpinner));
  assert.doesNotMatch(css.replaceAll(coreSpinner,'').replaceAll(chatSpinner,''),/animation:[^;]*(?:pulse|spin)/);
  const shimmer=(css.match(/animation:[^;]*skeleton-shimmer[^;]*/g)||[]);

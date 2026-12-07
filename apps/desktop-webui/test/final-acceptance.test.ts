@@ -108,7 +108,7 @@ async function hostedFrames(page: Page, width: number) {
 }
 async function openWorkSettings(page: Page) {
   await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
-  await page.locator('#modal [data-action="settings"]').click();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
 }
 
 for (const width of [1440, 390]) for (const reload of [false, true]) test(`hosted first Work frames: ${width}px ${reload ? 'refresh' : 'direct'}`, async t => {

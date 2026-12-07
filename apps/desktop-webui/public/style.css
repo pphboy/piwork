@@ -5,7 +5,7 @@ body,
   max-width: 100%;
   overflow-x: hidden;
 }
-button {
+button:not(.button):not(.btn) {
   border: 0;
   background: none;
 }
@@ -3178,9 +3178,7 @@ dd > .button {
     font-size: 11px;
     padding: 11px 13px;
   }
-  .field input,
-  .field select,
-  .field textarea {
+  .field :is(input, select, textarea):where(:not(.ui-field)) {
     font-size: 12px;
   }
   .configuration-state .actions {
@@ -3192,6 +3190,8 @@ dd > .button {
   }
 }
 .real-service-frame {
+  /* The embed owns its appearance; do not pass the shell's used color scheme. */
+  color-scheme: normal;
   width: 100%;
   flex: 1;
   border: 0;
@@ -3351,9 +3351,6 @@ dd > .button {
 .work-header .object-control-state { margin:0; max-width:28ch; }
 .work-status { display:flex; align-items:center; gap:6px; min-width:0; }
 .work-status .object-control-state:not(.has-problem), .work-header .object-control-state:not(.has-problem) { display:inline-block; min-width:0; max-width:18ch; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.work-menu-tasks, .work-menu-task { display:grid; gap:3px; }
-.work-menu-task { padding:6px 12px; font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
-.work-menu-task .actions { display:flex; flex-wrap:wrap; gap:4px; }
 .recovery-tasks { display: grid; gap: 8px; margin: 16px 0; }
 .recovery-task { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .recovery-task-copy { display: grid; flex: 1 1 0; min-width: 0; gap: 3px; overflow-wrap: anywhere; font-size: 13px; }
@@ -3376,14 +3373,8 @@ dd > .button {
 .work-header + .object-control-progress { margin: 8px 20px; }
 
 /* Keep management and progress subordinate to the current workspace. */
-.modal.account-menu { position: fixed; inset: 70px 24px auto auto; margin: 0; width: min(310px, calc(100vw - 32px)); box-shadow: 0 12px 40px #17345020; }
-.account-menu::backdrop { background: transparent; }
-.account-menu .modal-head { padding: 14px 18px 8px; border-bottom: 0; }
-.account-menu .modal-head h2 { font-size: 15px; }
-.account-menu .modal-body { padding: 0 10px 10px; }
 .account-context { display: flex; flex-direction: column; padding: 0 8px 10px; font-size: 11px; line-height: 1.6; }
 .account-context span { overflow-wrap: anywhere; }
-.account-menu .menu-list .button { justify-content: flex-start; min-height: 40px; }
 .account-management { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .modal.export-panel { position: fixed; inset: auto 24px 24px auto; margin: 0; width: min(390px, calc(100vw - 32px)); max-height: min(560px, calc(100dvh - 32px)); z-index: 40; box-shadow: 0 10px 36px #17345024; }
 .export-panel .modal-head { padding: 14px 18px; }
@@ -3400,12 +3391,13 @@ dd > .button {
 .export-details dl { display: grid; grid-template-columns: 65px minmax(0,1fr); align-items: start; gap: 8px 12px; margin: 14px 0; }
 .export-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .export-details dd .button, .export-details .menu-list .button { white-space: normal; overflow-wrap: anywhere; text-align: left; justify-content: flex-start; max-width: 100%; padding: 0; }
+/* Export copy labels use the shared button dimensions, not the generic 27px metadata icon box. */
+.export-snapshot dd > code + .button { width: revert-layer; height: revert-layer; min-height: revert-layer; }
 /* Operation IDs are text links, not the fixed-size copy controls used by other metadata. */
 .export-details dd > .button.text-button { display: block; width: 100%; min-width: 0; height: auto; min-height: 32px; margin: 0; }
 .export-details .feedback { padding: 10px; }
 .export-details .feedback > div { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
-  .modal.account-menu { right: 16px; top: 62px; }
   .modal.export-panel { right: 16px; bottom: 16px; }
   .file-toolbar-actions .selection-count { font-size: 10px; }
   .files-toolbar > .file-toolbar-actions { min-height: 40px; }
@@ -4409,24 +4401,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   }
 }
 
-/* Explicit compact surfaces;
-form and confirmation dialogs keep their density. */ .modal.anchored-overlay.compact-menu.account-command-menu {
-  width: min(248px, calc(100vw - 16px));
-}
-.modal.compact-menu .account-context {
-  margin: 2px 6px 8px;
-  font-size: 11px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-
-.modal.compact-menu .language-menu {
-  margin-top: 1px;
-}
-.modal.compact-menu .language-current {
-  margin-left: auto;
-  font-size: 11px;
-}
 .header-read-slot {
   width: 32px;
   height: 14px;

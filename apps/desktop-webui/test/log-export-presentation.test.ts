@@ -6,8 +6,8 @@ const source = readFileSync(new URL('../browser/app.js', import.meta.url), 'utf8
 const { catalog } = await import(new URL('../browser/i18n/catalog.js', import.meta.url).href);
 
 test('admin account menu owns the single global Export logs entry', () => {
-  const account = source.slice(source.indexOf('case "account":'), source.indexOf('case "connection":'));
-  assert.match(account, /adapter\.state\.core\.role === 'admin' \? btn\(`\$\{icon\('download'\)\} \$\{t\('account\.exportLogs'\)\}`, 'export-logs'\)/);
+  const account = source.slice(source.indexOf('function syncAccountCommandMenu('), source.indexOf('\n}', source.indexOf('function syncAccountCommandMenu(')));
+  assert.match(account, /if \(adapter\.state\.core\.role === 'admin'\)\s*items\.push\(\{ action: 'export-logs', label: t\('account\.exportLogs'\), icon: icon\('download'\) \}\)/);
   assert.equal(catalog.en['account.exportLogs'], 'Export logs');
   assert.equal((account.match(/["']export-logs["']/g) ?? []).length, 1);
 });

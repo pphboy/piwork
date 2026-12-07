@@ -1,3 +1,4 @@
+import { fieldClass } from '../ui/index.js';
 import { sharedIcon } from './feedback-primitives.js';
 import { t, currentLocale } from './locale.js';
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -46,7 +47,7 @@ export const OwnedFeedback = (message, tone = 'warning', actions = '') => `<div 
 export const PageHeader = (title, description, actions = "", back = "") => `${back ? `<div class="breadcrumb">${back}</div>` : ""}<div class="page-header"><div><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="header-actions">${actions}</div></div>`;
 export const Section = (title, description, body, actions = "", cls = "") => `<section class="section ${cls}"><div class="section-heading"><div><h2>${esc(title)}</h2>${description ? `<p>${esc(description)}</p>` : ""}</div>${actions ? `<div class="section-actions">${actions}</div>` : ""}</div>${body}</section>`;
 export const Field = (id, label, control, help = "", error = "") => `<div class="field"><label for="${id}">${label}</label><div class="field-body">${control}${help ? `<p class="help" id="${id}-help">${help}</p>` : ""}<p class="field-error" id="${id}-error" ${error ? "" : "hidden"}>${esc(error)}</p></div></div>`;
-export const Input = (id, value = "", attrs = "") => `<input id="${id}" name="${id}" value="${esc(value)}" ${attrs}>`;
+export const Input = (id, value = "", attrs = "") => `<input class="${fieldClass}" id="${id}" name="${id}" value="${esc(value)}" ${attrs}>`;
 export const DataTable = (head, rows, empty) => `<div class="table-scroll"><table><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${head.length}" class="empty-cell">${esc(empty)}</td></tr>`}</tbody></table></div>`;
 export const date = (value) => !value ? t("ui.notProvided") : new Date(value).toLocaleString(currentLocale() === "zh-CN" ? "zh-CN" : "en-US", {
     month: "short",

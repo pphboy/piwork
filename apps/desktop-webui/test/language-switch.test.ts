@@ -164,6 +164,10 @@ async function startApp(mode: SessionMode, options: AppOptions = {}): Promise<{ 
       if (file) {
         const type = file.endsWith('.html') ? 'text/html' : file.endsWith('.css') ? 'text/css' : 'image/png';
         response.setHeader('content-type', type);
+        if (file.endsWith('.html')) {
+          const hash = (await readFile(new URL('../public/boot-csp.txt', import.meta.url), 'utf8')).trim();
+          response.setHeader('content-security-policy', `default-src 'none'; script-src 'self' 'sha256-${hash}'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`);
+        }
         response.end(await readFile(new URL(`../${file}`, import.meta.url)));
         return;
       }
@@ -219,7 +223,12 @@ async function switchLocale(page: Page, locale: string): Promise<void> {
   if(await direct.isVisible()) await direct.click();
   else if (await page.locator('[data-action="account"]').isVisible()) {
     await page.locator('[data-action="account"]').click();
-    await page.locator('#modal [data-action="language"]').click();
+    await page.locator('[data-menu-scope="global-account"] [data-action="language"]').hover();
+    const option = page.locator(`[role="menuitemradio"][data-locale="${locale}"]`);
+    await expect(option).toBeVisible();
+    await option.click();
+    if(locale!=='auto')await expect(page.locator('html')).toHaveAttribute('lang',locale);
+    return;
   } else {
     // Work-local menus deliberately have no locale command. Exercise the same
     // public locale owner without navigating or disturbing mounted documents.
@@ -428,10 +437,43 @@ test('在 Works 页切换语言不导航、不丢搜索输入', async () => {
     const search = page.locator('#search');
     await search.fill('alpha draft note');
     await expect(search).toHaveValue('alpha draft note');
+    const grid = page.locator('[data-action=works-layout][data-id=grid]');
+    const list = page.locator('[data-action=works-layout][data-id=list]');
+    await grid.click();
+    await expect(grid).toHaveAttribute('aria-pressed', 'true');
+    await expect(search).toHaveValue('alpha draft note');
+    await list.focus();
+    await page.keyboard.press('Enter');
+    await expect(list).toHaveAttribute('aria-pressed', 'true');
 
     const beforeURL = page.url();
     const beforeHistory = await page.evaluate(() => history.length);
+    const account = page.locator('[data-action="account"]');
+    await account.focus();
+    await page.keyboard.press('Enter');
+    const menu = page.locator('[data-menu-scope="global-account"]');
+    await expect(menu).toBeVisible();
+    const language = menu.locator('[data-action="language"]');
+    await language.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('[role="menuitemradio"][data-locale="auto"]')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('ArrowLeft');
+    await expect(language).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(account).toBeFocused();
     await switchLocale(page,'zh-CN');
+    await account.click();
+    await menu.locator('[data-action="language"]').hover();
+    await expect(page.locator('[role="menuitemradio"][data-locale="zh-CN"]')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menu.locator('[data-action="language"]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(account).toBeFocused();
+    await account.click();
+    await menu.locator('[data-action="about-piwork"]').click();
+    await expect(page.locator('#modal')).toBeVisible();
+    await page.locator('#modal [data-action="close-modal"]').first().click();
+    await expect(account).toBeFocused();
 
     assert.equal(page.url(), beforeURL, '切换语言不得改变 URL');
     assert.equal(await page.evaluate(() => history.length), beforeHistory, '切换语言不得新增历史记录');
@@ -507,7 +549,7 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
       if (record.path === '/_desktop/frame-app/') {
         frameLoads++;
         return { headers: { 'content-type': 'text/html' },
-          body: '<!doctype html><html><head><title>Notes app</title></head><body><h1>Notes app</h1><input aria-label="Application draft"></body></html>' };
+          body: '<!doctype html><html><head><title>Notes app</title><style>body{color:rgb(31,57,42);background:rgb(243,248,236)}</style></head><body><h1>Notes app</h1><input aria-label="Application draft"></body></html>' };
       }
       return undefined;
     },
@@ -515,6 +557,19 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
   const browser = await chromium.launch(launchOptions);
   const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
+  const cspViolations: string[] = [];
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (value: string) => {
+        const state = window as Window & { __copied?: string[] };
+        (state.__copied ??= []).push(value);
+      },
+    } });
+    document.addEventListener('securitypolicyviolation', event => {
+      const state = window as Window & { __cspViolations?: string[] };
+      (state.__cspViolations ??= []).push(`${event.violatedDirective}: ${event.blockedURI}`);
+    });
+  });
   try {
     await page.goto(`${app.base}/#/work/work-alpha`);
     await page.getByRole('heading', { name: 'Alpha Work', exact: true }).waitFor();
@@ -545,6 +600,138 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
     });
     assert.ok(before.src, 'Service iframe 必须有入口地址');
     assert.ok(before.ancestorCount > 1, 'Service iframe 必须挂在 Work 工作区内');
+
+    // System appearance changes on the live page must not replace the Service
+    // document or either draft, at desktop and narrow widths.
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: 'light' });
+      const light = await composer.evaluate(element => getComputedStyle(element).color);
+      await page.emulateMedia({ colorScheme: 'dark' });
+      const dark = await composer.evaluate(element => getComputedStyle(element).color);
+      assert.notEqual(dark, light, 'composer text follows system appearance');
+      assert.equal(await page.evaluate(() => {
+        const saved = (window as Window & { __frameContext?: { frame: HTMLIFrameElement; ancestors: Node[] } }).__frameContext!;
+        return saved.frame.isConnected && saved.ancestors.every(node => node.isConnected) && document.querySelector('iframe') === saved.frame;
+      }), true);
+      assert.equal(frameLoads, beforeFrameLoads);
+      await expect(page.locator('iframe')).toHaveCSS('color-scheme', 'normal');
+      const serviceDocument = page.frameLocator('iframe').locator('body');
+      await expect(serviceDocument).toHaveCSS('background-color', 'rgb(243, 248, 236)');
+      await expect(serviceDocument).toHaveCSS('color', 'rgb(31, 57, 42)');
+      await expect(composer).toHaveValue('unsaved chat draft');
+      await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('unsaved service input');
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // A production stop confirmation is a Radix modal. Its focus stays inside,
+    // Escape returns to a live control, and neither draft nor iframe is replaced.
+    await page.locator('[data-action=work-menu]').click();
+    await page.locator('[role=menu] [data-action=stop-work]').click();
+    const stopDialog = page.getByRole('dialog', { name: /Stop.*Alpha Work/i });
+    await expect(stopDialog).toBeVisible();
+    await expect(stopDialog.locator('[data-action=close-modal]')).toBeFocused();
+    await expect(stopDialog).toHaveAttribute('aria-modal', 'true');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden');
+    await composer.evaluate((element: HTMLElement) => element.focus());
+    await expect(stopDialog.locator('[data-action=close-modal]')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(stopDialog.locator('[data-action=confirm-stop]')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(stopDialog.locator('[data-action=close-modal]')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(stopDialog).toHaveCount(0);
+    assert.equal(await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.isConnected && document.activeElement !== document.body), true, '关闭后焦点返回有效控件');
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe('hidden');
+    await page.locator('[data-action=work-menu]').click();
+    await page.locator('[role=menu] [data-action=stop-work]').click();
+    await expect(stopDialog).toBeVisible();
+    await page.mouse.click(2, 2);
+    await expect(stopDialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(stopDialog).toHaveCount(0);
+    await expect(composer).toHaveValue('unsaved chat draft');
+    assert.equal(frameLoads, beforeFrameLoads);
+    assert.equal(await page.evaluate(() => {
+      const saved = (window as Window & { __frameContext?: { frame: HTMLIFrameElement; ancestors: Node[] } }).__frameContext!;
+      return saved.frame.isConnected && saved.ancestors.every(node => node.isConnected) && document.querySelector('iframe') === saved.frame;
+    }), true);
+    await page.frameLocator('iframe').getByLabel('Application draft').waitFor();
+    await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('unsaved service input');
+
+    // The command menu must not dismiss when a pointer starts outside and
+    // finishes inside: this is a drag, not an outside click.
+    await page.locator('[data-action=service-menu]').click();
+    const menu = page.locator('[data-menu-scope=service][role=menu]');
+    await expect(menu).toBeVisible();
+    const box = await menu.boundingBox();
+    assert.ok(box);
+    await page.mouse.move(2, 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toBeVisible();
+
+    // The reverse drag also keeps the menu open. An ordinary outside click
+    // dismisses it without swallowing the target's focus or changing the draft.
+    await page.locator('[data-action=service-menu]').click();
+    const secondBox = await menu.boundingBox();
+    assert.ok(secondBox);
+    await page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + secondBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(2, 2);
+    await page.mouse.up();
+    await expect(menu).toBeVisible();
+    await composer.click();
+    await expect(menu).not.toBeVisible();
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue('unsaved chat draft');
+    assert.equal(frameLoads, beforeFrameLoads, '菜单交互不得重新加载 Service 文档');
+
+    // Keyboard navigation returns to the live trigger on Escape.
+    const trigger = page.locator('[data-action=service-menu]');
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Home');
+    await expect(menu.locator('[role=menuitem]').first()).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(menu.locator('[role=menuitem]').last()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.locator('[role=menuitem]').first()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toBeVisible();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Home');
+    await expect(menu.locator('[role=menuitem]').first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).not.toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as Window & { __copied?: string[] }).__copied?.length ?? 0)).toBe(1);
+    await page.waitForTimeout(50);
+    assert.equal(await page.evaluate(() => (window as Window & { __copied?: string[] }).__copied?.length), 1, '菜单命令仅执行一次');
+    await expect(trigger).toBeFocused();
+
+    // A real outside action must run exactly once, not be swallowed or replayed.
+    const expand = page.locator('[data-action=toggle-composer-editor]');
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await trigger.click();
+    await expect(menu).toBeVisible();
+    await expand.click();
+    await expect(menu).not.toBeVisible();
+    await expect(expand).toHaveAttribute('aria-expanded', 'true');
+    await expand.click();
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    cspViolations.push(...await page.evaluate(() => (window as Window & { __cspViolations?: string[] }).__cspViolations ?? []));
+    assert.deepEqual(cspViolations, [], '真实菜单和 Dialog 在生产 CSP 下不得触发违规');
 
     await switchLocale(page, 'zh-CN');
     await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('unsaved service input');

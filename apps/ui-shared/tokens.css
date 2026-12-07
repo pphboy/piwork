@@ -36,10 +36,8 @@ body {
   color: var(--ink);
   font: 14px/1.5 var(--font);
 }
-button,
-input,
-textarea,
-select {
+button:where(:not(.ui-button)),
+:is(input, textarea, select):where(:not(.ui-field)) {
   font: inherit;
 }
 button,
@@ -56,11 +54,9 @@ button:disabled {
   cursor: not-allowed;
   opacity: 0.48;
 }
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
+button:focus-visible:where(:not(.ui-button)),
+a:focus-visible:where(:not(.ui-button)),
+:is(input, textarea, select):focus-visible:where(:not(.ui-field)) {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -68,9 +64,11 @@ input,
 textarea,
 select {
   max-width: 100%;
+}
+:is(input, textarea, select):where(:not(.ui-field)) {
   color: inherit;
 }
-a {
+a:where(:not(.ui-button)) {
   color: var(--accent);
 }
 h1,

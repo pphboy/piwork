@@ -180,7 +180,7 @@ const api = (page: Page, code: string): Promise<any> => page.evaluate(`(async ()
 const button = (page: Page, action: string) => page.locator(`[data-action="${action}"]`).last();
 async function openWorkSettings(page: Page) {
   await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
-  await page.locator('#modal [data-action="settings"]').click();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
 }
 /** The v5 prototype adds through a selectable catalog dialog, not a persistent list. */
 async function chooseAddSkill(page: Page, id: string) {
@@ -584,7 +584,7 @@ test('D14 configuration confirms before failed refresh and preserves newer edits
     if (r.path === 'works/work-1/configuration' && submitted) { await readback.promise; return { status: 503, json: { message: 'readback offline' } }; }
   });
   await button(page, 'work-menu').click();
-  await page.locator('#modal [data-action="settings"]').click();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await page.locator('#agents-editor').fill('submitted');
   await button(page, 'save-config').click();
@@ -731,10 +731,11 @@ test('D25 failed Skill add keeps every local draft and target', async t => {
   await expect(page.locator('#agents-editor')).toHaveValue('keep on failure');
 });
 
-for (const [width, height] of [[1440, 680], [360, 580]] as const) test(`Settings Add Skill stays centered over a scrolled page at ${width}px`, async t => {
+for (const [width, height] of [[1440, 680], [360, 580]] as const) for (const colorScheme of ['light', 'dark'] as const) test(`Settings Add Skill stays centered over a scrolled page at ${width}px in ${colorScheme}`, async t => {
   const { page } = await fixture(t, r => r.path === 'skills'
     ? { json: { skills: Array.from({ length: 24 }, (_, i) => ({ name: `candidate-${i}` })) } } : undefined);
   await page.setViewportSize({ width, height });
+  await page.emulateMedia({ colorScheme });
   await openWorkSettings(page);
   await page.addStyleTag({ content: '.settings-page { min-height: 140vh; padding-top: 140px; }' });
   const launcher = page.locator('[data-action="open-add-skill"]:visible').first();
@@ -747,6 +748,7 @@ for (const [width, height] of [[1440, 680], [360, 580]] as const) test(`Settings
   await expect(dialog).toBeVisible();
   const bounds = (await dialog.boundingBox())!;
   const footer = (await dialog.locator('.modal-footer').boundingBox())!;
+  assert(Math.abs(bounds.x + bounds.width / 2 - width / 2) <= 1);
   assert(Math.abs(bounds.y + bounds.height / 2 - height / 2) <= 1);
   assert(footer.y + footer.height <= height);
   assert(await dialog.locator('.modal-body').evaluate(el => el.scrollHeight > el.clientHeight));
@@ -1275,7 +1277,7 @@ for (const entry of ['connection', 'readiness', 'retry-works', 'open-work', 'set
   } else if (entry==='settings' || entry==='catalog' || entry==='refresh-config') {
     await button(page,'work-menu').click();
     if(entry==='settings') trigger='settings';
-    else {await page.locator('#modal [data-action="settings"]').click(); trigger=entry==='catalog'?'check-catalog':'refresh-config';}
+    else {await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click(); trigger=entry==='catalog'?'check-catalog':'refresh-config';}
   } else if (entry==='services' || entry==='files') trigger=entry==='services'?'tab-Services':'tab-Files';
   else if (entry==='sessions') trigger='sessions';
   else if (entry==='new-session') {await button(page,'sessions').click();
@@ -1351,6 +1353,28 @@ for(const action of ['detail','refresh'] as const)test(`D09 ${action} reports lo
   armed=true;const before=requests.filter(r=>r.path.includes('/logs')).length;const geometry=action==='refresh'?await button(page,'refresh-logs').boundingBox():null;await button(page,action==='detail'?'service-details':'refresh-logs').click();
   if(action==='refresh'){await expect(button(page,'refresh-logs')).toHaveAttribute('aria-busy','true');await expect(button(page,'refresh-logs').locator('.pending-dots')).toHaveCount(1);assert.deepEqual(await button(page,'refresh-logs').boundingBox(),geometry);}
   else await expect(page.locator('[aria-busy="true"]').filter({has:page.locator('.pending-dots'),hasText:'tool'}).first()).toBeVisible();assert.equal(requests.filter(r=>r.path.includes('/logs')).length-before,1);gate.resolve();
+});
+
+test('Files row command menu keeps explicit path and keyboard focus', async t => {
+  const { page } = await fixture(t, async r => {
+    if (r.path.startsWith('/_desktop/files/') && r.method === 'PROPFIND') return { status: 207, body: listing('original', mtime1).replace('</d:multistatus>', '<d:response><d:href>/_desktop/files/works/work-1/files/archive/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>') };
+  });
+  await button(page, 'tab-Files').click();
+  const trigger = page.locator('[data-action="file-menu"][data-path="/note.txt"]');
+  await trigger.focus(); await page.keyboard.press('Enter');
+  const menu = page.locator('[role="menu"][data-menu-scope="file-row"]');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[role="menuitem"]')).toHaveCount(6);
+  await expect(menu.locator('[data-action="file-delete"]')).toHaveAttribute('data-path', '/note.txt');
+  await page.keyboard.press('End'); await expect(menu.locator('[data-action="file-delete"]')).toBeFocused();
+  await page.keyboard.press('Home'); await expect(menu.locator('[data-action="open-file"]')).toBeFocused();
+  await page.keyboard.press('Escape'); await expect(trigger).toBeFocused();
+  await trigger.click(); await menu.locator('[data-action="file-rename"]').click();
+  await expect(page.locator('#form-name')).toHaveValue('note.txt');
+  await button(page, 'close-modal').click(); await expect(trigger).toBeFocused();
+  const directoryTrigger = page.locator('[data-action="file-menu"][data-path="/archive"]');
+  await directoryTrigger.click();
+  await expect(menu.locator('[data-action="download-file"]')).toHaveAttribute('data-disabled', '');
 });
 
 for (const action of ['read','path','refresh','save','folder','rename','move','copy','delete','upload'] as const) test(`D11–D13 ${action} keeps path feedback and confirms before directory refresh`, async t=>{
@@ -1541,7 +1565,7 @@ for(const action of ['cancel','resume'] as const)test(`D07 ${action} original Ru
     if(r.path.endsWith('/events')){await gate.promise;return{body:'',headers:{'Content-Type':'application/x-ndjson'}};}
     if(r.path==='works/work-1/runs/run-original')return{json:{run:{runId:'run-original',sessionId:'session-1',state:2}}};
   });
-  await api(page,`adapter.getWork('work-1').run={id:'run-original',sessionId:'session-1',status:'${action==='cancel'?'running':'interrupted'}',cursor:3,created:'',error:'Check the original Run'};`);await button(page,'agent-menu').click();await page.keyboard.press('Escape');
+  await api(page,`adapter.getWork('work-1').run={id:'run-original',sessionId:'session-1',status:'${action==='cancel'?'running':'interrupted'}',cursor:3,created:'',error:'Check the original Run'};`);await button(page,'focus-chat').click();await button(page,'restore-layout').click();
   const owner=button(page,action==='cancel'?'cancel-run':'resume-run');await owner.click();
   if(action==='cancel'){
     await expect(owner).toHaveAttribute('aria-busy','true');await expect(owner).toBeDisabled();await expect(owner).toHaveAccessibleName('Cancel run');await expect(owner).toHaveText('');
@@ -2757,6 +2781,64 @@ for (const width of [1440, 360]) test(`Session chooser presentation stays readab
   assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'opening and keyboard navigation never mutate Sessions or Runs');
 });
 
+test('Session chooser delayed options respect focus and reopening', async t => {
+  let gate: ReturnType<typeof deferred> | undefined;
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path.endsWith('/sessions') && r.method === 'GET') {
+      if (gate) await gate.promise;
+      return { json: { sessions: [{ sessionId: 'session-1' }, { sessionId: 'session-2' }] } };
+    }
+  });
+  t.after(async () => gate?.resolve());
+  const startDelayed = async () => {
+    gate = deferred();
+    await api(page, `adapter.getWork('work-1').sessions = []; adapter.emit();`);
+    const previous = requests.filter(r => r.path.endsWith('/sessions') && r.method === 'GET').length;
+    await button(page, 'sessions').click();
+    await expect.poll(() => requests.filter(r => r.path.endsWith('/sessions') && r.method === 'GET').length).toBeGreaterThan(previous);
+    await expect(button(page, 'new-session')).toBeFocused();
+  };
+  await startDelayed();
+  gate!.resolve();
+  await expect(page.locator('#modal [data-id=session-1]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await startDelayed();
+  await button(page, 'close-modal').focus();
+  gate!.resolve();
+  await expect(page.locator('#modal [data-id=session-1]')).toBeVisible();
+  await expect(button(page, 'close-modal')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await startDelayed();
+  await page.keyboard.press('Escape');
+  await page.locator('#composer').focus();
+  gate!.resolve();
+  await expect(button(page, 'sessions')).toBeEnabled();
+  await expect(page.locator('#composer')).toBeFocused();
+  await startDelayed();
+  gate!.resolve();
+  await expect(page.locator('#modal [data-id=session-1]')).toBeFocused();
+});
+
+test('Session chooser reopening during a selected history read retains focus and stays open', async t => {
+  const history = deferred(); t.after(async () => history.resolve());
+  const { page } = await fixture(t, async r => {
+    if (r.path.endsWith('/sessions') && r.method === 'GET') return { json: { sessions: [{ sessionId: 'session-1' }, { sessionId: 'session-2' }] } };
+    if (r.path.endsWith('/sessions/session-2')) { await history.promise; return { json: { session: { workId: 'work-1', sessionId: 'session-2' }, messages: [], runs: [] } }; }
+  });
+  await button(page, 'sessions').click();
+  await page.locator('#modal [data-id=session-2]').click();
+  await expect(page.locator('#messages')).toHaveAttribute('data-reading-key', /session-2$/);
+  await button(page, 'sessions').click();
+  const selected = page.locator('#modal [data-id=session-2]');
+  await expect(selected).toHaveAttribute('aria-selected', 'true');
+  await expect(selected).toBeDisabled();
+  await expect(page.locator('#modal [data-id=session-1]')).toBeFocused();
+  history.resolve();
+  await expect(selected).toBeEnabled();
+  await expect(selected).toBeFocused();
+  await expect(page.locator('#modal')).toBeVisible();
+});
+
 test('Session chooser keyboard switching retains drafts and creating remains single pending action', async t => {
   const create = deferred(); t.after(async () => create.resolve());
   const { page, requests } = await fixture(t, async r => {
@@ -3377,6 +3459,25 @@ test('recovered Work keeps five failed retries in history, never as menu progres
   assert.equal(requests.filter(r=>r.method!=='GET').length,0);
 });
 
+
+test('recovery banner account dropdown keeps its own focus anchor and blocks unsafe actions',async t=>{
+ const {page,requests}=await fixture(t,()=>undefined);
+ await button(page,'tab-Chat').click();
+ await page.locator('#composer').fill('recovery draft');
+ await api(page,"Object.defineProperty(adapter,'coreGate',{configurable:true,get:()=>({blocked:true,phase:'paused'})}); window.dispatchEvent(new Event('resize')); ");
+ const trigger=page.locator('#recovery-account-command-mount [data-action=account]');
+ await expect(trigger).toBeVisible();
+ await trigger.focus(); await page.keyboard.press('Enter');
+ const menu=page.locator('[data-menu-scope=global-account]');
+ await expect(menu).toBeVisible();
+ await page.keyboard.press('Escape'); await expect(trigger).toBeFocused();
+ await trigger.click(); await menu.locator('[data-action=about-piwork]').click();
+ await expect(page.locator('#modal')).toBeVisible();
+ await button(page,'close-modal').click(); await expect(trigger).toBeFocused();
+ assert.equal(requests.filter(r=>r.method!=='GET').length,0);
+ await api(page,"delete adapter.coreGate; window.dispatchEvent(new Event('resize'));");
+ await expect(page.locator('#composer')).toHaveValue('recovery draft');
+});
 
 test('default recovery preserves an already verified Work composer without pausing it',async t=>{
  let recovering=false;
@@ -4533,8 +4634,8 @@ test('sticky file read failure leaves narrow Work options and Settings pointer-a
   await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
   await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
   await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
-  await expect(page.locator('#modal')).toHaveClass(/anchored-overlay/);
-  await page.locator('#modal [data-action="settings"]').click();
+  await expect(page.locator('[role="menu"][data-menu-scope="work-header"]')).toBeVisible();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
   await expect(page.locator('.settings-page')).toBeVisible();
   await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
   assert.equal(requests.filter(r => ['POST', 'PUT', 'DELETE', 'COPY', 'MOVE', 'MKCOL'].includes(r.method) && !r.path.endsWith('/configuration/editor/read')).length, 0);
@@ -5009,6 +5110,20 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await mkdir('dist/ui-apply', { recursive: true });
   await expect(page.locator('iframe')).toBeVisible();
   await page.locator('#composer').fill('\nKeep the original draft\n');
+  // The transparent native editor sits on the themed composer surface with readable text.
+  assert.equal(await page.locator('#composer').evaluate(element => element.tagName), 'TEXTAREA');
+  for (const [scheme, background, color] of [
+    ['light', 'rgb(255, 255, 255)', 'rgb(38, 54, 75)'],
+    ['dark', 'rgb(29, 39, 52)', 'rgb(228, 235, 243)'],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expect(page.locator('#composer')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page.locator('.agent-panel .composer')).toHaveCSS('background-color', background);
+    await expect(page.locator('#composer')).toHaveCSS('color', color);
+    await expect(page.locator('#composer')).toHaveValue('\nKeep the original draft\n');
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(button(page, 'send-message')).toHaveCSS('border-radius', '8px');
   await page.evaluate(() => { (window as any).compactFrame = document.querySelector('iframe');
   (window as any).compactComposer = document.querySelector('#composer');
   });
@@ -5044,12 +5159,14 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await button(page, 'service-menu').click();
-  await expect(page.locator('#modal [data-action=open-app],#modal [data-action=open-window],#modal [data-action=manage-services],#modal [data-action=service-requests]')).toHaveCount(0);
-  await expect(page.locator('#modal [data-action=copy-local]')).toHaveCount(1);
+  const serviceMenu = page.locator('[role=menu][data-menu-scope=service]');
+  await expect(serviceMenu).toBeVisible();
+  await expect(serviceMenu.locator('[data-action=open-app],[data-action=open-window],[data-action=manage-services],[data-action=service-requests]')).toHaveCount(0);
+  await expect(serviceMenu.locator('[data-action=copy-local]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await button(page, 'agent-menu').click();
-  await expect(page.locator('#modal [data-action=sessions],#modal [data-action=new-session],#modal [data-action=focus-chat],#modal [data-action=restore-layout]')).toHaveCount(0);
-  await expect(page.locator('#modal [data-action=pi-requests]')).toHaveCount(1);
+  await expect(page.locator('[role=menu][data-menu-scope=agent] [data-action=sessions],[role=menu][data-menu-scope=agent] [data-action=new-session],[role=menu][data-menu-scope=agent] [data-action=focus-chat],[role=menu][data-menu-scope=agent] [data-action=restore-layout]')).toHaveCount(0);
+  await expect(page.locator('[role=menu][data-menu-scope=agent] [data-action=pi-requests]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await button(page, 'focus-chat').click();
   await expect(button(page, 'restore-layout')).toBeVisible();
@@ -5059,9 +5176,18 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   assert.equal(await page.evaluate(() => (window as any).compactComposer === document.querySelector('#composer')), true);
   await button(page, 'tab-Files').click();
   await expect(page.locator('.files-toolbar')).toHaveCSS('height', '44px');
+  await expect(button(page, 'file-add')).toHaveCSS('border-radius', '7px');
+  const fileSelection = page.locator('[data-file-select]').first();
+  await expect(fileSelection).toHaveClass(/accent-accent/);
+  await fileSelection.check();
+  await expect(button(page, 'file-copy')).toBeVisible();
+  await button(page, 'clear-selection').click();
+  await expect(fileSelection).not.toBeChecked();
   await button(page, 'open-file').click();
   await expect(page.locator('.file-target-toolbar')).toHaveCSS('height', '44px');
   await expect(page.locator('#file-editor')).toHaveValue('\noriginal file\n');
+  await expect(page.locator('#file-editor')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(button(page, 'save-file')).toBeDisabled();
   await expect(page.locator('.editor-toolbar')).toHaveCount(0);
   await expect(page.locator('.file-refresh > svg')).toHaveAttribute('width', '18');
   await page.screenshot({ path: 'dist/ui-apply/file-detail-wide.png' });
@@ -5091,16 +5217,13 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await button(page, 'account').click();
   await page.locator('[data-language-trigger=menu]').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.language-picker [role=option]')).toHaveCount(3);
-  await expect(page.locator('#modal')).toBeVisible();
-  await page.keyboard.press('Tab');
+  await expect(page.locator('[role=menuitemradio][data-locale]')).toHaveCount(3);
+  await expect(page.locator('[role=menu][data-menu-scope=global-account]')).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
   await expect(page.locator('[data-language-trigger=menu]')).toBeFocused();
-  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[role=menu][data-menu-scope=global-account]')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('[data-language-trigger=menu]')).toBeFocused();
-  await expect(page.locator('#modal')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(page.locator('[role=menu][data-menu-scope=global-account]')).toHaveCount(0);
   await button(page, 'connection').click();
   await expect(page.locator('.connection-status-row')).toHaveCount(4);
   await expect(page.locator('#modal .core-check-slot')).toHaveCount(0);
@@ -5560,7 +5683,7 @@ test('keyboard Settings entry preserves editor focus during delayed loading in t
   });
   await page.locator('.work-header [data-action="work-menu"]').focus();
   await page.keyboard.press('Enter');
-  await page.locator('#modal [data-action="settings"]').focus();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').focus();
   await page.keyboard.press('Enter');
   await expect.poll(()=>reading).toBe(true);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').focus();

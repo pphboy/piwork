@@ -16,13 +16,14 @@ test('CLI build prepares fresh Desktop once and builds only the requested client
  const base=mkdtempSync(join(tmpdir(),'piwork-cli-build-'));
  try {
   for (const directory of ['apps/desktop-webui/src','apps/desktop-webui/public','apps/desktop-webui/scripts','apps/desktop-webui/dist','scripts','apps/ui-shared/assets','internal/releaseinfo']) mkdirSync(join(base,directory),{recursive:true});
-  for (const name of ['apps/desktop-webui/tsconfig.json','apps/desktop-webui/package.json','scripts/sync-desktop-assets.mjs','package-lock.json']) writeFileSync(join(base,name),'{}');
+  for (const name of ['apps/desktop-webui/tsconfig.json','apps/desktop-webui/eslint.config.mjs','apps/desktop-webui/package.json','scripts/sync-desktop-assets.mjs','package-lock.json','tsconfig.base.json']) writeFileSync(join(base,name),'{}');
   writeFileSync(join(base,'apps/ui-shared/browser-crypto.js'),'synthetic browser crypto');
   writeFileSync(join(base,'apps/ui-shared/i18n.js'),'synthetic shared language runtime');
   writeFileSync(join(base,'apps/ui-shared/boot.js'),'synthetic boot module');
-  for (const name of ['boot-watchdog.js', 'prepare-boot.mjs', 'read-deadline.js', 'startup-shell.js']) writeFileSync(join(base,'apps/ui-shared',name),`synthetic ${name}`);
+  for (const name of ['boot-watchdog.js', 'prepare-boot.mjs', 'read-deadline.js', 'startup-shell.js', 'notices.js', 'feedback-primitives.js']) writeFileSync(join(base,'apps/ui-shared',name),`synthetic ${name}`);
   writeFileSync(join(base,'apps/ui-shared/tokens.css'),'synthetic shared tokens');
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'synthetic shared controls');
+  writeFileSync(join(base,'apps/ui-shared/form-controls.css'),'synthetic shared form controls');
   writeFileSync(join(base,'package.json'),'{"version":"0.1.0"}');
   writeFileSync(join(base,'apps/ui-shared/assets/piwork-logo.png'),'fixture logo');
   writeFileSync(join(base,'apps/desktop-webui/dist/stale.js'),'old UI');
@@ -32,22 +33,22 @@ test('CLI build prepares fresh Desktop once and builds only the requested client
    calls.push({command,args,options});
    const key=args.join(' ');
    let stdout=({'env GOVERSION':'go1.25.5','env GOOS':'linux','env GOARCH':'amd64','tool dist list':'linux/amd64\nwindows/amd64','rev-parse --verify HEAD':'a'.repeat(40),'status --porcelain --untracked-files=normal':''})[key] || '';
-   if (args[0]==='build') writeFileSync(args[args.indexOf('-o')+1],'candidate '+options.env.GOOS);
-   if (args.includes('tsconfig.json')) assert.equal(existsSync(join(base,'apps/desktop-webui/dist/stale.js')),false);
+   if (command === 'go' && args[0]==='build') writeFileSync(args[args.indexOf('-o')+1],'candidate '+options.env.GOOS);
+   if (command === 'npm') assert.equal(existsSync(join(base,'apps/desktop-webui/dist/stale.js')),false);
    return {status:0,stdout,stderr:''};
   };
   const outputs=buildCLI(['--target','linux/amd64'],{base,run,nodeVersion:'24.20.0'});
   assert.equal(outputs.length,1);
-  const builds=calls.filter(call=>call.args[0]==='build');
+  const builds=calls.filter(call=>call.command === 'go' && call.args[0]==='build');
   assert.equal(builds.length,1);
-  assert.equal(calls.filter(call=>call.args.includes('tsconfig.json')).length,1);
+  assert.deepEqual(calls.filter(call=>call.command === 'npm').map(call=>call.args), [['run', 'build', '-w', '@piwork/desktop-webui']]);
   for (const call of builds) {
    assert.equal(call.args.at(-1),'./cmd/piwork-cli');
    assert.equal(call.options.env.CGO_ENABLED,'0');
    assert.equal(call.options.env.GOTOOLCHAIN,'local');
    assert(call.args.includes('-mod=readonly')); assert(call.args.includes('-trimpath'));
   }
-  assert(!calls.some(call=>call.command==='npm'||call.command==='docker'||call.command==='bash'||call.args.some(arg=>arg.includes('console'))));
+  assert(!calls.some(call=>call.command==='docker'||call.command==='bash'||call.args.some(arg=>arg.includes('console'))));
   const metadata=JSON.parse(readFileSync(join(dirname(outputs[0]),'build.json'),'utf8'));
   assert.match(metadata.desktopUIHash,/^[a-f0-9]{64}$/); assert.match(metadata.sha256,/^[a-f0-9]{64}$/);
   assert.equal(desktopInputHash(base),metadata.desktopUIHash);

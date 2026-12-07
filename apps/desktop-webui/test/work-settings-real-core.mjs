@@ -56,7 +56,7 @@ try {
   await page.locator('.works-page').waitFor();
   await page.locator(`[data-action="open-work"][data-id="${workID}"]`).first().click();
   await page.locator('.work-header').getByRole('button', { name: 'Work options', exact: true }).click();
-  await page.locator('#modal').getByRole('menuitem', { name: 'Settings', exact: true }).click();
+  await page.locator('[role="menu"][data-menu-scope="work-header"]').getByRole('menuitem', { name: 'Settings', exact: true }).click();
 
   // Add commits only the new name and must not save an unrelated local draft.
   const before = await api('GET', `works/${workID}/configuration`);

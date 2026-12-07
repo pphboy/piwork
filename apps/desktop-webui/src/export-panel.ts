@@ -3,6 +3,7 @@ import type { Snapshot } from './models.js';
 import { exportSnapshotAvailable } from './export-admission.js';
 import { t, stateText } from './locale.js';
 import { pendingDots } from './pending.js';
+import { fieldClass } from './ui/index.js';
 
 /** Only export-owned facts cross this presentation boundary. No adapter or app view. */
 export interface ExportPanelInput {
@@ -132,7 +133,7 @@ export function renderExportRecoveryPanel(input: ExportPanelInput): ExportPanelM
   const transferIdentity = model.transfer?.transferId || flow?.transferId;
   const transferFact = transferIdentity ? row(t('progress.transfer'), copyableID(transferIdentity)) : '';
   const known = (input.snapshots || []).filter(value => value.workId === model.workId && value.id !== snapshot?.id);
-  const lookup = model.workId ? `<label class="field">${esc(t('ops.findSnapshot'))}<div class="input-action"><input id="snapshot-query" value="${esc(input.snapshotQuery)}" placeholder="snapshot-…">${button(t('ops.findSnapshotButton'), 'lookup-snapshot', '', '', false, model.workId)}</div></label>` : '';
+  const lookup = model.workId ? `<label class="field">${esc(t('ops.findSnapshot'))}<div class="input-action"><input id="snapshot-query" class="${fieldClass}" value="${esc(input.snapshotQuery)}" placeholder="snapshot-…">${button(t('ops.findSnapshotButton'), 'lookup-snapshot', '', '', false, model.workId)}</div></label>` : '';
   const body = [
     `<p class="export-work-name">${esc(model.workName)}</p>`,
     `<p>${esc(t('recovery.previousExportBody'))}</p>`,

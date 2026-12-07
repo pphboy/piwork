@@ -1,3 +1,4 @@
+const { cn, buttonVariants, fieldClass, checkboxClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 const { sharedIcon } = await import(new URL('../browser/feedback-primitives.js', import.meta.url).href);
 const { confirmedDirectorySelection } = await import(new URL('../browser/file-results.js', import.meta.url).href);
 const { NoticeStore } = await import(new URL('../browser/notices.js', import.meta.url).href);
@@ -14,7 +15,7 @@ const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8');
 function extract(...names:string[]){return names.map(name=>{const value=source.match(new RegExp('^(?:async )?function '+name+'\\([\\s\\S]*?^}', 'm'));assert.ok(value,name);return value[0];}).join('\n');}
 function fixture(){
  const work:any={id:'work-a',name:'A',config:{pendingApply:false,skills:[],packages:[]},resourceChecked:{configuration:'now'},resourceErrors:{}};
- const c:any={...localeSandbox,pendingDots,sharedIcon,confirmedDirectorySelection,operationKind,operationAction:(op:any)=>op.kind,orphanTasksEntry:()=>'',orphanTasks:()=>'',workControl:()=>undefined,current:()=>work,structuredClone,location:{hash:'#/work/work-a'},Date,view:{file:'',path:'/',modal:'',data:{},settingsTab:'Skills',config:null,configDirty:false},actions:{records:new Map(),visible:()=>true},adapter:{operationRecords:{reading:false,error:'',receipt:{}},operationPaused:()=>false,connectionCheck:{checking:false,error:''},directories:new Map(),state:{operations:[]},project:()=>({usable:true})},skillsSettings:()=>'<p>Skills</p>'};
+ const c:any={...localeSandbox,cn,buttonVariants,fieldClass,checkboxClass,pendingDots,sharedIcon,confirmedDirectorySelection,operationKind,operationAction:(op:any)=>op.kind,orphanTasksEntry:()=>'',orphanTasks:()=>'',workControl:()=>undefined,current:()=>work,structuredClone,location:{hash:'#/work/work-a'},Date,view:{file:'',path:'/',modal:'',data:{},settingsTab:'Skills',config:null,configDirty:false},actions:{records:new Map(),visible:()=>true},adapter:{operationRecords:{reading:false,error:'',receipt:{}},operationPaused:()=>false,connectionCheck:{checking:false,error:''},directories:new Map(),state:{operations:[]},project:()=>({usable:true})},skillsSettings:()=>'<p>Skills</p>'};
  c.fileActionsContext="";
  vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);
@@ -46,7 +47,8 @@ test('Works icon actions retain labels; Files add menu and Admin role keep expli
   assert.match(c.fixtureIcon(icon!),/aria-hidden="true"/);
  }
  assert.match(works,/t\('works\.emptyTitle'\)/);
- assert.doesNotMatch(modal,/case "file-add"/);assert.doesNotMatch(modal,/case "file-options"/);assert.match(modal,/t\('account\.roleLine'/);assert.match(modal,/t\('account\.administrator'\)/);assert.match(modal,/t\('account\.coreLine'/);assert.equal(catalog.en['account.roleLine'],'Role: {role}');assert.equal(catalog.en['account.coreLine'],'Core: {address}');
+ const account=extract('syncAccountCommandMenu');
+ assert.doesNotMatch(modal,/case "file-add"/);assert.doesNotMatch(modal,/case "file-options"/);assert.match(account,/t\('account\.roleLine'/);assert.match(account,/t\('account\.administrator'\)/);assert.match(account,/t\('account\.coreLine'/);assert.equal(catalog.en['account.roleLine'],'Role: {role}');assert.equal(catalog.en['account.coreLine'],'Core: {address}');
 });
 
 test('Files toolbar renders one Refresh and Add control without literal template punctuation',()=>{
@@ -76,7 +78,7 @@ for(const open of [false,true])test(`Files add is a nonmodal command menu: open=
 });
 for(const width of [500,1440])for(const visible of [false,true])test(`Chat toggle is the same panel button at ${width}px visible=${visible}`,()=>{
  const {c,work}=fixture();c.view.tab='Services';c.view.layout='workspace';c.route=()=>['work'];c.innerWidth=width;c.workspacePanels={get:()=>({narrowChat:visible,collapsed:!visible})};
- vm.runInContext(extract('layoutButton','workspaceChatToggle'),c);const html=c.workspaceChatToggle(work);assert.match(html,/class="button icon-button quiet"/);assert.match(html,new RegExp('aria-label="'+(visible?'Hide':'Show')+' chat"'));assert.match(html,new RegExp('aria-expanded="'+visible+'"'));assert.match(html,/aria-controls="workspace-chat"/);assert.doesNotMatch(html,/m10 5-7 7 7 7/);
+ vm.runInContext(extract('layoutButton','workspaceChatToggle'),c);const html=c.workspaceChatToggle(work);assert.match(html,/class="[^"]*\bbutton\b[^\"]*\bicon-button\b[^\"]*\bquiet\b[^\"]*"/);assert.match(html,new RegExp('aria-label="'+(visible?'Hide':'Show')+' chat"'));assert.match(html,new RegExp('aria-expanded="'+visible+'"'));assert.match(html,/aria-controls="workspace-chat"/);assert.doesNotMatch(html,/m10 5-7 7 7 7/);
 });
 test('Chat toggle has one stable Service header slot and no Work navigation or Agent duplicate',()=>{
  assert.equal((extract('services').match(/workspaceChatToggle\(w\)/g)||[]).length,1);assert.doesNotMatch(extract('workPage','agentLayoutControls'),/workspaceChatToggle|toggle-workspace-chat/);
@@ -179,15 +181,15 @@ test('Packages aligns identity/status separately from commands and groups catalo
  assert.match(html,/class="package-status">[\s\S]*?Saved · Loaded<\/span><\/div><div class="package-actions">/);
  assert.match(html,/<h3>Available from Core<\/h3><div class="catalog-actions">/);
  for(const action of ['package-detail','toggle-package','update-package','remove-package']) assert.match(html,new RegExp(`data-action="${action}"[^>]*data-id="a-very-long-package-name"`));
- assert.match(html,/class="button small danger"[^>]*data-action="remove-package"/);
+ assert.match(html,/class="[^"]*\bbutton\b[^\"]*\bsmall\b[^\"]*\bdanger\b[^\"]*"[^>]*data-action="remove-package"/);
  assert.match(html,/data-action="install-core-package"[^>]*data-id="catalog-package"/);
  c.adapter.catalog.packages.confirmed=false;
  assert.match(c.packagesSettings(work,config),/data-action="install-core-package"[^>]*disabled/);
  config.packages[0]!.enabled=false;assert.match(c.packagesSettings(work,config),/>Enable<\/button>/);
  const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
- assert.match(css,/\.package-capability \{ display:grid;grid-template-columns:36px minmax\(0,1fr\) auto/);
- assert.match(css,/\.package-copy \{ min-width:0;flex:1;overflow-wrap:anywhere/);
- assert.match(css,/\.package-status,.package-actions \{ grid-column:2; \}/);
+ assert.match(css,/\.package-capability \{\s*display:\s*grid;\s*grid-template-columns:\s*36px minmax\(0,\s*1fr\) auto/);
+ assert.match(css,/\.package-copy \{\s*min-width:\s*0;\s*flex:\s*1;\s*overflow-wrap:\s*anywhere/);
+ assert.match(css,/\.package-status,\s*\.package-actions \{\s*grid-column:\s*2;\s*\}/);
 });
 
 for(const hasRows of [true,false]) test(`Works refresh preserves confirmed ${hasRows?'rows':'empty list'} with only in-place busy`,()=>{
@@ -271,12 +273,12 @@ for(const viaRecord of [false,true]) test(`Works initial-error retry retains one
 test('Works initial static shapes are immediately visible, scoped and distinguishable from their surface',()=>{
  // dist/public/style.css is the built sheet: tokens + shared controls + page styles.
  const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
- assert.match(css,/\.loading-list \.skeleton > i \{[^}]*height:40px;border-radius:8px; \}/);assert.match(css,/\.loading-list \.skeleton span \{[^}]*height:14px;max-width:60%/);
+ assert.match(css,/\.loading-list \.skeleton > i \{[^}]*height:\s*40px;\s*border-radius:\s*8px;\s*\}/);assert.match(css,/\.loading-list \.skeleton span \{[^}]*height:\s*14px;\s*max-width:\s*60%/);
  assert.doesNotMatch(css,/[^{}]*\.loading-list[^{}]*\{[^}]*animation:/);
  // The shared low-contrast fill owns brightness and its static reduced-motion form.
  assert.match(css,/\.skeleton-fill \{[^}]*background-image:\s*linear-gradient/);
- assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{\s*\.skeleton-fill \{ animation: none;[^}]*background-image: none/);
- assert.match(css,/\.works-error-cause \{[^}]*overflow-wrap:anywhere/);
+ assert.match(css,/@media \(prefers-reduced-motion: reduce\) \{\s*\.skeleton-fill \{\s*animation: none;[^}]*background-image: none/);
+ assert.match(css,/\.works-error-cause \{[^}]*overflow-wrap:\s*anywhere/);
 });
 
 for(const scenario of ['normal','core-offline','env-not-ready','empty']) test(`Works unconfirmed idle ${scenario} never claims empty or search-empty`,()=>{
@@ -308,7 +310,8 @@ test('Works rows project one compact state; original details and checks live in 
  const html=c.works();
  // The row keeps the object's own status slot and never adds a progress block.
  assert.match(html,/data-probe="compact"/);assert.doesNotMatch(html,/data-probe="block"/);
- assert.ok(html.indexOf('data-probe="compact"')<html.indexOf('data-action="work-menu"'));
+ assert.match(html, /data-work-command="row" data-work-id="work-a"/);
+ assert.ok(html.indexOf('data-probe="compact"')<html.indexOf('data-work-command="row"'));
 });
 
 test('a task without a visible Work uses a fixed header entry, not a row above search',()=>{

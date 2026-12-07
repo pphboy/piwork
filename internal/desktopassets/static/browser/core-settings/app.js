@@ -1,4 +1,5 @@
 import { settingsHref, settingsLocation } from '../settings-navigation.js';
+import { mountCommandMenu, fieldClass, checkboxClass } from '../ui/index.js';
 import { PageReadState } from './page-read-state.js';
 import { createKnownDialogRecovery, safePackageRecoverySource } from './dialog-recovery.js';
 import { captureViewGuard } from './view-scope.js';
@@ -28,17 +29,22 @@ if (surface) {
     surface.append(app);
     document.body.append(surface);
 }
+// The existing boot warning must share the native modal's top layer to remain actionable.
+function placeBootStyleWarning() {
+    if (!surface)
+        return;
+    const warning = document.getElementById('piwork-boot-style-warning');
+    const parent = surface.open ? surface : document.body;
+    if (warning && warning.parentElement !== parent)
+        parent.append(warning);
+}
+if (surface)
+    new MutationObserver(placeBootStyleWarning).observe(document.body, { childList: true });
 const activeSettings = () => !surface || surface.open;
 let noticeHost;
 const notices = new NoticeStore({ onChange: () => noticeHost?.render() });
 noticeHost = createNoticeHost(notices, { document, closeLabel: () => t('common.close') });
 scope.append(noticeHost.element);
-const catalogMenuElement = document.createElement("div");
-catalogMenuElement.id = "catalog-menu";
-catalogMenuElement.className = "catalog-menu item-menu";
-catalogMenuElement.setAttribute("role", "menu");
-catalogMenuElement.hidden = true;
-scope.append(catalogMenuElement);
 function syncNotices() {
     notices.setIdentity(String(adapter.identityEpoch));
     const modal = [...scope.querySelectorAll('dialog[open]')].at(-1) ?? (surface?.open ? surface : null);
@@ -209,7 +215,7 @@ let libraryError = "";
 let openFolders = new Set();
 let mobileDetail = false;
 let discardDialog = null;
-let libraryMenu = null;
+const libraryMenus = new Map();
 let transitionDialog = null;
 let pendingTransition = null;
 const manualLabelKeys = { 'save-defaults': 'intent.savingDefaults', refresh: 'intent.readingPage', 'verify-runtime': 'intent.verifyingRuntime', 'refresh-status': 'intent.checkingStatus', 'refresh-operation': 'intent.checkingOperation', 'resume-observation': 'intent.resumingObservation', readback: 'intent.readingConfiguration', 'read-default-model': 'intent.readingConfiguration', 'sign-out': 'intent.signingOut', 'retry-connection': 'intent.checkingConnection' };
@@ -482,7 +488,7 @@ function reconcileConsoleHTML(parent, html) {
     const patch = (target, incoming) => {
         if (target instanceof Element && incoming instanceof Element) {
             // The action renderer owns its stable status regions and the open account menu.
-            if (target.id === 'page-read-status' || target.id === 'toast-root' || target.id === 'account-dropdown' || target.hasAttribute('data-action-status'))
+            if (target.id === 'page-read-status' || target.id === 'toast-root' || target.id === 'account-dropdown' || target.hasAttribute('data-action-status') || target.hasAttribute('data-library-menu'))
                 return;
             for (const attr of [...target.attributes])
                 if (!incoming.hasAttribute(attr.name) && !(target instanceof HTMLDetailsElement && attr.name === 'open') && !attr.name.startsWith('data-action-') && !(target === focused && ['aria-invalid', 'aria-errormessage'].includes(attr.name)))
@@ -1371,6 +1377,7 @@ function renderPage() {
             PageHeader(t('read.notFoundTitle'), t('read.notFoundDetail')) +
                 NavLink(t('read.backToStatus'), "/", "btn secondary");
     shell(body);
+    renderLibraryMenus();
     modelManagement.afterRender();
     renderConsoleActions();
 }
@@ -1481,7 +1488,7 @@ function runtimeModelForm() {
     const label = defaultOnly ? t('coreSettings.setDefaultModel') : t('coreSettings.saveRuntime');
     return `<form id="runtime-form" class="form-grid">
     ${!defaultOnly && runtimeDefaultsError ? OwnedFeedback(runtimeDefaultsError, 'warning') : ''}
-    ${Field('modelRef', t('runtime.aiModel'), `<select id="modelRef" name="modelRef" required>
+    ${Field('modelRef', t('runtime.aiModel'), `<select class="${fieldClass}" id="modelRef" name="modelRef" required>
       <option value="">${t('runtime.chooseModel')}</option>${options}${missingSelection}
     </select>`, t(defaultOnly ? 'coreSettings.defaultModelHelp' : 'coreSettings.runtimeSaveHelp'))}
     ${NavLink(t('coreSettings.models'), '/models')}
@@ -1548,7 +1555,7 @@ function defaultsSelection(kind, d) {
                 .join("")
             : `<p class="help">${t('defaults.noSkills')}</p>`}</div><p class="selection-caption">${t('defaults.availableSkills')}</p><div class="selection-menu" id="skill-picker">${skills
             .filter((s) => s.enabled)
-            .map((s) => `<label class="check-label"><input type="checkbox" data-default-skill="${esc(s.name)}" ${d.skills.includes(s.name) ? "checked" : ""}><span>${esc(s.name)}</span></label>`)
+            .map((s) => `<label class="check-label"><input class="${checkboxClass}" type="checkbox" data-default-skill="${esc(s.name)}" ${d.skills.includes(s.name) ? "checked" : ""}><span>${esc(s.name)}</span></label>`)
             .join("") || `<p class="help">${t('defaults.noEnabledSkills')}</p>`}</div>`;
     return `<div class="selection-heading"><span>${t('defaults.selectionPackagesCount', { count: d.packages.length })}</span>${Button(t('defaults.clearAll'), "clear-packages", "ghost small", d.packages.length ? "" : "disabled")}</div><div class="ordered-list">${d.packages.length
         ? d.packages.map((name, i) => {
@@ -1557,10 +1564,10 @@ function defaultsSelection(kind, d) {
         }).join("")
         : `<p class="help">${t('defaults.noPackages')}</p>`}</div><p class="selection-caption">${t('defaults.availablePackages')}</p><div class="selection-menu" id="package-picker">${packages
         .filter((p) => p.enabled || d.packages.includes(p.name))
-        .map((p) => `<label class="check-label"><input type="checkbox" data-default-package="${esc(p.name)}" ${d.packages.includes(p.name) ? "checked" : ""}><span>${esc(p.name)}${!p.enabled ? t('defaults.disabledReference') : ""}</span></label>`)
+        .map((p) => `<label class="check-label"><input class="${checkboxClass}" type="checkbox" data-default-package="${esc(p.name)}" ${d.packages.includes(p.name) ? "checked" : ""}><span>${esc(p.name)}${!p.enabled ? t('defaults.disabledReference') : ""}</span></label>`)
         .join("")}${d.packages
         .filter((n) => !packages.some((p) => p.name === n))
-        .map((n) => `<label class="check-label"><input type="checkbox" data-default-package="${esc(n)}" checked><span>${esc(n)}${t('defaults.removedReference')}</span></label>`)
+        .map((n) => `<label class="check-label"><input class="${checkboxClass}" type="checkbox" data-default-package="${esc(n)}" checked><span>${esc(n)}${t('defaults.removedReference')}</span></label>`)
         .join("")}</div>`;
 }
 function defaultsEditor(section, d) {
@@ -1568,7 +1575,7 @@ function defaultsEditor(section, d) {
         ? Field("skill-picker", t('defaults.orderedSkills'), defaultsSelection("skills", d), t('defaults.orderedSkillsHelp'))
         : section === "packages"
             ? Field("package-picker", t('module.packages'), defaultsSelection("packages", d), t('defaults.packagesHelp'))
-            : Field("agentsMd", "AGENTS.md", `<textarea class="editor" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea><div class="count-row"><span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span><label class="btn small" for="agents-file">${icon("upload", 13)} ${t('defaults.importFile')}</label><input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`, t('defaults.agentsHelp'));
+            : Field("agentsMd", "AGENTS.md", `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea><div class="count-row"><span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span><label class="btn small" for="agents-file">${icon("upload", 13)} ${t('defaults.importFile')}</label><input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`, t('defaults.agentsHelp'));
     let targetNotice = '';
     if (defaultTarget?.kind === section) {
         const { kind, name } = defaultTarget;
@@ -1737,7 +1744,6 @@ function libraryRow(kind, item) {
     const selected = item.name === librarySelectedName(kind);
     const isSkill = kind === "skills";
     const note = !item.enabled ? t('common.disabled') : isDefaultSelection(kind, item.name) ? t('coreSettings.libraryUsed') : "";
-    const menuOpen = libraryMenu?.kind === kind && libraryMenu.name === item.name;
     return `<div class="skill-group"><div class="skill-row-wrap">
     <button type="button" class="navigator-item ${selected ? "selected" : ""} ${item.enabled ? "" : "item-disabled"}" data-action="library-select" data-kind="${kind}" data-name="${esc(item.name)}" ${isSkill ? `aria-expanded="${selected}"` : `aria-pressed="${selected}"`} title="${esc(item.name)}">
       ${isSkill ? icon("chevron", 12, selected ? "folder-open" : "") : ""}
@@ -1745,7 +1751,7 @@ function libraryRow(kind, item) {
       <span class="item-copy"><strong>${esc(item.name)}</strong></span>
       <span class="row-note">${note}</span>
     </button>
-    ${Button(icon("more", 15), "catalog-more", "ghost icon-button catalog-more", `data-kind="${kind}" data-name="${esc(item.name)}" aria-label="${t('library.itemActions', { name: esc(item.name) })}" aria-haspopup="menu" aria-expanded="${menuOpen}"`)}
+    <span class="catalog-more" data-library-menu data-kind="${kind}" data-name="${esc(item.name)}"></span>
   </div>${isSkill && selected ? `<ul class="skill-files" aria-label="${t('library.filesAria', { name: esc(item.name) })}">${skillFileRows()}</ul>` : ""}</div>`;
 }
 function libraryEmpty(kind) {
@@ -1765,7 +1771,7 @@ function capabilityLibrary(kind) {
     <section class="inspector-layout ${mobileDetail ? "mobile-inspecting" : ""}" aria-label="${t('library.aria')}">
       <div class="navigator">
         <div class="type-tabs" role="tablist" aria-label="${t('library.kinds')}">${libraryTabButton("skills")}${libraryTabButton("packages")}</div>
-        <label class="search">${icon("search", 16)}<input id="catalog-search" type="search" aria-label="${t('library.searchAria')}" placeholder="${t('library.searchPlaceholder', { kind: kind === "skills" ? t('catalog.skill') : t('catalog.package') })}" value="${esc(libraryQuery)}"></label>
+        <label class="search">${icon("search", 16)}<input class="${fieldClass}" id="catalog-search" type="search" aria-label="${t('library.searchAria')}" placeholder="${t('library.searchPlaceholder', { kind: kind === "skills" ? t('catalog.skill') : t('catalog.package') })}" value="${esc(libraryQuery)}"></label>
         <div class="navigator-list">${items.length ? items.map(item => libraryRow(kind, item)).join("") : libraryEmpty(kind)}</div>
         <div class="navigator-footer"><span>${t('library.resultCount', { count: items.length })}</span>${Button(icon("refresh", 13), "refresh", "ghost icon-button", `aria-label="${t('library.refreshAria')}"`)}</div>
       </div>
@@ -1864,44 +1870,46 @@ function libraryInfoDialog(kind, name) {
     openDialog(t('library.infoTitle', { name }), isSkill ? t('library.skillInfoDetail') : t('library.packageInfoDetail'), `<dl class="inspector-properties"><dt>${t('field.status')}</dt><dd>${StatusLabel(item.enabled ? t('common.enabled') : t('common.disabled'), item.enabled ? "success" : "neutral")}</dd><dt>${t('term.defaultWork')}</dt><dd>${libraryDefaultStatus(kind, name)}</dd>${details}</dl><p class="detail-note">${t('library.existingCopiesNote')}</p>`, t('common.close'), () => closeDialog(true), "primary", false, true);
 }
 function closeLibraryMenu(restore = false) {
-    const menu = scope.querySelector("#catalog-menu");
-    const owner = libraryMenu;
-    if (menu)
-        menu.hidden = true;
-    libraryMenu = null;
-    if (owner)
-        owner.trigger.setAttribute("aria-expanded", "false");
-    if (restore)
-        owner?.trigger.focus({ preventScroll: true });
-}
-function openLibraryMenu(trigger) {
-    const kind = trigger.dataset.kind;
-    const name = trigger.dataset.name || "";
-    const item = libraryItems(kind).find(entry => entry.name === name);
-    const menu = scope.querySelector("#catalog-menu");
-    if (!item || !menu)
-        return;
-    if (libraryMenu?.kind === kind && libraryMenu.name === name) {
-        closeLibraryMenu(true);
-        return;
+    for (const host of libraryMenus.keys()) {
+        const trigger = host.querySelector('[aria-expanded="true"]');
+        if (trigger) {
+            trigger.click();
+            if (restore)
+                trigger.focus({ preventScroll: true });
+        }
     }
-    closeLibraryMenu();
-    libraryMenu = { kind, name, trigger };
-    const noun = kind === "skills" ? t('catalog.skill') : t('catalog.package');
-    menu.setAttribute("aria-label", t('library.itemActions', { name }));
-    menu.innerHTML = `<div class="menu-target" role="presentation">${esc(name)}</div>
-    <button type="button" role="menuitem" data-action="library-info" data-kind="${kind}" data-name="${esc(name)}">${t('library.infoAction', { noun })}</button>
-    <button type="button" role="menuitem" data-action="library-update" data-kind="${kind}" data-name="${esc(name)}">${kind === "skills" ? t('library.updateFolder') : t('library.updatePackage')}</button>
-    <button type="button" role="menuitem" data-action="library-toggle" data-kind="${kind}" data-name="${esc(name)}">${item.enabled ? t('catalog.disable') : t('catalog.enable')} ${noun}</button>
-    <button type="button" role="menuitem" class="danger-text" data-action="library-remove" data-kind="${kind}" data-name="${esc(name)}">${t('catalog.remove')} ${noun}</button>`;
-    menu.hidden = false;
-    trigger.setAttribute("aria-expanded", "true");
-    const box = trigger.getBoundingClientRect();
-    const width = menu.offsetWidth;
-    const height = menu.offsetHeight;
-    menu.style.left = `${Math.max(8, Math.min(box.right - width, innerWidth - width - 8))}px`;
-    menu.style.top = `${box.bottom + height + 5 < innerHeight ? box.bottom + 5 : Math.max(8, box.top - height - 5)}px`;
-    menu.querySelector('[role="menuitem"]')?.focus();
+}
+function renderLibraryMenus() {
+    for (const [host, menu] of libraryMenus) {
+        if (!app.contains(host)) {
+            menu.dispose();
+            libraryMenus.delete(host);
+        }
+    }
+    for (const host of app.querySelectorAll('[data-library-menu]')) {
+        const kind = host.dataset.kind;
+        const name = host.dataset.name || '';
+        const item = libraryItems(kind).find(entry => entry.name === name);
+        if (!item)
+            continue;
+        let menu = libraryMenus.get(host);
+        if (!menu) {
+            menu = mountCommandMenu(host);
+            libraryMenus.set(host, menu);
+        }
+        const noun = kind === 'skills' ? t('catalog.skill') : t('catalog.package');
+        menu.render({ label: t('library.itemActions', { name }), icon: icon('more', 15),
+            scope: { epoch: String(adapter.identityEpoch), work: '', kind: 'library', libraryKind: kind, name },
+            container: host.closest('dialog:modal') ?? (scope instanceof HTMLElement ? scope : null),
+            items: [
+                { action: 'library-info', label: t('library.infoAction', { noun }), icon: '' },
+                { action: 'library-update', label: kind === 'skills' ? t('library.updateFolder') : t('library.updatePackage'), icon: '' },
+                { action: 'library-toggle', label: `${item.enabled ? t('catalog.disable') : t('catalog.enable')} ${noun}`, icon: '' },
+                { action: 'library-remove', label: `${t('catalog.remove')} ${noun}`, icon: '', danger: true },
+            ],
+            onAction: element => { void handleConsoleAction(element); },
+        });
+    }
 }
 function requestSkillLeave(next, discardDefaultDraft = false) {
     if (!skillEditor.dirty && !skillEditor.unknown) {
@@ -2376,7 +2384,7 @@ function uploadChooser(type, target, keep = false, recovery) {
         : `<input type="file" id="upload-files" accept=".zip,application/zip" aria-label="${esc(t('upload.chooseZipAria'))}">`;
     const body = type === "skill"
         ? `${target ? `<p class="help" data-layout="layout-role-1">${t('upload.immutableSkillName')} <strong>${esc(target)}</strong></p>` : ""}<div class="upload-box">${icon("upload", 25)}<div><p>${t('upload.chooseCompleteSkillDir')}</p>${fileInput}<p class="help">${t('upload.skillDirHelp')}</p></div></div>${!directorySupported ? Feedback(t('upload.noDirectorySupport'), "warning") : ""}${selected}<ul class="file-limits"><li>${t('upload.skillLimitIdentity')}</li><li>${t('upload.skillLimitSize')}</li><li>${t('upload.skillLimitFiles')}</li></ul>`
-        : `${target ? `<p class="help" data-layout="layout-role-1">${t('upload.updateTargetNote', { name: `<strong>${esc(target)}</strong>` })}</p>` : ""}<div class="source-options" role="group" aria-label="${esc(t('upload.packageSourceAria'))}">${["npm", "Git", "Local directory", "ZIP"].map((kind) => Button(sourceLabel(kind), "package-source", "source-option" + (kind === uploadKind ? " active" : ""), `data-kind="${kind}" ${intentLocked ? "disabled" : ""}`)).join("")}</div><div id="source-confirm"></div>${local ? `<div class="upload-box">${icon("upload", 24)}<div><p>${uploadKind === "ZIP" ? t('upload.choosePackageZip') : t('upload.choosePackageDir')}</p>${fileInput}<p class="help">${uploadKind === "ZIP" ? t('upload.zipHelp') : t('upload.dirHelp')}</p></div></div>${selected}` : Field("package-source", t('upload.sourceSpec'), Input("package-source", packageSourceDraft, `required placeholder="${uploadKind === "npm" ? "@scope/package@version" : "https://github.com/owner/repository.git#ref"}" ${intentLocked ? "disabled" : ""}`), uploadKind === "npm" ? t('upload.npmHelp') : t('upload.gitHelp'))}${!target ? `<label class="check-label" data-layout="layout-role-4"><input type="checkbox" id="add-default" ${addDefaultDraft ? "checked" : ""} ${intentLocked ? "disabled" : ""}><span>${t('upload.addDefault')}<br><span class="help">${t('upload.addDefaultHelp')}</span></span></label>` : ""}<ul class="file-limits"><li>${t('upload.packageLimitSize')}</li><li>${t('upload.packageLimitCount')}</li><li>${t('upload.packageLimitFiles')}</li><li>${t('upload.packageLimitMigration')}</li></ul>`;
+        : `${target ? `<p class="help" data-layout="layout-role-1">${t('upload.updateTargetNote', { name: `<strong>${esc(target)}</strong>` })}</p>` : ""}<div class="source-options" role="group" aria-label="${esc(t('upload.packageSourceAria'))}">${["npm", "Git", "Local directory", "ZIP"].map((kind) => Button(sourceLabel(kind), "package-source", "source-option" + (kind === uploadKind ? " active" : ""), `data-kind="${kind}" ${intentLocked ? "disabled" : ""}`)).join("")}</div><div id="source-confirm"></div>${local ? `<div class="upload-box">${icon("upload", 24)}<div><p>${uploadKind === "ZIP" ? t('upload.choosePackageZip') : t('upload.choosePackageDir')}</p>${fileInput}<p class="help">${uploadKind === "ZIP" ? t('upload.zipHelp') : t('upload.dirHelp')}</p></div></div>${selected}` : Field("package-source", t('upload.sourceSpec'), Input("package-source", packageSourceDraft, `required placeholder="${uploadKind === "npm" ? "@scope/package@version" : "https://github.com/owner/repository.git#ref"}" ${intentLocked ? "disabled" : ""}`), uploadKind === "npm" ? t('upload.npmHelp') : t('upload.gitHelp'))}${!target ? `<label class="check-label" data-layout="layout-role-4"><input class="${checkboxClass}" type="checkbox" id="add-default" ${addDefaultDraft ? "checked" : ""} ${intentLocked ? "disabled" : ""}><span>${t('upload.addDefault')}<br><span class="help">${t('upload.addDefaultHelp')}</span></span></label>` : ""}<ul class="file-limits"><li>${t('upload.packageLimitSize')}</li><li>${t('upload.packageLimitCount')}</li><li>${t('upload.packageLimitFiles')}</li><li>${t('upload.packageLimitMigration')}</li></ul>`;
     openDialog(() => type === 'skill' ? t(target ? 'upload.updateSkillDirectory' : 'skills.add') : t(target ? 'packages.update' : 'packages.install'), type === "skill"
         ? t('upload.skillDetail')
         : t('upload.packageDetail'), (unconfirmed ? Feedback(t('adapter.error.acceptanceLost'), 'warning') : '') + body + `<div id="upload-stage"></div>`, type === "skill"
@@ -3057,23 +3065,6 @@ scope.addEventListener("input", (event) => {
     }
 });
 scope.addEventListener("keydown", (event) => {
-    const menu = scope.querySelector("#catalog-menu");
-    if (menu && !menu.hidden) {
-        if (event.key === "Escape") {
-            event.preventDefault();
-            closeLibraryMenu(true);
-            return;
-        }
-        if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-            event.preventDefault();
-            const items = [...menu.querySelectorAll('[role="menuitem"]:not([disabled])')];
-            const index = items.indexOf(document.activeElement);
-            items[event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
-            return;
-        }
-        if (event.key === "Tab")
-            closeLibraryMenu(true);
-    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && (path === "/skills" || path.startsWith("/skills/") || path === "/packages" || path.startsWith("/packages/")) && !dialog && !transitionDialog) {
         if (skillEditor.status === "ready" && skillEditor.dirty) {
             event.preventDefault();
@@ -3199,8 +3190,8 @@ scope.addEventListener("click", async (event) => {
     const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
     if (element.id === "file-editor")
         updateEditorUI();
-    if (!element.closest('[data-action="catalog-more"],#catalog-menu'))
-        closeLibraryMenu();
+    if (element.closest('[data-library-menu], [data-menu-scope="library"]'))
+        return;
     if (element.closest('#account-trigger')) {
         const menu = scope.querySelector('#account-dropdown');
         if (menu?.hidden)
@@ -3299,15 +3290,10 @@ async function handleConsoleAction(button) {
         mobileDetail = false;
         renderPage();
     }
-    else if (action === "catalog-more") {
-        openLibraryMenu(button);
-    }
     else if (action === "library-info" && kind) {
-        closeLibraryMenu();
         libraryInfoDialog(kind, name);
     }
     else if (action === "library-update" && kind) {
-        closeLibraryMenu();
         const update = () => uploadChooser(kind === "skills" ? "skill" : "package", name);
         if (kind === "skills" && name === skillEditor.skill)
             requestSkillLeave(update);
@@ -3315,13 +3301,11 @@ async function handleConsoleAction(button) {
             update();
     }
     else if (action === "library-toggle" && kind) {
-        closeLibraryMenu();
         const item = libraryItems(kind).find(entry => entry.name === name);
         if (item)
             catalogActionDialog(kind, name, item.enabled ? "disable" : "enable");
     }
     else if (action === "library-remove" && kind) {
-        closeLibraryMenu();
         const remove = () => catalogActionDialog(kind, name, "remove");
         if (kind === "skills" && name === skillEditor.skill)
             requestSkillLeave(remove);
@@ -3732,6 +3716,7 @@ export function openCoreSettings(locale) {
     pageURL = currentURL();
     app.innerHTML = consoleStartup();
     surface.showModal();
+    placeBootStyleWarning();
     void startConsole();
 }
 function endCoreSettings() {
@@ -3766,6 +3751,7 @@ function endCoreSettings() {
     interruptedOperation = null;
     shellView = '';
     surface.close();
+    placeBootStyleWarning();
     app.replaceChildren();
     document.dispatchEvent(new Event('piwork:core-settings-closed'));
 }

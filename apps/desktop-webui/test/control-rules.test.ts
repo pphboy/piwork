@@ -100,8 +100,8 @@ test('Rename independently rejects every IME, disabled, busy, blocked and overwr
     assert.equal(canSubmitName({ ...context, ...patch }), false, JSON.stringify(patch));
 });
 
-const lightContext = { modal: 'work-menu', busy: false, dirty: false, unknown: false };
-for (const modal of ['work-menu', 'service-menu', 'work-info']) {
+const lightContext = { modal: 'work-info', busy: false, dirty: false, unknown: false };
+for (const modal of ['work-info']) {
   test(`${modal} is dismissible only when clean, idle and confirmed`, () => {
     assert.equal(canDismissLightModal({ ...lightContext, modal }), true);
     for (const patch of [{ busy: true }, { dirty: true }, { unknown: true }])
@@ -109,7 +109,7 @@ for (const modal of ['work-menu', 'service-menu', 'work-info']) {
   });
 }
 test('all other modal names stay excluded even when idle and clean', () => {
-  for (const modal of ['', 'new-folder', 'file-transfer', 'file-delete', 'upload-overwrite', 'file-menu', 'new-work',
+  for (const modal of ['', 'work-menu', 'service-menu', 'new-folder', 'file-transfer', 'file-delete', 'upload-overwrite', 'file-menu', 'new-work',
     'stop-work', 'delete-work', 'confirm-service-control', 'service-details', 'manage-services', 'dirty-file',
     'dirty-settings', 'inspect', 'import', 'export', 'operation', 'operations', 'chat-response-settings', 'future-menu'])
     assert.equal(canDismissLightModal({ ...lightContext, modal }), false, modal);

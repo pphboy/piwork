@@ -38,7 +38,7 @@ export const generatedChains = {
   },
   ui: {
     command: ['make', 'webui-assets'],
-    sources: ['apps/ui-shared', 'apps/desktop-webui/src', 'apps/desktop-webui/public'],
+    sources: ['apps/ui-shared', 'apps/desktop-webui/src', 'apps/desktop-webui/public', 'apps/desktop-webui/scripts', 'apps/desktop-webui/package.json', 'apps/desktop-webui/tsconfig.json', 'apps/desktop-webui/eslint.config.mjs', 'tsconfig.base.json', 'package-lock.json', 'scripts/sync-desktop-assets.mjs'],
     outputs: ['internal/desktopassets/static'],
   },
 };

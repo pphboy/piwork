@@ -36,7 +36,91 @@ try {
     if(i===75 || child.exitCode!==null) throw new Error(errorOutput);
     await new Promise(r=>setTimeout(r,100));
   }
-  browser=await chromium.launch();
+  browser=await chromium.launch({executablePath: process.env.PIWORK_TEST_BROWSER_BIN || undefined});
+  const themePage = await browser.newPage({locale:'en'});
+  await themePage.goto(origin + '/');
+  await themePage.locator('#quick-setup').waitFor();
+  for (const width of [1440, 360]) {
+    await themePage.setViewportSize({width, height:780});
+    await themePage.emulateMedia({colorScheme:'light'});
+    const light = await themePage.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    await themePage.emulateMedia({colorScheme:'dark'});
+    const dark = await themePage.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    assert.notEqual(light, dark);
+    console.log(JSON.stringify({width, light, dark}));
+  }
+  await themePage.close();
+  // Exercise the real entry and its watchdog without changing the response or CSP.
+  const recovery = await browser.newPage({locale:'en', viewport:{width:1440,height:780}});
+  let stylesheetRequests = 0;
+  let blockStylesheet = true;
+  await recovery.route(origin + '/style.css', route => {
+    stylesheetRequests++;
+    return blockStylesheet ? route.abort('failed') : route.continue();
+  });
+  // Keep the failure active through the root's transition to the setup entry.
+  const entry = await recovery.goto(origin + '/');
+  const csp = entry.headers()['content-security-policy'];
+  assert.ok(csp && /style-src\s+'self'/.test(csp), 'real entry retains same-origin style CSP');
+  assert.equal(new URL(recovery.url()).origin, origin);
+  const warning = recovery.locator('#piwork-boot-style-warning');
+  await recovery.locator('#quick-setup').waitFor();
+  await warning.waitFor();
+  assert.equal(await recovery.locator('#model-key').isEnabled(), true);
+  assert.equal(await warning.isVisible(), true, 'style recovery stays available after Core setup renders');
+  blockStylesheet = false;
+  await Promise.all([
+    recovery.waitForNavigation({timeout: 5000}),
+    warning.locator('button[data-boot-recovery]').click({timeout: 5000}),
+  ]);
+  await recovery.locator('#quick-setup').waitFor();
+  assert.ok(stylesheetRequests >= 2, 'reload retries the same-origin stylesheet');
+  assert.equal(await warning.count(), 0);
+  assert.equal(new URL(recovery.url()).origin, origin);
+  for (const width of [1440, 360]) {
+    await recovery.setViewportSize({width, height:780});
+    await recovery.emulateMedia({colorScheme:'light'});
+    const light = await recovery.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    await recovery.emulateMedia({colorScheme:'dark'});
+    const dark = await recovery.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    assert.notEqual(light, dark, `recovered setup follows appearance at ${width}px`);
+    console.log(JSON.stringify({recoveryWidth:width, light, dark}));
+  }
+  await recovery.locator('#model-key').fill('recovered-fixture');
+  assert.equal(await recovery.locator('#model-key').inputValue(), 'recovered-fixture');
+  await recovery.close();
+  // The scoped stylesheet is loaded separately from the global boot watchdog.
+  const scoped = await browser.newPage({locale:'en', viewport:{width:1200,height:780}});
+  let releaseScoped;
+  const scopedGate = new Promise(resolve => { releaseScoped = resolve; });
+  let scopedRequests = 0;
+  await scoped.route(origin + '/desktop/core-settings.css', async route => {
+    scopedRequests++;
+    if (scopedRequests === 1) {
+      await scopedGate;
+      return route.abort('failed');
+    }
+    return route.continue();
+  });
+  const scopedEntry = await scoped.goto(origin + '/#/core/models');
+  assert.match(scopedEntry.headers()['content-security-policy'], /style-src\s+'self'/);
+  await scoped.waitForFunction(() => !!document.querySelector('.settings-pending'));
+  assert.equal(new URL(scoped.url()).hash, '#/core/models');
+  assert.equal(await scoped.locator('[data-action=startup-retry]').count(), 0, 'delayed CSS remains pending');
+  releaseScoped();
+  const scopedRetry = scoped.locator('[data-action=startup-retry]');
+  await scopedRetry.waitFor();
+  assert.equal(new URL(scoped.url()).hash, '#/core/models');
+  await scoped.locator('[data-action=close-settings]').focus();
+  await scoped.keyboard.press('Tab');
+  assert.equal(await scopedRetry.evaluate(el => document.activeElement === el), true, 'Retry is reachable by Tab');
+  await scoped.keyboard.press('Enter');
+  await scoped.getByRole('heading', {name:'Model library', exact:true}).waitFor();
+  assert.equal(new URL(scoped.url()).hash, '#/core/models');
+  assert.equal(await scopedRetry.count(), 0);
+  assert.equal(scopedRequests, 2);
+  console.log(JSON.stringify({scopedStylesheet:'delayed, failed, keyboard retry, recovered', requests:scopedRequests, route:new URL(scoped.url()).hash}));
+  await scoped.close();
   const page=await browser.newPage({locale:'en',viewport:{width:1200,height:780}});
   page.setDefaultTimeout(5000);
   const errors=[];
@@ -44,6 +128,24 @@ try {
 
   await page.goto(origin+'/');
   await page.locator('#quick-setup').waitFor();
+  assert.equal((await page.request.get(origin+'/desktop/browser/ui/index.js')).status(), 200);
+  assert.equal(await page.locator('#model-key').evaluate(input => getComputedStyle(input).borderRadius), '6px');
+  assert.equal(await page.locator('#model-form [data-continue]').evaluate(button => getComputedStyle(button).display), 'flex');
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({width,height:780});
+    await page.emulateMedia({colorScheme:'light'});
+    const light = await page.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    await page.emulateMedia({colorScheme:'dark'});
+    const dark = await page.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    const field = await page.locator('#model-key').evaluate(input => { const s = getComputedStyle(input); return { border: s.borderRadius, padding: s.padding, minHeight: s.minHeight, font: s.fontSize }; });
+    console.log(JSON.stringify({setupFieldWidth:width, light, dark, ...field}));
+    assert.equal(field.padding, '9px 11px');
+    assert.equal(field.minHeight, '41px');
+    assert.equal(field.font, '14px');
+    assert.notEqual(dark, light, 'Core setup input follows system appearance');
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await page.setViewportSize({width:1200,height:780});
   assert.equal(new URL(page.url()).hash, '#/core/setup');
   const status=await page.request.get(origin+'/_desktop/api/core/availability');
   assert.deepEqual(await status.json(), {reachable:true});
@@ -62,10 +164,47 @@ try {
   const settingsNav = settings.getByRole('navigation', { name: 'Core settings' });
   assert.equal(await page.getByRole('link', {name: 'Core settings', exact: true}).count(), 0);
   await workMenu.click();
-  await page.locator('#modal [data-action="export-logs"]').waitFor();
+  await page.locator('[data-menu-scope="global-account"] [data-action="export-logs"]').waitFor();
   await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   await heading('Configure runtime');
   assert.equal(await settings.isVisible(), true);
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({width,height:780});
+    await page.emulateMedia({colorScheme:'light'});
+    const light = await settings.locator('.section').first().evaluate(element => getComputedStyle(element).backgroundColor);
+    await page.emulateMedia({colorScheme:'dark'});
+    const dark = await settings.locator('.section').first().evaluate(element => getComputedStyle(element).backgroundColor);
+    assert.notEqual(dark, light, 'scoped Core settings follows system appearance');
+    console.log(JSON.stringify({settingsWidth:width, light, dark}));
+  }
+  // Reload the actual hosted Settings route with CSS blocked, not an admin URL
+  // that redirects before the watchdog has observed the final document.
+  let settingsStylesheetRequests = 0;
+  let blockSettingsStylesheet = true;
+  await page.route(origin + '/style.css', route => {
+    settingsStylesheetRequests++;
+    return blockSettingsStylesheet ? route.abort('failed') : route.continue();
+  });
+  await page.reload();
+  await heading('Configure runtime');
+  const settingsWarning = page.locator('#piwork-boot-style-warning');
+  await settingsWarning.waitFor();
+  assert.equal(await settings.isVisible(), true);
+  assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.id), 'core-settings-dialog');
+  const settingsRoute = new URL(page.url()).hash;
+  blockSettingsStylesheet = false;
+  // The warning must remain actionable while the hosted native dialog is open.
+  await settingsWarning.locator('button[data-boot-recovery]').click({timeout: 5000, noWaitAfter: true});
+  await settingsWarning.waitFor({state: 'hidden', timeout: 5000});
+  await heading('Configure runtime');
+  assert.equal(await settings.isVisible(), true);
+  assert.equal(new URL(page.url()).hash, settingsRoute, 'reload preserves the hosted Settings route');
+  assert.equal(await settings.locator('#modelRef').isEnabled(), true);
+  assert.equal(await settingsWarning.count(), 0);
+  assert.ok(settingsStylesheetRequests >= 2, 'hosted Settings reload retries stylesheet');
+  await page.unroute(origin + '/style.css');
+  await page.emulateMedia({colorScheme:'light'});
+  await page.setViewportSize({width:1200,height:780});
   assert.equal(await page.locator('#modal').count(), 0);
   assert.equal(await settings.locator('.core-settings-nav').evaluate(nav => getComputedStyle(nav).flexDirection), 'column');
   assert.deepEqual(await settings.locator('.core-settings-nav a').allTextContents(), ['Runtime', 'Model library', 'Library', 'New Work defaults']);
@@ -93,6 +232,22 @@ try {
   await library.focus();
   await page.keyboard.press('Enter');
   await heading('Library');
+  const catalogSearch = settings.locator('#catalog-search');
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({colorScheme:scheme});
+    const appearance = await catalogSearch.evaluate(el => {
+      const s = getComputedStyle(el);
+      return {font:s.fontSize, minHeight:s.minHeight, paddingLeft:s.paddingLeft, background:s.backgroundColor};
+    });
+    assert.equal(appearance.font, '14px');
+    assert.equal(appearance.minHeight, '41px');
+    assert.equal(appearance.paddingLeft, '31px');
+    console.log(JSON.stringify({catalogSearch:scheme, ...appearance}));
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await catalogSearch.fill('synthetic-search');
+  assert.equal(await catalogSearch.inputValue(), 'synthetic-search');
+  await catalogSearch.fill('');
   assert.equal(new URL(page.url()).hash,'#/core/skills');
   await settings.locator('[data-action=library-kind][data-kind=packages]').click();
   await page.waitForURL(url => url.hash === '#/core/packages');
@@ -303,6 +458,25 @@ try {
   const libraryNav = settingsNav.getByRole('link', { name: 'Library', exact: true });
   const waitForModel = label => settings.locator('[data-setting-default-model]').filter({hasText: label}).waitFor();
   await modelLibrary.click();
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({width, height:780});
+    const fields = {};
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme:scheme});
+      fields[scheme] = await settings.locator('#model-name').evaluate(el => {
+        const s = getComputedStyle(el);
+        return {background:s.backgroundColor, color:s.color, border:s.borderRadius, padding:s.padding, minHeight:s.minHeight, font:s.fontSize};
+      });
+      assert.equal(fields[scheme].font, '14px');
+      assert.equal(fields[scheme].padding, '9px 11px');
+      assert.equal(fields[scheme].minHeight, '41px');
+      assert.equal(fields[scheme].border, '6px');
+    }
+    assert.notEqual(fields.light.background, fields.dark.background);
+    console.log(JSON.stringify({settingsModelFieldWidth:width, fields}));
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await page.setViewportSize({width:1200,height:780});
   await settings.locator('#model-name').fill('Settings mock model');
   await settings.locator('#model-id').fill('settings-mock-v2');
   await settings.locator('#model-base-url').fill('https://settings-fixture.invalid/v1');

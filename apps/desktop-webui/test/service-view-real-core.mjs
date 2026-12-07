@@ -118,7 +118,7 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     assert.equal(savedFile.status, 200);
     assert.equal(await savedFile.text(), edited);
     await target.locator('[data-action=work-menu]').click();
-    await target.locator('#modal [data-action=settings]').click();
+    await target.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
     await target.locator('[data-action=settings-section][data-tab="AGENTS.md"]').click();
     const agents = target.locator('#agents-editor');
     const savedAgents = await agents.inputValue();

@@ -1,3 +1,4 @@
+const { cn, buttonVariants, fieldClass, checkboxClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 const { thinkingName } = await import(new URL('../browser/chat-model-labels.js', import.meta.url).href);
 const { sharedIcon } = await import(new URL('../browser/feedback-primitives.js', import.meta.url).href);
 const { menuCommands, serviceToolbarModel } = await import(new URL('../browser/work-chrome.js', import.meta.url).href);
@@ -15,12 +16,12 @@ const {executionAnchors}=await import(new URL('../browser/workspace-layout.js',i
 function extract(...names:string[]){return names.map(name=>{const value=source.match(new RegExp('^(?:async )?function '+name+'\\([\\s\\S]*?^}', 'm'));assert.ok(value,name);return value[0];}).join('\n');}
 function fixture(){
  const work:any={id:'work-a',name:'Work A',sessions:[{id:'session-a',messages:[],runs:[]}],services:[],files:[],resourceChecked:{services:'now'},resourceErrors:{}};
- const c:any={...localeSandbox,pendingDots,sharedIcon,thinkingName,menuCommands,serviceToolbarModel,actions:{records:new Map()},location:{hash:'#/work/work-a'},renderChatMarkdown,innerWidth:1440,view:{modal:'',data:{epoch:'7',workId:'work-a',serviceId:'service-a'},session:'session-a',tab:'Services',service:'',port:3000,layout:'workspace'},adapter:{identityEpoch:7,runDetails:new Map(),activeRuns:new Map(),cancelAndSendCapabilities:new Map(),requestReadErrors:new Map(),requestDetails:new Map(),requestResponses:new Map(),requestRetries:new Map(),getWork:()=>work,project:()=>({usable:true}),requestPage:()=>undefined,requestCancellation:()=>undefined},current:()=>work,route:()=>['work','work-a'],activityGroups,messageReadingSource,executionAnchors,expandedActivity:new Map(),activityLayouts:new Map(),historyImageMarkup:()=>'',requestNavigationCurrent:()=>false,requestCancellable:()=>false};
+ const c:any={...localeSandbox,cn,buttonVariants,fieldClass,checkboxClass,pendingDots,sharedIcon,thinkingName,menuCommands,serviceToolbarModel,actions:{records:new Map()},location:{hash:'#/work/work-a'},renderChatMarkdown,innerWidth:1440,view:{modal:'',data:{epoch:'7',workId:'work-a',serviceId:'service-a'},session:'session-a',tab:'Services',service:'',port:3000,layout:'workspace'},adapter:{identityEpoch:7,runDetails:new Map(),activeRuns:new Map(),cancelAndSendCapabilities:new Map(),requestReadErrors:new Map(),requestDetails:new Map(),requestResponses:new Map(),requestRetries:new Map(),getWork:()=>work,project:()=>({usable:true}),requestPage:()=>undefined,requestCancellation:()=>undefined},current:()=>work,route:()=>['work','work-a'],activityGroups,messageReadingSource,executionAnchors,expandedActivity:new Map(),activityLayouts:new Map(),historyImageMarkup:()=>'',requestNavigationCurrent:()=>false,requestCancellable:()=>false};
  c.overlayRole=overlayRole;vm.createContext(c);vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);
  // runFacts also uses this existing production label helper; retain its real locale behavior.
  const thinkingStart=source.indexOf('function thinkingName(');
  vm.runInContext(source.slice(thinkingStart,source.indexOf('\nfunction chatSettings(',thinkingStart)),c);
- vm.runInContext(extract('activityBusy','fileReadPending','isRequestInspector','nonmodalDialog','requestStateLabel','modelDisplayName','runFacts','layoutButton','focusControls','agentLayoutControls','browserFullscreenAction','modelFailureHelp','executionMarkup','toolStatusText','replyStatusMarkup','messageSubmissionMarkup','messageHistoryMarkup','unmatchedExecutions','inlineReplyTail','messageMarkup','modalMarkup','focusKey'),c);return {c,work};
+ vm.runInContext(extract('activityBusy','fileReadPending','isRequestInspector','nonmodalDialog','requestStateLabel','modelDisplayName','runFacts','layoutButton','focusControls','agentLayoutControls','modelFailureHelp','executionMarkup','toolStatusText','replyStatusMarkup','messageSubmissionMarkup','messageHistoryMarkup','unmatchedExecutions','inlineReplyTail','messageMarkup','modalMarkup','focusKey'),c);return {c,work};
 }
 test('message execution details bind each true Run once and never attach the Work active Run to legacy text',()=>{
  const {c,work}=fixture();work.run={id:'external',sessionId:'other',status:'running'};work.sessions[0].runs=[{id:'a',sessionId:'session-a',status:'failed',error:'Original failure'},{id:'b',sessionId:'session-a',status:'succeeded'}];
@@ -93,10 +94,15 @@ for(const width of [1180,500])for(const layout of ['workspace','service-chat','s
  if(layout==='service-chat' && width===500)assert.match(html,/aria-label="Exit focus"/);
 });
 for(const menu of ['agent-menu','service-menu'])test(`${menu} makes browser fullscreen a labelled secondary action`,()=>{
- const {c}=fixture();c.view.modal=menu;c.view.layout='service-chat';c.document={fullscreenElement:null};c.root={};
- let html=c.modalMarkup();assert.equal((html.match(/data-action="service-fullscreen"/g)||[]).length,1);assert.match(html,/aria-label="Browser full screen" aria-pressed="false"/);
- c.document.fullscreenElement=c.root;html=c.modalMarkup();assert.match(html,/aria-label="Exit browser full screen" aria-pressed="true"/);
- c.document.fullscreenElement=null;c.view.layout='workspace';assert.doesNotMatch(c.modalMarkup(),/data-action="service-fullscreen"/);
+ const {c}=fixture();c.view.layout='service-chat';c.document={fullscreenElement:null};c.root={querySelector:()=>({})};
+ c.route=()=>['work','work-a'];c.activeService=()=>({id:'service-a'});
+ let config:any;const mount=()=>({render:(props:any)=>{config=props;},dispose:()=>{}});
+ c.mountCommandMenu=mount;c.agentCommandMount=undefined;c.serviceCommandMount=undefined;
+ vm.runInContext(extract(menu==='agent-menu'?'syncAgentCommandMenu':'syncServiceCommandMenu'),c);
+ const sync=()=>c[menu==='agent-menu'?'syncAgentCommandMenu':'syncServiceCommandMenu'](true);
+ sync();let items=config.items.filter((item:any)=>item.action==='service-fullscreen');assert.equal(items.length,1);assert.equal(items[0].label,'Browser full screen');
+ c.document.fullscreenElement=c.root;sync();items=config.items.filter((item:any)=>item.action==='service-fullscreen');assert.equal(items.length,1);assert.equal(items[0].label,'Exit browser full screen');
+ c.document.fullscreenElement=null;c.view.layout='workspace';sync();assert.equal(config.items.filter((item:any)=>item.action==='service-fullscreen').length,0);
 });
 
 
@@ -110,18 +116,16 @@ test('assistant history and appended streaming prose render Markdown while users
 
 test('independent Service options omit Chat and split commands',()=>{
  const {c}=fixture();
- c.view.modal='service-menu';
- c.route=()=>['app','work-a','service-a','80'];
- c.document={fullscreenElement:null};
- c.root={};
- const html=c.modalMarkup();
- assert.doesNotMatch(html,/data-action="(?:focus-chat|reset-workspace-split)"/);
- assert.doesNotMatch(html,/data-action="manage-services"/);
+ c.route=()=>['app','work-a','service-a','80'];c.document={fullscreenElement:null};c.root={querySelector:()=>({})};c.activeService=()=>({id:'service-a'});
+ let config:any;c.mountCommandMenu=()=>({render:(props:any)=>{config=props;},dispose:()=>{}});c.serviceCommandMount=undefined;
+ vm.runInContext(extract('syncServiceCommandMenu'),c);c.syncServiceCommandMenu(true);
+ const actions=Array.from(config.items,(item:any)=>item.action);
+ assert.ok(!actions.includes('focus-chat'));assert.ok(!actions.includes('reset-workspace-split'));assert.ok(!actions.includes('manage-services'));
 
 });
 
 test('narrow service-chat remains visible before resize can add the local narrow-chat class',()=>{
- const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');assert.match(css,/\.service-focused\[data-layout="service-chat"\] \.work-layout\.service-workspace > \.agent-side,[\s\S]*?display:block/);assert.doesNotMatch(css,/\.service-focused\[data-layout="service-only"\][^}]*display:block/);
+ const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');assert.match(css,/\.service-focused\[data-layout="service-chat"\] \.work-layout\.service-workspace > \.agent-side,[\s\S]*?display:\s*block/);assert.doesNotMatch(css,/\.service-focused\[data-layout="service-only"\][^}]*display:\s*block/);
 });
 
 test('an associated Run reply in request detail renders constrained file links for its Work', () => {

@@ -1,4 +1,5 @@
 const { sharedIcon } = await import(new URL('../browser/feedback-primitives.js', import.meta.url).href);
+const { cn, buttonVariants, checkboxClass, fieldClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,8 @@ const importName = app.match(/^function importNameFeedback\([\s\S]*?^}/m)?.[0];
 assert.ok(importName, 'production import name projection exists');
 const inspector = app.match(/^function isRequestInspector\([\s\S]*?^}/m)?.[0];
 assert.ok(inspector, 'production inspector projection exists');
-const renderOperation = new Function('adapter', 'id', 't', 'stateText', 'operationKind', 'sharedIcon', `const overlayRole=()=> 'modal';${helpers}\n${importName}\n${inspector}\n${phase}\nconst importStarts=new Map();const operationAction=op=>op.kind;const operationFailure=()=>'';const operationTechnicalDetails=()=>'';const view={modal:'operation',data:{id},modalError:''};const route=()=>[];const current=()=>undefined;${modal};return modalMarkup();`);
+const renderOperationInner = new Function('adapter', 'id', 't', 'stateText', 'operationKind', 'sharedIcon', 'cn', 'buttonVariants', 'checkboxClass', 'fieldClass', `const overlayRole=()=> 'modal';${helpers}\n${importName}\n${inspector}\n${phase}\nconst importStarts=new Map();const operationAction=op=>op.kind;const operationFailure=()=>'';const operationTechnicalDetails=()=>'';const view={modal:'operation',data:{id},modalError:''};const route=()=>[];const current=()=>undefined;${modal};return modalMarkup();`);
+const renderOperation = (adapter: any, id: string, t: any, stateText: any, operationKind: any, sharedIcon: any) => renderOperationInner(adapter, id, t, stateText, operationKind, sharedIcon, cn, buttonVariants, checkboxClass, fieldClass);
 const id = 'original-operation';
 const flush = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
 function fixture(t: TestContext, status: number) {

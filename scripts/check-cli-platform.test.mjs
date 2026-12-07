@@ -53,8 +53,13 @@ test('native acceptance rejects a foreign target, changed binary and source that
   for (const name of ['boot-watchdog.js', 'prepare-boot.mjs', 'read-deadline.js', 'startup-shell.js']) writeFileSync(join(base,'apps/ui-shared',name),`synthetic ${name}`);
   writeFileSync(join(base,'apps/ui-shared/tokens.css'),'synthetic shared tokens');
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'synthetic shared controls');
+  writeFileSync(join(base,'apps/ui-shared/form-controls.css'),'synthetic shared form controls');
+  writeFileSync(join(base,'apps/ui-shared/feedback-primitives.js'),'synthetic feedback');
+  writeFileSync(join(base,'apps/ui-shared/notices.js'),'synthetic notices');
+  writeFileSync(join(base,'tsconfig.base.json'),'{}');
+  writeFileSync(join(base,'package.json'),'{}');
   writeFileSync(join(base,'apps/ui-shared/assets/piwork-logo.png'),'synthetic public logo');
-  for(const file of ['apps/desktop-webui/tsconfig.json','apps/desktop-webui/package.json','scripts/sync-desktop-assets.mjs','package-lock.json']){mkdirSync(dirname(join(base,file)),{recursive:true});writeFileSync(join(base,file),'{}');}
+  for(const file of ['apps/desktop-webui/tsconfig.json','apps/desktop-webui/eslint.config.mjs','apps/desktop-webui/package.json','scripts/sync-desktop-assets.mjs','package-lock.json']){mkdirSync(dirname(join(base,file)),{recursive:true});writeFileSync(join(base,file),'{}');}
   const data=Buffer.from('native candidate fixture'),sha256=createHash('sha256').update(data).digest('hex');
   const metadata={version:1,program:'piwork-cli',target:'linux/amd64',binary:'piwork-cli',sha256,releaseVersion:'0.1.0',commit:'a'.repeat(40),modified:true,desktopUIHash:desktopInputHash(base),goVersion:'go1.25.5'};
   const path=join(base,'build','build.json'),binary=join(base,'build','piwork-cli');writeFileSync(path,JSON.stringify(metadata));writeFileSync(binary,data);

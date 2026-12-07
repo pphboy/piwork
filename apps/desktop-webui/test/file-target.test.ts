@@ -1,3 +1,4 @@
+const { cn, buttonVariants, fieldClass, checkboxClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 const { localeSandbox } = await import(new URL('./locale-sandbox.js', import.meta.url).href);
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ function fixture() {
   const work: any = { id: 'work-a', name: 'A', services: [], files: [], resourceErrors: {} };
   const c: any = {
   ...localeSandbox,
-    sharedIcon, confirmedDirectorySelection, pendingDots, filesRestoreNotice: '', fileActionsContext: '', fileSourceReturn: undefined,
+    cn, buttonVariants, fieldClass, checkboxClass, sharedIcon, confirmedDirectorySelection, pendingDots, filesRestoreNotice: '', fileActionsContext: '', fileSourceReturn: undefined,
     view: { tab: 'Files', path: '/output', file: '', fileStatus: 'idle', fileError: '', selected: [],
       fileDraft: '', fileOriginal: '', fileBaseline: '', fileEditable: false, fileReread: null,
       fileWriteUncertain: false, fileUnprotected: false, modal: '', data: {} },
@@ -126,6 +127,6 @@ test('preview layout stays inside the Files region at narrow widths', () => {
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
   assert.match(css, /\.file-target-heading \{[^}]*min-width: 0/);
   assert.match(css, /\.file-image-preview img \{[^}]*max-width: 100%/);
-  assert.match(css, /\.file-image-preview img \{ max-height: 55vh; \}/);
-  assert.match(css, /\.file-image-preview \{ padding: 12px 8px; \}/);
+  assert.match(css, /\.file-image-preview img \{\s*max-height:\s*55vh;\s*\}/);
+  assert.match(css, /\.file-image-preview \{\s*padding:\s*12px 8px;\s*\}/);
 });

@@ -1,6 +1,7 @@
 import { exportSnapshotAvailable } from './export-admission.js';
 import { t, stateText } from './locale.js';
 import { pendingDots } from './pending.js';
+import { fieldClass } from './ui/index.js';
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));
@@ -87,7 +88,7 @@ export function renderExportRecoveryPanel(input) {
     const transferIdentity = model.transfer?.transferId || flow?.transferId;
     const transferFact = transferIdentity ? row(t('progress.transfer'), copyableID(transferIdentity)) : '';
     const known = (input.snapshots || []).filter(value => value.workId === model.workId && value.id !== snapshot?.id);
-    const lookup = model.workId ? `<label class="field">${esc(t('ops.findSnapshot'))}<div class="input-action"><input id="snapshot-query" value="${esc(input.snapshotQuery)}" placeholder="snapshot-…">${button(t('ops.findSnapshotButton'), 'lookup-snapshot', '', '', false, model.workId)}</div></label>` : '';
+    const lookup = model.workId ? `<label class="field">${esc(t('ops.findSnapshot'))}<div class="input-action"><input id="snapshot-query" class="${fieldClass}" value="${esc(input.snapshotQuery)}" placeholder="snapshot-…">${button(t('ops.findSnapshotButton'), 'lookup-snapshot', '', '', false, model.workId)}</div></label>` : '';
     const body = [
         `<p class="export-work-name">${esc(model.workName)}</p>`,
         `<p>${esc(t('recovery.previousExportBody'))}</p>`,

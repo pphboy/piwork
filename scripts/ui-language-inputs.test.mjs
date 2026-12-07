@@ -32,7 +32,10 @@ function fixture() {
   }
   const files = {
     'package-lock.json': '{"lockfileVersion":3}\n',
+    'package.json': '{}\n',
+    'tsconfig.base.json': '{}\n',
     'apps/desktop-webui/tsconfig.json': '{}\n',
+    'apps/desktop-webui/eslint.config.mjs': 'export default [];\n',
     'apps/desktop-webui/package.json': '{}\n',
     'apps/desktop-webui/src/i18n/catalog.js': DESKTOP_CATALOG,
     'apps/desktop-webui/public/index.html': '<!doctype html>\n',
@@ -52,8 +55,11 @@ function fixture() {
     'apps/ui-shared/prepare-boot.mjs': 'fixture boot builder\n',
     'apps/ui-shared/startup-shell.js': 'fixture startup presentation\n',
     'apps/ui-shared/read-deadline.js': 'fixture read deadline\n',
+    'apps/ui-shared/notices.js': 'fixture notices\n',
+    'apps/ui-shared/feedback-primitives.js': 'fixture feedback\n',
     'apps/ui-shared/tokens.css': 'fixture tokens\n',
     'apps/ui-shared/controls.css': 'fixture controls\n',
+    'apps/ui-shared/form-controls.css': 'fixture form controls\n',
   };
   for (const [name, content] of Object.entries(files)) write(base, name, content);
   return base;
@@ -79,9 +85,19 @@ test('输入 hash 是稳定的 sha256', () => {
   });
 });
 
-test('共享启动和读取实现变化会影响两端构建身份', () => {
+test('Desktop ESLint 配置变化只影响 Desktop 构建身份', () => {
   withFixture((base) => {
-    for (const name of ['boot-watchdog.js', 'prepare-boot.mjs', 'read-deadline.js', 'startup-shell.js']) {
+    const desktop = desktopInputHash(base);
+    const consoleHash = consoleInputHash(base);
+    write(base, 'apps/desktop-webui/eslint.config.mjs', 'export default [1];\n');
+    assert.notEqual(desktopInputHash(base), desktop);
+    assert.equal(consoleInputHash(base), consoleHash);
+  });
+});
+
+test('共享启动、读取和表单样式变化会影响两端构建身份', () => {
+  withFixture((base) => {
+    for (const name of ['boot-watchdog.js', 'prepare-boot.mjs', 'read-deadline.js', 'startup-shell.js', 'form-controls.css']) {
       const desktop = desktopInputHash(base);
       const consoleHash = consoleInputHash(base);
       write(base, `apps/ui-shared/${name}`, `changed ${name}\n`);
