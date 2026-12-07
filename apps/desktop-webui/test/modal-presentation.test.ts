@@ -41,6 +41,6 @@ test('modal transitions contain no animation, exit snapshot, timer or late focus
  assert.match(source,/syncDialogPresentation\(dialog, nonmodalDialog\(\)\)/);
 });
 test('footer geometry stays scoped and real destructive confirmation is preserved',()=>{
- const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),ui=readFileSync(new URL('../browser/ui/index.js',import.meta.url),'utf8');
- assert.match(css,/\.modal \.modal-footer > \.button\s*\{\s*min-height:\s*40px/);assert.match(source,/id="delete-confirm" class="\$\{checkboxClass\}" type="checkbox"/);assert.match(source,/impact: t\('stopWork\.impact'\)/);assert.match(ui,/className: "impact-box", children: props\.impact/);assert.match(ui,/"data-action": "confirm-stop"/);assert.equal(catalog.en['stopWork.impact'],'Entire Work · Services · Agent · Files');
+ const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),stop=readFileSync(new URL('../../src/ui/stop-confirmation.tsx',import.meta.url),'utf8');
+ assert.match(css,/\.modal \.modal-footer > \.button\s*\{\s*min-height:\s*40px/);assert.match(source,/id="delete-confirm" class="\$\{checkboxClass\}" type="checkbox"/);assert.match(source,/impact: t\('stopWork\.impact'\)/);assert.match(stop,/className="impact-box">\{props\.impact\}/);assert.match(stop,/data-action="confirm-stop"/);assert.equal(catalog.en['stopWork.impact'],'Entire Work · Services · Agent · Files');
 });

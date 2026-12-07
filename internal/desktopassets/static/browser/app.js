@@ -1,4 +1,4 @@
-import { buttonVariants, checkboxClass, cn, fieldClass, mountAccountMenu, mountCommandMenu, mountStopConfirmation, mountWorksLayout } from './ui/index.js';
+import { checkboxClass, cn, fieldClass, mountAccountMenu, mountCommandMenu, mountStopConfirmation, mountWorksLayout } from './ui/index.js';
 let worksLayoutMount;
 let stopConfirmationMount;
 const fileCommandMounts = new Map();
@@ -128,26 +128,8 @@ const icon = (name, size = 18) => {
     };
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.grid}</svg>`;
 };
-// Native reconcile retains ownership and delegated actions; these controls share the
-// same visual variants as React without creating roots around editors or iframes.
-const sharedControlActions = new Set([
-    'service-picker', 'open-app', 'retry-service-entry', 'check-preview', 'toggle-workspace-chat',
-    'service-focus', 'focus-toggle-chat', 'exit-service-focus', 'focus-chat', 'restore-layout',
-    'sessions', 'agent-menu', 'add-chat-images', 'toggle-composer-editor', 'chat-input-options', 'send-message',
-    'file-add', 'refresh-files', 'file-copy', 'file-move', 'file-delete', 'clear-selection', 'file-menu',
-    'upload', 'new-folder', 'webdav', 'close-file', 'download-file', 'discard-file', 'save-file',
-    'use-reread-version', 'allow-unprotected-file', 'retry-file-preview', 'file-path',
-    'back-work', 'refresh-config', 'discard-config', 'save-config', 'apply-config',
-    'import-agents', 'check-catalog', 'open-add-skill', 'undo-remove-skill',
-    'refresh-packages', 'install-package', 'package-detail', 'toggle-package',
-    'update-package', 'remove-package', 'install-core-package',
-    'new-work', 'import', 'clear-search', 'create-work', 'create-import-agents',
-    'choose-work-file', 'confirm-import', 'import-sign-in',
-]);
-const btn = (label, action, cls = "", extra = "") => {
-    const shared = sharedControlActions.has(action) ? buttonVariants({ variant: cls.includes('primary') ? 'primary' : 'ghost', size: cls.includes('icon-button') || cls.includes('send-button') ? 'icon' : 'sm' }) : '';
-    return `<button class="${cn(shared, 'button', cls)}" data-action="${action}" ${extra}>${label}</button>`;
-};
+// Native controls retain their explicit shared roles and local geometry.
+const btn = (label, action, cls = "", extra = "") => `<button class="${cn('button', cls)}" data-action="${action}" ${extra}>${label}</button>`;
 const languageName = () => languageChoices().find(choice => choice.selected)?.label || '';
 const languageTrigger = (cls = 'account-button quiet', key = 'topbar') => btn(`${icon('globe', 16)}<span>${t('lang.menu')}</span>${icon('down', 12)}`, 'language', `${cls} language-trigger`, `data-language-trigger="${key}" aria-label="${esc(t('lang.triggerAria', { language: languageName() }))}" aria-haspopup="listbox" aria-expanded="${typeof languagePicker !== 'undefined' && languagePicker.isOpen}"`);
 const workLink = (label, id, cls = '', withIcon = true) => `<a class="button ${cls}" data-action="open-work" data-id="${esc(id)}" href="#/work/${encodeURIComponent(id)}">${withIcon ? icon('open-work') : ''}${label}</a>`;

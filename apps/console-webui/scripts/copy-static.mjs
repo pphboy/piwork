@@ -7,8 +7,9 @@ prepareBoot(target, [['index.html', 'console'], ['setup.html', 'setup']]);
 cpSync(new URL("../../../apps/ui-shared/assets/piwork-logo.png", import.meta.url), new URL("piwork-logo.png", target));
 const tokens = readFileSync(new URL("../../ui-shared/tokens.css", import.meta.url), "utf8");
 const controls = readFileSync(new URL("../../ui-shared/controls.css", import.meta.url), "utf8");
+const formControls = readFileSync(new URL("../../ui-shared/form-controls.css", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
-writeFileSync(new URL("style.css", target), tokens + "\n" + controls + "\n" + styles);
+writeFileSync(new URL("style.css", target), tokens + "\n" + formControls + "\n" + controls + "\n" + styles);
 
 cpSync(new URL("../../../apps/ui-shared/browser-crypto.js", import.meta.url), new URL("../dist/browser/browser-crypto.js", import.meta.url));
 // Shared language runtime and this app's plain-JS catalog stay flat-native

@@ -5,7 +5,7 @@ body,
   max-width: 100%;
   overflow-x: hidden;
 }
-button {
+button:not(.button):not(.btn) {
   border: 0;
   background: none;
 }
@@ -3178,9 +3178,7 @@ dd > .button {
     font-size: 11px;
     padding: 11px 13px;
   }
-  .field input,
-  .field select,
-  .field textarea {
+  .field :is(input, select, textarea):where(:not(.ui-field)) {
     font-size: 12px;
   }
   .configuration-state .actions {

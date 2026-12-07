@@ -1,8 +1,22 @@
 @import "tailwindcss";
 @import "../../ui-shared/tokens.css";
 @import "../../ui-shared/controls.css";
+@import "../../ui-shared/form-controls.css" layer(components);
 @import "../public/style.css";
 @source "./";
+
+:root { --field-font-size: 14px; }
+
+/* Button roles share the native .button/.btn recipe. Desktop-only variants
+   live in the component layer so caller utilities can intentionally override. */
+@layer components {
+  :is(.button, .btn).ui-secondary { background: var(--accent-soft); }
+  :is(.button, .btn).ui-link { background: transparent; border-color: transparent; color: var(--accent); text-decoration: underline; }
+  :is(.button, .btn).ui-size-sm { height: 32px; min-height: 32px; padding: 0 12px; font-size: 12px; }
+  :is(.button, .btn).ui-size-md { height: 36px; min-height: 36px; padding: 0 16px; font-size: 14px; }
+  :is(.button, .btn).ui-size-lg { height: 40px; min-height: 40px; padding: 0 20px; font-size: 14px; }
+  :is(.button, .btn).ui-size-icon { width: 36px; height: 36px; min-height: 36px; padding: 0; }
+}
 
 /* Preflight resets the UA's auto margins, which center native modal dialogs.
    Anchored overlays and drawers provide their own explicit margins. */
@@ -44,12 +58,15 @@ html:has([data-piwork-modal-overlay]) {
     --control-border: #617388;
     --accent: #75b4ff;
     --accent-hover: #a1ccff;
+    --accent-ink: #141b25;
     --accent-soft: #253d5b;
     --positive: #71d5b0;
     --positive-soft: #203e38;
     --warning: #f0c276;
     --warning-soft: #423822;
     --danger: #ff9ba4;
+    --danger-hover: #ffbac0;
+    --danger-ink: #141b25;
     --danger-soft: #482b34;
     --focus: 0 0 0 3px #75b4ff66;
   }

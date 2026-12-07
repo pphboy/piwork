@@ -1,4 +1,4 @@
-import { buttonVariants, cn, fieldClass } from '../ui/index.js';
+import { fieldClass } from '../ui/index.js';
 import { sharedIcon } from './feedback-primitives.js';
 import {t, currentLocale} from './locale.js';
 
@@ -55,7 +55,7 @@ export const Button = (
   kind = "secondary",
   attrs = "",
 ) =>
-  `<button type="button" class="${cn(buttonVariants({ variant: kind.includes('danger') ? 'destructive' : kind.includes('primary') ? 'primary' : 'secondary', size: kind.includes('small') ? 'sm' : 'md' }), 'btn', kind)}" data-action="${action}" ${attrs}>${text}</button>`;
+  `<button type="button" class="btn ${kind}" data-action="${action}" ${attrs}>${text}</button>`;
 export const NavLink = (text: string, path: string, cls = "text-link") =>
   `<a class="${cls}" href="${esc(path)}" data-nav>${text}</a>`;
 export const StatusLabel = (text: string, tone = "neutral") =>

@@ -97,6 +97,16 @@ try {
     if (width === 1440) await themeCheck('Files header', '.file-head');
     await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
     const editor = page.locator('#file-editor'); await expect(editor).toBeVisible(); await editor.fill('matrix unsaved draft');
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      const save = action('save-file');
+      const actual = await save.evaluate(el => ({ classes: el.className, background: getComputedStyle(el).backgroundColor, accent: getComputedStyle(el).getPropertyValue('--accent').trim() }));
+      assert.match(actual.classes, /\bbutton\b/);
+      assert.match(actual.classes, /\bprimary\b/);
+      const expected = await save.evaluate(el => { const probe = document.createElement('span'); probe.style.background = 'var(--accent)'; el.append(probe); const value = getComputedStyle(probe).backgroundColor; probe.remove(); return value; });
+      assert.equal(actual.background, expected, `native Files primary ${width} ${scheme}`);
+      console.log(JSON.stringify({ width, scheme, label: 'Files native primary', background: actual.background }));
+    }
     await themeCheck('Files editor', '#file-editor');
     await editorContrast('Files editor text', editor);
     for (const scheme of ['light', 'dark']) {

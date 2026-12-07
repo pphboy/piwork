@@ -3,19 +3,19 @@
   font-size: 14px;
   line-height: 1.5;
 }
-button,
-input,
-select,
-textarea {
+button:not(.ui-button),
+input:not(.ui-field),
+select:not(.ui-field),
+textarea:not(.ui-field) {
   font-size: 13px;
 }
-button {
+button:not(.ui-button) {
   font-weight: 550;
 }
-a {
+a:where(:not(.ui-button)) {
   text-decoration: none;
 }
-a:hover {
+a:where(:not(.ui-button)):hover {
   text-decoration: underline;
 }
 h1 {
@@ -581,17 +581,17 @@ td .subtext {
 .field-body > textarea {
   width: 100%;
 }
-input,
-select,
-textarea {
+input:not(.ui-field),
+select:not(.ui-field),
+textarea:not(.ui-field) {
   border: 1px solid var(--control-border);
   background: #fff;
   border-radius: 6px;
   min-height: 35px;
   padding: 7px 10px;
 }
-input::placeholder,
-textarea::placeholder {
+input:not(.ui-field)::placeholder,
+textarea:not(.ui-field)::placeholder {
   color: #8a99aa;
 }
 textarea {
@@ -3952,7 +3952,7 @@ dialog::backdrop {
 
 /* Kept inside the generated Core Settings scope, including standalone setup. */
 @media (prefers-color-scheme: dark) {
-  .context-tag, input, select, textarea, input[type="file"]::file-selector-button {
+  .context-tag, input:not(.ui-field), select:not(.ui-field), textarea:not(.ui-field), input[type="file"]::file-selector-button {
     background: var(--surface);
   }
   .section-footer, th, .table-details, input[type="file"] {

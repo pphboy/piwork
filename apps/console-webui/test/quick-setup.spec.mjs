@@ -16,7 +16,7 @@ window.mount=()=>{window.setup?.dispose();window.setup=mountQuickSetup(document.
 test.beforeAll(async()=>{
  server=createServer(async(req,res)=>{
   if(req.url.startsWith('/browser/')){try{res.setHeader('Content-Type','application/javascript');res.end(await readFile(new URL('../dist/browser/'+req.url.slice(9),import.meta.url)));}catch{res.writeHead(404);res.end();}return;}
-  if(req.url==='/style.css'){res.setHeader('Content-Type','text/css');res.end((await Promise.all(['../../ui-shared/tokens.css','../../ui-shared/controls.css','../public/style.css'].map(path=>readFile(new URL(path,import.meta.url),'utf8')))).join('\n'));return;}
+  if(req.url==='/style.css'){res.setHeader('Content-Type','text/css');res.end(await readFile(new URL('../dist/public/style.css',import.meta.url)));return;}
   if(req.url==='/setup/piwork-logo.png'){res.setHeader('Content-Type','image/png');res.end(await readFile(new URL('../../ui-shared/assets/piwork-logo.png',import.meta.url)));return;}
   res.setHeader('Content-Type','text/html');res.end(req.url.startsWith('/setup')||req.url.startsWith('/login')?'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"></head><body><div id="setup-app"></div><script type="module" src="/browser/onboarding.js"></script></body></html>':shell);
  });await new Promise(done=>server.listen(0,'127.0.0.1',done));base=`http://127.0.0.1:${server.address().port}`;

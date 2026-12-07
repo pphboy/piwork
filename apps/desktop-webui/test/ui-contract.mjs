@@ -25,7 +25,8 @@ function App() {
   return <>
     {['primary','secondary','outline','ghost','destructive','link'].map(v => <UI.Button key={v} variant={v} data-testid={'variant-'+v}>{v}</UI.Button>)}
     {['sm','md','lg','icon'].map(s => <UI.Button key={s} size={s} data-testid={'size-'+s}>size</UI.Button>)}
-    <UI.Button leadingIcon={<span>Before</span>} trailingIcon={<span>After</span>} className="custom-class">Icons</UI.Button>
+    <UI.Button leadingIcon={<span>Before</span>} trailingIcon={<span>After</span>} className="custom-class bg-positive h-10">Icons</UI.Button>
+    <button className="button primary ui-size-md" data-testid="native-primary">Native</button><button className="button" aria-pressed="true" data-testid="native-pressed">Pressed</button>
     <UI.Button asChild onClick={() => setClicks(c => c+1)}><a href="#active">Active slot</a></UI.Button>
     <UI.Button asChild loading><a href="#loading" onClick={() => setClicks(c => c+1)}>Loading slot</a></UI.Button>
     <UI.Button disabled onClick={() => setClicks(c => c+1)}>Disabled button</UI.Button>
@@ -38,6 +39,10 @@ function App() {
       </UI.DropdownMenuRadioGroup><UI.DropdownMenuItem>Last<UI.DropdownMenuShortcut>Ctrl+L</UI.DropdownMenuShortcut></UI.DropdownMenuItem>
     </UI.DropdownMenuContent></UI.DropdownMenu>
     {['left','right','top','bottom'].map(side => <UI.Sheet key={side}><UI.SheetTrigger>Open {side}</UI.SheetTrigger><UI.SheetContent side={side} aria-describedby={undefined}><UI.SheetTitle>{side} panel</UI.SheetTitle><UI.SheetClose>Close</UI.SheetClose></UI.SheetContent></UI.Sheet>)}
+    <UI.Input data-testid="react-field"/><input className={UI.fieldClass} data-testid="native-field"/>
+    <UI.Input data-testid="react-invalid" aria-invalid="true"/><input className={UI.fieldClass} data-testid="native-invalid" aria-invalid="true"/>
+    <UI.Input data-testid="react-disabled" disabled/><input className={UI.fieldClass} data-testid="native-disabled" disabled/>
+    <UI.Input data-testid="react-custom" className="px-4 text-sm bg-positive"/><input className={UI.cn(UI.fieldClass, 'px-4 text-sm bg-positive')} data-testid="native-custom"/>
     <form id="form"><label>Text<UI.Input name="text" required defaultValue="hello" /></label><label>Note<UI.Textarea name="note" defaultValue="memo" /></label>
       <label>Select<UI.Select name="selection" defaultValue="two"><option value="one">One</option><option value="two">Two</option></UI.Select></label>
       <label>Check<UI.Checkbox name="check" value="yes" defaultChecked /></label><label>Switch<UI.Switch name="switch" value="on" defaultChecked /></label>
@@ -104,14 +109,45 @@ createRoot(document.getElementById('root')).render(<App/>);
   }
   assert.deepEqual(await page.evaluate(() => window.cspViolations), []);
   await page.goto('http://fixture.test/extra');
-  for (const [variant, token] of Object.entries({ primary: 'bg-accent', secondary: 'bg-accent-soft', outline: 'border', ghost: 'bg-transparent', destructive: 'bg-danger', link: 'underline' })) {
+  for (const [variant, token] of Object.entries({ primary: 'primary', secondary: 'ui-secondary', ghost: 'ghost', destructive: 'danger-solid', link: 'ui-link' })) {
     assert.ok((await page.getByTestId(`variant-${variant}`).getAttribute('class')).split(' ').includes(token), variant);
   }
+  const fieldStyle = locator => locator.evaluate(el => { const s = getComputedStyle(el); return { background: s.backgroundColor, color: s.color, border: s.borderColor, radius: s.borderRadius, padding: s.padding, font: s.fontSize, minHeight: s.minHeight, cursor: s.cursor }; });
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({colorScheme: scheme});
+    const styles = {};
+    for (const state of ['field', 'invalid', 'disabled', 'custom']) {
+      const react = await fieldStyle(page.getByTestId('react-' + state));
+      const native = await fieldStyle(page.getByTestId('native-' + state));
+      assert.deepEqual(react, native, `${scheme} ${state}`);
+      styles[state] = react;
+    }
+    assert.equal(styles.field.font, '14px');
+    assert.notEqual(styles.invalid.border, styles.field.border);
+    assert.notEqual(styles.disabled.background, styles.field.background);
+    assert.equal(styles.disabled.cursor, 'not-allowed');
+    assert.equal(styles.custom.padding, '9px 16px');
+    assert.equal(styles.custom.font, '14px');
+    assert.notEqual(styles.custom.background, styles.field.background);
+    console.log(JSON.stringify({scheme, fields: styles}));
+  }
+  await page.emulateMedia({colorScheme: 'light'});
+  const presentation = locator => locator.evaluate(el => { const s = getComputedStyle(el); return [s.backgroundColor, s.color, s.borderColor, s.height]; });
+  assert.deepEqual(await presentation(page.getByTestId('variant-primary')), await presentation(page.getByTestId('native-primary')));
+  assert.notEqual((await presentation(page.getByTestId('variant-primary')))[0], (await presentation(page.getByTestId('variant-ghost')))[0]);
+  assert.notEqual((await presentation(page.getByTestId('variant-destructive')))[0], (await presentation(page.getByTestId('variant-primary')))[0]);
+  const primaryBeforeHover = await presentation(page.getByTestId('variant-primary'));
+  await page.getByTestId('variant-primary').hover();
+  assert.notEqual((await presentation(page.getByTestId('variant-primary')))[0], primaryBeforeHover[0]);
+  assert.notEqual((await presentation(page.getByTestId('native-pressed')))[0], (await presentation(page.getByTestId('variant-outline')))[0]);
+  assert.ok(Number(await page.getByRole('button', { name: 'Disabled button' }).evaluate(el => getComputedStyle(el).opacity)) < 1);
   for (const [size, height] of Object.entries({ sm: 32, md: 36, lg: 40, icon: 36 })) {
     assert.equal(await page.getByTestId(`size-${size}`).evaluate(el => el.getBoundingClientRect().height), height, size);
   }
   const icons = page.getByRole('button', { name: 'Before Icons After' });
   assert.ok((await icons.getAttribute('class')).includes('custom-class'));
+  assert.equal(await icons.evaluate(el => getComputedStyle(el).backgroundColor), await page.evaluate(() => { const el = document.createElement('div'); el.style.background = 'var(--positive)'; document.body.append(el); const color = getComputedStyle(el).backgroundColor; el.remove(); return color; }));
+  assert.equal(await icons.evaluate(el => el.getBoundingClientRect().height), 40);
   await page.getByText('Active slot').click();
   assert.equal(await page.evaluate(() => location.hash), '#active');
   assert.equal(await page.getByTestId('clicks').textContent(), '1');

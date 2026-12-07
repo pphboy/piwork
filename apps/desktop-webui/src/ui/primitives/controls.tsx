@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn } from '../cn.js';
 
 // Shared with the native reconciler, which retains ownership of active inputs.
-export const fieldClass = 'rounded-control border border-border bg-surface px-3 py-2 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50';
+export const fieldClass = 'ui-field focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 export const Input = React.forwardRef<HTMLInputElement, React.ComponentPropsWithoutRef<'input'>>(function Input({ className, ...props }, ref) { return <input ref={ref} className={cn(fieldClass, className)} {...props} />; });
 export const Textarea = React.forwardRef<HTMLTextAreaElement, React.ComponentPropsWithoutRef<'textarea'>>(function Textarea({ className, ...props }, ref) { return <textarea ref={ref} className={cn(fieldClass, className)} {...props} />; });
 export const Select = React.forwardRef<HTMLSelectElement, React.ComponentPropsWithoutRef<'select'>>(function Select({ className, ...props }, ref) { return <select ref={ref} className={cn(fieldClass, className)} {...props} />; });

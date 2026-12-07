@@ -97,14 +97,19 @@ try {
   await page.goto(origin+'/');
   await page.locator('#quick-setup').waitFor();
   assert.equal((await page.request.get(origin+'/desktop/browser/ui/index.js')).status(), 200);
-  assert.equal(await page.locator('#model-key').evaluate(input => input.classList.contains('rounded-control')), true);
-  assert.equal(await page.locator('#model-form [data-continue]').evaluate(button => button.classList.contains('inline-flex')), true);
+  assert.equal(await page.locator('#model-key').evaluate(input => getComputedStyle(input).borderRadius), '6px');
+  assert.equal(await page.locator('#model-form [data-continue]').evaluate(button => getComputedStyle(button).display), 'flex');
   for (const width of [1440, 360]) {
     await page.setViewportSize({width,height:780});
     await page.emulateMedia({colorScheme:'light'});
     const light = await page.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
     await page.emulateMedia({colorScheme:'dark'});
     const dark = await page.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    const field = await page.locator('#model-key').evaluate(input => { const s = getComputedStyle(input); return { border: s.borderRadius, padding: s.padding, minHeight: s.minHeight, font: s.fontSize }; });
+    console.log(JSON.stringify({setupFieldWidth:width, light, dark, ...field}));
+    assert.equal(field.padding, '9px 11px');
+    assert.equal(field.minHeight, '41px');
+    assert.equal(field.font, '14px');
     assert.notEqual(dark, light, 'Core setup input follows system appearance');
   }
   await page.emulateMedia({colorScheme:'light'});
@@ -405,6 +410,25 @@ try {
   const libraryNav = settingsNav.getByRole('link', { name: 'Library', exact: true });
   const waitForModel = label => settings.locator('[data-setting-default-model]').filter({hasText: label}).waitFor();
   await modelLibrary.click();
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({width, height:780});
+    const fields = {};
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme:scheme});
+      fields[scheme] = await settings.locator('#model-name').evaluate(el => {
+        const s = getComputedStyle(el);
+        return {background:s.backgroundColor, color:s.color, border:s.borderRadius, padding:s.padding, minHeight:s.minHeight, font:s.fontSize};
+      });
+      assert.equal(fields[scheme].font, '14px');
+      assert.equal(fields[scheme].padding, '9px 11px');
+      assert.equal(fields[scheme].minHeight, '41px');
+      assert.equal(fields[scheme].border, '6px');
+    }
+    assert.notEqual(fields.light.background, fields.dark.background);
+    console.log(JSON.stringify({settingsModelFieldWidth:width, fields}));
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await page.setViewportSize({width:1200,height:780});
   await settings.locator('#model-name').fill('Settings mock model');
   await settings.locator('#model-id').fill('settings-mock-v2');
   await settings.locator('#model-base-url').fill('https://settings-fixture.invalid/v1');

@@ -23,6 +23,7 @@ test('CLI build prepares fresh Desktop once and builds only the requested client
   for (const name of ['boot-watchdog.js', 'prepare-boot.mjs', 'read-deadline.js', 'startup-shell.js', 'notices.js', 'feedback-primitives.js']) writeFileSync(join(base,'apps/ui-shared',name),`synthetic ${name}`);
   writeFileSync(join(base,'apps/ui-shared/tokens.css'),'synthetic shared tokens');
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'synthetic shared controls');
+  writeFileSync(join(base,'apps/ui-shared/form-controls.css'),'synthetic shared form controls');
   writeFileSync(join(base,'package.json'),'{"version":"0.1.0"}');
   writeFileSync(join(base,'apps/ui-shared/assets/piwork-logo.png'),'fixture logo');
   writeFileSync(join(base,'apps/desktop-webui/dist/stale.js'),'old UI');

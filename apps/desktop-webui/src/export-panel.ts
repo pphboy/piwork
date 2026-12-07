@@ -3,7 +3,7 @@ import type { Snapshot } from './models.js';
 import { exportSnapshotAvailable } from './export-admission.js';
 import { t, stateText } from './locale.js';
 import { pendingDots } from './pending.js';
-import { buttonVariants, cn, fieldClass } from './ui/index.js';
+import { fieldClass } from './ui/index.js';
 
 /** Only export-owned facts cross this presentation boundary. No adapter or app view. */
 export interface ExportPanelInput {
@@ -50,8 +50,7 @@ const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => 
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]!));
 function button(label: string, action: string, id = '', role = '', disabled = false, workId = '') {
-  const variant = role === 'primary' ? 'primary' : role === 'text-button' ? 'link' : 'ghost';
-  return `<button class="${cn(buttonVariants({ variant, size: 'sm' }), 'button', role)}" data-action="${action}"${id ? ` data-id="${esc(id)}"` : ''}${workId ? ` data-work-id="${esc(workId)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+  return `<button class="button ${role}" data-action="${action}"${id ? ` data-id="${esc(id)}"` : ''}${workId ? ` data-work-id="${esc(workId)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
 }
 
 export function exportPanelModel(input: ExportPanelInput, now = Date.now()): ExportPanelModel {
@@ -126,7 +125,7 @@ export function renderExportRecoveryPanel(input: ExportPanelInput): ExportPanelM
   const model = exportPanelModel(input);
   const { flow, snapshot } = model;
   const row = (label: string, value: string) => `<dt>${esc(label)}</dt><dd>${value}</dd>`;
-  const copyableID = (id: string) => `<code>${esc(id)}</code> <button class="${cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'button', 'small')}" data-action="copy" data-copy="${esc(id)}">${esc(t('common.copy'))}</button>`;
+  const copyableID = (id: string) => `<code>${esc(id)}</code> <button class="button small" data-action="copy" data-copy="${esc(id)}">${esc(t('common.copy'))}</button>`;
   const operation = (id?: string) => id ? button(id, 'operation', id, 'text-button') : '';
   const facts = (flow?.stopOperationId ? row(t('export.stopLabel'), operation(flow.stopOperationId)) : '') +
     (flow?.exportOperationId || snapshot?.operationId ? row(t('export.exportLabel'), operation(flow?.exportOperationId || snapshot?.operationId)) : '') +

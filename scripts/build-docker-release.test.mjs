@@ -17,6 +17,7 @@ function fixture(t) {
   for (const name of ['boot-watchdog.js', 'prepare-boot.mjs', 'read-deadline.js', 'startup-shell.js']) writeFileSync(join(base,'apps/ui-shared',name),`synthetic ${name}`);
   writeFileSync(join(base,'apps/ui-shared/tokens.css'),'synthetic shared tokens');
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'synthetic shared controls');
+  writeFileSync(join(base,'apps/ui-shared/form-controls.css'),'synthetic shared form controls');
   writeFileSync(join(base,'apps/ui-shared/feedback-primitives.js'),'synthetic feedback');
   writeFileSync(join(base,'apps/ui-shared/notices.js'),'synthetic notices');
   writeFileSync(join(base,'tsconfig.base.json'),'{}');

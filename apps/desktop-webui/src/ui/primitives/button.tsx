@@ -3,14 +3,14 @@ import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../cn.js';
 
-export const buttonVariants = cva('inline-flex items-center justify-center gap-2 rounded-control font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 disabled:cursor-not-allowed', {
+export const buttonVariants = cva('button ui-button focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 disabled:cursor-not-allowed', {
   variants: {
     variant: {
-      primary: 'bg-accent text-surface', secondary: 'bg-accent-soft text-ink',
-      outline: 'border border-border bg-surface text-ink', ghost: 'bg-transparent text-ink',
-      destructive: 'bg-danger text-surface', link: 'bg-transparent text-accent underline',
+      primary: 'primary', secondary: 'ui-secondary',
+      outline: '', ghost: 'ghost',
+      destructive: 'danger-solid', link: 'ui-link',
     },
-    size: { sm: 'h-8 px-3 text-xs', md: 'h-9 px-4 text-sm', lg: 'h-10 px-5 text-sm', icon: 'size-9 p-0' },
+    size: { sm: 'ui-size-sm', md: 'ui-size-md', lg: 'ui-size-lg', icon: 'ui-size-icon' },
   }, defaultVariants: { variant: 'primary', size: 'md' },
 });
 
