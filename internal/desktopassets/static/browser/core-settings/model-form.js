@@ -1,3 +1,4 @@
+import { fieldClass } from '../ui/index.js';
 import { esc, Field, Input, OwnedFeedback, date } from './components.js';
 import { pendingDots } from './pending.js';
 import { t, LocalizedMessage } from './locale.js';
@@ -19,7 +20,7 @@ export function readModelDraft(form) {
 }
 export function modelFields(d, editing = false, advanced) {
     const connection = `${Field('model-id', t('modelForm.modelId'), Input('model-id', d.model, 'required maxlength="512" data-model-max-length="256"'))}
- ${Field('model-api', t('modelForm.apiType'), `<select id="model-api" name="model-api"><option value="openai-responses" ${d.api === 'openai-responses' ? 'selected' : ''}>OpenAI Responses</option><option value="anthropic-messages" ${d.api === 'anthropic-messages' ? 'selected' : ''}>Anthropic Messages</option></select>`)}
+ ${Field('model-api', t('modelForm.apiType'), `<select class="${fieldClass}" id="model-api" name="model-api"><option value="openai-responses" ${d.api === 'openai-responses' ? 'selected' : ''}>OpenAI Responses</option><option value="anthropic-messages" ${d.api === 'anthropic-messages' ? 'selected' : ''}>Anthropic Messages</option></select>`)}
  ${Field('model-base-url', t('modelForm.baseUrl'), Input('model-base-url', d.baseUrl, `required type="url" placeholder="${modelPlaceholder(d.api)}"`), modelProtocolHelp(d.api))}`;
     const key = Field('model-key', t('modelForm.apiKey'), Input('model-key', '', `type="password" autocomplete="new-password" ${editing ? '' : 'required'}`), editing ? t('modelForm.keyEditHelp') : t('modelForm.keyCreateHelp'));
     const name = Field('model-name', t('modelForm.displayName'), Input('model-name', d.name, 'maxlength="512" data-model-max-length="256"'), t('modelForm.nameHelp'));

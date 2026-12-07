@@ -3986,3 +3986,20 @@ dialog::backdrop {
   }
   .file-heading h2 { max-width: calc(100% - 63px); }
 }
+
+/* Kept inside the generated Core Settings scope, including standalone setup. */
+@media (prefers-color-scheme: dark) {
+  .context-tag, input, select, textarea, input[type="file"]::file-selector-button {
+    background: var(--surface);
+  }
+  .section-footer, th, .table-details, input[type="file"] {
+    background: var(--surface-subtle);
+  }
+  td { border-color: var(--border); }
+  .status-label { color: var(--muted); background: var(--surface-subtle); border-color: var(--border); }
+  .status-label.success, .system-icon { color: var(--positive); background: var(--positive-soft); border-color: var(--positive); }
+  .status-label.warning, .system-icon.warning { color: var(--warning); background: var(--warning-soft); border-color: var(--warning); }
+  .status-label.error { color: var(--danger); background: var(--danger-soft); border-color: var(--danger); }
+  .status-label.info { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+  .status-label.plain { background: transparent; border: 0; }
+}

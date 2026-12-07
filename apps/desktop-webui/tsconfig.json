@@ -7,12 +7,14 @@
       "DOM.Iterable"
     ],
     "types": [],
+    "jsx": "react-jsx",
     "rootDir": "src",
     "outDir": "dist/browser",
     "tsBuildInfoFile": "dist/.desktop-browser.tsbuildinfo",
     "noUncheckedIndexedAccess": false
   },
   "include": [
-    "src/**/*.ts"
+    "src/**/*.ts",
+    "src/**/*.tsx"
   ]
 }

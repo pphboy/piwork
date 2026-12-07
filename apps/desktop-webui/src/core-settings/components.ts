@@ -1,3 +1,4 @@
+import { buttonVariants, cn, fieldClass } from '../ui/index.js';
 import { sharedIcon } from './feedback-primitives.js';
 import {t, currentLocale} from './locale.js';
 
@@ -54,7 +55,7 @@ export const Button = (
   kind = "secondary",
   attrs = "",
 ) =>
-  `<button type="button" class="btn ${kind}" data-action="${action}" ${attrs}>${text}</button>`;
+  `<button type="button" class="${cn(buttonVariants({ variant: kind.includes('danger') ? 'destructive' : kind.includes('primary') ? 'primary' : 'secondary', size: kind.includes('small') ? 'sm' : 'md' }), 'btn', kind)}" data-action="${action}" ${attrs}>${text}</button>`;
 export const NavLink = (text: string, path: string, cls = "text-link") =>
   `<a class="${cls}" href="${esc(path)}" data-nav>${text}</a>`;
 export const StatusLabel = (text: string, tone = "neutral") =>
@@ -88,7 +89,7 @@ export const Field = (
 ) =>
   `<div class="field"><label for="${id}">${label}</label><div class="field-body">${control}${help ? `<p class="help" id="${id}-help">${help}</p>` : ""}<p class="field-error" id="${id}-error" ${error ? "" : "hidden"}>${esc(error)}</p></div></div>`;
 export const Input = (id: string, value = "", attrs = "") =>
-  `<input id="${id}" name="${id}" value="${esc(value)}" ${attrs}>`;
+  `<input class="${fieldClass}" id="${id}" name="${id}" value="${esc(value)}" ${attrs}>`;
 export const DataTable = (head: string[], rows: string[], empty: string) =>
   `<div class="table-scroll"><table><thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.join("") : `<tr><td colspan="${head.length}" class="empty-cell">${esc(empty)}</td></tr>`}</tbody></table></div>`;
 export const date = (value: string) =>

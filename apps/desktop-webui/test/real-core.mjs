@@ -544,7 +544,7 @@ try {
   await page.getByRole('button', { name: /^folder/ }).waitFor();
   await page.screenshot({ path: join(screenshotDir, '03-files.png'), fullPage: true });
   await page.locator('.work-header').getByRole('button', { name: 'Work options', exact: true }).click();
-  await page.locator('#modal').getByRole('menuitem', { name: 'Settings', exact: true }).click();
+  await page.locator('[role="menu"][data-menu-scope="work-header"]').getByRole('menuitem', { name: 'Settings', exact: true }).click();
   await page.locator('.configuration-compact').getByText('Applied', { exact: true }).waitFor();
   await page.locator('[data-action="open-add-skill"]').first().click();
   await page.locator(`#modal input[data-add-skill="${editorSkill}"]`).check();

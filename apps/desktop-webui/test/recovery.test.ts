@@ -673,7 +673,7 @@ test('Files native file-manager drag reaches the ordinary browser upload path', 
 });
 async function openWorkSettings(page: Page) {
   await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
-  await page.locator('#modal [data-action="settings"]').click();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
 }
 
 for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) {

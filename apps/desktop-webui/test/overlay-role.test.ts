@@ -1,3 +1,4 @@
+const { cn, buttonVariants, fieldClass, checkboxClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 const { sessionLabel } = await import(new URL('../browser/session-label.js', import.meta.url).href);
 const { ReadFeedbackBindings } = await import(new URL('../browser/read-feedback.js', import.meta.url).href);
 const { sharedIcon } = await import(new URL('../browser/feedback-primitives.js', import.meta.url).href);
@@ -62,7 +63,7 @@ test('narrow chat preserves the same Service header and its original iframe ance
 const {uploadReview}=await import(new URL('../browser/file-results.js',import.meta.url).href);
 function rendererFixture(){
  const work:any={id:'a',name:'A',services:[],sessions:[],resourceChecked:{services:'now',agent:'now'},resourceErrors:{}};
- const c:any={...localeSandbox,sessionLabel,sessionReplacement:undefined,sessionChoice:0,location:{hash:'#/work/a'},resourceReadOwnedActions:new ReadFeedbackBindings(),sharedIcon,signInActionFeedbackVisible,serviceToolbarModel,pendingDots,actions:{records:new Map()},overlayRole,uploadReview,innerWidth:500,view:{modal:'',data:{},path:'/',session:'',drafts:{},layout:'workspace',tab:'Services'},adapter:{getWork:()=>work,historyNotice:()=>'',directories:new Map(),models:new Map(),cancelAndSendCapabilities:new Map(),activeRuns:new Map(),imageCapabilities:new Map([['a',{}]]),activateChat:()=>{},modelReady:()=>true,project:()=>({usable:true}),sessionManagement:{operation:()=>undefined,capabilities:new Map()},sessionCreations:new Map(),chatSubmissions:new Map()},route:()=>['work','a'],current:()=>work,isRequestInspector:()=>false,fileModalResults:()=>'',fileAttempt:undefined,decodePaths:JSON.parse,modalTransfers:[],workspaceChatToggle:()=>'<button>Show chat</button>',focusControls:()=>'',activeService:()=>undefined,sessionDisplayName:()=>'',draftKey:()=>'',imageDrafts:{get:()=>[],move:()=>{}},imageDraftErrors:new Map(),textDraftRevisions:new Map(),webCommands:[],agentLayoutControls:()=>'',submissionMarkup:()=>'',imageDraftMarkup:()=>'',modelComposer:()=>'',commandPalette:()=>'',modelFeedback:()=>'',messageFormRenderer:()=>undefined,messageMarkup:()=>'<p>Preserved history</p>',unmatchedExecutions:()=>''};
+ const c:any={...localeSandbox,cn,buttonVariants,fieldClass,checkboxClass,sessionLabel,sessionReplacement:undefined,sessionChoice:0,location:{hash:'#/work/a'},resourceReadOwnedActions:new ReadFeedbackBindings(),sharedIcon,signInActionFeedbackVisible,serviceToolbarModel,pendingDots,actions:{records:new Map()},overlayRole,uploadReview,innerWidth:500,view:{modal:'',data:{},path:'/',session:'',drafts:{},layout:'workspace',tab:'Services'},adapter:{getWork:()=>work,historyNotice:()=>'',directories:new Map(),models:new Map(),cancelAndSendCapabilities:new Map(),activeRuns:new Map(),imageCapabilities:new Map([['a',{}]]),activateChat:()=>{},modelReady:()=>true,project:()=>({usable:true}),sessionManagement:{operation:()=>undefined,capabilities:new Map()},sessionCreations:new Map(),chatSubmissions:new Map()},route:()=>['work','a'],current:()=>work,isRequestInspector:()=>false,fileModalResults:()=>'',fileAttempt:undefined,decodePaths:JSON.parse,modalTransfers:[],workspaceChatToggle:()=>'<button>Show chat</button>',focusControls:()=>'',activeService:()=>undefined,sessionDisplayName:()=>'',draftKey:()=>'',imageDrafts:{get:()=>[],move:()=>{}},imageDraftErrors:new Map(),textDraftRevisions:new Map(),webCommands:[],agentLayoutControls:()=>'',submissionMarkup:()=>'',imageDraftMarkup:()=>'',modelComposer:()=>'',commandPalette:()=>'',modelFeedback:()=>'',messageFormRenderer:()=>undefined,messageMarkup:()=>'<p>Preserved history</p>',unmatchedExecutions:()=>''};
  c.adapter.commands = new Map();
  vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);
@@ -92,7 +93,7 @@ test('failed first conversation reads do not show starter welcome while model-on
  work.sessions=[{id:'s',messages:[{}],checkedAt:'2026-10-14T00:00:00Z',loading:true}];html=c.agent(work,false);assert.match(html,/Preserved history/);assert.doesNotMatch(html,/Loading conversation/);
 });
 test('navigation uses real Work URLs and modified clicks preserve native browser behavior',()=>{
- const c:any={...localeSandbox,sharedIcon};
+ const c:any={...localeSandbox,cn,buttonVariants,fieldClass,checkboxClass,sharedIcon};
  vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);
  const html=vm.runInContext("workLink('Open Work','a/b?c','primary')",c);

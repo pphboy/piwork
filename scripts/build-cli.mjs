@@ -24,7 +24,7 @@ export function desktopInputHash(base = root) {
     if (entry.isDirectory()) visit(child); else if (entry.isFile()) files.push(child); else throw new Error(`unsupported build input: ${child}`);
   } };
   for (const name of ['apps/desktop-webui/src', 'apps/desktop-webui/public', 'apps/desktop-webui/scripts']) visit(name);
-  files.push('apps/desktop-webui/tsconfig.json', 'apps/desktop-webui/package.json', 'scripts/sync-desktop-assets.mjs', 'package-lock.json', 'apps/ui-shared/assets/piwork-logo.png', 'apps/ui-shared/browser-crypto.js', 'apps/ui-shared/i18n.js', 'apps/ui-shared/boot.js', 'apps/ui-shared/boot-watchdog.js', 'apps/ui-shared/prepare-boot.mjs', 'apps/ui-shared/startup-shell.js', 'apps/ui-shared/read-deadline.js', 'apps/ui-shared/tokens.css', 'apps/ui-shared/controls.css');
+  files.push('apps/desktop-webui/tsconfig.json', 'apps/desktop-webui/eslint.config.mjs', 'apps/desktop-webui/package.json', 'tsconfig.base.json', 'package.json', 'scripts/sync-desktop-assets.mjs', 'package-lock.json', 'apps/ui-shared/assets/piwork-logo.png', 'apps/ui-shared/browser-crypto.js', 'apps/ui-shared/i18n.js', 'apps/ui-shared/boot.js', 'apps/ui-shared/boot-watchdog.js', 'apps/ui-shared/prepare-boot.mjs', 'apps/ui-shared/startup-shell.js', 'apps/ui-shared/read-deadline.js', 'apps/ui-shared/notices.js', 'apps/ui-shared/feedback-primitives.js', 'apps/ui-shared/tokens.css', 'apps/ui-shared/controls.css');
   const hash = createHash('sha256');
   for (const name of files.sort()) { const data = readFileSync(join(base,name)); hash.update(`${name}\0${data.length}\0`); hash.update(data); }
   return hash.digest('hex');
@@ -60,9 +60,7 @@ export function buildCLI(args, { base = root, run = (command, argv, options) => 
   const uiHash = desktopInputHash(base);
   const releaseInfoHash=releaseInfoInputHash(base);
   rmSync(join(base, 'apps/desktop-webui/dist'), { recursive: true, force: true });
-  invoke(process.execPath, [join(base, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json'], join(base, 'apps/desktop-webui'));
-  invoke(process.execPath, ['scripts/copy-static.mjs'], join(base, 'apps/desktop-webui'));
-  invoke(process.execPath, ['scripts/sync-desktop-assets.mjs']);
+  invoke('npm', ['run', 'build', '-w', '@piwork/desktop-webui']);
   const version = JSON.parse(readFileSync(join(base, 'package.json'), 'utf8')).version;
   if (typeof version !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(version)) throw new Error('invalid client release version');
   const modified = Boolean(invoke('git', ['status', '--porcelain', '--untracked-files=normal']));

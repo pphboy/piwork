@@ -1,11 +1,13 @@
 import { exportSnapshotAvailable } from './export-admission.js';
 import { t, stateText } from './locale.js';
 import { pendingDots } from './pending.js';
+import { buttonVariants, cn, fieldClass } from './ui/index.js';
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));
 function button(label, action, id = '', role = '', disabled = false, workId = '') {
-    return `<button class="button ${role}" data-action="${action}"${id ? ` data-id="${esc(id)}"` : ''}${workId ? ` data-work-id="${esc(workId)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+    const variant = role === 'primary' ? 'primary' : role === 'text-button' ? 'link' : 'ghost';
+    return `<button class="${cn(buttonVariants({ variant, size: 'sm' }), 'button', role)}" data-action="${action}"${id ? ` data-id="${esc(id)}"` : ''}${workId ? ` data-work-id="${esc(workId)}"` : ''}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
 }
 export function exportPanelModel(input, now = Date.now()) {
     const workId = input.flow?.workId || input.work?.id || input.snapshot?.workId || '';
@@ -79,7 +81,7 @@ export function renderExportRecoveryPanel(input) {
     const model = exportPanelModel(input);
     const { flow, snapshot } = model;
     const row = (label, value) => `<dt>${esc(label)}</dt><dd>${value}</dd>`;
-    const copyableID = (id) => `<code>${esc(id)}</code> <button class="button small" data-action="copy" data-copy="${esc(id)}">${esc(t('common.copy'))}</button>`;
+    const copyableID = (id) => `<code>${esc(id)}</code> <button class="${cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'button', 'small')}" data-action="copy" data-copy="${esc(id)}">${esc(t('common.copy'))}</button>`;
     const operation = (id) => id ? button(id, 'operation', id, 'text-button') : '';
     const facts = (flow?.stopOperationId ? row(t('export.stopLabel'), operation(flow.stopOperationId)) : '') +
         (flow?.exportOperationId || snapshot?.operationId ? row(t('export.exportLabel'), operation(flow?.exportOperationId || snapshot?.operationId)) : '') +
@@ -87,7 +89,7 @@ export function renderExportRecoveryPanel(input) {
     const transferIdentity = model.transfer?.transferId || flow?.transferId;
     const transferFact = transferIdentity ? row(t('progress.transfer'), copyableID(transferIdentity)) : '';
     const known = (input.snapshots || []).filter(value => value.workId === model.workId && value.id !== snapshot?.id);
-    const lookup = model.workId ? `<label class="field">${esc(t('ops.findSnapshot'))}<div class="input-action"><input id="snapshot-query" value="${esc(input.snapshotQuery)}" placeholder="snapshot-…">${button(t('ops.findSnapshotButton'), 'lookup-snapshot', '', '', false, model.workId)}</div></label>` : '';
+    const lookup = model.workId ? `<label class="field">${esc(t('ops.findSnapshot'))}<div class="input-action"><input id="snapshot-query" class="${fieldClass}" value="${esc(input.snapshotQuery)}" placeholder="snapshot-…">${button(t('ops.findSnapshotButton'), 'lookup-snapshot', '', '', false, model.workId)}</div></label>` : '';
     const body = [
         `<p class="export-work-name">${esc(model.workName)}</p>`,
         `<p>${esc(t('recovery.previousExportBody'))}</p>`,

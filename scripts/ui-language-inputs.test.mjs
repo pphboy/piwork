@@ -32,7 +32,10 @@ function fixture() {
   }
   const files = {
     'package-lock.json': '{"lockfileVersion":3}\n',
+    'package.json': '{}\n',
+    'tsconfig.base.json': '{}\n',
     'apps/desktop-webui/tsconfig.json': '{}\n',
+    'apps/desktop-webui/eslint.config.mjs': 'export default [];\n',
     'apps/desktop-webui/package.json': '{}\n',
     'apps/desktop-webui/src/i18n/catalog.js': DESKTOP_CATALOG,
     'apps/desktop-webui/public/index.html': '<!doctype html>\n',
@@ -52,6 +55,8 @@ function fixture() {
     'apps/ui-shared/prepare-boot.mjs': 'fixture boot builder\n',
     'apps/ui-shared/startup-shell.js': 'fixture startup presentation\n',
     'apps/ui-shared/read-deadline.js': 'fixture read deadline\n',
+    'apps/ui-shared/notices.js': 'fixture notices\n',
+    'apps/ui-shared/feedback-primitives.js': 'fixture feedback\n',
     'apps/ui-shared/tokens.css': 'fixture tokens\n',
     'apps/ui-shared/controls.css': 'fixture controls\n',
   };
@@ -75,6 +80,16 @@ test('输入 hash 是稳定的 sha256', () => {
     assert.match(desktop, /^[a-f0-9]{64}$/);
     assert.match(consoleHash, /^[a-f0-9]{64}$/);
     assert.equal(desktopInputHash(base), desktop);
+    assert.equal(consoleInputHash(base), consoleHash);
+  });
+});
+
+test('Desktop ESLint 配置变化只影响 Desktop 构建身份', () => {
+  withFixture((base) => {
+    const desktop = desktopInputHash(base);
+    const consoleHash = consoleInputHash(base);
+    write(base, 'apps/desktop-webui/eslint.config.mjs', 'export default [1];\n');
+    assert.notEqual(desktopInputHash(base), desktop);
     assert.equal(consoleInputHash(base), consoleHash);
   });
 });

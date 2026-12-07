@@ -1,3 +1,4 @@
+const { cn, buttonVariants, fieldClass, checkboxClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 const { ExportFeedbackRegistry } = await import(new URL('../browser/export-feedback.js', import.meta.url).href);
 const { sharedIcon } = await import(new URL('../browser/feedback-primitives.js', import.meta.url).href);
 const { menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToolbarModel } = await import(new URL('../browser/work-chrome.js', import.meta.url).href);
@@ -26,7 +27,7 @@ function fixture() {
   const work: any = { id: 'work-a', name: 'A', desired: 'stopped', files: [], color: 'blue', icon: 'grid', resourceErrors: {} };
   const c: any = {
   ...localeSandbox,
-    pendingDots, sharedIcon, menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToolbarModel, confirmedDirectorySelection,
+    cn, buttonVariants, fieldClass, checkboxClass, pendingDots, sharedIcon, menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToolbarModel, confirmedDirectorySelection,
     acceptedFlows: [], exportFeedback: new ExportFeedbackRegistry(),
     view: { layout:'workspace', modal: '', data: { scope: 'work-header', epoch: '1' }, path: '/', selected: [], file: '', modalError: '' },
     adapter: { identityEpoch: 1, connectionCheck: { checking: false, error: '' }, state: { sessionState: 'ready', core: { account: 'admin', role: 'admin', address: 'https://core.test' }, snapshots: [], operations: [] },

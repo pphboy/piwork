@@ -10,13 +10,17 @@ function fixture(t) {
   const base = mkdtempSync(join(tmpdir(), 'piwork-docker-release-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   for (const name of ['cmd', 'internal/releaseinfo', 'internal/corestore', 'proto', 'packages', 'apps/desktop-webui/src', 'apps/desktop-webui/public', 'apps/desktop-webui/scripts', 'scripts', 'config', 'deploy/docker', 'examples/single-host', 'apps/ui-shared/assets']) mkdirSync(join(base, name), { recursive: true });
-  for (const name of ['apps/desktop-webui/tsconfig.json', 'apps/desktop-webui/package.json', 'scripts/sync-desktop-assets.mjs', 'package-lock.json']) writeFileSync(join(base, name), '{}');
+  for (const name of ['apps/desktop-webui/tsconfig.json','apps/desktop-webui/eslint.config.mjs', 'apps/desktop-webui/package.json', 'scripts/sync-desktop-assets.mjs', 'package-lock.json']) writeFileSync(join(base, name), '{}');
   writeFileSync(join(base,'apps/ui-shared/browser-crypto.js'),'synthetic browser crypto');
   writeFileSync(join(base,'apps/ui-shared/i18n.js'),'synthetic shared language runtime');
   writeFileSync(join(base,'apps/ui-shared/boot.js'),'synthetic boot module');
   for (const name of ['boot-watchdog.js', 'prepare-boot.mjs', 'read-deadline.js', 'startup-shell.js']) writeFileSync(join(base,'apps/ui-shared',name),`synthetic ${name}`);
   writeFileSync(join(base,'apps/ui-shared/tokens.css'),'synthetic shared tokens');
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'synthetic shared controls');
+  writeFileSync(join(base,'apps/ui-shared/feedback-primitives.js'),'synthetic feedback');
+  writeFileSync(join(base,'apps/ui-shared/notices.js'),'synthetic notices');
+  writeFileSync(join(base,'tsconfig.base.json'),'{}');
+  writeFileSync(join(base,'package.json'),'{}');
   writeFileSync(join(base, 'package.json'), '{"version":"0.0.1"}');
   writeFileSync(join(base,'internal/releaseinfo/notes.json'),JSON.stringify({version:1,releases:[]}));
   writeFileSync(join(base, 'apps/ui-shared/assets/piwork-logo.png'), 'synthetic-public-logo');

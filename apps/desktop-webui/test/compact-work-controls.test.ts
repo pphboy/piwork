@@ -1,3 +1,4 @@
+const { cn, buttonVariants, fieldClass, checkboxClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 const { sharedIcon } = await import(new URL('../browser/feedback-primitives.js', import.meta.url).href);
 const { confirmedDirectorySelection } = await import(new URL('../browser/file-results.js', import.meta.url).href);
 const { NoticeStore } = await import(new URL('../browser/notices.js', import.meta.url).href);
@@ -14,7 +15,7 @@ const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8');
 function extract(...names:string[]){return names.map(name=>{const value=source.match(new RegExp('^(?:async )?function '+name+'\\([\\s\\S]*?^}', 'm'));assert.ok(value,name);return value[0];}).join('\n');}
 function fixture(){
  const work:any={id:'work-a',name:'A',config:{pendingApply:false,skills:[],packages:[]},resourceChecked:{configuration:'now'},resourceErrors:{}};
- const c:any={...localeSandbox,pendingDots,sharedIcon,confirmedDirectorySelection,operationKind,operationAction:(op:any)=>op.kind,orphanTasksEntry:()=>'',orphanTasks:()=>'',workControl:()=>undefined,current:()=>work,structuredClone,location:{hash:'#/work/work-a'},Date,view:{file:'',path:'/',modal:'',data:{},settingsTab:'Skills',config:null,configDirty:false},actions:{records:new Map(),visible:()=>true},adapter:{operationRecords:{reading:false,error:'',receipt:{}},operationPaused:()=>false,connectionCheck:{checking:false,error:''},directories:new Map(),state:{operations:[]},project:()=>({usable:true})},skillsSettings:()=>'<p>Skills</p>'};
+ const c:any={...localeSandbox,cn,buttonVariants,fieldClass,checkboxClass,pendingDots,sharedIcon,confirmedDirectorySelection,operationKind,operationAction:(op:any)=>op.kind,orphanTasksEntry:()=>'',orphanTasks:()=>'',workControl:()=>undefined,current:()=>work,structuredClone,location:{hash:'#/work/work-a'},Date,view:{file:'',path:'/',modal:'',data:{},settingsTab:'Skills',config:null,configDirty:false},actions:{records:new Map(),visible:()=>true},adapter:{operationRecords:{reading:false,error:'',receipt:{}},operationPaused:()=>false,connectionCheck:{checking:false,error:''},directories:new Map(),state:{operations:[]},project:()=>({usable:true})},skillsSettings:()=>'<p>Skills</p>'};
  c.fileActionsContext="";
  vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);

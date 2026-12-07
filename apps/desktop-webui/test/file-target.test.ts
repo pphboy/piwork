@@ -1,3 +1,4 @@
+const { cn, buttonVariants, fieldClass, checkboxClass } = await import(new URL('../browser/ui/index.js', import.meta.url).href);
 const { localeSandbox } = await import(new URL('./locale-sandbox.js', import.meta.url).href);
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ function fixture() {
   const work: any = { id: 'work-a', name: 'A', services: [], files: [], resourceErrors: {} };
   const c: any = {
   ...localeSandbox,
-    sharedIcon, confirmedDirectorySelection, pendingDots, filesRestoreNotice: '', fileActionsContext: '', fileSourceReturn: undefined,
+    cn, buttonVariants, fieldClass, checkboxClass, sharedIcon, confirmedDirectorySelection, pendingDots, filesRestoreNotice: '', fileActionsContext: '', fileSourceReturn: undefined,
     view: { tab: 'Files', path: '/output', file: '', fileStatus: 'idle', fileError: '', selected: [],
       fileDraft: '', fileOriginal: '', fileBaseline: '', fileEditable: false, fileReread: null,
       fileWriteUncertain: false, fileUnprotected: false, modal: '', data: {} },

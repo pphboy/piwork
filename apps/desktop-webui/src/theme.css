@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "../../ui-shared/tokens.css";
+@import "../../ui-shared/controls.css";
+@import "../public/style.css";
+@source "./";
+
+/* Preflight resets the UA's auto margins, which center native modal dialogs.
+   Anchored overlays and drawers provide their own explicit margins. */
+dialog:modal {
+  margin: auto;
+}
+
+/* Radix modal focus and pointer guards remain active; use CSS scroll locking
+   for the CSP-safe overlay instead of its runtime-injected style element. */
+html:has([data-piwork-modal-overlay]) {
+  overflow: hidden;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-positive: var(--positive);
+  --color-warning: var(--warning);
+  --radius-control: var(--radius);
+  --font-sans: var(--font);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #141b25;
+    --surface: #1d2734;
+    --surface-subtle: #253140;
+    --ink: #e4ebf3;
+    --muted: #adbdce;
+    --border: #3a4a5c;
+    --control-border: #617388;
+    --accent: #75b4ff;
+    --accent-hover: #a1ccff;
+    --accent-soft: #253d5b;
+    --positive: #71d5b0;
+    --positive-soft: #203e38;
+    --warning: #f0c276;
+    --warning-soft: #423822;
+    --danger: #ff9ba4;
+    --danger-soft: #482b34;
+    --focus: 0 0 0 3px #75b4ff66;
+  }
+
+  /* Legacy page surfaces still own layout and interaction; only map their
+     light-only presentation here, without styling embedded Service content. */
+  .agent-side, .service-toolbar, .composer-wrap, .agent-panel .composer {
+    background: var(--surface);
+  }
+  .service-bottom, .message.user, .agent-panel .message.user,
+  .command-palette button[aria-selected=true] {
+    background: var(--surface-subtle);
+  }
+  .agent-panel .composer { border-color: var(--control-border); }
+  .agent-panel .composer:focus-within { border-color: var(--accent); }
+  .agent-panel .composer textarea { color: var(--ink); }
+  .agent-panel .composer textarea::placeholder,
+  .agent-panel .composer-expand, .composer-expand-hint,
+  .composer-options .response-settings-trigger,
+  .agent-panel .composer-options > .icon-button,
+  .agent-panel .composer-actions > .icon-button { color: var(--muted); }
+  .agent-panel .composer-expand:hover { background: var(--surface-subtle); color: var(--ink); }
+  .composer-expand-hint { border-color: var(--border); }
+  .agent-panel .send-button:disabled { background: var(--surface-subtle); color: var(--muted); }
+  .avatar { background: var(--surface-subtle); color: var(--muted); }
+  .core-recovery-banner { background: var(--accent-soft); color: var(--ink); border-color: var(--border); }
+  .operation-history-filters [aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
+}

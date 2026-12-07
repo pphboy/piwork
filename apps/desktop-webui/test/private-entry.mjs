@@ -44,6 +44,19 @@ try {
 
   await page.goto(origin+'/');
   await page.locator('#quick-setup').waitFor();
+  assert.equal((await page.request.get(origin+'/desktop/browser/ui/index.js')).status(), 200);
+  assert.equal(await page.locator('#model-key').evaluate(input => input.classList.contains('rounded-control')), true);
+  assert.equal(await page.locator('#model-form [data-continue]').evaluate(button => button.classList.contains('inline-flex')), true);
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({width,height:780});
+    await page.emulateMedia({colorScheme:'light'});
+    const light = await page.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    await page.emulateMedia({colorScheme:'dark'});
+    const dark = await page.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
+    assert.notEqual(dark, light, 'Core setup input follows system appearance');
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await page.setViewportSize({width:1200,height:780});
   assert.equal(new URL(page.url()).hash, '#/core/setup');
   const status=await page.request.get(origin+'/_desktop/api/core/availability');
   assert.deepEqual(await status.json(), {reachable:true});
@@ -62,10 +75,20 @@ try {
   const settingsNav = settings.getByRole('navigation', { name: 'Core settings' });
   assert.equal(await page.getByRole('link', {name: 'Core settings', exact: true}).count(), 0);
   await workMenu.click();
-  await page.locator('#modal [data-action="export-logs"]').waitFor();
+  await page.locator('[data-menu-scope="global-account"] [data-action="export-logs"]').waitFor();
   await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   await heading('Configure runtime');
   assert.equal(await settings.isVisible(), true);
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({width,height:780});
+    await page.emulateMedia({colorScheme:'light'});
+    const light = await settings.locator('.section').first().evaluate(element => getComputedStyle(element).backgroundColor);
+    await page.emulateMedia({colorScheme:'dark'});
+    const dark = await settings.locator('.section').first().evaluate(element => getComputedStyle(element).backgroundColor);
+    assert.notEqual(dark, light, 'scoped Core settings follows system appearance');
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await page.setViewportSize({width:1200,height:780});
   assert.equal(await page.locator('#modal').count(), 0);
   assert.equal(await settings.locator('.core-settings-nav').evaluate(nav => getComputedStyle(nav).flexDirection), 'column');
   assert.deepEqual(await settings.locator('.core-settings-nav a').allTextContents(), ['Runtime', 'Model library', 'Library', 'New Work defaults']);

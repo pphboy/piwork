@@ -180,7 +180,7 @@ const api = (page: Page, code: string): Promise<any> => page.evaluate(`(async ()
 const button = (page: Page, action: string) => page.locator(`[data-action="${action}"]`).last();
 async function openWorkSettings(page: Page) {
   await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
-  await page.locator('#modal [data-action="settings"]').click();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
 }
 /** The v5 prototype adds through a selectable catalog dialog, not a persistent list. */
 async function chooseAddSkill(page: Page, id: string) {
@@ -584,7 +584,7 @@ test('D14 configuration confirms before failed refresh and preserves newer edits
     if (r.path === 'works/work-1/configuration' && submitted) { await readback.promise; return { status: 503, json: { message: 'readback offline' } }; }
   });
   await button(page, 'work-menu').click();
-  await page.locator('#modal [data-action="settings"]').click();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await page.locator('#agents-editor').fill('submitted');
   await button(page, 'save-config').click();
@@ -731,10 +731,11 @@ test('D25 failed Skill add keeps every local draft and target', async t => {
   await expect(page.locator('#agents-editor')).toHaveValue('keep on failure');
 });
 
-for (const [width, height] of [[1440, 680], [360, 580]] as const) test(`Settings Add Skill stays centered over a scrolled page at ${width}px`, async t => {
+for (const [width, height] of [[1440, 680], [360, 580]] as const) for (const colorScheme of ['light', 'dark'] as const) test(`Settings Add Skill stays centered over a scrolled page at ${width}px in ${colorScheme}`, async t => {
   const { page } = await fixture(t, r => r.path === 'skills'
     ? { json: { skills: Array.from({ length: 24 }, (_, i) => ({ name: `candidate-${i}` })) } } : undefined);
   await page.setViewportSize({ width, height });
+  await page.emulateMedia({ colorScheme });
   await openWorkSettings(page);
   await page.addStyleTag({ content: '.settings-page { min-height: 140vh; padding-top: 140px; }' });
   const launcher = page.locator('[data-action="open-add-skill"]:visible').first();
@@ -747,6 +748,7 @@ for (const [width, height] of [[1440, 680], [360, 580]] as const) test(`Settings
   await expect(dialog).toBeVisible();
   const bounds = (await dialog.boundingBox())!;
   const footer = (await dialog.locator('.modal-footer').boundingBox())!;
+  assert(Math.abs(bounds.x + bounds.width / 2 - width / 2) <= 1);
   assert(Math.abs(bounds.y + bounds.height / 2 - height / 2) <= 1);
   assert(footer.y + footer.height <= height);
   assert(await dialog.locator('.modal-body').evaluate(el => el.scrollHeight > el.clientHeight));
@@ -1275,7 +1277,7 @@ for (const entry of ['connection', 'readiness', 'retry-works', 'open-work', 'set
   } else if (entry==='settings' || entry==='catalog' || entry==='refresh-config') {
     await button(page,'work-menu').click();
     if(entry==='settings') trigger='settings';
-    else {await page.locator('#modal [data-action="settings"]').click(); trigger=entry==='catalog'?'check-catalog':'refresh-config';}
+    else {await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click(); trigger=entry==='catalog'?'check-catalog':'refresh-config';}
   } else if (entry==='services' || entry==='files') trigger=entry==='services'?'tab-Services':'tab-Files';
   else if (entry==='sessions') trigger='sessions';
   else if (entry==='new-session') {await button(page,'sessions').click();
@@ -4533,8 +4535,8 @@ test('sticky file read failure leaves narrow Work options and Settings pointer-a
   await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
   await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
   await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
-  await expect(page.locator('#modal')).toHaveClass(/anchored-overlay/);
-  await page.locator('#modal [data-action="settings"]').click();
+  await expect(page.locator('[role="menu"][data-menu-scope="work-header"]')).toBeVisible();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
   await expect(page.locator('.settings-page')).toBeVisible();
   await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
   assert.equal(requests.filter(r => ['POST', 'PUT', 'DELETE', 'COPY', 'MOVE', 'MKCOL'].includes(r.method) && !r.path.endsWith('/configuration/editor/read')).length, 0);
@@ -5009,6 +5011,8 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await mkdir('dist/ui-apply', { recursive: true });
   await expect(page.locator('iframe')).toBeVisible();
   await page.locator('#composer').fill('\nKeep the original draft\n');
+  await expect(page.locator('#composer')).toHaveClass(/bg-surface/);
+  await expect(button(page, 'send-message')).toHaveClass(/rounded-control/);
   await page.evaluate(() => { (window as any).compactFrame = document.querySelector('iframe');
   (window as any).compactComposer = document.querySelector('#composer');
   });
@@ -5044,8 +5048,10 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await button(page, 'service-menu').click();
-  await expect(page.locator('#modal [data-action=open-app],#modal [data-action=open-window],#modal [data-action=manage-services],#modal [data-action=service-requests]')).toHaveCount(0);
-  await expect(page.locator('#modal [data-action=copy-local]')).toHaveCount(1);
+  const serviceMenu = page.locator('[data-menu-scope=service]');
+  await expect(serviceMenu).toBeVisible();
+  await expect(serviceMenu.locator('[data-action=open-app],[data-action=open-window],[data-action=manage-services],[data-action=service-requests]')).toHaveCount(0);
+  await expect(serviceMenu.locator('[data-action=copy-local]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await button(page, 'agent-menu').click();
   await expect(page.locator('#modal [data-action=sessions],#modal [data-action=new-session],#modal [data-action=focus-chat],#modal [data-action=restore-layout]')).toHaveCount(0);
@@ -5059,9 +5065,18 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   assert.equal(await page.evaluate(() => (window as any).compactComposer === document.querySelector('#composer')), true);
   await button(page, 'tab-Files').click();
   await expect(page.locator('.files-toolbar')).toHaveCSS('height', '44px');
+  await expect(button(page, 'file-add')).toHaveClass(/rounded-control/);
+  const fileSelection = page.locator('[data-file-select]').first();
+  await expect(fileSelection).toHaveClass(/accent-accent/);
+  await fileSelection.check();
+  await expect(button(page, 'file-copy')).toBeVisible();
+  await button(page, 'clear-selection').click();
+  await expect(fileSelection).not.toBeChecked();
   await button(page, 'open-file').click();
   await expect(page.locator('.file-target-toolbar')).toHaveCSS('height', '44px');
   await expect(page.locator('#file-editor')).toHaveValue('\noriginal file\n');
+  await expect(page.locator('#file-editor')).toHaveClass(/bg-surface/);
+  await expect(button(page, 'save-file')).toBeDisabled();
   await expect(page.locator('.editor-toolbar')).toHaveCount(0);
   await expect(page.locator('.file-refresh > svg')).toHaveAttribute('width', '18');
   await page.screenshot({ path: 'dist/ui-apply/file-detail-wide.png' });
@@ -5560,7 +5575,7 @@ test('keyboard Settings entry preserves editor focus during delayed loading in t
   });
   await page.locator('.work-header [data-action="work-menu"]').focus();
   await page.keyboard.press('Enter');
-  await page.locator('#modal [data-action="settings"]').focus();
+  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').focus();
   await page.keyboard.press('Enter');
   await expect.poll(()=>reading).toBe(true);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').focus();

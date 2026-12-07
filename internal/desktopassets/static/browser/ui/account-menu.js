@@ -1,0 +1,14 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from './primitives/dropdown.js';
+function AccountMenu(props) {
+    return _jsxs(DropdownMenu, { children: [_jsx(DropdownMenuTrigger, { asChild: true, children: _jsxs("button", { type: "button", className: "account-button quiet", "data-action": "account", "aria-label": props.label, children: [_jsx("span", { className: "avatar", dangerouslySetInnerHTML: { __html: props.avatar } }), props.name && _jsx("span", { className: "works-account-name", children: props.name })] }) }), _jsxs(DropdownMenuContent, { "data-menu-scope": "global-account", className: "account-command-menu", children: [_jsx("div", { className: "account-context", children: props.context.map((line, index) => _jsx("span", { children: line }, index)) }), props.items.filter(item => !item.separatorBefore).map(item => _jsxs(DropdownMenuItem, { "data-action": item.action, onSelect: event => { if (event.target instanceof HTMLElement)
+                            props.onAction(event.target); }, children: [_jsx("span", { dangerouslySetInnerHTML: { __html: item.icon } }), item.label] }, item.action)), _jsxs(DropdownMenuSub, { children: [_jsxs(DropdownMenuSubTrigger, { "data-action": "language", "data-language-trigger": "menu", children: [_jsx("span", { dangerouslySetInnerHTML: { __html: props.languageIcon } }), props.languageLabel, _jsx("span", { className: "language-current", children: props.choices.find(choice => choice.selected)?.label }), " \u203A"] }), _jsx(DropdownMenuSubContent, { children: _jsx(DropdownMenuRadioGroup, { value: props.choices.find(choice => choice.selected)?.id, onValueChange: props.onLocale, children: props.choices.map(choice => _jsx(DropdownMenuRadioItem, { value: choice.id, "data-locale": choice.id, children: choice.label }, choice.id)) }) })] }), props.items.some(item => item.separatorBefore) && _jsx(DropdownMenuSeparator, {}), props.items.filter(item => item.separatorBefore).map(item => _jsxs(DropdownMenuItem, { "data-action": item.action, className: item.danger ? 'danger' : undefined, onSelect: event => { if (event.target instanceof HTMLElement)
+                            props.onAction(event.target); }, children: [_jsx("span", { dangerouslySetInnerHTML: { __html: item.icon } }), item.label] }, item.action))] })] });
+}
+export function mountAccountMenu(container) {
+    const root = createRoot(container);
+    return { render(props) { flushSync(() => root.render(_jsx(AccountMenu, { ...props }))); }, dispose() { root.unmount(); } };
+}
+//# sourceMappingURL=account-menu.js.map

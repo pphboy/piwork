@@ -6,16 +6,34 @@
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "tsc -p tsconfig.json && node scripts/copy-static.mjs && node ../../scripts/sync-desktop-assets.mjs",
+    "lint": "eslint 'src/ui/**/*.{ts,tsx}' src/app.ts",
+    "build": "npm run lint && tsc -p tsconfig.json && node scripts/build-browser.mjs && node scripts/copy-static.mjs && tailwindcss -i src/theme.css -o dist/public/style.css && node ../../scripts/sync-desktop-assets.mjs",
     "test:session-cdp": "npm run build && node test/session-management-cdp.mjs",
     "test:browser": "tsc -p tsconfig.test.json && node --test --test-reporter=tap --test-timeout=120000 --test-concurrency=1 dist/test/*.test.js",
     "test:real-core": "node test/real-core.mjs"
   },
   "devDependencies": {
+    "@babel/eslint-parser": "^7.29.17",
+    "@babel/plugin-syntax-jsx": "^7.29.17",
+    "@babel/plugin-syntax-typescript": "^7.29.17",
     "@piwork/contracts": "0.1.0",
-    "@playwright/test": "^1.55.1"
+    "@playwright/test": "^1.55.1",
+    "@tailwindcss/cli": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "eslint": "^9.39.4",
+    "tailwindcss": "4.3.5"
   },
   "dependencies": {
-    "marked": "18.0.11"
+    "@radix-ui/react-dialog": "1.3.3",
+    "@radix-ui/react-dropdown-menu": "2.2.3",
+    "@radix-ui/react-slot": "1.5.2",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "marked": "18.0.11",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "tailwind-merge": "3.7.3"
   }
 }

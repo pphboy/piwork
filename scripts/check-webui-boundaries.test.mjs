@@ -42,6 +42,21 @@ test('legal composition and copied-flat shared sources pass; reverse and cross-a
   assert(checkWebuiBoundaries(root).some(error => error.startsWith('Cross-application')));
 });
 
+test('TSX UI public entry, reverse edges and cycles are enforced', t => {
+  const { root, write } = fixture(t);
+  write('apps/desktop-webui/src/ui/index.ts', "export * from './primitives/button.js';");
+  write('apps/desktop-webui/src/ui/primitives/button.tsx', 'export const Button = () => <button />;');
+  write('apps/desktop-webui/src/feature.tsx', "import { Button } from './ui/index.js';");
+  assert.deepEqual(checkWebuiBoundaries(root), []);
+  write('apps/desktop-webui/src/feature.tsx', "import { Button } from './ui/primitives/button.js';");
+  assert(checkWebuiBoundaries(root).some(error => error.startsWith('UI public entry bypass:')));
+  write('apps/desktop-webui/src/feature.tsx', "import { Button } from './ui/index.js';");
+  write('apps/desktop-webui/src/ui/primitives/button.tsx', "import '../../feature.js';");
+  const errors = checkWebuiBoundaries(root);
+  assert(errors.some(error => error.startsWith('UI-to-feature dependency:')));
+  assert(errors.some(error => error.startsWith('Dependency cycle:') && error.includes('button.tsx')));
+});
+
 test('multi-hop dependency cycles fail with the actual edge path', t => {
   const { root, write } = fixture(t);
   for (const [from, to] of [['a', 'b'], ['b', 'c'], ['c', 'a']]) {

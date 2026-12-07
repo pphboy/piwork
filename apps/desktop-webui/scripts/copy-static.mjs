@@ -5,11 +5,7 @@ mkdirSync(target, { recursive: true });
 cpSync(new URL("../public/", import.meta.url), target, { recursive: true });
 prepareBoot(target, [['index.html', 'desktop']]);
 cpSync(new URL("../../../apps/ui-shared/assets/piwork-logo.png", import.meta.url), new URL("piwork-logo.png", target));
-const tokens = readFileSync(new URL("../../ui-shared/tokens.css", import.meta.url), "utf8");
-const controls = readFileSync(new URL("../../ui-shared/controls.css", import.meta.url), "utf8");
-const styles = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
 const settingsStyles = readFileSync(new URL("../public/core-settings.css", import.meta.url), "utf8");
-writeFileSync(new URL('style.css', target), tokens + '\n' + controls + '\n' + styles);
 writeFileSync(new URL('core-settings.css', target),
   ':is(body[data-core-setup], #core-settings-dialog) {\n' + settingsStyles.replace(/^body \{/, '& {') + '\n}\n');
 // Keep the upstream standalone module flat for the existing embedded asset route.
