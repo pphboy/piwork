@@ -8081,8 +8081,9 @@ function syncAccountCommandMenu() {
         items.push({ action: 'export-logs', label: t('account.exportLogs'), icon: icon('download') });
     if (!adapter.hosted)
         items.push({ action: 'switch-core', label: t('account.switchCore'), icon: icon('refresh'), separatorBefore: true });
+    const signOut = [...actions.records.values()].find(record => actions.current(record) && record.action === 'sign-out' && record.pending);
     if (!adapter.privateAccess)
-        items.push({ action: 'sign-out', label: t('account.signOut'), icon: icon('logout'), danger: true, separatorBefore: true });
+        items.push({ action: 'sign-out', label: t('account.signOut'), icon: icon('logout'), danger: true, separatorBefore: true, pendingLabel: signOut ? actions.message(signOut) : undefined });
     for (const node of nodes) {
         const recovery = node.id === 'recovery-account-command-mount';
         if (!accountCommandMounts.has(node))
@@ -8155,7 +8156,12 @@ function syncWorkCommandMenus(admitted) {
         if (!workCommandMounts.has(node))
             workCommandMounts.set(node, { key: `${adapter.identityEpoch}:${work.id}:${node.dataset.workCommand}`, menu: mountCommandMenu(node) });
         workCommandMounts.get(node).menu.render({ label: kind === 'work-row' ? t('works.moreAria', { name: work.name }) : t('work.optionsAria'), icon: icon('more'), scope: { kind, epoch: String(adapter.identityEpoch), work: work.id }, items,
-            onAction: element => { void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
+            onAction: element => {
+                void dispatchAction(element).catch(error => {
+                    if (!(error instanceof ViewChanged) && ![...actions.records.values()].some(record => record.owner === element && !!record.error))
+                        toast(() => describeError(error), 'error');
+                }).finally(render);
+            },
         });
     }
 }

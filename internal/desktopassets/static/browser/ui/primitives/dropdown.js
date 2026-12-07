@@ -10,10 +10,16 @@ export const DropdownMenuLabel = Menu.Label;
 export const DropdownMenuRadioGroup = Menu.RadioGroup;
 export const DropdownMenuSub = Menu.Sub;
 export const DropdownMenuPortal = Menu.Portal;
+// Fullscreen elements occupy the browser top layer; a portal under body is
+// otherwise visible to the DOM but cannot receive pointer events there.
+function usePortalContainer() {
+    return React.useSyncExternalStore((notify) => { document.addEventListener('fullscreenchange', notify); return () => document.removeEventListener('fullscreenchange', notify); }, () => document.fullscreenElement, () => null);
+}
 const contentClass = 'z-[1004] min-w-40 rounded-control border border-border bg-surface p-1 text-sm text-ink shadow-lg';
 const itemClass = 'relative flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 outline-none data-[highlighted]:bg-accent-soft data-[disabled]:pointer-events-none data-[disabled]:opacity-50';
 export const DropdownMenuContent = React.forwardRef(function DropdownMenuContent({ className, sideOffset = 4, onPointerDownOutside, onFocusOutside, ...props }, ref) {
     const content = React.useRef(null);
+    const container = usePortalContainer();
     React.useEffect(() => {
         let outside = false;
         const inside = (event) => {
@@ -36,13 +42,14 @@ export const DropdownMenuContent = React.forwardRef(function DropdownMenuContent
         document.addEventListener('pointerup', up, true);
         return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('pointerup', up, true); };
     }, []);
-    return _jsx(Menu.Portal, { children: _jsx(Menu.Content, { ref: node => { content.current = node; if (typeof ref === 'function')
+    return _jsx(Menu.Portal, { container: container, children: _jsx(Menu.Content, { ref: node => { content.current = node; if (typeof ref === 'function')
                 ref(node);
             else if (ref)
                 ref.current = node; }, sideOffset: sideOffset, className: cn(contentClass, className), onPointerDownOutside: event => { onPointerDownOutside?.(event); event.preventDefault(); }, onFocusOutside: event => { onFocusOutside?.(event); event.preventDefault(); }, ...props }) });
 });
 export const DropdownMenuSubContent = React.forwardRef(function DropdownMenuSubContent({ className, ...props }, ref) {
-    return _jsx(Menu.Portal, { children: _jsx(Menu.SubContent, { ref: ref, className: cn(contentClass, className), ...props }) });
+    const container = usePortalContainer();
+    return _jsx(Menu.Portal, { container: container, children: _jsx(Menu.SubContent, { ref: ref, className: cn(contentClass, className), ...props }) });
 });
 export const DropdownMenuItem = React.forwardRef(function DropdownMenuItem({ className, ...props }, ref) { return _jsx(Menu.Item, { ref: ref, className: cn(itemClass, className), ...props }); });
 export const DropdownMenuSubTrigger = React.forwardRef(function DropdownMenuSubTrigger({ className, ...props }, ref) { return _jsx(Menu.SubTrigger, { ref: ref, className: cn(itemClass, className), ...props }); });

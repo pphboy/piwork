@@ -22811,10 +22811,21 @@ var DropdownMenuLabel3 = DropdownMenuLabel;
 var DropdownMenuRadioGroup3 = DropdownMenuRadioGroup;
 var DropdownMenuSub2 = DropdownMenuSub;
 var DropdownMenuPortal2 = DropdownMenuPortal;
+function usePortalContainer() {
+  return React36.useSyncExternalStore(
+    (notify) => {
+      document.addEventListener("fullscreenchange", notify);
+      return () => document.removeEventListener("fullscreenchange", notify);
+    },
+    () => document.fullscreenElement,
+    () => null
+  );
+}
 var contentClass = "z-[1004] min-w-40 rounded-control border border-border bg-surface p-1 text-sm text-ink shadow-lg";
 var itemClass = "relative flex cursor-default select-none items-center gap-2 rounded px-2 py-1.5 outline-none data-[highlighted]:bg-accent-soft data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
 var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ className, sideOffset = 4, onPointerDownOutside, onFocusOutside, ...props }, ref) {
   const content = React36.useRef(null);
+  const container = usePortalContainer();
   React36.useEffect(() => {
     let outside = false;
     const inside = (event) => {
@@ -22838,7 +22849,7 @@ var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ cl
       document.removeEventListener("pointerup", up, true);
     };
   }, []);
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuPortal, { children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuContent, { ref: (node) => {
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuPortal, { container, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuContent, { ref: (node) => {
     content.current = node;
     if (typeof ref === "function") ref(node);
     else if (ref) ref.current = node;
@@ -22851,7 +22862,8 @@ var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ cl
   }, ...props }) });
 });
 var DropdownMenuSubContent3 = React36.forwardRef(function DropdownMenuSubContent4({ className, ...props }, ref) {
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuPortal, { children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuSubContent, { ref, className: cn(contentClass, className), ...props }) });
+  const container = usePortalContainer();
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuPortal, { container, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuSubContent, { ref, className: cn(contentClass, className), ...props }) });
 });
 var DropdownMenuItem3 = React36.forwardRef(function DropdownMenuItem4({ className, ...props }, ref) {
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuItem, { ref, className: cn(itemClass, className), ...props });
@@ -22883,7 +22895,7 @@ var import_jsx_runtime14 = __toESM(require_jsx_runtime(), 1);
 function CommandMenu({ label, icon, scope, items, onAction }) {
   const kind = scope.kind || "service";
   return /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(DropdownMenu2, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuTrigger3, { asChild: true, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "icon-button quiet", "data-action": kind === "service" ? "service-menu" : kind === "file-row" ? "file-menu" : kind === "agent" ? "agent-menu" : "work-menu", "data-path": scope.path, "data-id": scope.work, "data-menu-scope": kind, "aria-label": label, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { dangerouslySetInnerHTML: { __html: icon } }) }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuTrigger3, { asChild: true, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("button", { type: "button", className: "button icon-button quiet", "data-action": kind === "service" ? "service-menu" : kind === "file-row" ? "file-menu" : kind === "agent" ? "agent-menu" : "work-menu", "data-path": scope.path, "data-id": scope.work, "data-menu-scope": kind, "aria-label": label, children: /* @__PURE__ */ (0, import_jsx_runtime14.jsx)("span", { dangerouslySetInnerHTML: { __html: icon } }) }) }),
     /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuContent3, { "data-menu-scope": kind, "data-menu-epoch": scope.epoch, "data-menu-work": scope.work, "data-menu-service": scope.service, children: items.map((item) => /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(React37.Fragment, { children: [
       item.separatorBefore && /* @__PURE__ */ (0, import_jsx_runtime14.jsx)(DropdownMenuSeparator3, {}),
       /* @__PURE__ */ (0, import_jsx_runtime14.jsxs)(DropdownMenuItem3, { disabled: item.disabled, "data-path": scope.path, "data-action": item.action, "data-id": kind === "service" ? void 0 : scope.work, "data-menu-scope": kind === "service" ? void 0 : kind, "data-menu-epoch": kind === "service" ? void 0 : scope.epoch, className: item.danger ? "danger" : void 0, "aria-label": item.label, "aria-pressed": item.pressed, onSelect: (event) => {
@@ -22932,11 +22944,12 @@ function AccountMenu(props) {
         /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(DropdownMenuSubContent3, { children: /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(DropdownMenuRadioGroup3, { value: props.choices.find((choice) => choice.selected)?.id, onValueChange: props.onLocale, children: props.choices.map((choice) => /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(DropdownMenuRadioItem3, { value: choice.id, "data-locale": choice.id, children: choice.label }, choice.id)) }) })
       ] }),
       props.items.some((item) => item.separatorBefore) && /* @__PURE__ */ (0, import_jsx_runtime15.jsx)(DropdownMenuSeparator3, {}),
-      props.items.filter((item) => item.separatorBefore).map((item) => /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(DropdownMenuItem3, { "data-action": item.action, className: item.danger ? "danger" : void 0, onSelect: (event) => {
+      props.items.filter((item) => item.separatorBefore).map((item) => /* @__PURE__ */ (0, import_jsx_runtime15.jsxs)(DropdownMenuItem3, { "data-action": item.action, disabled: !!item.pendingLabel, className: item.danger ? "danger" : void 0, onSelect: (event) => {
+        if (item.action === "sign-out") event.preventDefault();
         if (event.target instanceof HTMLElement) props.onAction(event.target);
       }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { dangerouslySetInnerHTML: { __html: item.icon } }),
-        item.label
+        item.pendingLabel ? /* @__PURE__ */ (0, import_jsx_runtime15.jsx)("span", { role: "status", children: item.pendingLabel }) : item.label
       ] }, item.action))
     ] })
   ] });

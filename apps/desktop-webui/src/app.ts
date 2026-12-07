@@ -6544,12 +6544,13 @@ function syncAccountCommandMenu() {
     }
   }
   if (!nodes.length) return;
-  const items: { action: string; label: string; icon: string; danger?: boolean; separatorBefore?: boolean }[] = [];
+  const items: { action: string; label: string; icon: string; danger?: boolean; separatorBefore?: boolean; pendingLabel?: string }[] = [];
   if (canOpenCoreSettings() && route()[0] === 'works') items.push({ action: 'open-core-settings', label: t('account.settings'), icon: icon('settings') });
   items.push({ action: 'about-piwork', label: t('account.about'), icon: icon('info') });
   if (adapter.state.core.role === 'admin') items.push({ action: 'export-logs', label: t('account.exportLogs'), icon: icon('download') });
   if (!adapter.hosted) items.push({ action: 'switch-core', label: t('account.switchCore'), icon: icon('refresh'), separatorBefore: true });
-  if (!adapter.privateAccess) items.push({ action: 'sign-out', label: t('account.signOut'), icon: icon('logout'), danger: true, separatorBefore: true });
+  const signOut = [...actions.records.values()].find(record => actions.current(record) && record.action === 'sign-out' && record.pending);
+  if (!adapter.privateAccess) items.push({ action: 'sign-out', label: t('account.signOut'), icon: icon('logout'), danger: true, separatorBefore: true, pendingLabel: signOut ? actions.message(signOut) : undefined });
   for (const node of nodes) {
   const recovery = node.id === 'recovery-account-command-mount';
   if (!accountCommandMounts.has(node)) accountCommandMounts.set(node, { epoch: adapter.identityEpoch, menu: mountAccountMenu(node) });
@@ -6614,7 +6615,9 @@ function syncWorkCommandMenus(admitted: boolean) {
     if (commands.length && workMenuTasks(work)) items.unshift({ action: 'work-current-tasks', label: t('history.currentTasks'), icon: icon('clock'), separatorBefore: false, danger: false });
     if (!workCommandMounts.has(node)) workCommandMounts.set(node, { key: `${adapter.identityEpoch}:${work.id}:${node.dataset.workCommand}`, menu: mountCommandMenu(node) });
     workCommandMounts.get(node)!.menu.render({ label: kind === 'work-row' ? t('works.moreAria', { name: work.name }) : t('work.optionsAria'), icon: icon('more'), scope: { kind, epoch: String(adapter.identityEpoch), work: work.id }, items,
-      onAction: element => { void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
+      onAction: element => { void dispatchAction(element).catch(error => {
+        if (!(error instanceof ViewChanged) && ![...actions.records.values()].some(record => record.owner === element && !!record.error)) toast(() => describeError(error), 'error');
+      }).finally(render); },
     });
   }
 }

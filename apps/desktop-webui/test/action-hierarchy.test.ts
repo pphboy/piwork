@@ -7,6 +7,7 @@ const { exportPanelModel, renderExportPanel, renderExportRecoveryPanel } = await
 const { catalog } = await import(new URL('../browser/i18n/catalog.js', import.meta.url).href);
 const { localeSandbox } = await import(new URL('./locale-sandbox.js', import.meta.url).href);
 const { pendingDots } = await import(new URL('../browser/pending.js', import.meta.url).href);
+const { languageChoices } = await import(new URL('../browser/locale.js', import.meta.url).href);
 const { overlayRole } = await import(new URL('../browser/overlay-role.js',import.meta.url).href);
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ function fixture() {
   const work: any = { id: 'work-a', name: 'A', desired: 'stopped', files: [], color: 'blue', icon: 'grid', resourceErrors: {} };
   const c: any = {
   ...localeSandbox,
-    cn, buttonVariants, fieldClass, checkboxClass, pendingDots, sharedIcon, menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToolbarModel, confirmedDirectorySelection,
+    cn, buttonVariants, fieldClass, checkboxClass, pendingDots, sharedIcon, menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToolbarModel, confirmedDirectorySelection, languageChoices,
     acceptedFlows: [], exportFeedback: new ExportFeedbackRegistry(),
     view: { layout:'workspace', modal: '', data: { scope: 'work-header', epoch: '1' }, path: '/', selected: [], file: '', modalError: '' },
     adapter: { identityEpoch: 1, connectionCheck: { checking: false, error: '' }, state: { sessionState: 'ready', core: { account: 'admin', role: 'admin', address: 'https://core.test' }, snapshots: [], operations: [] },
@@ -46,33 +47,48 @@ function fixture() {
     return flow;
   };
   c.fileActionsContext="";c.overlayRole=overlayRole;vm.createContext(c); vm.runInContext(helpers, c);
-  vm.runInContext(extract('coreConnectionStatus', 'fileReadPending', 'isRequestInspector', 'brand', 'canOpenCoreSettings', 'topbar', 'quickAction', 'workRouteFeedback', 'workHeader', 'modalMarkup', 'browserFullscreenAction', 'fileRefreshButton', 'files', 'syncDialogPresentation', 'beginExport', 'workMenuTasks'), c);
+  vm.runInContext(extract('coreConnectionStatus', 'fileReadPending', 'isRequestInspector', 'brand', 'canOpenCoreSettings', 'topbar', 'quickAction', 'workRouteFeedback', 'workHeader', 'modalMarkup', 'fileRefreshButton', 'files', 'syncDialogPresentation', 'beginExport', 'workMenuTasks'), c);
   return { c, work };
+}
+
+// Capture the actual props assembled by the production menu synchronizers.
+function menuConfig(c: any, menu: string): any {
+  let result: any;
+  const node = { id: 'account-command-mount', dataset: { workId: 'work-a', workCommand: 'header' }, getAttribute(name: string) { return name === 'data-work-id' ? 'work-a' : 'header'; } };
+  const mount = () => ({ render(props: any) { result = props; }, dispose() {} });
+  c.root.querySelector = () => node;
+  c.root.querySelectorAll = () => [node];
+  c.mountCommandMenu = mount; c.mountAccountMenu = mount;
+  c.accountCommandMounts = new Map(); c.workCommandMounts = new Map();
+  c.agentCommandMount = undefined; c.serviceCommandMount = undefined;
+  c.activeService = () => ({ id: 'service-a' });
+  vm.runInContext(extract('syncAccountCommandMenu', 'syncWorkCommandMenus', 'syncAgentCommandMenu', 'syncServiceCommandMenu'), c);
+  c[({ account: 'syncAccountCommandMenu', 'work-menu': 'syncWorkCommandMenus', 'agent-menu': 'syncAgentCommandMenu', 'service-menu': 'syncServiceCommandMenu' } as Record<string, string>)[menu]!](true);
+  assert.ok(result, `${menu} production configuration`);
+  return result;
 }
 
 test('global controls live in Admin, not the topbar or Work header', () => {
   const { c, work } = fixture();
   assert.doesNotMatch(c.topbar(), /data-action="(?:about-piwork|operations)"/);
-  assert.match(c.topbar(), /aria-label="admin account menu"/);
+  assert.match(c.topbar(), /id="account-command-mount"/);
   assert.doesNotMatch(c.workHeader(work), /data-action="about-piwork"/);
-  c.view.modal = 'account'; const html = c.modalMarkup();
-  assert.match(html, /command-dropdown/);
-  for (const action of ['about-piwork', 'switch-core', 'sign-out']) assert.match(html, new RegExp(`data-action="${action}"`));
-  assert.doesNotMatch(html, /data-action="operations"/);
-  assert.doesNotMatch(html, /data-action="reset-browser-access"/);
-  assert.doesNotMatch(html, /data-action="stop-work"/);
+  const { items, label } = menuConfig(c, 'account');
+  assert.equal(label, 'admin account menu');
+  for (const action of ['about-piwork', 'switch-core', 'sign-out']) assert.ok(items.some((item: any) => item.action === action));
+  for (const action of ['operations', 'reset-browser-access', 'stop-work']) assert.ok(!items.some((item: any) => item.action === action));
 });
 
 test('Ready uses Open in the list; Stop and information stay with the original Work menu', () => {
   const { c, work } = fixture(); c.adapter.project = () => ({ action: 'stop', label: 'Ready', usable: true });
   assert.match(c.quickAction(work), /data-action="open-work"/);
   c.route = () => ['work', 'work-a']; assert.equal(c.quickAction(work), '');
-  c.view.modal = 'work-menu'; c.view.data.id = work.id;
-  const html = c.modalMarkup();
-  for (const action of ['stop-work', 'work-info', 'export']) assert.match(html, new RegExp(`data-action="${action}"[^>]*data-id="work-a"`));
-  assert.doesNotMatch(html, /data-action="operations"/);
+  const menu = menuConfig(c, 'work-menu');
+  assert.equal(menu.scope.work, 'work-a');
+  for (const action of ['stop-work', 'work-info', 'export']) assert.ok(menu.items.some((item: any) => item.action === action));
+  assert.ok(!menu.items.some((item: any) => item.action === 'operations'));
   c.adapter.project = () => ({ action: 'start', label: 'Stopped' });
-  assert.match(c.quickAction(work), /Start Work/); assert.doesNotMatch(c.modalMarkup(), /data-action="stop-work"/);
+  assert.match(c.quickAction(work), /Start Work/); assert.ok(!menuConfig(c, 'work-menu').items.some((item: any) => item.action === 'stop-work'));
 });
 
 test('stopped Export creates one new intent immediately; running Export only opens Stop confirmation', () => {
@@ -182,8 +198,7 @@ test('request entries are scoped icon actions and the duplicate footer creation 
   assert.equal(catalog.en[commands[0].labelKey], 'Copy access link');
   assert.doesNotMatch(agent, /"pi-requests"/);
   const { c } = fixture();
-  c.view.modal = 'agent-menu';
-  assert.match(c.modalMarkup(), /data-action="pi-requests"/);
+  assert.ok(menuConfig(c, 'agent-menu').items.some((item: any) => item.action === 'pi-requests'));
   assert.equal(catalog.en['work.piRequestsAria'], 'Pi requests for this Work');
   assert.doesNotMatch(works, /Create a Work", "new-work"/);
   assert.match(works, /t\('works\.emptyTitle'\)/);
@@ -205,11 +220,22 @@ test('terminal preparation failure offers explicit retry of the same verified sn
 
 
 test('account title treats a Core-provided identity as text', () => {
-  const { c } = fixture(); c.view.modal = 'account'; c.adapter.state.core.account = '<img src=x onerror=bad()>';
-  const html = c.modalMarkup(); assert.match(html, /&lt;img src=x onerror=bad\(\)&gt;/);
-  assert.doesNotMatch(html, /<img src=x/);
+  const { c } = fixture(); c.adapter.state.core.account = '<img src=x onerror=bad()>';
+  const config = menuConfig(c, 'account');
+  assert.equal(config.name, '<img src=x onerror=bad()>');
+  const component = readFileSync(new URL('../../src/ui/account-menu.tsx', import.meta.url), 'utf8');
+  assert.match(component, /\{props\.name\}/);
+  assert.doesNotMatch(component, /__html:\s*props\.name/);
 });
 
+
+test('shared menu components render each icon before its label and retain scope metadata', () => {
+  const command = readFileSync(new URL('../../src/ui/command-menu.tsx', import.meta.url), 'utf8');
+  const account = readFileSync(new URL('../../src/ui/account-menu.tsx', import.meta.url), 'utf8');
+  for (const component of [command, account]) assert.match(component, /__html: item\.icon\s*}}\s*\/>\{item\.label\}/);
+  for (const attribute of ['data-menu-scope', 'data-menu-epoch', 'data-menu-work', 'data-menu-service']) assert.ok(command.includes(attribute));
+  assert.match(account, /data-menu-scope="global-account"/);
+});
 
 // Only actual command dropdowns have a leading icon contract. Value lists,
 // headings, descriptive text and dialog footers are deliberately excluded.
@@ -217,7 +243,6 @@ for (const menu of ['account', 'work-menu', 'agent-menu', 'service-menu']) {
   for (const layout of ['workspace', 'service-chat', 'service-only', 'chat-only']) {
     for (const fullscreen of [false, true]) test(`${menu} commands retain labelled icons in ${layout}, fullscreen=${fullscreen}`, () => {
       const { c, work } = fixture();
-      c.view.modal = menu;
       c.view.layout = layout;
       c.view.data.id = work.id;
       if (menu === 'service-menu') {
@@ -227,17 +252,18 @@ for (const menu of ['account', 'work-menu', 'agent-menu', 'service-menu']) {
       c.document.fullscreenElement = fullscreen ? c.root : null;
       c.adapter.project = () => ({ action: 'stop', label: 'Ready', usable: true });
       work.files = [{ path: '/notes.txt', name: 'notes.txt', kind: 'file' }]; c.view.data.path = '/notes.txt';
-      const html = c.modalMarkup();
-      const rows = [...html.matchAll(/<button\b[^>]*role="menuitem"[^>]*data-action="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
-      assert.ok(rows.length, menu);
-      for (const [, action, content] of rows) {
-        assert.match(content, /^<svg\b[^>]*aria-hidden="true"[^>]*>/, `${menu}: ${action} has a leading decorative icon`);
-        assert.equal((content.match(/<svg\b/g) || []).length, 1, `${action}: one icon`);
-        assert.ok(content.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, '').trim(), `${action}: visible text retained`);
+      const config = menuConfig(c, menu);
+      assert.ok(config.items.length, menu);
+      if (menu !== 'account') assert.equal(config.scope.work, work.id);
+      if (menu === 'service-menu') assert.equal(config.scope.service, 'service-a');
+      for (const item of config.items) {
+        assert.match(item.icon, /^<svg\b[^>]*aria-hidden="true"[^>]*>/, `${menu}: ${item.action} has a decorative icon`);
+        assert.equal((item.icon.match(/<svg\b/g) || []).length, 1, `${item.action}: one icon`);
+        assert.ok(item.label.trim(), `${item.action}: visible text retained`);
       }
       if (menu === 'agent-menu') {
-        assert.deepEqual(rows.map(row => row[1]), ['pi-requests', ...(layout !== 'workspace' || fullscreen ? ['service-fullscreen'] : [])]);
-        for (const label of ['Agent requests']) assert.ok(html.includes(label));
+        assert.deepEqual(Array.from(config.items, (item: any) => item.action), ['pi-requests', ...(layout !== 'workspace' || fullscreen ? ['service-fullscreen'] : [])]);
+        assert.ok(config.items.some((item: any) => item.label === 'Agent requests'));
       }
     });
   }

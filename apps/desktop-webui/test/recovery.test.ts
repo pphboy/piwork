@@ -1523,6 +1523,9 @@ test('UX revision fullscreen failures keep Chat exits and browser exit preserves
     if(r.path.endsWith('/chat-models'))return{json:chatModels()};
     return focusFixture(r);
   });
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.frameLocator('iframe').getByLabel('Application draft').fill('retained across fullscreen menus');
+  await page.evaluate(()=>{const frame=document.querySelector('iframe')!;(window as any).fullscreenFrame=frame;(window as any).fullscreenDocument=frame.contentDocument;(window as any).fullscreenAncestors=[];for(let node:Element|null=frame;node;node=node.parentElement)(window as any).fullscreenAncestors.push(node);});
   await button(page,'service-focus').click();await button(page,'focus-chat').click();
   await page.evaluate(()=>{const root=document.querySelector('#app')!;(window as any).nativeFullscreen=root.requestFullscreen;Object.defineProperty(root,'requestFullscreen',{configurable:true,value:()=>Promise.reject(new Error('denied'))});});
   await openFullscreenOptions(page);await button(page,'service-fullscreen').click();await expect(page.locator('.agent-panel')).toContainText('Focus remains available');
@@ -1534,7 +1537,7 @@ test('UX revision fullscreen failures keep Chat exits and browser exit preserves
   await openResponseSettings(page,'model');await page.keyboard.press('Escape');
   await expect(page.locator('#modal')).toHaveCount(0);await expect(page.locator('#response-settings-trigger')).toBeFocused();
   assert.equal(await page.evaluate(()=>!!document.fullscreenElement),true);await expect(page.locator('#app')).toHaveAttribute('data-layout','chat-only');
-  await page.evaluate(()=>document.exitFullscreen());await openFullscreenOptions(page);await expect(button(page,'service-fullscreen')).toHaveAttribute('aria-pressed','false');await page.keyboard.press('Escape');
+  await page.evaluate(()=>document.exitFullscreen());await openFullscreenOptions(page);await expect(button(page,'service-fullscreen')).toHaveAccessibleName('Browser full screen');await page.keyboard.press('Escape');
   await expect(page.locator('#app')).toHaveAttribute('data-layout','chat-only');
   await openFullscreenOptions(page);await button(page,'service-fullscreen').click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);
   await page.evaluate(()=>{(window as any).nativeExit=document.exitFullscreen;Object.defineProperty(document,'exitFullscreen',{configurable:true,value:()=>Promise.reject(new Error('denied'))});});
@@ -1545,8 +1548,11 @@ test('UX revision fullscreen failures keep Chat exits and browser exit preserves
   await expect(page.locator('#app')).toHaveAttribute('data-layout','chat-only');assert.equal(await page.evaluate(()=>!!document.fullscreenElement),true);
   await page.evaluate(()=>{Object.defineProperty(document,'exitFullscreen',{configurable:true,value:(window as any).nativeExit});});
   await openFullscreenOptions(page);
+  await expect.poll(()=>button(page,'service-fullscreen').evaluate(node=>document.fullscreenElement?.contains(node))).toBe(true);
   await button(page,'service-fullscreen').click();
   await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(false);
+  assert.equal(await page.evaluate(()=>{const frame=document.querySelector('iframe')!;return frame===(window as any).fullscreenFrame && frame.contentDocument===(window as any).fullscreenDocument && (window as any).fullscreenAncestors.every((node:Element)=>node.isConnected);}),true);
+  await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('retained across fullscreen menus');
 
   await button(page,'restore-layout').click();
   await button(page,'exit-service-focus').click();
@@ -2374,7 +2380,7 @@ for (const destination of ['composer', 'close', 'replace', 'session', 'work', 'i
   const pending = api(page, "try { await adapter.loadModels('work-1'); return ''; } catch (error) { return error.code; }");
   await request;
   if (destination === 'close' || destination === 'replace') await closeResponseSettings(page);
-  if (destination === 'replace') { await button(page, 'agent-menu').click(); await expect(page.locator('#modal')).toHaveAttribute('role', 'menu'); }
+  if (destination === 'replace') { await button(page, 'agent-menu').click(); await expect(page.locator('[role=menu][data-menu-scope=agent]')).toBeVisible(); }
   if (destination === 'session') {
     await closeResponseSettings(page); await button(page, 'sessions').click();
     await page.locator('[data-action=select-session][data-id=session-2]').click();
@@ -2392,7 +2398,7 @@ for (const destination of ['composer', 'close', 'replace', 'session', 'work', 'i
   if (destination !== 'identity') assert.equal(error, '');
   assert.equal(await page.evaluate(() => document.activeElement === (window as any).capabilityFocus), true);
   if (destination === 'composer') { await expect(page.locator('#modal')).toHaveCount(0); await expect(page.locator('#composer')).toHaveValue('draft kept across a capability read'); }
-  else if (destination === 'replace') await expect(page.locator('#modal')).toHaveAttribute('role', 'menu');
+  else if (destination === 'replace') await expect(page.locator('[role=menu][data-menu-scope=agent]')).toBeVisible();
   else await expect(page.locator('#modal')).toHaveCount(0);
   assert.equal(requests.filter(r => r.method === 'PATCH' || r.method === 'POST' && r.path.endsWith('/runs')).length, 0);
 });
@@ -3062,7 +3068,7 @@ test('Controls Service presence is bounded, discovers the first record, preserve
  await expect.poll(()=>api(page,"return adapter.requestPresence.get('work-1:Tool A')?.hasRecords")).toBe(true);
 
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
  await page.keyboard.press('Escape');
  await expect(button(page,'agent-menu')).toBeFocused();
  await expect.poll(()=>api(page,"return adapter.requestPresence.get('work-1:Tool A')?.loading")).toBe(false);
@@ -3142,8 +3148,8 @@ test('Controls cancelling request is observed to its actual terminal result; los
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3218,7 +3224,6 @@ test('Controls Service scopes discard late reads, share ports, retain list scrol
  await page.locator('#service-select').click();await page.locator('[data-action=select-service][data-id=service-b]').click();await expect.poll(()=>api(page,"return adapter.requestPresence.get('work-1:Tool B')?.confirmed")).toBe(true);release();await page.waitForTimeout(100);await expect(button(page,'service-requests')).toHaveCount(0);
  assert.equal(await api(page,"return adapter.requestPresence.get('work-1:Tool A')?.hasRecords || false"),false);
  delayed=false;
- await button(page,'agent-menu').click();
  await button(page,'service-picker').click();
  await page.locator('[data-action=service-details][data-id=service-b]').click();
  await page.getByRole('combobox',{name:'Web entry',exact:true}).selectOption('81');
@@ -3238,8 +3243,8 @@ for(const state of ['pending','waiting_result'])test(`Controls ${state} cancella
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3247,8 +3252,8 @@ for(const state of ['pending','waiting_result'])test(`Controls ${state} cancella
  await button(page,'close-modal').click();
  assert.equal(requests.filter(r=>r.path.endsWith('/cancel')).length,0);
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3291,8 +3296,8 @@ test('Controls request pagination, filter and exact list reading position surviv
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'next-pi-requests').click();
@@ -3315,8 +3320,8 @@ test('Controls recovery: failed reread retains a confirmed Agent reply',async t=
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3345,8 +3350,8 @@ for (const timing of ['virtual', 'real'] as const) test(`Controls recovery: canc
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3390,8 +3395,8 @@ test('Controls recovery: lost Retry receipt resolves only through the original r
  await button(page,'tab-Chat').click();
  await expect(page.locator('.work-header [data-action="pi-requests"], .agent-head [data-action="pi-requests"]')).toHaveCount(0);
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await expect(page.locator('#pi-service-filter')).toHaveValue('');
  await button(page,'pi-request-detail').click();
  await button(page,'retry-pi-request').click();await expect(page.locator('#modal')).toContainText('response was lost');
@@ -3423,8 +3428,8 @@ test('Controls recovery: partial reply reads retain independent values and exclu
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3464,8 +3469,8 @@ test('Controls recovery: closing or hiding cancellation list stops reads and reo
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
 
@@ -3479,8 +3484,8 @@ test('Controls recovery: closing or hiding cancellation list stops reads and reo
  fail=false;
  state='cancelled';
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await expect(page.locator('#modal')).toContainText(/[Cc]ancelled/);
@@ -3503,8 +3508,8 @@ test('Controls recovery: late reply and Retry lookups cannot repopulate a new id
  await button(page,'tab-Chat').click();
  await expect(page.locator('.work-header [data-action="pi-requests"], .agent-head [data-action="pi-requests"]')).toHaveCount(0);
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await expect(page.locator('#pi-service-filter')).toHaveValue('');
  await button(page,'pi-request-detail').click();
  await expect(page.locator('#modal')).toContainText('Original associated reply');
@@ -3526,8 +3531,8 @@ test('Controls recovery: first unconfirmed reply differs from a failed refresh a
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3549,8 +3554,8 @@ test('Controls recovery: a changed association during an in-flight read loads on
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3586,8 +3591,8 @@ test('Controls pagination: late evidence preserves the confirmed terminal and or
  await page.evaluate(()=>{(window as any).paginationFrame=document.querySelector('iframe');(window as any).paginationFrameLoads=0;document.querySelector('iframe')!.addEventListener('load',()=>{(window as any).paginationFrameLoads++;});});
  await page.clock.install();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'next-pi-requests').click();
@@ -3640,8 +3645,8 @@ test('Controls pagination: late evidence retains current replies, status errors 
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -3676,8 +3681,8 @@ for(const scope of ['view','identity'])test(`Controls pagination: late evidence 
  await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
  await expect(button(page,'service-menu')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();
@@ -5245,7 +5250,7 @@ test('Requests menu origin restores Service trigger and late list read does not 
     return controlFixture(r);
   });
   await button(page, 'agent-menu').click();
-  await page.locator('#modal [data-action="pi-requests"]').click();
+  await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
   await expect.poll(() => started).toBe(true);
   await expect(page.locator('#pi-service-filter')).toHaveValue('');
   await button(page, 'close-modal').click();

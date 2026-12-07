@@ -12,7 +12,7 @@ export interface AccountMenuProps {
   languageLabel: string;
   languageIcon: string;
   choices: { id: string; label: string; selected: boolean }[];
-  items: { action: string; label: string; icon: string; danger?: boolean; separatorBefore?: boolean }[];
+  items: { action: string; label: string; icon: string; danger?: boolean; separatorBefore?: boolean; pendingLabel?: string }[];
   onAction: (element: HTMLElement) => void;
   onLocale: (locale: string) => void;
 }
@@ -26,7 +26,7 @@ function AccountMenu(props: AccountMenuProps) {
         <DropdownMenuSubContent><DropdownMenuRadioGroup value={props.choices.find(choice => choice.selected)?.id} onValueChange={props.onLocale}>{props.choices.map(choice => <DropdownMenuRadioItem key={choice.id} value={choice.id} data-locale={choice.id}>{choice.label}</DropdownMenuRadioItem>)}</DropdownMenuRadioGroup></DropdownMenuSubContent>
       </DropdownMenuSub>
       {props.items.some(item => item.separatorBefore) && <DropdownMenuSeparator />}
-      {props.items.filter(item => item.separatorBefore).map(item => <DropdownMenuItem key={item.action} data-action={item.action} className={item.danger ? 'danger' : undefined} onSelect={event => { if (event.target instanceof HTMLElement) props.onAction(event.target); }}><span dangerouslySetInnerHTML={{ __html: item.icon }} />{item.label}</DropdownMenuItem>)}
+      {props.items.filter(item => item.separatorBefore).map(item => <DropdownMenuItem key={item.action} data-action={item.action} disabled={!!item.pendingLabel} className={item.danger ? 'danger' : undefined} onSelect={event => { if (item.action === 'sign-out') event.preventDefault(); if (event.target instanceof HTMLElement) props.onAction(event.target); }}><span dangerouslySetInnerHTML={{ __html: item.icon }} />{item.pendingLabel ? <span role="status">{item.pendingLabel}</span> : item.label}</DropdownMenuItem>)}
     </DropdownMenuContent>
   </DropdownMenu>;
 }

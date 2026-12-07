@@ -1565,7 +1565,7 @@ for(const action of ['cancel','resume'] as const)test(`D07 ${action} original Ru
     if(r.path.endsWith('/events')){await gate.promise;return{body:'',headers:{'Content-Type':'application/x-ndjson'}};}
     if(r.path==='works/work-1/runs/run-original')return{json:{run:{runId:'run-original',sessionId:'session-1',state:2}}};
   });
-  await api(page,`adapter.getWork('work-1').run={id:'run-original',sessionId:'session-1',status:'${action==='cancel'?'running':'interrupted'}',cursor:3,created:'',error:'Check the original Run'};`);await button(page,'agent-menu').click();await page.keyboard.press('Escape');
+  await api(page,`adapter.getWork('work-1').run={id:'run-original',sessionId:'session-1',status:'${action==='cancel'?'running':'interrupted'}',cursor:3,created:'',error:'Check the original Run'};`);await button(page,'focus-chat').click();await button(page,'restore-layout').click();
   const owner=button(page,action==='cancel'?'cancel-run':'resume-run');await owner.click();
   if(action==='cancel'){
     await expect(owner).toHaveAttribute('aria-busy','true');await expect(owner).toBeDisabled();await expect(owner).toHaveAccessibleName('Cancel run');await expect(owner).toHaveText('');
@@ -5089,14 +5089,14 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await button(page, 'service-menu').click();
-  const serviceMenu = page.locator('[data-menu-scope=service]');
+  const serviceMenu = page.locator('[role=menu][data-menu-scope=service]');
   await expect(serviceMenu).toBeVisible();
   await expect(serviceMenu.locator('[data-action=open-app],[data-action=open-window],[data-action=manage-services],[data-action=service-requests]')).toHaveCount(0);
   await expect(serviceMenu.locator('[data-action=copy-local]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await button(page, 'agent-menu').click();
-  await expect(page.locator('#modal [data-action=sessions],#modal [data-action=new-session],#modal [data-action=focus-chat],#modal [data-action=restore-layout]')).toHaveCount(0);
-  await expect(page.locator('#modal [data-action=pi-requests]')).toHaveCount(1);
+  await expect(page.locator('[role=menu][data-menu-scope=agent] [data-action=sessions],[role=menu][data-menu-scope=agent] [data-action=new-session],[role=menu][data-menu-scope=agent] [data-action=focus-chat],[role=menu][data-menu-scope=agent] [data-action=restore-layout]')).toHaveCount(0);
+  await expect(page.locator('[role=menu][data-menu-scope=agent] [data-action=pi-requests]')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await button(page, 'focus-chat').click();
   await expect(button(page, 'restore-layout')).toBeVisible();
@@ -5147,16 +5147,13 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await button(page, 'account').click();
   await page.locator('[data-language-trigger=menu]').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.language-picker [role=option]')).toHaveCount(3);
-  await expect(page.locator('#modal')).toBeVisible();
-  await page.keyboard.press('Tab');
+  await expect(page.locator('[role=menuitemradio][data-locale]')).toHaveCount(3);
+  await expect(page.locator('[role=menu][data-menu-scope=global-account]')).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
   await expect(page.locator('[data-language-trigger=menu]')).toBeFocused();
-  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[role=menu][data-menu-scope=global-account]')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.locator('[data-language-trigger=menu]')).toBeFocused();
-  await expect(page.locator('#modal')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(page.locator('[role=menu][data-menu-scope=global-account]')).toHaveCount(0);
   await button(page, 'connection').click();
   await expect(page.locator('.connection-status-row')).toHaveCount(4);
   await expect(page.locator('#modal .core-check-slot')).toHaveCount(0);
