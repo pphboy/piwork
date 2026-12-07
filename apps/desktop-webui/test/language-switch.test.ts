@@ -549,7 +549,7 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
       if (record.path === '/_desktop/frame-app/') {
         frameLoads++;
         return { headers: { 'content-type': 'text/html' },
-          body: '<!doctype html><html><head><title>Notes app</title></head><body><h1>Notes app</h1><input aria-label="Application draft"></body></html>' };
+          body: '<!doctype html><html><head><title>Notes app</title><style>body{color:rgb(31,57,42);background:rgb(243,248,236)}</style></head><body><h1>Notes app</h1><input aria-label="Application draft"></body></html>' };
       }
       return undefined;
     },
@@ -615,6 +615,10 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
         return saved.frame.isConnected && saved.ancestors.every(node => node.isConnected) && document.querySelector('iframe') === saved.frame;
       }), true);
       assert.equal(frameLoads, beforeFrameLoads);
+      await expect(page.locator('iframe')).toHaveCSS('color-scheme', 'normal');
+      const serviceDocument = page.frameLocator('iframe').locator('body');
+      await expect(serviceDocument).toHaveCSS('background-color', 'rgb(243, 248, 236)');
+      await expect(serviceDocument).toHaveCSS('color', 'rgb(31, 57, 42)');
       await expect(composer).toHaveValue('unsaved chat draft');
       await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('unsaved service input');
     }

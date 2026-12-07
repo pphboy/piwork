@@ -4722,6 +4722,7 @@ dd > .button {
   }
 }
 .real-service-frame {
+  color-scheme: normal;
   width: 100%;
   flex: 1;
   border: 0;
@@ -5480,6 +5481,11 @@ dd > .button {
   justify-content: flex-start;
   max-width: 100%;
   padding: 0;
+}
+.export-snapshot dd > code + .button {
+  width: revert-layer;
+  height: revert-layer;
+  min-height: revert-layer;
 }
 .export-details dd > .button.text-button {
   display: block;

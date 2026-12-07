@@ -3190,6 +3190,8 @@ dd > .button {
   }
 }
 .real-service-frame {
+  /* The embed owns its appearance; do not pass the shell's used color scheme. */
+  color-scheme: normal;
   width: 100%;
   flex: 1;
   border: 0;
@@ -3389,6 +3391,8 @@ dd > .button {
 .export-details dl { display: grid; grid-template-columns: 65px minmax(0,1fr); align-items: start; gap: 8px 12px; margin: 14px 0; }
 .export-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .export-details dd .button, .export-details .menu-list .button { white-space: normal; overflow-wrap: anywhere; text-align: left; justify-content: flex-start; max-width: 100%; padding: 0; }
+/* Export copy labels use the shared button dimensions, not the generic 27px metadata icon box. */
+.export-snapshot dd > code + .button { width: revert-layer; height: revert-layer; min-height: revert-layer; }
 /* Operation IDs are text links, not the fixed-size copy controls used by other metadata. */
 .export-details dd > .button.text-button { display: block; width: 100%; min-width: 0; height: auto; min-height: 32px; margin: 0; }
 .export-details .feedback { padding: 10px; }

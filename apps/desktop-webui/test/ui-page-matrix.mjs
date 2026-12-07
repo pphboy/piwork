@@ -29,7 +29,10 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 }, locale: 'en-US' });
     page.setDefaultTimeout(6000);
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    const workName = 'Matrix Work with a deliberately long searchable name';
+    const requests = [];
     await page.route('**/_desktop/**', async route => {
+      requests.push(route.request().method());
       const req = route.request();
       const p = new URL(req.url()).pathname.replace('/_desktop/api/', '');
       const desired = { skills: ['saved'], packages: [{ name: 'pkg', enabled: true }], agentsMd: 'saved agents', modelRef: 'original', mcp: { servers: [] } };
@@ -37,8 +40,8 @@ try {
       if (p === 'session') json = { state: 'authenticated', generation: 1, csrf: 'synthetic', coreUrl: 'http://core.test', user: { account: 'owner', role: 'user' } };
       else if (p === 'preferences') json = { coreUrl: null };
       else if (p === 'status') json = { health: { available: true }, readiness: { available: true, value: { ready: true } } };
-      else if (p === 'works') json = { works: [{ id: 'work-1', name: 'Matrix Work', observedState: 'ready', desiredState: 'running' }] };
-      else if (p === 'works/work-1') json = { id: 'work-1', name: 'Matrix Work', observedState: 'ready', desiredState: 'running' };
+      else if (p === 'works') json = { works: [{ id: 'work-1', name: workName, observedState: 'ready', desiredState: 'running' }] };
+      else if (p === 'works/work-1') json = { id: 'work-1', name: workName, observedState: 'ready', desiredState: 'running' };
       else if (p === 'skills') json = { skills: [{ name: 'saved' }, { name: 'new' }] };
       else if (p === 'packages') json = { packages: [{ name: 'pkg' }] };
       else if (p === 'known-operations') json = { operations: [] };
@@ -88,11 +91,40 @@ try {
       }
     }
     await page.goto(base + '/#/work/work-1');
-    await expect(page.getByRole('heading', { name: 'Matrix Work', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: workName, exact: true })).toBeVisible();
     await action('back-works').click();
     await expect(page.locator('[data-action="open-work"][data-id="work-1"]').first()).toBeVisible();
     await themeCheck('Works icon', '.work-icon', 'color');
+    const grid = page.locator('[data-action=works-layout][data-id=grid]');
+    const list = page.locator('[data-action=works-layout][data-id=list]');
+    const search = page.locator('#search');
+    await search.fill('deliberately long searchable');
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await grid.click();
+      await expect(grid).toHaveAttribute('aria-pressed', 'true');
+      await expect(list).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('.work-grid .work-row')).toHaveCount(1);
+      const selected = await grid.evaluate(el => getComputedStyle(el).backgroundColor);
+      const unselected = await list.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(selected, unselected, `selected layout styling ${width} ${scheme}`);
+      await expect(page.locator('.work-name')).toHaveAttribute('href', '#/work/work-1');
+      await list.focus();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      await expect(list).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(list).toHaveAttribute('aria-pressed', 'true');
+      await expect(grid).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('.work-table:not(.work-grid) .work-row')).toHaveCount(1);
+      await expect(page.locator('.work-name')).toHaveAttribute('href', '#/work/work-1');
+      await expect(search).toHaveValue('deliberately long searchable');
+      console.log(JSON.stringify({ width, scheme, label: 'Works List/Grid', selected, unselected, work: 'work-1' }));
+    }
+    assert.ok(requests.every(method => method === 'GET'), 'layout and search do not mutate Work');
     await page.locator('[data-action="open-work"][data-id="work-1"]').first().click();
+    await expect(page).toHaveURL(/#\/work\/work-1$/);
+    await expect(page.getByRole('heading', { name: workName, exact: true })).toBeVisible();
     await action('tab-Files').click();
     if (width === 1440) await themeCheck('Files header', '.file-head');
     await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();

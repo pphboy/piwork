@@ -89,6 +89,38 @@ try {
   await recovery.locator('#model-key').fill('recovered-fixture');
   assert.equal(await recovery.locator('#model-key').inputValue(), 'recovered-fixture');
   await recovery.close();
+  // The scoped stylesheet is loaded separately from the global boot watchdog.
+  const scoped = await browser.newPage({locale:'en', viewport:{width:1200,height:780}});
+  let releaseScoped;
+  const scopedGate = new Promise(resolve => { releaseScoped = resolve; });
+  let scopedRequests = 0;
+  await scoped.route(origin + '/desktop/core-settings.css', async route => {
+    scopedRequests++;
+    if (scopedRequests === 1) {
+      await scopedGate;
+      return route.abort('failed');
+    }
+    return route.continue();
+  });
+  const scopedEntry = await scoped.goto(origin + '/#/core/models');
+  assert.match(scopedEntry.headers()['content-security-policy'], /style-src\s+'self'/);
+  await scoped.waitForFunction(() => !!document.querySelector('.settings-pending'));
+  assert.equal(new URL(scoped.url()).hash, '#/core/models');
+  assert.equal(await scoped.locator('[data-action=startup-retry]').count(), 0, 'delayed CSS remains pending');
+  releaseScoped();
+  const scopedRetry = scoped.locator('[data-action=startup-retry]');
+  await scopedRetry.waitFor();
+  assert.equal(new URL(scoped.url()).hash, '#/core/models');
+  await scoped.locator('[data-action=close-settings]').focus();
+  await scoped.keyboard.press('Tab');
+  assert.equal(await scopedRetry.evaluate(el => document.activeElement === el), true, 'Retry is reachable by Tab');
+  await scoped.keyboard.press('Enter');
+  await scoped.getByRole('heading', {name:'Model library', exact:true}).waitFor();
+  assert.equal(new URL(scoped.url()).hash, '#/core/models');
+  assert.equal(await scopedRetry.count(), 0);
+  assert.equal(scopedRequests, 2);
+  console.log(JSON.stringify({scopedStylesheet:'delayed, failed, keyboard retry, recovered', requests:scopedRequests, route:new URL(scoped.url()).hash}));
+  await scoped.close();
   const page=await browser.newPage({locale:'en',viewport:{width:1200,height:780}});
   page.setDefaultTimeout(5000);
   const errors=[];
@@ -200,6 +232,22 @@ try {
   await library.focus();
   await page.keyboard.press('Enter');
   await heading('Library');
+  const catalogSearch = settings.locator('#catalog-search');
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({colorScheme:scheme});
+    const appearance = await catalogSearch.evaluate(el => {
+      const s = getComputedStyle(el);
+      return {font:s.fontSize, minHeight:s.minHeight, paddingLeft:s.paddingLeft, background:s.backgroundColor};
+    });
+    assert.equal(appearance.font, '14px');
+    assert.equal(appearance.minHeight, '41px');
+    assert.equal(appearance.paddingLeft, '31px');
+    console.log(JSON.stringify({catalogSearch:scheme, ...appearance}));
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await catalogSearch.fill('synthetic-search');
+  assert.equal(await catalogSearch.inputValue(), 'synthetic-search');
+  await catalogSearch.fill('');
   assert.equal(new URL(page.url()).hash,'#/core/skills');
   await settings.locator('[data-action=library-kind][data-kind=packages]').click();
   await page.waitForURL(url => url.hash === '#/core/packages');

@@ -1771,7 +1771,7 @@ function capabilityLibrary(kind) {
     <section class="inspector-layout ${mobileDetail ? "mobile-inspecting" : ""}" aria-label="${t('library.aria')}">
       <div class="navigator">
         <div class="type-tabs" role="tablist" aria-label="${t('library.kinds')}">${libraryTabButton("skills")}${libraryTabButton("packages")}</div>
-        <label class="search">${icon("search", 16)}<input id="catalog-search" type="search" aria-label="${t('library.searchAria')}" placeholder="${t('library.searchPlaceholder', { kind: kind === "skills" ? t('catalog.skill') : t('catalog.package') })}" value="${esc(libraryQuery)}"></label>
+        <label class="search">${icon("search", 16)}<input class="${fieldClass}" id="catalog-search" type="search" aria-label="${t('library.searchAria')}" placeholder="${t('library.searchPlaceholder', { kind: kind === "skills" ? t('catalog.skill') : t('catalog.package') })}" value="${esc(libraryQuery)}"></label>
         <div class="navigator-list">${items.length ? items.map(item => libraryRow(kind, item)).join("") : libraryEmpty(kind)}</div>
         <div class="navigator-footer"><span>${t('library.resultCount', { count: items.length })}</span>${Button(icon("refresh", 13), "refresh", "ghost icon-button", `aria-label="${t('library.refreshAria')}"`)}</div>
       </div>

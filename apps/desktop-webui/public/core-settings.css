@@ -3,9 +3,8 @@ body {
   line-height: 1.5;
 }
 button:not(.ui-button),
-input:not(.ui-field),
-select:not(.ui-field),
-textarea:not(.ui-field) {
+input[type="file"],
+#file-editor {
   font-size: 13px;
 }
 button:not(.ui-button) {
@@ -580,17 +579,15 @@ td .subtext {
 .field-body > textarea {
   width: 100%;
 }
-input:not(.ui-field),
-select:not(.ui-field),
-textarea:not(.ui-field) {
+input[type="file"],
+#file-editor {
   border: 1px solid var(--control-border);
   background: #fff;
   border-radius: 6px;
   min-height: 35px;
   padding: 7px 10px;
 }
-input:not(.ui-field)::placeholder,
-textarea:not(.ui-field)::placeholder {
+#file-editor::placeholder {
   color: #8a99aa;
 }
 textarea {
@@ -3466,11 +3463,7 @@ dialog::backdrop {
 .search input {
   width: 100%;
   height: 32px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  font-size: 11px;
-  padding: 0 10px 0 31px;
+  padding-left: 31px;
 }
 .navigator-list {
   padding: 0 8px;
@@ -3866,10 +3859,6 @@ dialog::backdrop {
     min-height: 51px;
   }
   .search { margin: 15px 12px 11px; }
-  .search input {
-    height: 33px;
-    font-size: 12px;
-  }
   .navigator-list {
     max-height: calc(100dvh - 300px);
     min-height: 260px;
@@ -3951,7 +3940,7 @@ dialog::backdrop {
 
 /* Kept inside the generated Core Settings scope, including standalone setup. */
 @media (prefers-color-scheme: dark) {
-  .context-tag, input:not(.ui-field), select:not(.ui-field), textarea:not(.ui-field), input[type="file"]::file-selector-button {
+  .context-tag, #file-editor, input[type="file"]::file-selector-button {
     background: var(--surface);
   }
   .section-footer, th, .table-details, input[type="file"] {

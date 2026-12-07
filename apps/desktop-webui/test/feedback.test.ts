@@ -5110,8 +5110,20 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await mkdir('dist/ui-apply', { recursive: true });
   await expect(page.locator('iframe')).toBeVisible();
   await page.locator('#composer').fill('\nKeep the original draft\n');
-  await expect(page.locator('#composer')).toHaveClass(/bg-surface/);
-  await expect(button(page, 'send-message')).toHaveClass(/rounded-control/);
+  // The transparent native editor sits on the themed composer surface with readable text.
+  assert.equal(await page.locator('#composer').evaluate(element => element.tagName), 'TEXTAREA');
+  for (const [scheme, background, color] of [
+    ['light', 'rgb(255, 255, 255)', 'rgb(38, 54, 75)'],
+    ['dark', 'rgb(29, 39, 52)', 'rgb(228, 235, 243)'],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expect(page.locator('#composer')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(page.locator('.agent-panel .composer')).toHaveCSS('background-color', background);
+    await expect(page.locator('#composer')).toHaveCSS('color', color);
+    await expect(page.locator('#composer')).toHaveValue('\nKeep the original draft\n');
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(button(page, 'send-message')).toHaveCSS('border-radius', '8px');
   await page.evaluate(() => { (window as any).compactFrame = document.querySelector('iframe');
   (window as any).compactComposer = document.querySelector('#composer');
   });
@@ -5164,7 +5176,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   assert.equal(await page.evaluate(() => (window as any).compactComposer === document.querySelector('#composer')), true);
   await button(page, 'tab-Files').click();
   await expect(page.locator('.files-toolbar')).toHaveCSS('height', '44px');
-  await expect(button(page, 'file-add')).toHaveClass(/rounded-control/);
+  await expect(button(page, 'file-add')).toHaveCSS('border-radius', '7px');
   const fileSelection = page.locator('[data-file-select]').first();
   await expect(fileSelection).toHaveClass(/accent-accent/);
   await fileSelection.check();
@@ -5174,7 +5186,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await button(page, 'open-file').click();
   await expect(page.locator('.file-target-toolbar')).toHaveCSS('height', '44px');
   await expect(page.locator('#file-editor')).toHaveValue('\noriginal file\n');
-  await expect(page.locator('#file-editor')).toHaveClass(/bg-surface/);
+  await expect(page.locator('#file-editor')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(button(page, 'save-file')).toBeDisabled();
   await expect(page.locator('.editor-toolbar')).toHaveCount(0);
   await expect(page.locator('.file-refresh > svg')).toHaveAttribute('width', '18');
