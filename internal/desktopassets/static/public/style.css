@@ -8724,6 +8724,56 @@ html:has([data-piwork-modal-overlay]) {
     background: var(--accent-soft);
     color: var(--accent);
   }
+  .work-table-head, .file-head, .modal-footer {
+    background: var(--surface-subtle);
+  }
+  .work-row:hover, .work-grid .work-row:hover {
+    background: var(--surface-subtle);
+  }
+  .work-icon {
+    background: var(--surface-subtle);
+    color: var(--muted);
+    border-color: var(--border);
+  }
+  .work-icon.sand {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+  .work-icon.blue {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .work-icon.green {
+    background: var(--positive-soft);
+    color: var(--positive);
+  }
+  .file-drop-overlay {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+  .file-name svg, .empty > svg, .capability-icon {
+    color: var(--muted);
+  }
+  .file-editor {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .settings-page .object-item, .settings-page .settings-search input, .settings-page .settings-file-state[data-file-state="unsaved"] {
+    color: var(--ink);
+  }
+  .settings-page .object-item.active {
+    color: var(--accent);
+  }
+  .settings-page .object-item.add {
+    color: var(--muted);
+  }
+  .settings-savebar {
+    background: var(--surface);
+  }
+  .settings-heading .settings-savebar {
+    background: transparent;
+  }
 }
 @property --tw-translate-x {
   syntax: "*";
