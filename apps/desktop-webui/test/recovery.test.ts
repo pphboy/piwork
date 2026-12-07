@@ -1072,13 +1072,14 @@ test('Brain request details keep imported history readonly and closing does not 
  await button(page,'tab-Chat').click();
  await expect(page.locator('.work-header [data-action="pi-requests"], .agent-head [data-action="pi-requests"]')).toHaveCount(0);
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.keyboard.press('Escape');await expect(button(page,'agent-menu')).toBeFocused();
+ await page.keyboard.press('Enter');await page.keyboard.press('Home');await page.keyboard.press('Enter');
  await expect(page.locator('#pi-service-filter')).toHaveValue('');
  await expect(page.locator('#modal')).toContainText('Historical · Read only');
  await button(page,'pi-request-detail').click();
  await expect(page.locator('#modal')).toContainText('job-original');await expect(page.locator('#modal')).toContainText('Historical · Read only');await expect(page.locator('[data-action="retry-pi-request"]')).toHaveCount(0);await expect(page.locator('[data-action="cancel-pi-request"]')).toHaveCount(0);
- await button(page,'close-modal').click();assert.equal(requests.filter(r=>r.method==='POST').length,0);
+ await button(page,'close-modal').click();await expect(button(page,'agent-menu')).toBeFocused();assert.equal(requests.filter(r=>r.method==='POST').length,0);
 });
 
 const brainCandidate = {source:'Work files',operationId:'operation-candidate-original',requestId:'req-original',preparation:'succeeded',desired:true,active:false,adoption:'not-confirmed',
@@ -3099,8 +3100,8 @@ test('Controls Service detail reads only associated replies, returns list focus 
  await page.evaluate(()=>{(window as any).controlFrame=document.querySelector('iframe');(window as any).controlComposer=document.querySelector('#composer');});
  const loads=requests.filter(r=>r.path==='/_desktop/focus-app/').length;
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
- await page.locator('#modal [data-action="pi-requests"]').click();
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
+ await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
  await page.locator('#pi-service-filter').selectOption('Tool A');
  await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
  await button(page,'pi-request-detail').click();await expect(page.locator('#modal')).toContainText('Original associated reply');await expect(page.locator('#modal')).toContainText('job-original');
@@ -3123,7 +3124,7 @@ test('Controls Service detail reads only associated replies, returns list focus 
  await expect(button(page,'service-menu')).toBeVisible();
  await expect(button(page,'exit-service-focus')).toBeVisible();
  await button(page,'agent-menu').click();
- await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(1);
+ await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
  await page.keyboard.press('Escape');
  await expect(button(page,'agent-menu')).toBeFocused();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

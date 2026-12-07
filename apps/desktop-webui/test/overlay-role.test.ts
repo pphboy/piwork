@@ -33,7 +33,7 @@ test('compact response picker placement retains positive bounds at narrow and sh
 const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8');
 const extract=(name:string)=>{const value=source.match(new RegExp('^function '+name+'\\([\\s\\S]*?^}', 'm'));assert.ok(value,name);return value[0];};
 test('commands, value choices and sustained Service tools have explicit bounded roles',()=>{
- for(const name of ['work-menu','agent-menu','service-menu','file-menu'])assert.equal(overlayRole(name),'menu');
+ for(const name of ['work-menu','service-menu'])assert.equal(overlayRole(name),'menu');
  for(const name of ['service-picker','sessions','chat-response-settings','chat-input-options','connection','work-info','skill-detail','chat-submission','chat-history-status','service-details'])assert.equal(overlayRole(name),'popover');
  for(const name of ['operations','operation','run-details','package-detail'])assert.equal(overlayRole(name),'drawer');
  for(const name of ['delete-work','stop-work','service-control','import','new-work','dirty-file','upload-overwrite','unrecognized']){assert.equal(overlayRole(name),'modal');assert.equal(anchoredOverlay(name),false);}

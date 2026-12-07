@@ -1,6 +1,6 @@
 /** Presentation only: action admission, object identity and write locks stay in their owners. */
 export function overlayRole(name) {
-    if (['work-menu', 'agent-menu', 'service-menu', 'file-menu'].includes(name))
+    if (['work-menu', 'service-menu'].includes(name))
         return 'menu';
     // The Works task list is a non-modal disclosure of the current identity's own
     // outstanding tasks, not a global operations centre.

@@ -213,7 +213,7 @@ test('account title treats a Core-provided identity as text', () => {
 
 // Only actual command dropdowns have a leading icon contract. Value lists,
 // headings, descriptive text and dialog footers are deliberately excluded.
-for (const menu of ['account', 'work-menu', 'agent-menu', 'service-menu', 'file-menu']) {
+for (const menu of ['account', 'work-menu', 'agent-menu', 'service-menu']) {
   for (const layout of ['workspace', 'service-chat', 'service-only', 'chat-only']) {
     for (const fullscreen of [false, true]) test(`${menu} commands retain labelled icons in ${layout}, fullscreen=${fullscreen}`, () => {
       const { c, work } = fixture();
@@ -238,13 +238,6 @@ for (const menu of ['account', 'work-menu', 'agent-menu', 'service-menu', 'file-
       if (menu === 'agent-menu') {
         assert.deepEqual(rows.map(row => row[1]), ['pi-requests', ...(layout !== 'workspace' || fullscreen ? ['service-fullscreen'] : [])]);
         for (const label of ['Agent requests']) assert.ok(html.includes(label));
-      }
-      if (menu === 'file-menu') {
-        assert.deepEqual(rows.map(row => row[1]), ['open-file', 'download-file', 'file-rename', 'file-move', 'file-copy', 'file-delete']);
-        assert.equal((html.match(/data-path="\/notes.txt"/g) || []).length, 6);
-        assert.match(html, /class="[^"]*\bbutton\b[^\"]*\bdanger\b[^\"]*"[^>]*data-action="file-delete"/);
-        work.files[0].kind = 'directory';
-        assert.match(c.modalMarkup(), /data-action="download-file"[^>]*disabled/);
       }
     });
   }

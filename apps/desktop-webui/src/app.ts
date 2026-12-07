@@ -1,9 +1,11 @@
 import { buttonVariants, checkboxClass, cn, fieldClass, mountAccountMenu, mountCommandMenu, mountStopConfirmation, mountWorksLayout } from './ui/index.js';
 let worksLayoutMount: { node: Element; control: ReturnType<typeof mountWorksLayout> } | undefined;
 let stopConfirmationMount: { node: Element; dialog: ReturnType<typeof mountStopConfirmation> } | undefined;
+const fileCommandMounts = new Map<Element, { key: string; menu: ReturnType<typeof mountCommandMenu> }>();
 const workCommandMounts = new Map<Element, { key: string; menu: ReturnType<typeof mountCommandMenu> }>();
 const accountCommandMounts = new Map<Element, { epoch: number; menu: ReturnType<typeof mountAccountMenu> }>();
 let serviceCommandMount: { node: Element; key: string; menu: ReturnType<typeof mountCommandMenu> } | undefined;
+let agentCommandMount: { node: Element; key: string; menu: ReturnType<typeof mountCommandMenu> } | undefined;
 import { settingsHref, settingsLocation } from './settings-navigation.js';
 import { resolveServiceViewTarget, type ServiceViewAttempt } from "./service-view-controls.js";
 import { sessionLabel } from './session-label.js';
@@ -694,7 +696,7 @@ function actionIntent(el: HTMLElement, action = el.dataset.action || ''): Action
 async function dispatchAction(el: HTMLElement, perform?: (record?: ActionRecord) => Promise<void>, intent = actionIntent(el)) {
   if (el.getAttribute?.('aria-disabled') === 'true') return;
   if (el.dataset.menuEpoch && Number(el.dataset.menuEpoch) !== adapter.identityEpoch) return;
-  if (el.dataset.menuScope === 'work-header' && el.dataset.id !== current()?.id) return;
+  if (['work-header', 'agent'].includes(el.dataset.menuScope || '') && el.dataset.id !== current()?.id) return;
   const skillMenu = el.closest<HTMLElement>('.skill-menu');
   if (skillMenu && (Number(skillMenu.dataset.menuEpoch) !== adapter.identityEpoch || skillMenu.dataset.menuWork !== current()?.id || skillMenu.dataset.menuSkill !== el.dataset.id)) return;
   const serviceMenu = el.closest<HTMLElement>('[data-menu-scope="service"]');
@@ -707,7 +709,7 @@ async function dispatchAction(el: HTMLElement, perform?: (record?: ActionRecord)
   // Bind the clicked action and its explicit object IDs before that render.
   const action=el.dataset.action || '',target=el.cloneNode(false) as HTMLElement;
   const requestEntry = ['service-requests', 'pi-requests'].includes(action)
-    ? overlayRole(view.modal) === 'menu' && el.closest('#modal') ? overlayAnchor : focusKey(el) : undefined;
+    ? el.dataset.menuScope === 'agent' ? '#agent-command-mount [data-action="agent-menu"]' : overlayRole(view.modal) === 'menu' && el.closest('#modal') ? overlayAnchor : focusKey(el) : undefined;
   const navigationFocus=['tab-Services','tab-Files','settings'].includes(action) && document.activeElement===el,focusEpoch=adapter.identityEpoch;
   const execute=perform ?? ((record?:ActionRecord)=>handleAction(action,target,record,requestEntry));
   if (!intent) { await execute(); return; }
@@ -2011,7 +2013,7 @@ function agent(w: Work, focus: boolean) {
   // A reply status belongs to the last message of its own Run. A Run with
   // no messages yet gets a standalone slot in the conversation.
   const replySlot = replyRun && session && !session.messages.some(message => message.runId === replyRun.id) ? replyStatusMarkup(w,session.id,replyRun) : '';
-  return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', 17)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", 16), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" title="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}${btn(icon("more", 17), "agent-menu", "icon-button quiet", `aria-label="${esc(t('agent.options'))}"`)}</div></div>${(view.layout==="chat-only" || view.layout==='service-chat' && innerWidth<900) && view.fullscreenError?feedback(esc(view.fullscreenError),"warning"):""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w,session?.id || ""))}">${conversationError?readFailure(t('agent.conversationReadFailed'),conversationLimit?`${conversationError} ${conversationLimit}`:conversationError,'retry-conversation',readingConversation):''}${session ? conversationHistoryControls(w,session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", 28)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", 15)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", 15)}</button></div>` : messageMarkup(w,session.id,session.messages,replyRun,messageFormRenderer(w,session))}${replySlot}${session ? unmatchedExecutions(w,session.id,session.messages) : ""}${view.tab === "Chat" && view.layout === "workspace" && w.services.some(s => s.observed === "Ready" && s.ports.length) ? btn(`${icon("grid", 15)} ${t('chat.openService')}`, "tab-Services", "service-shortcut") : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", 14)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase==='failed'?feedback(t('sessions.replacementFailed'),'warning',btn(t('sessions.newCompact'),'new-session','small')):''}${deleting?feedback(t('sessions.deleteChecking'),"warning"):""}${session?.legacy ? feedback(`${t('chat.legacyContext')} ${t('chat.sessionsHint')}`, 'warning') : ''}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", `data-run-id="${esc(activeRun.id)}"`)) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w,draftKey(w,session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}" ${session?.legacy ? 'aria-describedby="composer-help"' : ""}>${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand",18),"toggle-composer-editor","icon-button quiet composer-expand",`title="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment",18),"add-chat-images","icon-button quiet",`title="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w,session?.id || "")}</div><div class="composer-actions">${btn(icon("more",16),"chat-input-options","icon-button quiet chat-input-options",`title="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal==='chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', 18) : checkingActive ? pendingDots() : icon("send", 18), "send-message", `send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true" title="${esc(t('chat.checkingStatusEllipsis'))}"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${showStopAndSend ? `title="${esc(t('chat.stopAndSend'))}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w,draft)}</div></div>${modelFeedback(w,session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/")?btn(view.literalSlash?t('chat.commandMode'):t('chat.sendAsText'),"toggle-slash-mode","text-button",`aria-pressed="${view.literalSlash}"`):""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
+  return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', 17)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", 16), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" title="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout==="chat-only" || view.layout==='service-chat' && innerWidth<900) && view.fullscreenError?feedback(esc(view.fullscreenError),"warning"):""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w,session?.id || ""))}">${conversationError?readFailure(t('agent.conversationReadFailed'),conversationLimit?`${conversationError} ${conversationLimit}`:conversationError,'retry-conversation',readingConversation):''}${session ? conversationHistoryControls(w,session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", 28)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", 15)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", 15)}</button></div>` : messageMarkup(w,session.id,session.messages,replyRun,messageFormRenderer(w,session))}${replySlot}${session ? unmatchedExecutions(w,session.id,session.messages) : ""}${view.tab === "Chat" && view.layout === "workspace" && w.services.some(s => s.observed === "Ready" && s.ports.length) ? btn(`${icon("grid", 15)} ${t('chat.openService')}`, "tab-Services", "service-shortcut") : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", 14)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase==='failed'?feedback(t('sessions.replacementFailed'),'warning',btn(t('sessions.newCompact'),'new-session','small')):''}${deleting?feedback(t('sessions.deleteChecking'),"warning"):""}${session?.legacy ? feedback(`${t('chat.legacyContext')} ${t('chat.sessionsHint')}`, 'warning') : ''}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", `data-run-id="${esc(activeRun.id)}"`)) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w,draftKey(w,session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}" ${session?.legacy ? 'aria-describedby="composer-help"' : ""}>${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand",18),"toggle-composer-editor","icon-button quiet composer-expand",`title="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment",18),"add-chat-images","icon-button quiet",`title="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w,session?.id || "")}</div><div class="composer-actions">${btn(icon("more",16),"chat-input-options","icon-button quiet chat-input-options",`title="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal==='chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', 18) : checkingActive ? pendingDots() : icon("send", 18), "send-message", `send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true" title="${esc(t('chat.checkingStatusEllipsis'))}"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${showStopAndSend ? `title="${esc(t('chat.stopAndSend'))}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w,draft)}</div></div>${modelFeedback(w,session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/")?btn(view.literalSlash?t('chat.commandMode'):t('chat.sendAsText'),"toggle-slash-mode","text-button",`aria-pressed="${view.literalSlash}"`):""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
 }
 function modelComposer(w: Work, sessionId: string) {
   const { name, thinking, state, initialLoading } = chatSettings(w, sessionId);
@@ -2119,11 +2121,6 @@ function focusControls(w: Work, showError = true, chatOwnsExit = false) {
   const service = activeService(w);
   const available = !!service && service.observed === 'Ready' && !!adapter.serviceEntryUrl(w.id, service.id, view.port) && adapter.serviceEmbed(w.id, service.id, view.port) !== 'denied';
   return focused ? `${chat ? layoutButton('arrow', t('focus.restoreLayout'), 'restore-layout') : !standalone ? layoutButton('panel-right', view.layout === 'service-chat' ? t('focus.hideChat') : t('focus.showChat'), 'focus-toggle-chat', `aria-pressed="${view.layout === 'service-chat'}"`) : ''}${chatOwnsExit ? '' : layoutButton('close', t('focus.exitFocus'), 'exit-service-focus')}${view.layout === 'service-only' && w.run ? `<small class="focus-run-status">${t(w.run.error ? 'focus.runNeedsAttention' : 'focus.runStatus', { status: esc(stateText(w.run.status)) })}</small>` : ''}${showError && view.fullscreenError ? `<small class="fullscreen-error" role="status">${esc(view.fullscreenError)}</small>` : ''}` : layoutButton('focus', t('focus.focus'), 'service-focus', `aria-pressed="false" ${available ? '' : 'disabled'}`);
-}
-function browserFullscreenAction() {
-  if(view.layout==='workspace' && document.fullscreenElement!==root)return '';
-  const full=document.fullscreenElement===root,label=full?t('focus.exitFullscreen'):t('focus.browserFullscreen');
-  return btn(`${icon('focus',16)} ${label}`,'service-fullscreen','',`title="${label}" aria-label="${label}" aria-pressed="${full}"`);
 }
 function agentLayoutControls(w: Work) {
   if (view.layout === 'chat-only') return layoutButton('arrow', t('focus.restoreLayout'), 'restore-layout');
@@ -2451,7 +2448,7 @@ function files(w: Work) {
     )
     .join(
       "",
-    )}</div><div class="actions file-toolbar-actions">${toolbarActions}</div></div><div class="file-drop-area" data-file-drop-area>${initialRead ? readPlaceholder(t('files.loadingPath', { path: view.path })) : !directory?.checkedAt && filesError ? '' : list.length ? `<div class="file-table"><div class="file-head"><span></span><span>${t('files.colName')}</span><span>${t('files.colSize')}</span><span>${t('files.colModified')}</span><span></span></div>${list.map((f) => `<div class="file-row"><label class="file-select-hit"><input type="checkbox" class="${checkboxClass}" aria-label="${esc(t('files.selectName', { name: f.name }))}" data-file-select="${esc(f.path)}" ${view.selected.includes(f.path) ? "checked" : ""}></label><button class="file-name" data-action="open-file" data-path="${esc(f.path)}">${busyIcon(fileReadPending(f.path), f.kind === "directory" ? "folder" : f.kind === "special" ? "terminal" : "file", 19)}<span>${esc(f.name)}<small>${f.kind === "special" ? t('files.kindSpecial') : f.kind === "directory" ? t('files.kindFolder') : f.preview?.kind === "text" ? t('files.kindText') : f.preview?.kind === "image" ? t('files.kindImage') : f.preview?.kind === "download-only" ? t('files.kindDownloadOnly') : t('files.kindFile')}</small></span></button><span>${f.kind === "directory" || f.kind === "special" ? "—" : size(f.size)}</span><span>${esc(f.modified)}</span>${btn(icon("more"), "file-menu", "icon-button quiet", `data-path="${esc(f.path)}" aria-label="${esc(t('files.actionsFor', { name: f.name }))}"`)}</div>`).join("")}</div>` : empty("folder", t('files.emptyTitle'), t('files.emptyBody'), btn(t('files.upload'), "upload", "primary"))}<div class="file-drop-overlay" data-file-drop-overlay aria-hidden="true" hidden>${icon("upload", 32)}<strong>${t('files.dropHere')}</strong><span class="file-drop-path" data-file-drop-path></span></div></div>${transferResults()}`;
+    )}</div><div class="actions file-toolbar-actions">${toolbarActions}</div></div><div class="file-drop-area" data-file-drop-area>${initialRead ? readPlaceholder(t('files.loadingPath', { path: view.path })) : !directory?.checkedAt && filesError ? '' : list.length ? `<div class="file-table"><div class="file-head"><span></span><span>${t('files.colName')}</span><span>${t('files.colSize')}</span><span>${t('files.colModified')}</span><span></span></div>${list.map((f) => `<div class="file-row"><label class="file-select-hit"><input type="checkbox" class="${checkboxClass}" aria-label="${esc(t('files.selectName', { name: f.name }))}" data-file-select="${esc(f.path)}" ${view.selected.includes(f.path) ? "checked" : ""}></label><button class="file-name" data-action="open-file" data-path="${esc(f.path)}">${busyIcon(fileReadPending(f.path), f.kind === "directory" ? "folder" : f.kind === "special" ? "terminal" : "file", 19)}<span>${esc(f.name)}<small>${f.kind === "special" ? t('files.kindSpecial') : f.kind === "directory" ? t('files.kindFolder') : f.preview?.kind === "text" ? t('files.kindText') : f.preview?.kind === "image" ? t('files.kindImage') : f.preview?.kind === "download-only" ? t('files.kindDownloadOnly') : t('files.kindFile')}</small></span></button><span>${f.kind === "directory" || f.kind === "special" ? "—" : size(f.size)}</span><span>${esc(f.modified)}</span><span data-ui-leaf data-file-command="${esc(f.path)}"></span></div>`).join("")}</div>` : empty("folder", t('files.emptyTitle'), t('files.emptyBody'), btn(t('files.upload'), "upload", "primary"))}<div class="file-drop-overlay" data-file-drop-overlay aria-hidden="true" hidden>${icon("upload", 32)}<strong>${t('files.dropHere')}</strong><span class="file-drop-path" data-file-drop-path></span></div></div>${transferResults()}`;
 }
 function fileTargetBackLink(): string {
   return btn(`${icon("arrow", 16)}<span>${t('files.backToFiles')}</span>`, "close-file", "quiet small file-target-back", `aria-label="${esc(t('files.backToFiles'))}"`);
@@ -2898,10 +2895,6 @@ function modalMarkup() {
       footer=`${cancel()}${btn(t('sessions.delete'),'confirm-delete-session','danger-solid',`data-session="${esc(view.data.sessionId)}" ${!session || locked?'disabled':''}`)}`;
       break;
     }
-    case "agent-menu":
-      title = t('agent.options');
-      body = `<div class="menu-list">${btn(`${icon('note')} ${t('agent.requests')}`, 'pi-requests')}${route()[0] === 'work' ? btn(`${icon('reset')} ${t('service.resetSplit')}`, 'reset-workspace-split') : ''}${browserFullscreenAction()}</div>`;
-      break;
     case "about-piwork": {
       const info=adapter.about;title=t('account.about');
       // The refresh control owns the wait; the About body never grows a status line.
@@ -2971,12 +2964,6 @@ function modalMarkup() {
       body=`<div class="request-overview"><h3>${esc(r.goal)}</h3><p>${esc(r.source.kind==='service'?t('run.sourceService', { name: r.source.serviceName }):t('run.sourceChat'))}</p>${live && !detail.readError && !r.error && cancellation?.phase !== 'unknown' && ['pending','running','cancelling'].includes(r.state) ? pendingStatus(requestStateLabel(r.state)) : badge(requestStateLabel(r.state))}<small>${detail.checkedAt?t('pi.lastConfirmed'):t('pi.updatedLabel')} ${esc(detail.checkedAt || r.updatedAt)}</small></div>${detail.readError?feedback(t('pi.statusNotConfirmed', { error: esc(detail.readError) }),'warning'):''}${!live?`<p class="muted">${t('pi.historical')}</p>`:''}<section class="request-result"><h3>${t('pi.resultHeading')}</h3>${r.result?`<p class="request-text">${esc(r.result)}</p>`:''}${waiting && r.waitRef?feedback(`${t('pi.waitingFor', { kind: esc(r.waitRef.kind) })}<small>${t('pi.deadline', { time: esc(r.waitRef.deadlineAt) })}</small>`,'warning'):''}${r.error?feedback(esc(r.error.message),'warning'):''}${!r.result && (!waiting || !r.waitRef) && !r.error?`<p>${t('pi.noResult')}</p>`:''}${retryIntent?feedback(esc(retryIntent.error || t('pi.retryUnknown')),'warning'):''}</section>${responses?.visibleLoading ? pendingStatus(t('pi.readingExecutions'), "pi-request-detail") : ""}<details class="request-executions"><summary>${t('pi.executions')} <span>${r.runIds.length}</span></summary>${r.runIds.map((runId:string,index:number)=>{const run=responses?.runs.find(item=>item.id===runId);return `<details class="request-execution"><summary>${t('pi.executionNumber', { index: index+1 })} ${run?badge(run.status):`<span>${t('common.notConfirmed')}</span>`}</summary>${run?`${runFacts(run)}${responses?.checked[run.id]?`<small>${t('pi.lastConfirmed', { time: esc(responses.checked[run.id]) })}</small>`:''}${run.finalText?`<div class="request-text chat-markdown">${target?renderChatMarkdown(run.finalText,{workId:target.id}):esc(run.finalText)}</div>`:`<p>${t('pi.noReply')}</p>`}${run.error?feedback(esc(run.error),'warning'):''}`:`<p>${responses?.loading?t('pi.readingExecution'):t('pi.executionUnconfirmed')}</p>`}</details>`;}).join('') || `<p>${t('pi.noRun')}</p>`}<p class="muted">${t('pi.successNote')}</p></details>${responses?.errors.map(error=>feedback(esc(error),'warning')).join('') || ''}<details class="request-evidence"><summary>${t('pi.evidenceHeading')}</summary><p>${t('pi.requestId')} <code>${esc(r.requestId)}</code></p>${r.waitRef?`<p>${t('pi.waitReference')} <code>${esc(r.waitRef.id)}</code></p>`:''}${detail.evidence.items.map((e:Record<string,any>)=>`<article class="capability"><strong>${esc(e.kind)} · ${e.verified?t('pi.verified'):t('pi.observed')}</strong><p>${esc(e.summary)}</p><small>${esc(e.observedAt)} · ${esc(e.objectRef)}${e.stateVersion?` · ${t('pi.state', { value: esc(e.stateVersion) })}`:''}${e.codeVersion?` · ${t('pi.code', { value: esc(e.codeVersion) })}`:''}</small></article>`).join('') || `<p>${t('pi.noEvidence')}</p>`}${detail.evidence.nextCursor?btn(t('pi.moreEvidence'),'next-pi-evidence','small'):''}</details>`;
       if (cancellation) body += feedback(cancellation.phase === 'accepted' ? `${t('pi.cancelAccepted')}${cancellation.error ? ` ${esc(cancellation.error)}` : ''}` : cancellation.phase === 'unknown' ? `${t('pi.cancelUnknown')} ${esc(cancellation.error)}` : t('pi.requestingCancellation'), cancellation.phase === 'unknown' || cancellation.error ? 'warning' : 'info');
       footer=`${close()}${btn(t('pi.checkStatus'),'pi-request-detail','small',`data-id="${esc(r.requestId)}"`)}${view.data.source!=='service' && editable&&['failed','cancelled','needs_attention'].includes(r.state)?btn(t('pi.retryNew'),'retry-pi-request','primary',retryIntent?'disabled':''):''}${editable && requestCancellable(r)?btn(r.state==='cancelling'?t('execution.cancelling'):t('pi.cancelRequest'),'cancel-pi-request','danger',r.state==='cancelling' || cancellation?'disabled':''):''}`;break;
-    }
-    case "file-menu": {
-      const f = target?.files.find((f) => f.path === view.data.path);
-      title = esc(f?.name || t('files.kindFile'));
-      body = `<div class="menu-list">${btn(`${icon(f?.kind === 'directory' ? 'folder' : 'file')} ${t('fileMenu.open')}`, "open-file", "", `data-path="${esc(f?.path)}"`)}${btn(`${icon("download")} ${t('files.downloadFile')}`, "download-file", "", `data-path="${esc(f?.path)}" ${f?.kind === "directory" || f?.kind === "special" ? "disabled" : ""}`)}<div class="menu-separator" role="separator"></div>${btn(`${icon("edit")} ${t('fileMenu.rename')}`, "file-rename", "", `data-path="${esc(f?.path)}"`)}${btn(`${icon("move")} ${t('fileMenu.move')}`, "file-move", "", `data-path="${esc(f?.path)}"`)}${btn(`${icon("copy")} ${t('common.copy')}`, "file-copy", "", `data-path="${esc(f?.path)}"`)}<div class="menu-separator" role="separator"></div>${btn(`${icon("trash")} ${t('fileMenu.delete')}`, "file-delete", "danger", `data-path="${esc(f?.path)}"`)}</div>`;
-      break;
     }
     case "upload-overwrite": {
       const review=uploadReview(modalTransfers),paths=(rows:readonly TransferResult[])=>rows.map(row=>`<code>${esc(row.path)}</code>`).join(', ');
@@ -3858,7 +3845,6 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       openModal('new-work'); break;
     case "connection":
     case "import":
-    case "agent-menu":
     case "webdav":
       openModal(action);
       break;
@@ -4671,9 +4657,6 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       view.selected = [];
       render();
       break;
-    case "file-menu":
-      openModal("file-menu", { path: el.dataset.path! });
-      break;
     case "new-folder":
       openModal("new-folder"); focusNameField(0, 0);
       break;
@@ -5401,7 +5384,9 @@ function render() {
   reconcileHTML(root, `${html}${pageCleanup}${view.modal === 'stop-work' && !gate.blocked ? '<div id="stop-confirmation-mount" data-ui-leaf></div>' : view.modal && (!gate.blocked || ["connection","switch-core","operation","operations","log-export","dirty-file","dirty-settings","about-piwork"].includes(view.modal)) ? modalMarkup() : ""}<input type="file" id="chat-image-input" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" id="upload-input" multiple hidden><input type="file" id="agents-input" accept=".md,.txt" hidden><input type="file" id="create-agents-input" accept=".md,.txt" hidden><input type="file" id="work-file-input" accept=".work" hidden><input type="file" id="package-zip-input" accept=".zip" hidden><input type="file" id="package-directory-input" webkitdirectory multiple hidden><input type="file" id="skill-directory-input" webkitdirectory multiple hidden>`);
   syncWorksLayout(!gate.blocked);
   syncServiceCommandMenu(!gate.blocked);
+  syncAgentCommandMenu(!gate.blocked);
   syncWorkCommandMenus(!gate.blocked);
+  syncFileCommandMenus(!gate.blocked);
   syncAccountCommandMenu();
   syncStopConfirmation(!gate.blocked);
   syncFileDropOverlay();
@@ -5683,7 +5668,7 @@ root.addEventListener('toggle', event => {
 }, true);
 root.addEventListener("click", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
-  if (el?.closest('#account-command-mount, #recovery-account-command-mount, #service-command-mount, #stop-confirmation-mount, [data-work-command]')) return;
+  if (el?.closest('#account-command-mount, #recovery-account-command-mount, #service-command-mount, #agent-command-mount, #stop-confirmation-mount, [data-work-command]')) return;
   if (!el || el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true" || el.closest('[inert]')) return;
   if(el instanceof HTMLAnchorElement && el.dataset.action==='open-work') {
     if(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button!==0)return;
@@ -6514,6 +6499,24 @@ function syncStopConfirmation(admitted: boolean) {
   });
 }
 
+function syncAgentCommandMenu(admitted: boolean) {
+  const node = admitted ? root.querySelector('#agent-command-mount') : null;
+  const work = current();
+  const key = `${adapter.identityEpoch}:${work?.id}`;
+  if (agentCommandMount && (agentCommandMount.node !== node || agentCommandMount.key !== key)) {
+    agentCommandMount.menu.dispose(); agentCommandMount = undefined;
+  }
+  if (!node || !work) return;
+  if (!agentCommandMount) agentCommandMount = { node, key, menu: mountCommandMenu(node) };
+  const full = document.fullscreenElement === root;
+  const items = [{ action: 'pi-requests', label: t('agent.requests'), icon: icon('note') }];
+  if (route()[0] === 'work') items.push({ action: 'reset-workspace-split', label: t('service.resetSplit'), icon: icon('reset') });
+  if (view.layout !== 'workspace' || full) items.push({ action: 'service-fullscreen', label: t(full ? 'focus.exitFullscreen' : 'focus.browserFullscreen'), icon: icon('focus', 16) });
+  agentCommandMount.menu.render({ label: t('agent.options'), icon: icon('more', 17), scope: { kind: 'agent', epoch: String(adapter.identityEpoch), work: work.id }, items,
+    onAction: element => { void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
+  });
+}
+
 function syncServiceCommandMenu(admitted: boolean) {
   const node = admitted ? root.querySelector('#service-command-mount') : null;
   const work = current(), service = work && activeService(work);
@@ -6563,6 +6566,38 @@ function syncAccountCommandMenu() {
   }
 }
 
+function syncFileCommandMenus(admitted: boolean) {
+  const nodes = admitted ? [...root.querySelectorAll<HTMLElement>('[data-file-command]')] : [];
+  const work = current();
+  for (const [node, mount] of fileCommandMounts) {
+    const key = JSON.stringify([adapter.identityEpoch, work?.id, node.getAttribute('data-file-command')]);
+    if (!nodes.includes(node as HTMLElement) || mount.key !== key) { mount.menu.dispose(); fileCommandMounts.delete(node); }
+  }
+  for (const node of nodes) {
+    const path = node.dataset.fileCommand!;
+    const file = work?.files.find(item => item.path === path);
+    if (!work || !file) continue;
+    const key = JSON.stringify([adapter.identityEpoch, work.id, path]);
+    if (!fileCommandMounts.has(node)) fileCommandMounts.set(node, { key, menu: mountCommandMenu(node) });
+    fileCommandMounts.get(node)!.menu.render({ label: t('files.actionsFor', { name: file.name }), icon: icon('more'),
+      scope: { kind: 'file-row', epoch: String(adapter.identityEpoch), work: work.id, path },
+      items: [
+        { action: 'open-file', label: t('fileMenu.open'), icon: icon(file.kind === 'directory' ? 'folder' : 'file') },
+        { action: 'download-file', label: t('files.downloadFile'), icon: icon('download'), disabled: file.kind === 'directory' || file.kind === 'special' },
+        { action: 'file-rename', label: t('fileMenu.rename'), icon: icon('edit'), separatorBefore: true },
+        { action: 'file-move', label: t('fileMenu.move'), icon: icon('move') },
+        { action: 'file-copy', label: t('common.copy'), icon: icon('copy') },
+        { action: 'file-delete', label: t('fileMenu.delete'), icon: icon('trash'), separatorBefore: true, danger: true },
+      ],
+      onAction: element => {
+        const trigger = node.querySelector<HTMLElement>('[data-action="file-menu"]');
+        focusReturn = focusKey(trigger);
+        void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render);
+      },
+    });
+  }
+}
+
 function syncWorkCommandMenus(admitted: boolean) {
   const nodes = admitted ? [...root.querySelectorAll<HTMLElement>('[data-work-command]')] : [];
   for (const [node, mount] of workCommandMounts) {
@@ -6589,6 +6624,7 @@ function reconcileHTML(parent: Element, html: string) {
   const template = document.createElement('template'); template.innerHTML = html;
   const key = (node: Node): string => {
     if(!(node instanceof Element))return node.nodeType===Node.TEXT_NODE?'#text':'#other';
+    if(node.hasAttribute('data-file-command'))return `file-command:${node.getAttribute('data-file-command')}`;
     if(node.hasAttribute('data-message-key'))return `message:${node.getAttribute('data-message-key')}`;
     if(node.hasAttribute('data-service-key'))return `frame:${node.getAttribute('data-service-key')}`;
     if(node.id)return `id:${node.id}`;

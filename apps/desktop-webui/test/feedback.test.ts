@@ -1355,6 +1355,28 @@ for(const action of ['detail','refresh'] as const)test(`D09 ${action} reports lo
   else await expect(page.locator('[aria-busy="true"]').filter({has:page.locator('.pending-dots'),hasText:'tool'}).first()).toBeVisible();assert.equal(requests.filter(r=>r.path.includes('/logs')).length-before,1);gate.resolve();
 });
 
+test('Files row command menu keeps explicit path and keyboard focus', async t => {
+  const { page } = await fixture(t, async r => {
+    if (r.path.startsWith('/_desktop/files/') && r.method === 'PROPFIND') return { status: 207, body: listing('original', mtime1).replace('</d:multistatus>', '<d:response><d:href>/_desktop/files/works/work-1/files/archive/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>') };
+  });
+  await button(page, 'tab-Files').click();
+  const trigger = page.locator('[data-action="file-menu"][data-path="/note.txt"]');
+  await trigger.focus(); await page.keyboard.press('Enter');
+  const menu = page.locator('[role="menu"][data-menu-scope="file-row"]');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[role="menuitem"]')).toHaveCount(6);
+  await expect(menu.locator('[data-action="file-delete"]')).toHaveAttribute('data-path', '/note.txt');
+  await page.keyboard.press('End'); await expect(menu.locator('[data-action="file-delete"]')).toBeFocused();
+  await page.keyboard.press('Home'); await expect(menu.locator('[data-action="open-file"]')).toBeFocused();
+  await page.keyboard.press('Escape'); await expect(trigger).toBeFocused();
+  await trigger.click(); await menu.locator('[data-action="file-rename"]').click();
+  await expect(page.locator('#form-name')).toHaveValue('note.txt');
+  await button(page, 'close-modal').click(); await expect(trigger).toBeFocused();
+  const directoryTrigger = page.locator('[data-action="file-menu"][data-path="/archive"]');
+  await directoryTrigger.click();
+  await expect(menu.locator('[data-action="download-file"]')).toHaveAttribute('data-disabled', '');
+});
+
 for (const action of ['read','path','refresh','save','folder','rename','move','copy','delete','upload'] as const) test(`D11–D13 ${action} keeps path feedback and confirms before directory refresh`, async t=>{
   const operation=deferred(),refresh=deferred();t.after(async()=>{operation.resolve();refresh.resolve();});let armed=false,confirmed=false;
   const listingWithDirectory=listing('original',mtime1).replace('</d:multistatus>','<d:response><d:href>/_desktop/files/works/work-1/files/archive/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>');

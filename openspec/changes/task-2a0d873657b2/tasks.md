@@ -26,6 +26,7 @@
 
 - [ ] 4.1 核对源码、测试、脚本与生成资源的静态/动态引用；删除已迁且无消费者的生产 helper、重复样式、菜单/模态事件和过渡接缝。清单逐项证实删除或保留的消费者；确认同类控件不再有第二生产实现，仍有消费者的 iframe/Popover/领域守卫、公共资产和 v1 Console 夹具不删。
   - 恢复横幅账号入口复用 `ui/account-menu.tsx`，`app.ts` 继续负责身份、动作与 Core 准入，双挂载按各自节点回焦；后续删除无调用方的旧账号 modal 分支、语言子菜单模板、专属样式及 overlay 分类，同步嵌入资源。账号与语言浏览器回归通过。Agent/Files 仍有活动消费者：Requests 的返回焦点绑定菜单入口，Files 行菜单将路径传入后续确认流程，上传菜单还展示在途进度；针对这些路径的既有浏览器测试通过，但尚未建立 Radix 替代后的焦点和路径连续性证据，因此本批未强行迁移。通用 anchored 行为继续服务现有菜单及值选择；4.1 未完成。
+  - Files 行菜单批次：读取 `app.ts` 的 Files 列表、modal 分支、动作分发、reconciler 和公共 `ui/command-menu.tsx`；行菜单改为公共 Dropdown，显式传 Work、路径和 identity，由原 owner 分发动作并回焦行触发器；上传/进度菜单保留原实现。删除行菜单旧 modal 渲染、分发及 overlay 分类，生成资源由 Desktop 构建同步。浏览器覆盖键盘、禁用目录下载、回焦及四种路径操作；未运行全量浏览器或真实 Core，3.3/4.1 仍未完成。
   - 深色局部批次：读取 `theme.css`、Desktop `public/style.css` 的 Service/Chat 和 `public/core-settings.css` 表单/表格，使用现有语义变量映射其主要表面；Core 样式由 `copy-static.mjs` 保留首设及设置 Dialog 作用域。生成资源通过 Desktop 构建同步。旧账号、值选择及原生弹层仍由 `app.ts` 消费，本批未删除 helper/CSS；未完成全量消费者清点。1440/360 系统颜色切换检查覆盖实际 Service/Chat 的草稿和 iframe 节点/祖先/请求次数，以及真实 Core 首设输入和设置表面；未涵盖全部页面与视觉对比。
 - [ ] 4.2 在同一候选按影响运行锁安装、TypeScript、ESLint、`make build`、`make build-cli`、`make check-generated-ui`、`make check-maintenance`、`make test`、Desktop 与 Console 浏览器套件及托管/CLI 嵌入资产与真实 Core 的相关回归，验证 Docker Core 构建兼容。用相同环境/命令分辨候选回归与基线问题；工具链、Docker 或真实用例未能运行时列明实际阻点，不用替代检查冒充。
 - [ ] 4.3 浏览器整体验收在浅/深偏好与 1440px/360px 覆盖实际 Works、Services/Chat、Files、Work Settings、Core 首设/日常设置，包含系统偏好运行中切换、文字/焦点对比、排版和层级、普通/减少动态效果、Tab/Shift+Tab、Escape、方向键/Home/End、子菜单、外侧按下/抬起、快速重开、禁用/加载防重复、合法回焦点、草稿及 iframe 稳定。区分浏览器实测、合成边界与真实 Core 证据。
