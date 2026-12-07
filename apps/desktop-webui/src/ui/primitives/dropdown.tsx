@@ -2,13 +2,23 @@ import * as React from 'react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { cn } from '../cn.js';
 
+const RootCloseContext = React.createContext<(() => void) | null>(null);
 /** Command menus are non-modal unless explicitly requested. */
-export function DropdownMenu({ modal = false, ...props }: React.ComponentProps<typeof Menu.Root>) { return <Menu.Root modal={modal} {...props} />; }
+export function DropdownMenu({ modal = false, open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof Menu.Root>) {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen ?? false);
+  const setOpen = (next: boolean) => { if (open === undefined) setUncontrolledOpen(next); onOpenChange?.(next); };
+  return <RootCloseContext.Provider value={() => setOpen(false)}><Menu.Root modal={modal} open={open ?? uncontrolledOpen} onOpenChange={setOpen} {...props} /></RootCloseContext.Provider>;
+}
 export const DropdownMenuTrigger = Menu.Trigger;
 export const DropdownMenuGroup = Menu.Group;
 export const DropdownMenuLabel = Menu.Label;
 export const DropdownMenuRadioGroup = Menu.RadioGroup;
-export const DropdownMenuSub = Menu.Sub;
+const SubCloseContext = React.createContext<(() => void) | null>(null);
+export function DropdownMenuSub({ open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof Menu.Sub>) {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen ?? false);
+  const setOpen = (next: boolean) => { if (open === undefined) setUncontrolledOpen(next); onOpenChange?.(next); };
+  return <SubCloseContext.Provider value={() => setOpen(false)}><Menu.Sub open={open ?? uncontrolledOpen} onOpenChange={setOpen} {...props} /></SubCloseContext.Provider>;
+}
 export const DropdownMenuPortal = Menu.Portal;
 // Fullscreen elements occupy the browser top layer; a portal under body is
 // otherwise visible to the DOM but cannot receive pointer events there.
@@ -24,6 +34,7 @@ const itemClass = 'relative flex cursor-default select-none items-center gap-2 r
 export const DropdownMenuContent = React.forwardRef<React.ElementRef<typeof Menu.Content>, React.ComponentPropsWithoutRef<typeof Menu.Content>>(function DropdownMenuContent({ className, sideOffset = 4, onPointerDownOutside, onFocusOutside, ...props }, ref) {
   const content = React.useRef<HTMLDivElement | null>(null);
   const container = usePortalContainer();
+  const closeRoot = React.useContext(RootCloseContext);
   React.useEffect(() => {
     let outside = false;
     const inside = (event: PointerEvent) => {
@@ -34,21 +45,30 @@ export const DropdownMenuContent = React.forwardRef<React.ElementRef<typeof Menu
     const up = (event: PointerEvent) => {
       if (event.button === 0 && outside && inside(event)) event.stopPropagation();
       if (event.button === 0 && outside && !inside(event)) {
-        // Escape delegates closing and focus restoration to Radix; focus outside
-        // remains on the clicked target rather than being pulled back.
-        content.current?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        // A full outside click closes the whole menu, even with a submenu open.
+        closeRoot?.();
       }
       outside = false;
     };
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('pointerup', up, true);
     return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('pointerup', up, true); };
-  }, []);
+  }, [closeRoot]);
   return <Menu.Portal container={container}><Menu.Content ref={node => { content.current = node; if (typeof ref === 'function') ref(node); else if (ref) ref.current = node; }} sideOffset={sideOffset} className={cn(contentClass, className)} onPointerDownOutside={event => { onPointerDownOutside?.(event); event.preventDefault(); }} onFocusOutside={event => { onFocusOutside?.(event); event.preventDefault(); }} {...props} /></Menu.Portal>;
 });
-export const DropdownMenuSubContent = React.forwardRef<React.ElementRef<typeof Menu.SubContent>, React.ComponentPropsWithoutRef<typeof Menu.SubContent>>(function DropdownMenuSubContent({ className, ...props }, ref) {
+export const DropdownMenuSubContent = React.forwardRef<React.ElementRef<typeof Menu.SubContent>, React.ComponentPropsWithoutRef<typeof Menu.SubContent>>(function DropdownMenuSubContent({ className, onEscapeKeyDown, ...props }, ref) {
   const container = usePortalContainer();
-  return <Menu.Portal container={container}><Menu.SubContent ref={ref} className={cn(contentClass, className)} {...props} /></Menu.Portal>;
+  const close = React.useContext(SubCloseContext);
+  const content = React.useRef<HTMLDivElement | null>(null);
+  return <Menu.Portal container={container}><Menu.SubContent ref={node => { content.current = node; if (typeof ref === 'function') ref(node); else if (ref) ref.current = node; }} className={cn(contentClass, className)} onEscapeKeyDown={event => {
+    onEscapeKeyDown?.(event);
+    if (event.defaultPrevented || !close) return;
+    // Radix closes the root on Escape by default; close only this level instead.
+    event.preventDefault();
+    const triggerId = content.current?.getAttribute('aria-labelledby');
+    close();
+    if (triggerId) document.getElementById(triggerId)?.focus();
+  }} {...props} /></Menu.Portal>;
 });
 export const DropdownMenuItem = React.forwardRef<React.ElementRef<typeof Menu.Item>, React.ComponentPropsWithoutRef<typeof Menu.Item>>(function DropdownMenuItem({ className, ...props }, ref) { return <Menu.Item ref={ref} className={cn(itemClass, className)} {...props} />; });
 export const DropdownMenuSubTrigger = React.forwardRef<React.ElementRef<typeof Menu.SubTrigger>, React.ComponentPropsWithoutRef<typeof Menu.SubTrigger>>(function DropdownMenuSubTrigger({ className, ...props }, ref) { return <Menu.SubTrigger ref={ref} className={cn(itemClass, className)} {...props} />; });

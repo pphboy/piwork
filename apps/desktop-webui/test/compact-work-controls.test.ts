@@ -47,7 +47,8 @@ test('Works icon actions retain labels; Files add menu and Admin role keep expli
   assert.match(c.fixtureIcon(icon!),/aria-hidden="true"/);
  }
  assert.match(works,/t\('works\.emptyTitle'\)/);
- assert.doesNotMatch(modal,/case "file-add"/);assert.doesNotMatch(modal,/case "file-options"/);assert.match(modal,/t\('account\.roleLine'/);assert.match(modal,/t\('account\.administrator'\)/);assert.match(modal,/t\('account\.coreLine'/);assert.equal(catalog.en['account.roleLine'],'Role: {role}');assert.equal(catalog.en['account.coreLine'],'Core: {address}');
+ const account=extract('syncAccountCommandMenu');
+ assert.doesNotMatch(modal,/case "file-add"/);assert.doesNotMatch(modal,/case "file-options"/);assert.match(account,/t\('account\.roleLine'/);assert.match(account,/t\('account\.administrator'\)/);assert.match(account,/t\('account\.coreLine'/);assert.equal(catalog.en['account.roleLine'],'Role: {role}');assert.equal(catalog.en['account.coreLine'],'Core: {address}');
 });
 
 test('Files toolbar renders one Refresh and Add control without literal template punctuation',()=>{

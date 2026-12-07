@@ -1669,6 +1669,7 @@ async function readRequestPage(workId, serviceName, record, more = false) {
     }
     discardStale();
 }
+let sessionInitialFocus;
 function openModal(name, data = {}, launcher) {
     if (name === 'import') {
         if (adapter.prepareNewImport()) {
@@ -1693,6 +1694,7 @@ function openModal(name, data = {}, launcher) {
         overlayAnchor = data.entry || '#response-settings-trigger';
     overlayContext = `${adapter.identityEpoch}:${location.hash}:${view.tab}:${view.path}`;
     modalChoice++;
+    sessionInitialFocus = undefined;
     lastFocus = sourceFocus;
     view.modal = name;
     view.data = data;
@@ -1718,8 +1720,16 @@ function openModal(name, data = {}, launcher) {
         panel?.querySelector('[role=menuitem]:not([disabled])')?.focus({ preventScroll: true });
     else if (overlayRole(name) === 'drawer')
         panel?.querySelector('[data-action=close-modal]')?.focus({ preventScroll: true });
-    else if (name === 'sessions')
-        (panel?.querySelector('[role=option][aria-selected=true]') || panel?.querySelector('[role=option]') || panel?.querySelector('[data-action=new-session]:not([disabled])') || panel?.querySelector('[data-action=close-modal]'))?.focus();
+    else if (name === 'sessions' && panel) {
+        const selected = panel.querySelector('[role=option][aria-selected=true]:not([disabled])');
+        const fallback = panel.querySelector('[role=option]:not([disabled])') || panel.querySelector('[data-action=new-session]:not([disabled])') || panel.querySelector('[data-action=close-modal]');
+        (selected || fallback)?.focus();
+        if (!selected && fallback && document.activeElement === fallback) {
+            const pending = sessionInitialFocus = { choice: modalChoice, fallback };
+            panel.addEventListener('focusin', event => { if (sessionInitialFocus === pending && event.target !== fallback)
+                sessionInitialFocus = undefined; });
+        }
+    }
     else if (name === 'session-rename') {
         const input = panel?.querySelector('#session-name');
         input?.focus();
@@ -5043,7 +5053,6 @@ async function handleAction(action, el, record, requestEntry) {
             render();
             if (currentWork)
                 await stay(adapter.loadSession(currentWork.id, view.session));
-            closeModal();
             break;
         case "new-session":
             if (currentWork) {
@@ -6644,6 +6653,13 @@ function render() {
                     replacement.setSelectionRange(selection, selectionEnd ?? selection);
                 }
                 catch { }
+        }
+    }
+    if (sessionInitialFocus && view.modal === 'sessions' && sessionInitialFocus.choice === modalChoice && document.activeElement === sessionInitialFocus.fallback) {
+        const selected = root.querySelector('#modal [role=option][aria-selected=true]:not([disabled])');
+        if (selected) {
+            sessionInitialFocus = undefined;
+            selected.focus({ preventScroll: true });
         }
     }
     // Disabling a focused control can move focus to BODY during reconciliation.

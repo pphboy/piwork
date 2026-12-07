@@ -22802,14 +22802,28 @@ var DropdownMenuSubContent = /* @__PURE__ */ React35.forwardRef(/* @__PURE__ */ 
 
 // src/ui/primitives/dropdown.tsx
 var import_jsx_runtime13 = __toESM(require_jsx_runtime(), 1);
-function DropdownMenu2({ modal = false, ...props }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenu, { modal, ...props });
+var RootCloseContext = React36.createContext(null);
+function DropdownMenu2({ modal = false, open, defaultOpen, onOpenChange, ...props }) {
+  const [uncontrolledOpen, setUncontrolledOpen] = React36.useState(defaultOpen ?? false);
+  const setOpen = (next) => {
+    if (open === void 0) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(RootCloseContext.Provider, { value: () => setOpen(false), children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenu, { modal, open: open ?? uncontrolledOpen, onOpenChange: setOpen, ...props }) });
 }
 var DropdownMenuTrigger3 = DropdownMenuTrigger;
 var DropdownMenuGroup3 = DropdownMenuGroup;
 var DropdownMenuLabel3 = DropdownMenuLabel;
 var DropdownMenuRadioGroup3 = DropdownMenuRadioGroup;
-var DropdownMenuSub2 = DropdownMenuSub;
+var SubCloseContext = React36.createContext(null);
+function DropdownMenuSub2({ open, defaultOpen, onOpenChange, ...props }) {
+  const [uncontrolledOpen, setUncontrolledOpen] = React36.useState(defaultOpen ?? false);
+  const setOpen = (next) => {
+    if (open === void 0) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(SubCloseContext.Provider, { value: () => setOpen(false), children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuSub, { open: open ?? uncontrolledOpen, onOpenChange: setOpen, ...props }) });
+}
 var DropdownMenuPortal2 = DropdownMenuPortal;
 function usePortalContainer() {
   return React36.useSyncExternalStore(
@@ -22826,6 +22840,7 @@ var itemClass = "relative flex cursor-default select-none items-center gap-2 rou
 var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ className, sideOffset = 4, onPointerDownOutside, onFocusOutside, ...props }, ref) {
   const content = React36.useRef(null);
   const container = usePortalContainer();
+  const closeRoot = React36.useContext(RootCloseContext);
   React36.useEffect(() => {
     let outside = false;
     const inside = (event) => {
@@ -22838,7 +22853,7 @@ var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ cl
     const up = (event) => {
       if (event.button === 0 && outside && inside(event)) event.stopPropagation();
       if (event.button === 0 && outside && !inside(event)) {
-        content.current?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        closeRoot?.();
       }
       outside = false;
     };
@@ -22848,7 +22863,7 @@ var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ cl
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("pointerup", up, true);
     };
-  }, []);
+  }, [closeRoot]);
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuPortal, { container, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuContent, { ref: (node) => {
     content.current = node;
     if (typeof ref === "function") ref(node);
@@ -22861,9 +22876,22 @@ var DropdownMenuContent3 = React36.forwardRef(function DropdownMenuContent4({ cl
     event.preventDefault();
   }, ...props }) });
 });
-var DropdownMenuSubContent3 = React36.forwardRef(function DropdownMenuSubContent4({ className, ...props }, ref) {
+var DropdownMenuSubContent3 = React36.forwardRef(function DropdownMenuSubContent4({ className, onEscapeKeyDown, ...props }, ref) {
   const container = usePortalContainer();
-  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuPortal, { container, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuSubContent, { ref, className: cn(contentClass, className), ...props }) });
+  const close = React36.useContext(SubCloseContext);
+  const content = React36.useRef(null);
+  return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuPortal, { container, children: /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuSubContent, { ref: (node) => {
+    content.current = node;
+    if (typeof ref === "function") ref(node);
+    else if (ref) ref.current = node;
+  }, className: cn(contentClass, className), onEscapeKeyDown: (event) => {
+    onEscapeKeyDown?.(event);
+    if (event.defaultPrevented || !close) return;
+    event.preventDefault();
+    const triggerId = content.current?.getAttribute("aria-labelledby");
+    close();
+    if (triggerId) document.getElementById(triggerId)?.focus();
+  }, ...props }) });
 });
 var DropdownMenuItem3 = React36.forwardRef(function DropdownMenuItem4({ className, ...props }, ref) {
   return /* @__PURE__ */ (0, import_jsx_runtime13.jsx)(DropdownMenuItem, { ref, className: cn(itemClass, className), ...props });

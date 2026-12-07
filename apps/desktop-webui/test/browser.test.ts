@@ -816,6 +816,7 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     await page.locator('[data-action=open-work]').filter({hasText:'笔记工作'}).click();
     await selectService(page, 'notes');
     await page.getByRole('button', {name: 'Service options', exact: true}).click();
+    await page.keyboard.press('Escape');
     await page.locator('[data-action=service-picker]').click();
     await page.locator('[data-action=service-details][data-id=notes]').click();
     assert.equal(await page.getByRole('combobox',{name:'Web entry',exact:true}).inputValue(), '80');
@@ -1066,8 +1067,9 @@ for (const ordering of ['document-after-probe', 'unmounted-before-entry', 'old-p
       await page.getByRole('button',{name:'Work options'}).click();
       await page.getByRole('menuitem',{name:'Stop Work',exact:true}).click();
       await page.getByRole('button',{name:'Stop Work',exact:true}).last().click();
-      if (await page.getByRole('button',{name:'Close dialog'}).count()) await page.getByRole('button',{name:'Close dialog'}).click();
       await expect(page.getByRole('heading',{name:'This Work is stopped',exact:true})).toBeVisible();
+      await expect(page.locator('#modal .operation-work-status')).toContainText('Stopped');
+      await page.locator('#modal').getByRole('button',{name:'Close dialog'}).click();
       await expect(page.locator('iframe')).toHaveCount(0);
       await page.getByRole('button',{name:'Start Work',exact:true}).first().click();
       if (ordering === 'unmounted-before-entry') {

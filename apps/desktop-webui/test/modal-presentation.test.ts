@@ -14,7 +14,7 @@ function closeFixture() {
   addEventListener(k:string,f:Function){this.listeners.set(k,f);}removeEventListener(k:string){this.listeners.delete(k);}
  }
  const dialog=new Element(),trigger=new Element(),body=new Element();let live:any=dialog;
- const c:any={...localeSandbox,HTMLElement:Element,HTMLTextAreaElement:class {},view:{modal:'file-transfer',data:{},modalError:'',modalNameError:null},adapter:{identityEpoch:7},modalChoice:1,areaChoice:1,location:{hash:'#/work/a'},lastFocus:trigger,focusReturn:'',pendingWebCommand:undefined,requestNavigation:undefined,sourceGuardReturn:undefined,
+ const c:any={...localeSandbox,HTMLElement:Element,HTMLDialogElement:Element,HTMLTextAreaElement:class {},languagePicker:{isSubmenu:false},view:{modal:'file-transfer',data:{},modalError:'',modalNameError:null},adapter:{identityEpoch:7},modalChoice:1,areaChoice:1,location:{hash:'#/work/a'},lastFocus:trigger,focusReturn:'',pendingWebCommand:undefined,requestNavigation:undefined,sourceGuardReturn:undefined,
  root:{querySelector:()=>live,querySelectorAll:()=>[]},document:{body,activeElement:trigger,fullscreenElement:null,createElement:()=>new Element()},matchMedia:()=>({matches:false}),nonmodalDialog:()=>false,isRequestInspector:()=>false,chatSettingsContextCurrent:()=>false,render:()=>{live=null;},clearNameFieldError:()=>{}};
  vm.createContext(c);for(const name of ['closeModal']){const f=source.match(new RegExp('^function '+name+'\\([\\s\\S]*?^}', 'm'));assert.ok(f);vm.runInContext(f[0],c);}
  return {c,dialog,trigger,body,setLive:(node:any)=>live=node,Element};
@@ -41,6 +41,6 @@ test('modal transitions contain no animation, exit snapshot, timer or late focus
  assert.match(source,/syncDialogPresentation\(dialog, nonmodalDialog\(\)\)/);
 });
 test('footer geometry stays scoped and real destructive confirmation is preserved',()=>{
- const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
- assert.match(css,/\.modal \.modal-footer > \.button \{ min-height:40px/);assert.match(source,/id="delete-confirm" type="checkbox"/);assert.match(source,/<div class="impact-box">\$\{t\('stopWork\.impact'\)\}<\/div>/);assert.equal(catalog.en['stopWork.impact'],'Entire Work · Services · Agent · Files');
+ const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),ui=readFileSync(new URL('../browser/ui/index.js',import.meta.url),'utf8');
+ assert.match(css,/\.modal \.modal-footer > \.button\s*\{\s*min-height:\s*40px/);assert.match(source,/id="delete-confirm" type="checkbox"/);assert.match(source,/impact: t\('stopWork\.impact'\)/);assert.match(ui,/className: "impact-box", children: props\.impact/);assert.match(ui,/"data-action": "confirm-stop"/);assert.equal(catalog.en['stopWork.impact'],'Entire Work · Services · Agent · Files');
 });

@@ -2781,6 +2781,64 @@ for (const width of [1440, 360]) test(`Session chooser presentation stays readab
   assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'opening and keyboard navigation never mutate Sessions or Runs');
 });
 
+test('Session chooser delayed options respect focus and reopening', async t => {
+  let gate: ReturnType<typeof deferred> | undefined;
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path.endsWith('/sessions') && r.method === 'GET') {
+      if (gate) await gate.promise;
+      return { json: { sessions: [{ sessionId: 'session-1' }, { sessionId: 'session-2' }] } };
+    }
+  });
+  t.after(async () => gate?.resolve());
+  const startDelayed = async () => {
+    gate = deferred();
+    await api(page, `adapter.getWork('work-1').sessions = []; adapter.emit();`);
+    const previous = requests.filter(r => r.path.endsWith('/sessions') && r.method === 'GET').length;
+    await button(page, 'sessions').click();
+    await expect.poll(() => requests.filter(r => r.path.endsWith('/sessions') && r.method === 'GET').length).toBeGreaterThan(previous);
+    await expect(button(page, 'new-session')).toBeFocused();
+  };
+  await startDelayed();
+  gate!.resolve();
+  await expect(page.locator('#modal [data-id=session-1]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await startDelayed();
+  await button(page, 'close-modal').focus();
+  gate!.resolve();
+  await expect(page.locator('#modal [data-id=session-1]')).toBeVisible();
+  await expect(button(page, 'close-modal')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await startDelayed();
+  await page.keyboard.press('Escape');
+  await page.locator('#composer').focus();
+  gate!.resolve();
+  await expect(button(page, 'sessions')).toBeEnabled();
+  await expect(page.locator('#composer')).toBeFocused();
+  await startDelayed();
+  gate!.resolve();
+  await expect(page.locator('#modal [data-id=session-1]')).toBeFocused();
+});
+
+test('Session chooser reopening during a selected history read retains focus and stays open', async t => {
+  const history = deferred(); t.after(async () => history.resolve());
+  const { page } = await fixture(t, async r => {
+    if (r.path.endsWith('/sessions') && r.method === 'GET') return { json: { sessions: [{ sessionId: 'session-1' }, { sessionId: 'session-2' }] } };
+    if (r.path.endsWith('/sessions/session-2')) { await history.promise; return { json: { session: { workId: 'work-1', sessionId: 'session-2' }, messages: [], runs: [] } }; }
+  });
+  await button(page, 'sessions').click();
+  await page.locator('#modal [data-id=session-2]').click();
+  await expect(page.locator('#messages')).toHaveAttribute('data-reading-key', /session-2$/);
+  await button(page, 'sessions').click();
+  const selected = page.locator('#modal [data-id=session-2]');
+  await expect(selected).toHaveAttribute('aria-selected', 'true');
+  await expect(selected).toBeDisabled();
+  await expect(page.locator('#modal [data-id=session-1]')).toBeFocused();
+  history.resolve();
+  await expect(selected).toBeEnabled();
+  await expect(selected).toBeFocused();
+  await expect(page.locator('#modal')).toBeVisible();
+});
+
 test('Session chooser keyboard switching retains drafts and creating remains single pending action', async t => {
   const create = deferred(); t.after(async () => create.resolve());
   const { page, requests } = await fixture(t, async r => {

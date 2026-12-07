@@ -633,6 +633,9 @@
   .\[data-action\=\"\$\{action\}\"\]\:visible:is(data-action="${action}") {
     visibility: visible;
   }
+  .\[data-action\=\"\$\{name\}\"\]\:visible:is(data-action="${name}") {
+    visibility: visible;
+  }
   .\[data-action\=\"open-add-skill\"\]\:visible:is(data-action="open-add-skill") {
     visibility: visible;
   }

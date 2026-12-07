@@ -801,8 +801,9 @@ test('hosted management opens Settings from the Works menu with the keyboard',as
   await page.keyboard.press('ArrowDown');
   await expect(language).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.language-picker [data-locale="en"]')).toBeVisible();
-  await expect(page.locator('.language-picker [data-locale="zh-CN"]')).toBeVisible();
+  await expect(page.locator('[role="menuitemradio"][data-locale="en"]')).toBeVisible();
+  await expect(page.locator('[role="menuitemradio"][data-locale="zh-CN"]')).toBeVisible();
+  await expect(page.locator('[role="menuitemradio"]:focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(language).toBeFocused();
   await page.keyboard.press('Escape');
