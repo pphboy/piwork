@@ -24,6 +24,7 @@ const scope = surface ?? document.body;
 const app = surface ? document.createElement('div') : document.querySelector('#app');
 if (surface) {
     surface.id = 'core-settings-dialog';
+    surface.className = 'desktop-dialog-surface';
     surface.setAttribute('aria-labelledby', 'core-settings-title');
     app.className = 'core-settings-content';
     surface.append(app);
@@ -51,7 +52,7 @@ function syncNotices() {
     const parent = modal || scope;
     if (noticeHost.element.parentElement !== parent)
         parent.append(noticeHost.element);
-    let headerBoundary = modal?.querySelector('.dialog-heading') ?? null;
+    let headerBoundary = modal?.querySelector('.desktop-dialog-header, .dialog-heading') ?? null;
     if (modal && modal === surface) {
         const nav = modal.querySelector('.core-settings-nav');
         const runtime = modal.querySelector('.settings-runtime-primary');
@@ -425,8 +426,8 @@ function shell(body) {
   </div>`;
     const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div>${body}</main>`;
     const html = surface
-        ? `<header class="core-settings-heading dialog-heading"><h2 id="core-settings-title">${t('shell.settings')}</h2>
-      ${Button(icon('close', 17), 'close-settings', 'icon-button', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
+        ? `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="core-settings-title">${t('shell.settings')}</h2>
+      ${Button(icon('close', 17), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
       <div class="core-settings-layout">
         <nav class="core-settings-nav" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
         ${content}
@@ -3608,8 +3609,8 @@ function loadSettingsStyles() {
 }
 function consoleStartup(error = '') {
     if (surface) {
-        return `<header class="core-settings-heading dialog-heading"><h2 id="core-settings-title">${t('shell.settings')}</h2>
-      ${Button(icon('close', 17), 'close-settings', 'icon-button', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
+        return `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="core-settings-title">${t('shell.settings')}</h2>
+      ${Button(icon('close', 17), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
       <main class="main"><p role="status" class="settings-pending">${error ? esc(error) + Button(t('common.retry'), 'startup-retry', 'secondary') : pendingDots() + ' ' + esc(t('startup.opening'))}</p></main>`;
     }
     return startupShell({ logoUrl: '/desktop/piwork-logo.png', message: t('startup.opening'),

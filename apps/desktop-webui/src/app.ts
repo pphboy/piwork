@@ -56,7 +56,7 @@ import {
   type SettingsDraft, type SettingsFacts, type SettingsPatch, type SettingsReadback,
 } from './settings-draft.js';
 import { ActionState, renderActionStates, positionSlowStatus, pruneSlowStatuses, type ActionIntent, type ActionKind, type ActionRecord } from './action-state.js';
-import { adapter, DesktopError, describeError, fileVersion, type TransferResult } from "./adapter.js";
+import { adapter, DesktopError, describeError, fileVersion, type RouteHistoryCapabilityObservation, type TransferResult } from "./adapter.js";
 import {
   type Work,
   type Service,
@@ -137,6 +137,7 @@ const icon = (name: string, size = 18) => {
     upload: '<path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6"/>',
     download: '<path d="M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4"/>',
     close: '<path d="m6 6 12 12M6 18 18 6"/>',
+    alert: '<path d="M11 4 2 19a1 1 0 0 0 1 1.5h18A1 1 0 0 0 22 19L13 4a1.2 1.2 0 0 0-2 0ZM12 9v4m0 3.5h.01"/>',
     play: '<path d="m8 4 12 8-12 8Z"/>',
     'send-pending': '<circle cx="12" cy="12" r="8" opacity=".2"/><path d="M12 4a8 8 0 0 1 8 8"/>',
     'send-failed': '<circle cx="12" cy="12" r="8"/><path d="M12 8v5M12 16h.01"/>',
@@ -608,6 +609,7 @@ function beginExport(work: Work, stopConfirmed = false, record?: ActionRecord) {
 
 class ViewChanged extends Error {}
 let sessionChoice = 0, areaChoice = 0, serviceChoice = 0, selectionRequest = 0, modalChoice = 0;
+let settingsSectionChoice = 0;
 let servicePreparationScheduled = false;
 const fileSelections = new Map<string, number>();
 const viewKey = () => `${location.hash}:${view.modal}:${modalChoice}:${view.tab}:${view.path}:${view.service}:${view.port}:${sessionChoice}`;
@@ -1414,12 +1416,20 @@ function historyImageMarkup(w:Work,session:string,run:string,image:HistoryImage)
  const attrs=`data-work="${esc(w.id)}" data-session="${esc(session)}" data-run="${esc(run)}" data-index="${esc(image.imageIndex)}"`;
  return `<div class="chat-history-image" data-history-image ${attrs}>${state?.phase==='ready'?`<button data-action="preview-chat-image" ${attrs} aria-label="${esc(t('image.viewAria', { index: image.imageIndex+1 }))}"><img src="${esc(state.url)}" alt="${esc(t('image.sentAlt', { index: image.imageIndex+1 }))}" loading="lazy"></button>`:state?.phase==='error'?`${feedback(esc(state.error),'warning')}${btn(t('image.retry'),'retry-chat-image','small',attrs)}`:pendingStatus(t('image.loading'), 'retry-chat-image')}</div>`;
 }
+type WorkRouteReadFailure = Extract<RouteHistoryCapabilityObservation, { kind: 'unavailable' }> & { sessionId: string };
+const workRouteReadFailures = new Map<string, WorkRouteReadFailure>();
+function currentWorkReadFailure(work: Work | undefined) {
+  return work && !work.accessRevoked && work.id === current()?.id ? workRouteReadFailures.get(work.id) : undefined;
+}
+function workMenuLauncher(workId: string) {
+  return root.querySelector<HTMLElement>(`#work-command-header-${CSS.escape(workId)} [data-action="work-menu"]`) ?? undefined;
+}
 async function openWork(w: Work, record?: ActionRecord) {
   await guard(async () => {
     rememberWork(); view.modal = ''; modalChoice++;
     history.pushState(null, '', location.pathname + location.search + `#/work/${encodeURIComponent(w.id)}`);
     lastRoute = location.hash; if (record) record.view = location.hash;
-    await loadRoute();
+    await loadRoute(record ? { launcher: record.owner } : undefined);
   });
 }
 
@@ -1497,12 +1507,13 @@ function openModal(name: string, data: Record<string, string> = {}, launcher?: H
   view.data = data;
   view.modalError = "";
   view.modalNameError = null;
-  view.formName = "";
-  if (name === 'session-rename') view.formName = data.name || '';
-  view.formDestination = view.path;
-  view.formOverwrite = false;
-  fileAttempt = undefined; modalTransfers = [];
-  view.deleteConfirmed = false;
+  if (name !== 'work-read-alert') {
+    view.formName = name === 'session-rename' ? data.name || '' : '';
+    view.formDestination = view.path;
+    view.formOverwrite = false;
+    fileAttempt = undefined; modalTransfers = [];
+    view.deleteConfirmed = false;
+  }
   overlayOpening = true;
   try { render(); } finally { overlayOpening = false; }
   const panel=root.querySelector<HTMLElement>('#modal');
@@ -1557,7 +1568,8 @@ function closeModal(restoreFocus = true) {
   const responseContext = responseSettings && chatSettingsContextCurrent();
   const source = view.data.source, oldFocus=lastFocus;
   const settingsEntry = ['skill-detail', 'add-skill'].includes(view.modal) ? overlayAnchor : '';
-  const selector=requestEntry || settingsEntry || (responseSettings && responseContext ? source==='command'?'#composer':view.data.entry || '#response-settings-trigger' : focusReturn);
+  const workAlertReturn = view.modal === 'work-read-alert' && current()?.id === view.data.workId ? workMenuLauncher(view.data.workId) : undefined;
+  const selector=view.modal === 'work-read-alert' ? '' : requestEntry || settingsEntry || (responseSettings && responseContext ? source==='command'?'#composer':view.data.entry || '#response-settings-trigger' : focusReturn);
   const caret = [Number(view.data.caretStart), Number(view.data.caretEnd)];
   if (responseSettings && pendingWebCommand && ['model','thinking'].includes(pendingWebCommand.kind) && !pendingWebCommand.pair) pendingWebCommand=undefined;
   if (view.modal === 'new-work' || view.modal === 'import') clearNameFieldError(false);
@@ -1575,6 +1587,7 @@ function closeModal(restoreFocus = true) {
     const visible=(node:HTMLElement|null)=>!!node?.isConnected && !!node.getClientRects().length && !node.closest('[inert]') && !(node as HTMLButtonElement).disabled;
     let target=visible(continuing || null)?continuing!:(selector?root.querySelector<HTMLElement>(selector):null);
     if(!visible(target) && visible(oldFocus))target=oldFocus;
+    if(!visible(target) && visible(workAlertReturn ?? null))target=workAlertReturn!;
     if(!visible(target))target=[...root.querySelectorAll<HTMLElement>('[data-action=account],[data-action=work-menu],[data-action^=tab-],[data-action=exit-service-focus],[data-action=service-focus],#composer')].find(visible) || null;
     if(target && target!==document.activeElement)target.focus({preventScroll:true});
     if(!continuing && responseSettings && responseContext && source==='command' && target instanceof HTMLTextAreaElement)target.setSelectionRange(caret[0],caret[1]);
@@ -2710,11 +2723,23 @@ function packageSourceReady() {
   return !!view.installSource && packageFiles.length > 0;
 }
 
+function workReadAlertMarkup(work: Work, failure: WorkRouteReadFailure) {
+  const recovery = adapter.project(work).action;
+  const next = recovery === 'start' ? 'workReadAlert.start' : recovery === 'retry' ? 'workReadAlert.retry' : recovery === 'check' ? 'workReadAlert.check' : 'workReadAlert.readAgain';
+  const description = t('workReadAlert.reason', { name: `<strong>${esc(work.name)}</strong>` });
+  const request = `GET /_desktop/api/works/${encodeURIComponent(work.id)}/history-capabilities`;
+  return `<dialog id="modal" class="desktop-dialog-surface work-read-alert" aria-modal="true" aria-labelledby="modal-title" aria-describedby="work-read-alert-description"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="modal-title"><span class="work-read-alert-icon" aria-hidden="true">${icon('alert', 18)}</span><span>${esc(t('workReadAlert.title'))}</span></h2>${btn(icon('close', 18), 'close-modal', 'desktop-dialog-close', `aria-label="${esc(t('modal.closeDialog'))}"`)}</header><div class="modal-body"><p id="work-read-alert-description">${description} ${esc(t(next))}</p><details><summary>${esc(t('diag.title'))}</summary><dl><dt>${esc(t('workReadAlert.response'))}</dt><dd>${failure.status} · <code>${esc(failure.code)}</code></dd><dt>${esc(t('workReadAlert.request'))}</dt><dd><code>${esc(request)}</code></dd></dl></details></div><footer class="modal-footer">${btn(t('common.close'), 'close-modal', '', 'autofocus')}</footer></dialog>`;
+}
+
 function modalMarkup() {
   const w = adapter.getWork(
     view.data.workId || view.data.id || route()[1] || "",
   );
   const target = view.modal === 'export-recovery' ? w : w || current();
+  if (view.modal === 'work-read-alert') {
+    const failure = currentWorkReadFailure(w);
+    return w && failure ? workReadAlertMarkup(w, failure) : '';
+  }
   let title = "",
     body = "",
     footer = "";
@@ -3798,7 +3823,8 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         view.modal = "";
         view.configDirty = false;
         view.config = null;
-        location.hash = `/work/${currentWork?.id || w?.id}`;
+        const workId = currentWork?.id || w?.id;
+        if (workId) navigateWorkRead(`/work/${encodeURIComponent(workId)}`, record?.owner);
         render();
       });
       break;
@@ -3836,6 +3862,9 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
     }
     case "works-tasks":
       openModal('works-tasks', { recordsRecovery: adapter.operationRecords.error ? 'true' : '' });
+      break;
+    case 'work-read-alert':
+      if (!view.modal && w && currentWorkReadFailure(w)) openModal(action, { workId: w.id }, workMenuLauncher(w.id));
       break;
     case "work-info": {
       // Radix menu items live in a portal and disappear after selection. Anchor
@@ -4058,7 +4087,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         show(op);
       }
       break;
-    case "retry-work-read": await loadRoute(); break;
+    case "retry-work-read": await loadRoute({ launcher: record?.owner }); break;
     case 'work-operations': {
       if (!w) break; const ids = adapter.project(w).operationIds;
       if (ids.length === 1) openModal('operation', { id: ids[0] });
@@ -4136,16 +4165,20 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       if (!await exitWorkspaceFocus()) break;
       if (w) {
         await guard(async () => {
-          location.hash=`/work/${w.id}/settings`;if(record)record.view=location.hash;render();
-          await stay(adapter.loadConfiguration(w.id));
-          view.config = settingsConfiguration(w.config);
+          navigateWorkRead(`/work/${encodeURIComponent(w.id)}/settings`, record?.owner);
+          if(record)record.view=location.hash;render();
+          // The Alert is independent of this settings read: opening or closing it
+          // must not invalidate initialization. Only the settings context owns it.
+          const epoch = adapter.identityEpoch, destination = location.hash, section = settingsSectionChoice;
+          const configuration = await adapter.loadConfiguration(w.id);
+          if (epoch !== adapter.identityEpoch || destination !== location.hash || current()?.id !== w.id ||
+              section !== settingsSectionChoice || view.configDirty) return;
+          view.config = settingsConfiguration(configuration);
           view.configWorkId = w.id;
           view.configDirty=false;consumeWebSelection("settings");
           view.settingsSkill = w.config.skills?.[0] ?? "";
           view.settingsFile = "";
           lastRemovedSkill = "";
-          view.modal="";
-          location.hash = `/work/${w.id}/settings`;
           if (view.settingsSkill) await loadSettingsSkill(w, view.settingsSkill);
           render();
         });
@@ -4187,7 +4220,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         view.tab = action.slice(4);
         view.modal = "";
         view.file = ""; view.fileStatus = "idle";
-        if (route()[2]) location.hash = `/work/${currentWork?.id}`;
+        if (route()[2] && currentWork) navigateWorkRead(`/work/${encodeURIComponent(currentWork.id)}`, record?.owner);
         render();
       });
       break;
@@ -4744,14 +4777,21 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
     }
     case "settings-section":
       if (!validateConfigDraft()) break;
+      if (view.settingsTab !== el.dataset.tab) settingsSectionChoice++;
       view.settingsTab = el.dataset.tab!;
       render();
       break;
     case "settings-skill":
-      if (currentWork) await stay(loadSettingsSkill(currentWork, el.dataset.skill!));
+      if (currentWork) {
+        settingsSectionChoice++;
+        await stay(loadSettingsSkill(currentWork, el.dataset.skill!));
+      }
       break;
     case "settings-file":
-      if (currentWork && view.config) await stay(loadSettingsSkill(currentWork, settingsSkillName(view.config), el.dataset.path || undefined));
+      if (currentWork && view.config) {
+        settingsSectionChoice++;
+        await stay(loadSettingsSkill(currentWork, settingsSkillName(view.config), el.dataset.path || undefined));
+      }
       break;
     case "open-add-skill": {
       const work = current();
@@ -5305,6 +5345,9 @@ function render() {
     resume();
   }
   syncCoreSettings();
+  if (view.modal === 'work-read-alert' && (view.data.workId !== current()?.id || !currentWorkReadFailure(current()))) {
+    view.modal = ''; lastFocus = null; modalChoice++;
+  }
   renderedChatForm = undefined;
   if(fileActionsContext && (fileActionsContext!==fileActionsKey() || view.modal || view.selected.length && !filesUploadState() || !adapter.state.signedIn))fileActionsContext='';
   if (current()?.id === selectionWorkId) rememberWork();
@@ -5426,7 +5469,7 @@ function render() {
     && (noticeParent === dialog || view.modal === 'export' || dialog.classList.contains('inspector-drawer')) ? dialog : null;
   noticeHost.setModalRegion(noticeRegion ? {
     container: noticeRegion,
-    header: noticeRegion.querySelector<HTMLElement>('.modal-head'),
+    header: noticeRegion.querySelector<HTMLElement>('.modal-head, .desktop-dialog-header'),
     footer: noticeRegion.querySelector<HTMLElement>('.modal-footer'),
   } : null);
   noticeHost.setPageRegion(desktopNoticePageRegion(root));
@@ -6178,6 +6221,14 @@ root.addEventListener("keydown", (e) => {
     if (button && !button.disabled) button.click();
   }
 });
+type RouteReadIntent = { launcher?: HTMLElement };
+let workReadNavigation: (RouteReadIntent & { destination: string; epoch: number }) | undefined;
+function navigateWorkRead(path: string, launcher?: HTMLElement) {
+  const destination = `#${path}`;
+  if (location.hash === destination) return;
+  workReadNavigation = { destination, epoch: adapter.identityEpoch, launcher };
+  location.hash = destination;
+}
 function handleRouteNavigation() {
   if (coreSettings?.isCoreSettingsOpen()) return;
   if (new URLSearchParams(location.hash.slice(1)).has('ticket')) {
@@ -6202,6 +6253,8 @@ function handleRouteNavigation() {
       else if (fileSourceReturn?.workId !== target.workId || fileSourceReturn?.path !== target.path) fileSourceReturn = undefined;
     }
   }
+  const intent = workReadNavigation;
+  workReadNavigation = undefined;
   if ((dirty() || view.configDirty) && location.hash !== lastRoute) {
     const destination = location.hash;
     history.replaceState(null, "", lastRoute || "#/works");
@@ -6218,7 +6271,7 @@ function handleRouteNavigation() {
   if (lastRoute === location.hash) return;
   sessionReplacement = undefined;
   lastRoute = location.hash; view.modal = ""; modalChoice++;
-  void loadRoute().catch(error => toast(() => describeError(error), 'error'));
+  void loadRoute(intent?.destination === lastRoute && intent.epoch === adapter.identityEpoch ? intent : undefined).catch(error => toast(() => describeError(error), 'error'));
   render();
 }
 window.addEventListener("hashchange", () => languagePicker.close());
@@ -6280,6 +6333,8 @@ adapter.subscribe(() => {
     fileChoice++;
     filesRestoreNotice = '';
     workReadErrors.clear();
+    workRouteReadFailures.clear();
+    workReadNavigation = undefined;
     view.serviceOpenError = "";
     view.snapshotQuery = '';
     expandedComposerDrafts.clear();
@@ -6360,12 +6415,13 @@ function workReadPending(workId: string): boolean {
   return routeLoad === 0 && !workReadErrors.has(workId) && !adapter.worksError &&
     ['loading', 'normal', 'empty'].includes(adapter.state.scenario);
 }
-async function loadRoute() {
+async function loadRoute(intent?: RouteReadIntent) {
   if (!adapter.state.signedIn) return;
   if (adapter.coreGate.blocked) { routeDeferredByCore = true; render(); return; }
   routeDeferredByCore = false;
   const version = ++routeLoad, r = route(), origin = location.hash, epoch = adapter.identityEpoch;
   const valid = () => version === routeLoad && origin === location.hash && epoch === adapter.identityEpoch;
+  const openingModalChoice = modalChoice, settingsSection = settingsSectionChoice;
   const filesRoute = isFilesRoute(r);
   const filesTarget = filesRoute ? filesRouteTarget(r) : undefined;
   if (!['work','app'].includes(r[0]) || r[2] === 'settings' || workspaceReturn && workspaceReturn.workId !== r[1] || filesRoute) {
@@ -6387,6 +6443,11 @@ async function loadRoute() {
   const requestedSession=view.session;
   const choices = { area: areaChoice, service: serviceChoice, session: sessionChoice, file: fileChoice, modal: modalChoice };
   const record = actions.begin({ key: `route:${r[1]}:${version}`, kind: 'read', work: r[1], label: t('actions.loadingWork'), target: r[1], view: location.hash });
+  const readContextCurrent = () => valid() && !adapter.coreGate.blocked && current()?.id === r[1] && !current()?.accessRevoked
+    && sessionChoice === choices.session && view.session === requestedSession && areaChoice === choices.area && fileChoice === choices.file
+    && (r[2] !== 'settings' || settingsSection === settingsSectionChoice);
+  const canOpenAlert = () => intent && readContextCurrent() && openingModalChoice === modalChoice && !view.modal && !document.querySelector('dialog:modal');
+  let offerAlert = false, observedCapability = false;
   render();
   try {
     const decide = async (work: Work, stage: 'services' | 'agent') => {
@@ -6425,7 +6486,26 @@ async function loadRoute() {
       if(!valid())return;
       if(choices.session===sessionChoice)view.session=preferred;
     }
-    if (view.session && r[0] !== 'app') await adapter.loadSession(work.id, view.session);
+    if (view.session && r[0] !== 'app') {
+      // Opt in only for the route-restored selection. Other history callers keep their usual feedback.
+      const restored = (!r[2] || r[2] === 'settings') && view.session === requestedSession && choices.session === sessionChoice;
+      await adapter.loadSession(work.id, view.session, restored ? {
+        recheckHistoryCapability: !!intent && workRouteReadFailures.get(work.id)?.sessionId === requestedSession,
+        historyCapability: observation => {
+          if (observedCapability || !readContextCurrent()) return;
+          observedCapability = true;
+          if (observation.kind === 'confirmed') {
+            if (workRouteReadFailures.get(work.id)?.sessionId === requestedSession) {
+              workRouteReadFailures.delete(work.id);
+              if (view.modal === 'work-read-alert' && view.data.workId === work.id) closeModal();
+            }
+          } else {
+            workRouteReadFailures.set(work.id, { ...observation, sessionId: requestedSession });
+            offerAlert = !!canOpenAlert();
+          }
+        },
+      } : undefined);
+    }
     if (!valid()) return;
     if (filesRoute && choices.area === areaChoice && choices.file === fileChoice) {
       // An explicit target wins over the last restored area; it is checked, not assumed.
@@ -6460,7 +6540,13 @@ async function loadRoute() {
     if (valid()) render();
   } catch (error) {
     if (valid() && record && actions.current(record)) { pendingWorkArea = undefined; actions.fail(record, error); workReadErrors.set(r[1], { message: error instanceof Error ? error.message : String(error), missing: error instanceof DesktopError && error.httpStatus === 404 }); }
-  } finally { if (record) { actions.finish(record); actions.records.delete(record.key); render(); } }
+  } finally {
+    if (record) { actions.finish(record); actions.records.delete(record.key); }
+    if (offerAlert && canOpenAlert()) {
+      const launcher = intent?.launcher;
+      openModal('work-read-alert', { workId: r[1] }, launcher?.isConnected ? launcher : workMenuLauncher(r[1]));
+    } else if (record) render();
+  }
 }
 window.addEventListener('popstate', handleRouteNavigation);
 
@@ -6608,6 +6694,7 @@ function syncWorkCommandMenus(admitted: boolean) {
     const kind = node.dataset.workCommand === 'header' ? 'work-header' : 'work-row';
     const commands = menuCommands({ scope: kind, identity: adapter.identityEpoch, currentIdentity: adapter.identityEpoch, targetWorkId: work.id, openedWorkId: current()?.id, canStop: adapter.project(work).action === 'stop' });
     const items = commands.map(command => ({ action: command.action, label: t(command.labelKey), icon: icon(command.icon), separatorBefore: command.separatorBefore, danger: command.danger }));
+    if (kind === 'work-header' && currentWorkReadFailure(work)) items.splice(2, 0, { action: 'work-read-alert', label: t('workReadAlert.review'), icon: icon('alert'), separatorBefore: false, danger: false });
     if (commands.length && workMenuTasks(work)) items.unshift({ action: 'work-current-tasks', label: t('history.currentTasks'), icon: icon('clock'), separatorBefore: false, danger: false });
     if (!workCommandMounts.has(node)) workCommandMounts.set(node, { key: `${adapter.identityEpoch}:${work.id}:${node.dataset.workCommand}`, menu: mountCommandMenu(node) });
     workCommandMounts.get(node)!.menu.render({ label: kind === 'work-row' ? t('works.moreAria', { name: work.name }) : t('work.optionsAria'), icon: icon('more'), scope: { kind, epoch: String(adapter.identityEpoch), work: work.id }, items,

@@ -96,9 +96,34 @@ createRoot(document.getElementById('root')).render(<App/>);
   await expect(page.getByRole('menuitem', { name: 'Action' })).toBeVisible();
   await page.locator('output').click();
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await page.getByText('Dialog', { exact: true }).click();
-  await page.getByRole('dialog').waitFor();
-  await page.keyboard.press('Escape');
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({width, height: 780});
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme});
+      for (const title of ['Confirmation', '确认', 'Long 标题 '.repeat(30)]) {
+        const trigger = page.getByText('Dialog', { exact: true });
+        await trigger.click();
+        const dialog = page.getByRole('dialog');
+        const heading = dialog.locator('.desktop-dialog-title');
+        await heading.evaluate((el, text) => { el.textContent = text; }, title);
+        const header = dialog.locator('.desktop-dialog-header');
+        const close = dialog.getByRole('button', {name: 'Close dialog'});
+        const box = await header.boundingBox();
+        const closeBox = await close.boundingBox();
+        if (width === 1440 && title.length < 20) assert.equal(box.height, 44);
+        if (width === 360) assert.ok(closeBox.width >= 44 && closeBox.height >= 44);
+        assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        if (title.length > 20) assert.ok(box.height > 44);
+        await close.click();
+        await expect(trigger).toBeFocused();
+      }
+      const trigger = page.getByText('Dialog', { exact: true });
+      await trigger.click();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+    }
+  }
+  await page.setViewportSize({width: 1280, height: 720});
   assert.equal(await page.getByRole('dialog').count(), 0);
   for (const side of ['left', 'right', 'top', 'bottom']) {
     await page.getByText(`Sheet ${side}`, { exact: true }).click();

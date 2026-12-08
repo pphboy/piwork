@@ -175,7 +175,56 @@ try {
     await page.emulateMedia({colorScheme:'dark'});
     const dark = await settings.locator('.section').first().evaluate(element => getComputedStyle(element).backgroundColor);
     assert.notEqual(dark, light, 'scoped Core settings follows system appearance');
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme});
+      const title = settings.locator('.desktop-dialog-title');
+      const original = await title.textContent();
+      await title.evaluate((element, value) => { element.textContent = value; }, 'Long 设置标题 '.repeat(24));
+      const header = await settings.locator('.desktop-dialog-header').boundingBox();
+      const close = await settings.locator('.desktop-dialog-close').boundingBox();
+      if (width === 360) assert.ok(close.width >= 44 && close.height >= 44);
+      assert.ok(header.height > 44, 'long heading increases the header height');
+      assert.equal(await settings.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+      await title.evaluate((element, value) => { element.textContent = value; }, original);
+    }
     console.log(JSON.stringify({settingsWidth:width, light, dark}));
+  }
+  // Open the hosted dialog with the actual browser locale, not a substituted title.
+  for (const [locale, labels] of Object.entries({
+    en: {menu:'Settings', title:'Settings', close:'Close dialog', nav:'Core settings', models:'Model library', runtime:'Runtime', configure:'Configure runtime', refresh:'Refresh'},
+    'zh-CN': {menu:'设置', title:'设置', close:'关闭对话框', nav:'Core 设置', models:'模型库', runtime:'运行环境', configure:'配置 Runtime', refresh:'刷新'},
+  })) {
+    const localized = await browser.newPage({locale, viewport:{width:1440,height:780}});
+    await localized.goto(origin + '/');
+    await localized.locator('.workbench-link').click();
+    for (const width of [1440, 360]) {
+      await localized.setViewportSize({width,height:780});
+      for (const colorScheme of ['light', 'dark']) {
+        await localized.emulateMedia({colorScheme});
+        await localized.locator('.topbar [data-action="account"]').click();
+        await localized.getByRole('menuitem', {name:labels.menu, exact:true}).click();
+        const dialog = localized.getByRole('dialog', {name:labels.title, exact:true});
+        await dialog.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
+        const close = dialog.getByRole('button', {name:labels.close, exact:true});
+        const headerBox = await dialog.locator('.desktop-dialog-header').boundingBox();
+        const closeBox = await close.boundingBox();
+        if (width === 1440) assert.equal(headerBox.height, 44);
+        if (width === 360) assert.ok(closeBox.width >= 44 && closeBox.height >= 44);
+        assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        assert.equal(await localized.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const nav = dialog.getByRole('navigation', {name:labels.nav, exact:true});
+        await nav.getByRole('link', {name:labels.models, exact:true}).click();
+        await dialog.getByRole('heading', {name:labels.models, exact:true}).waitFor();
+        await nav.getByRole('link', {name:labels.runtime, exact:true}).click();
+        await dialog.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
+        await dialog.getByRole('button', {name:labels.refresh, exact:true}).click();
+        await dialog.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
+        assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        await close.click();
+        assert.equal(await dialog.isVisible(), false);
+      }
+    }
+    await localized.close();
   }
   // Probe real rendered controls at short mobile sizes in both locales and themes.
   for (const locale of ['en', 'zh-CN']) {
@@ -242,6 +291,12 @@ try {
   assert.deepEqual(await settings.locator('.core-settings-nav a').allTextContents(), ['Runtime', 'Model library', 'Library', 'New Work defaults']);
   assert.equal(await settings.locator('.core-settings-nav [aria-current=page]').innerText(), 'Runtime');
   await page.keyboard.press('Escape');
+  await settings.waitFor({state:'hidden'});
+  await page.waitForFunction(() => document.activeElement?.matches('.topbar [data-action="account"]'));
+  await workMenu.click();
+  await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
+  await heading('Configure runtime');
+  await settings.locator('.desktop-dialog-close').click();
   await settings.waitFor({state:'hidden'});
   await page.waitForFunction(() => document.activeElement?.matches('.topbar [data-action="account"]'));
   await workMenu.click();

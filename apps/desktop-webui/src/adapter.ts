@@ -20,6 +20,7 @@ import { coreAdmission } from './core-admission.js';
 import { SessionManagementController, sessionManagementState, type SessionManagementState } from './session-management.js';
 type Data = Record<string, any>;
 import type { ImageInput, HistoryImage } from './images.js';
+export type RouteHistoryCapabilityObservation = { kind: 'unavailable'; status: 503; code: 'WORK_UNAVAILABLE' } | { kind: 'confirmed' };
 export interface TransferResult { path: string; status: 'succeeded' | 'failed' | 'unknown'; message: string; httpStatus?: number; modified?: string; needsConsent?: boolean; notSubmitted?: boolean; versionReadback?: 'confirmed' | 'unconfirmed' }
 export function fileVersion(value: string | null | undefined): string {
   const time = value ? Date.parse(value) : NaN;
@@ -187,13 +188,25 @@ export class DesktopAdapter {
   private legacyHistoryLimit(id:string,error:unknown) {
     return this.historySupport.get(id)===false&&error instanceof DesktopError&&['RESPONSE_TOO_LARGE','RATE_LIMITED','HISTORY_UNSUPPORTED'].includes(error.code);
   }
-  private async supportsHistory(id:string) {
-    if(this.historySupport.get(id))return true;
+  private async supportsHistory(id:string, route?: { recheck?: boolean; observe?: boolean; observation?: RouteHistoryCapabilityObservation }) {
+    if(!route?.recheck&&this.historySupport.get(id))return true;
     const epoch=this.epoch;
-    try {const value=await this.request(`works/${part(id)}/history-capabilities`);if(epoch!==this.epoch)return false;
-      if(value.contractVersion!==1||value.profile!=='session-history-v1'||value.pageBytes!==524288)throw failure('INVALID_RESPONSE','d.error.historyCapabilities');
-      this.historySupport.set(id,true);return true;
-    }catch(error){if(epoch===this.epoch&&[404,501].includes((error as DesktopError).httpStatus ?? 0)){this.historySupport.set(id,false);return false;}throw error;}
+    let value: Data;
+    try {
+      value=await this.request(`works/${part(id)}/history-capabilities`);
+    } catch(error) {
+      if(epoch===this.epoch&&[404,501].includes((error as DesktopError).httpStatus ?? 0)){this.historySupport.set(id,false);return false;}
+      if(epoch===this.epoch&&route?.observe&&error instanceof DesktopError&&error.httpStatus===503&&error.code==='WORK_UNAVAILABLE') {
+        route.observation={kind:'unavailable',status:503,code:'WORK_UNAVAILABLE'};
+        return false;
+      }
+      throw error;
+    }
+    if(epoch!==this.epoch)return false;
+    if(value.contractVersion!==1||value.profile!=='session-history-v1'||value.pageBytes!==524288)throw failure('INVALID_RESPONSE','d.error.historyCapabilities');
+    this.historySupport.set(id,true);
+    if(route?.observe)route.observation={kind:'confirmed'};
+    return true;
   }
   private cancelHistoryReads() {for(const controller of this.historyControllers)controller.abort();this.historyControllers.clear();this.historyReads.clear();}
   private async historyPage(id:string,sessionId:string,query:URLSearchParams,signal?:AbortSignal) {
@@ -1748,15 +1761,31 @@ export class DesktopAdapter {
       this.emit();
     }
   }
-  async loadSession(id: string, sessionId: string) {
+  async loadSession(id: string, sessionId: string, options?: { historyCapability?: (observation: RouteHistoryCapabilityObservation) => void; recheckHistoryCapability?: boolean }) {
     const work=this.getWork(id);if(work?.run?.sessionId===sessionId&&['accepted','running','cancelling'].includes(work.run.status)&&this.streams.has(id))return;
     const epoch=this.epoch,target=work?.sessions.find(s=>s.id===sessionId);if(!target)return;
-    target.loading=true;target.error='';this.emit();
-    try {const supported=await this.supportsHistory(id);if(epoch!==this.epoch)return;
-      if(supported){await this.loadPagedSession(id,sessionId);if(epoch===this.epoch)await this.readSessionOptions(id,sessionId);return;}
-      return await this.loadLegacySession(id,sessionId);
-    }catch(error){if(epoch!==this.epoch)return;target.error=errorText(error);throw error;}
-    finally{if(epoch===this.epoch){target.loading=false;this.emit();}}
+    target.loading=true;if(!options?.historyCapability)target.error='';this.emit();
+    const route: { recheck?: boolean; observe?: boolean; observation?: RouteHistoryCapabilityObservation } = { recheck: options?.recheckHistoryCapability, observe: !!options?.historyCapability };
+    try {
+      let supported: boolean;
+      try {
+        supported=await this.supportsHistory(id,route);
+      } catch(error) {
+        if(epoch!==this.epoch)return;
+        target.error=errorText(error);throw error;
+      }
+      if(epoch!==this.epoch)return;
+      if(route.observation)options?.historyCapability?.(route.observation);
+      if(epoch!==this.epoch||route.observation?.kind==='unavailable')return;
+      target.error='';
+      try {
+        if(supported){await this.loadPagedSession(id,sessionId);if(epoch===this.epoch)await this.readSessionOptions(id,sessionId);return;}
+        return await this.loadLegacySession(id,sessionId);
+      } catch(error) {
+        if(epoch!==this.epoch)return;
+        target.error=errorText(error);throw error;
+      }
+    } finally{if(epoch===this.epoch){target.loading=false;this.emit();}}
   }
   private async loadLegacySession(id: string, sessionId: string) {
     const work = this.getWork(id); if (work?.run?.sessionId === sessionId && ['accepted', 'running', 'cancelling'].includes(work.run.status) && this.streams.has(id)) return;

@@ -9,7 +9,15 @@ function ModalRoot({ modal = true, ...props }: React.ComponentProps<typeof Dialo
 export const Dialog = ModalRoot;
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
-export const DialogTitle = DialogPrimitive.Title;
+export const DialogTitle = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Title>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>>(function DialogTitle({ className, ...props }, ref) {
+  return <DialogPrimitive.Title ref={ref} className={cn('desktop-dialog-title', className)} {...props} />;
+});
+export function DialogHeader({ className, ...props }: React.ComponentPropsWithoutRef<'header'>) {
+  return <header className={cn('desktop-dialog-header', className)} {...props} />;
+}
+export function DialogHeaderClose({ label }: { label: string }) {
+  return <DialogPrimitive.Close className="desktop-dialog-close" aria-label={label} title={label}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></DialogPrimitive.Close>;
+}
 export const DialogDescription = DialogPrimitive.Description;
 export const DialogPortal = DialogPrimitive.Portal;
 
@@ -18,8 +26,10 @@ function ModalOverlay() {
   return modal ? <div data-piwork-modal-overlay="" aria-hidden="true" className="pointer-events-auto fixed inset-0 z-[1002] bg-black/40" /> : null;
 }
 
-export const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { container?: Element | DocumentFragment | null; staticOverlay?: boolean }>(function DialogContent({ className, children, container, staticOverlay: _staticOverlay, ...props }, ref) {
-  return <DialogPrimitive.Portal container={container}><ModalOverlay /><DialogPrimitive.Content ref={ref} className={cn('fixed left-1/2 top-1/2 z-[1003] max-h-[90vh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-control border border-border bg-surface p-5 text-ink shadow-xl', className)} {...props}>{children}</DialogPrimitive.Content></DialogPrimitive.Portal>;
+export const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { container?: Element | DocumentFragment | null; staticOverlay?: boolean; legacyLayout?: boolean }>(function DialogContent({ className, children, container, staticOverlay: _staticOverlay, legacyLayout = false, ...props }, ref) {
+  const modal = React.useContext(ModalContext);
+  const legacy = legacyLayout || !modal;
+  return <DialogPrimitive.Portal container={container}><ModalOverlay /><DialogPrimitive.Content ref={ref} className={cn('fixed left-1/2 top-1/2 z-[1003] max-h-[90vh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto', legacy ? 'rounded-control border border-border bg-surface p-5 text-ink shadow-xl' : 'desktop-dialog-surface', className)} {...props}>{children}</DialogPrimitive.Content></DialogPrimitive.Portal>;
 });
 
 export interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> { side?: 'left' | 'right' | 'top' | 'bottom' }

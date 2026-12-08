@@ -3776,6 +3776,63 @@ p {
   display: flex;
   flex-direction: column;
 }
+.work-read-alert {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  box-shadow: 0 20px 52px #101c3933;
+}
+.work-read-alert[open] {
+  display: flex;
+  flex-direction: column;
+}
+.work-read-alert::backdrop {
+  background: #182b4555;
+}
+.work-read-alert-icon {
+  display: flex;
+  flex: none;
+  color: var(--warning);
+}
+.work-read-alert .modal-body {
+  padding: 20px 18px;
+  overflow-wrap: anywhere;
+}
+.work-read-alert .modal-body > p {
+  margin: 0 0 14px;
+  color: var(--ink);
+}
+.work-read-alert details {
+  color: var(--muted);
+}
+.work-read-alert summary {
+  cursor: pointer;
+}
+.work-read-alert dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 6px 0 0;
+}
+.work-read-alert dd {
+  margin: 0;
+}
+.work-read-alert .modal-footer {
+  padding: 10px 18px;
+  background: var(--surface-subtle);
+}
+.work-read-alert .modal-footer .button {
+  min-width: 82px;
+  min-height: 34px;
+}
+@media (max-width: 760px) {
+  .work-read-alert :is(.modal-body, .modal-footer) {
+    padding-inline: 12px;
+  }
+  .work-read-alert .modal-footer .button {
+    min-height: 44px;
+  }
+}
 .modal-head {
   display: flex;
   align-items: center;
@@ -8886,11 +8943,6 @@ html:has(.settings-task-dialog:modal) {
   max-width: none;
   max-height: calc(100dvh - 40px);
   margin: auto;
-  padding: 0;
-  border: 1px solid var(--control-border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
   overflow: hidden;
 }
 #core-settings-dialog::backdrop {
@@ -8900,14 +8952,6 @@ html:has(.settings-task-dialog:modal) {
   display: flex;
   flex-direction: column;
   height: 100%;
-}
-#core-settings-dialog .core-settings-heading {
-  flex: none;
-  align-items: center;
-  padding: 12px 20px;
-}
-#core-settings-dialog .core-settings-heading h2 {
-  font-size: 20px;
 }
 #core-settings-dialog .core-settings-layout {
   display: grid;
@@ -9051,7 +9095,7 @@ html:has(.settings-task-dialog:modal) {
   #core-settings-dialog .core-settings-nav a svg {
     display: none;
   }
-  #core-settings-dialog .core-settings-heading, #core-settings-dialog .core-settings-content > .main, #core-settings-dialog .core-settings-layout > .main {
+  #core-settings-dialog .core-settings-content > .main, #core-settings-dialog .core-settings-layout > .main {
     padding: 12px;
   }
   #core-settings-dialog .core-settings-layout > .main {
@@ -9239,6 +9283,69 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
   --mono: SFMono-Regular, Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", monospace;
   --focus: 0 0 0 2px #5b827133;
   --field-font-size: 13px;
+}
+.desktop-dialog-surface {
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.desktop-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 18px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.desktop-dialog-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.desktop-dialog-close, .btn.desktop-dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.desktop-dialog-close:hover, .btn.desktop-dialog-close:hover {
+  background: var(--control-hover);
+  border-color: transparent;
+}
+.desktop-dialog-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .desktop-dialog-header {
+    min-height: 48px;
+    padding: 1px 12px;
+  }
+  .desktop-dialog-close, .btn.desktop-dialog-close {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
 }
 dialog:modal {
   margin: auto;
