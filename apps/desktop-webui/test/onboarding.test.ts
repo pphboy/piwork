@@ -607,7 +607,7 @@ test('setup, Admin and hosted Desktop retain shared control states and wrap at 3
   await page.getByText('Runtime diagnostics',{exact:true}).click();await expect(page.locator('[data-runtime-agent-image]')).not.toHaveText('Unavailable');
   for(const width of [1440,360]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:join(evidence,`admin-runtime-${width}.png`),fullPage:true});}
   await page.goto(server.origin+'/admin/models');await page.getByRole('link',{name:'Long model name '.repeat(16).trim(),exact:true}).click();const danger=page.getByRole('button',{name:'Delete model',exact:true});await expect(danger).toBeVisible();assert.equal((await appearance(danger)).height,40);const dangerStyle=await appearance(danger);assert.equal(dangerStyle.color,'rgb(180, 35, 50)');await danger.hover();assert.notEqual((await appearance(danger)).background,dangerStyle.background);
-  await page.goto(server.origin+'/');await expect(page.locator('.core-startup-page')).toBeVisible();const desktop=page.getByRole('button',{name:'Check again',exact:true});assert.equal((await appearance(desktop)).height,normal.height);await page.screenshot({path:join(evidence,'desktop-360.png'),fullPage:true});
+  await page.goto(server.origin+'/');await expect(page.locator('.core-startup-page')).toBeVisible();const desktop=page.getByRole('button',{name:'Check again',exact:true});const desktopStyle=await appearance(desktop);assert.equal(desktopStyle.height,28);await page.screenshot({path:join(evidence,'desktop-360.png'),fullPage:true});
   // An unconfirmed session has startup recovery; it cannot yet claim signed-out.
   await page.route('**/_desktop/api/session',route=>route.abort('failed'));
   await page.reload();
@@ -615,8 +615,8 @@ test('setup, Admin and hosted Desktop retain shared control states and wrap at 3
   await expect(retry).toBeVisible();
   await expect(page.locator('.startup-recovery a')).toHaveAttribute('href','/');
   const retryStyle=await appearance(retry);
-  assert.equal(retryStyle.height,normal.height);
-  assert.equal(retryStyle.padding,normal.padding);
+  assert.equal(retryStyle.height,28);
+  assert.equal(retryStyle.padding,desktopStyle.padding);
   await retry.focus();
   assert.equal((await appearance(retry)).outline,'solid');
   await page.screenshot({path:join(evidence,'desktop-connect-360.png'),fullPage:true});

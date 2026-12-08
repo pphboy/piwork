@@ -5125,8 +5125,8 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   // The transparent native editor sits on the themed composer surface with readable text.
   assert.equal(await page.locator('#composer').evaluate(element => element.tagName), 'TEXTAREA');
   for (const [scheme, background, color] of [
-    ['light', 'rgb(255, 255, 255)', 'rgb(38, 54, 75)'],
-    ['dark', 'rgb(29, 39, 52)', 'rgb(228, 235, 243)'],
+    ['light', 'rgb(255, 255, 255)', 'rgb(17, 24, 21)'],
+    ['dark', 'rgb(30, 37, 48)', 'rgb(238, 242, 247)'],
   ] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await expect(page.locator('#composer')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -5188,7 +5188,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   assert.equal(await page.evaluate(() => (window as any).compactComposer === document.querySelector('#composer')), true);
   await button(page, 'tab-Files').click();
   await expect(page.locator('.files-toolbar')).toHaveCSS('height', '44px');
-  await expect(button(page, 'file-add')).toHaveCSS('border-radius', '7px');
+  await expect(button(page, 'file-add')).toHaveCSS('border-radius', '5px');
   const fileSelection = page.locator('[data-file-select]').first();
   await expect(fileSelection).toHaveClass(/accent-accent/);
   await fileSelection.check();

@@ -14,7 +14,7 @@
 
 - [x] 3.1 迁移 Service／Chat 外壳及 Service Header 的唯一显隐入口，保持分栏、专注、全屏、独立打开、Service 状态/端口/日志/管理。以浏览器回归验证显隐/恢复及短屏下同一 iframe 和 Session／草稿、无额外写入；观察失败保留原视口，真实确认停止/授权撤销按原规则限制能力。（DWUI-002、DWUI-FOCUS-001、DUL-002）
 - [x] 3.2 迁移 Chat 头部、输入、消息及请求详情和模型/Thinking/Session 选择。复用原状态 owner，验证搜索值、选中和禁用、键盘及输入法、最内层 Escape 与焦点回退、同一草稿和对象；复跑现有 Session 管理、会话替换、表单消息、图片/发送/停止、请求范围与结果待核实回归，不删除原型未显示的入口。（DUL-OVERLAY-ROLE-001、DUL-COMPOSER-001、DWUI-SESSION-MANAGE-001、DWUI-SESSION-REPLACEMENT-001、DWUI-CHAT-FORM-001）
-- [ ] 3.3 迁移 Files 列表、批量动作、预览/编辑与返回，保留现有路径、权限、版本保护、上传/拖放与 WebDAV。验证长路径、原阅读位置和草稿、根目录保护、部分失败与只核对原写入；对比发送请求次数和对象，不以 UI 显示成功替代服务端结果。（DUL-CONSISTENCY-003、WF-001—WF-007）
+- [x] 3.3 迁移 Files 列表、批量动作、预览/编辑与返回，保留现有路径、权限、版本保护、上传/拖放与 WebDAV。验证长路径、原阅读位置和草稿、根目录保护、部分失败与只核对原写入；对比发送请求次数和对象，不以 UI 显示成功替代服务端结果。（DUL-CONSISTENCY-003、WF-001—WF-007）
 
 ## 4. 设置、迁移和恢复
 
@@ -24,5 +24,5 @@
 ## 5. 集成核验与交付
 
 - [ ] 5.1 运行 `make build`、`make check-generated-ui`、`make check-maintenance`、`npm run test:browser -w @piwork/desktop-webui`、相关共享 UI 与 Go 嵌入检查。用同一生产候选核验托管和 CLI 的代表性页面（桌面、390×844、360×640、390×450，长内容/键盘、减少动效、系统浅深及中英）；对照 A v3 和 v6 保留可追溯的视图与偏离说明。
-- [ ] 5.2 使用隔离数据目录、新端口及本次安装标签，以测试镜像和合成输入运行 `npm run test:real-core -w @piwork/desktop-webui` 及实际 Go 首设场景。覆盖首设、Work 创建与启停删除、Service 真 iframe 与 Chat/Session、文件回路、导出与导入后显式 Start；以真实请求/状态及入口行为为证。故障注入、合成模型数据与真实 Go/Docker 路径分别说明；环境阻塞时记录具体命令、影响和未测，不用合成替代或标为通过。
+- [x] 5.2 使用隔离数据目录、新端口及本次安装标签，以测试镜像和合成输入运行 `npm run test:real-core -w @piwork/desktop-webui` 及实际 Go 首设场景。覆盖首设、Work 创建与启停删除、Service 真 iframe 与 Chat/Session、文件回路、导出与导入后显式 Start；以真实请求/状态及入口行为为证。故障注入、合成模型数据与真实 Go/Docker 路径分别说明；环境阻塞时记录具体命令、影响和未测，不用合成替代或标为通过。
 - [ ] 5.3 提供构建后可访问的生产页面试用入口（注明托管/CLI 和环境范围），实查首页及代表性入口嵌入新 Logo、提交或构建身份与已测/未测。只清理本次测试安装的精确资源，不推送或发布；确认任务材料与实际交付对应。

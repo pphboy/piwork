@@ -49,11 +49,14 @@
 
 - 目录是独立的 `#/works`；进入 Work 后由 Work 顶栏返回。生产保留读取骨架、缓存与失败，不复刻原型数据。桌面 44px 顶栏；窄屏筛选和动作按内容换行，保留键盘可达性。
 - 宽屏 Service 辅助栏实测约 29.75%，工具栏 39px（A v3 参考 38px），composer 的 42px 文本区和 28px 动作槽位不变，整体实测 87px（规格为至少 83px）。短屏将 Chat 作为可关闭覆盖层；已获授权的 iframe、Session、草稿和阅读位置沿用现有身份与状态。使用 `final-acceptance.test.ts` 检查文档身份及请求；真实 iframe 和对话通过 `real-core.mjs`。
+- Files 在 390×450 用 80 项复核打开编辑器后回列表：修复前偏移 1896px → 0，修复后实测 1888px → 1888px，3 次 PROPFIND、1 次 GET、零写入。PDF 预览同目录返回亦复原，切换目录回到顶部；部分删除分别提交两个原目标，列表不推移，失败项不隐式重放。根目录保护另由 `internal/filehelper` 的实际 framed namespace 与根路径单测验证，不以缺少按钮代替。
 - Work Settings 取 v5 的三分类与对象/文件层级，不沿用原型的任何简化存储。`ui-page-matrix.mjs` 用生产资源与合成 HTTP 读取，覆盖 1440×900、390×844、360×640、390×450；短屏中英文和浅深均验证三类、选中、焦点及 15px/600 标题。`private-entry.mjs` 在真实 Go 托管入口另验 `/setup` 与 `/#/core/models`、模型保存与 Runtime 准备分步、延迟样式恢复；故障注入不代表真实运行故障。
 - Import/Stop/Delete 使用必要的模态与明确动作；Export 只留非阻塞进度，诊断与原任务核对仍按所属对象进入。短屏取消、原 ID 核对、服务日志返回与零重放分别由 `recovery.test.ts`、`operations-v6.test.ts`、`export-presentation.test.ts` 验证。
 - 新 PNG 是从附件裁切 `(252,252)–(1002,1002)` 的 750×750 原像素，SHA-256 `6f5f481fadcac85dd515f9efe0ab4ac47efce51c25858bc7195f058b401b3b0e`。`brand-embedding.test.ts` 验证真实 Go 启动、首设和深链接；`real-core.mjs` 对 CLI 与托管 Work 小 Logo 验证嵌入字节、浅深、1440/360px 和键盘返回。Core 设置没有独立品牌图，沿用同一托管外壳。旧 Console 只更新品牌二进制；历史迁移证据继续保存其原始旧图字节。
 
-标准真实 Core/Docker 验证使用 `npm run test:real-core -w @piwork/desktop-webui`，合成确定性模型、不连接外部供应商。已通过真实 Work/Service/Chat、配置 Apply、交付文件与受限直连、原 Work Stop/Start/Stop、单次 `.work` 导出与下载、导入重名处理、成功导入为 stopped、显式 Start 的原请求获受理。基线和候选均在导入后等待 Ready 超时，Core 报 `service-storage` 阶段失败；Docker 隔离标签探针证实默认地址池只剩一个可分配 bridge 子网，不能据此断言 Core 历史错误的底层根因。候选日志确认其安装标签下容器、网络、卷均归零。双 Work 并存迁移及后续真实检查不以组件或合成响应代替。
+标准真实 Core/Docker 验证使用 `npm run test:real-core -w @piwork/desktop-webui`，合成确定性模型、不连接外部供应商。已通过真实 Work/Service/Chat、配置 Apply、交付文件与受限直连、原 Work Stop/Start/Stop、单次 `.work` 导出与下载、导入重名处理、成功导入为 stopped、显式 Start 的原请求获受理。基线和候选均在导入后等待 Ready 超时，Core 报 `service-storage` 阶段失败；Docker 隔离标签探针证实默认地址池只剩一个可分配 bridge 子网，不能据此断言 Core 历史错误的底层根因。候选日志确认其安装标签下容器、网络、卷均归零。双 Work 并存的标准路径仍未通过。在隔离的真实串行补测中，经 UI 导出后显式删除一次性源 Work，核对原 Delete ID 和 bridge 已释放，再导入为 stopped 并显式 Start。真实 Service、原 Session/Thinking 和交付文件恢复、继续同一会话及原目标 Delete 均成功；源 Core 离线后，第二个隔离 Core 也成功导入、启动并打开原历史中的文件链接。两个测试安装容器、网络、卷均清零。串行日志与可复跑补丁在 `dist/task-4348edfee62b/real-core-serial/`，使用独立构建快照；串行跳过重名断言，不能替代标准双 Work 并存验收。
+
+本地试用使用同一生产 Desktop 嵌入资源、真实 Go 私有入口和独立 CLI，在隔离数据目录内运行固定测试镜像与确定性模型；不写现有 Core 配置，也不代表外部模型可用。Docker Ready 后，托管和 CLI 均用实际浏览器实测 1440×900、390×844、360×640、390×450，覆盖中英、浅深和减少动效。直接读取实际嵌入 PNG 并比较字节；键盘打开 New Work、Escape 返回原按钮，未发出写入且无整页横向溢出。另用真实 Go 首设验证未配置入口，不与 Ready 版混为一谈。试用日志与截图保存在 `dist/task-4348edfee62b/`；启动时报告真实访问地址与构建身份。
 
 ## Migration Plan
 
