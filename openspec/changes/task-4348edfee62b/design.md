@@ -56,6 +56,8 @@
 
 标准真实 Core/Docker 验证使用 `npm run test:real-core -w @piwork/desktop-webui`，合成确定性模型、不连接外部供应商。已通过真实 Work/Service/Chat、配置 Apply、交付文件与受限直连、原 Work Stop/Start/Stop、单次 `.work` 导出与下载、导入重名处理、成功导入为 stopped、显式 Start 的原请求获受理。基线和候选均在导入后等待 Ready 超时，Core 报 `service-storage` 阶段失败；Docker 隔离标签探针证实默认地址池只剩一个可分配 bridge 子网，不能据此断言 Core 历史错误的底层根因。候选日志确认其安装标签下容器、网络、卷均归零。双 Work 并存的标准路径仍未通过。在隔离的真实串行补测中，经 UI 导出后显式删除一次性源 Work，核对原 Delete ID 和 bridge 已释放，再导入为 stopped 并显式 Start。真实 Service、原 Session/Thinking 和交付文件恢复、继续同一会话及原目标 Delete 均成功；源 Core 离线后，第二个隔离 Core 也成功导入、启动并打开原历史中的文件链接。两个测试安装容器、网络、卷均清零。串行日志与可复跑补丁在 `dist/task-4348edfee62b/real-core-serial/`，使用独立构建快照；串行跳过重名断言，不能替代标准双 Work 并存验收。
 
+冻结候选检查：构建、生成同步、维护边界、Go 定向回归、共享组件、生产页矩阵及真实 Go 首设均通过。Desktop 套件 1778 项：1776 通过、0 失败、2 跳过（固定正式发行依赖的 Engine 场景、需独立 X11 文件管理器的本机拖放）；Docker 夹具和浏览器模拟拖放不等同这两个场景。旧 Console 的两套浏览器回归 53 项通过。日志为 `dist/task-4348edfee62b/final-check.log`、`browser-final.log` 与 `brand-console-ui-contract.log` 的 Console 部分。
+
 本地试用使用同一生产 Desktop 嵌入资源、真实 Go 私有入口和独立 CLI，在隔离数据目录内运行固定测试镜像与确定性模型；不写现有 Core 配置，也不代表外部模型可用。Docker Ready 后，托管和 CLI 均用实际浏览器实测 1440×900、390×844、360×640、390×450，覆盖中英、浅深和减少动效。直接读取实际嵌入 PNG 并比较字节；键盘打开 New Work、Escape 返回原按钮，未发出写入且无整页横向溢出。另用真实 Go 首设验证未配置入口，不与 Ready 版混为一谈。试用日志与截图保存在 `dist/task-4348edfee62b/`；启动时报告真实访问地址与构建身份。
 
 ## Migration Plan

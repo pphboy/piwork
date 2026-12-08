@@ -23,6 +23,6 @@
 
 ## 5. 集成核验与交付
 
-- [ ] 5.1 运行 `make build`、`make check-generated-ui`、`make check-maintenance`、`npm run test:browser -w @piwork/desktop-webui`、相关共享 UI 与 Go 嵌入检查。用同一生产候选核验托管和 CLI 的代表性页面（桌面、390×844、360×640、390×450，长内容/键盘、减少动效、系统浅深及中英）；对照 A v3 和 v6 保留可追溯的视图与偏离说明。
+- [x] 5.1 运行 `make build`、`make check-generated-ui`、`make check-maintenance`、`npm run test:browser -w @piwork/desktop-webui`、相关共享 UI 与 Go 嵌入检查。用同一生产候选核验托管和 CLI 的代表性页面（桌面、390×844、360×640、390×450，长内容/键盘、减少动效、系统浅深及中英）；对照 A v3 和 v6 保留可追溯的视图与偏离说明。
 - [x] 5.2 使用隔离数据目录、新端口及本次安装标签，以测试镜像和合成输入运行 `npm run test:real-core -w @piwork/desktop-webui` 及实际 Go 首设场景。覆盖首设、Work 创建与启停删除、Service 真 iframe 与 Chat/Session、文件回路、导出与导入后显式 Start；以真实请求/状态及入口行为为证。故障注入、合成模型数据与真实 Go/Docker 路径分别说明；环境阻塞时记录具体命令、影响和未测，不用合成替代或标为通过。
-- [ ] 5.3 提供构建后可访问的生产页面试用入口（注明托管/CLI 和环境范围），实查首页及代表性入口嵌入新 Logo、提交或构建身份与已测/未测。只清理本次测试安装的精确资源，不推送或发布；确认任务材料与实际交付对应。
+- [x] 5.3 提供构建后可访问的生产页面试用入口（注明托管/CLI 和环境范围），实查首页及代表性入口嵌入新 Logo、提交或构建身份与已测/未测。只清理本次测试安装的精确资源，不推送或发布；确认任务材料与实际交付对应。
