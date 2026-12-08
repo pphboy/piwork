@@ -65,7 +65,7 @@ type Reply = { passthrough?: boolean; status?: number; json?: unknown; body?: st
 const mtime1 = 'Sat, 03 Oct 2026 01:00:00 GMT';
 const mtime2 = 'Sat, 03 Oct 2026 01:00:02 GMT';
 const mtime3 = 'Sat, 03 Oct 2026 01:00:04 GMT';
-async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler: (record: RequestRecord) => Reply | undefined | Promise<Reply | undefined>, anonymous = false, waitForInitialWork = true, duringInitial?: (page: Page) => Promise<void>, gatePage = false) {
+async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler: (record: RequestRecord) => Reply | undefined | Promise<Reply | undefined>, anonymous = false, waitForInitialWork = true, duringInitial?: (page: Page) => Promise<void>, gatePage = false, workId = 'work-1') {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }); t.after(() => page.close()); page.setDefaultTimeout(5000);
   const requests: RequestRecord[] = [];
   const baseline = process.env.PIWORK_SESSION_BASELINE_DIR;
@@ -100,13 +100,16 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
       else if (r.path === 'connection') { core = JSON.parse(r.body).coreUrl; signedIn = false; generation++; reply = { json: session() }; }
       else if (r.path === 'logout') { signedIn = false; generation++; reply = { json: { view: session(), remoteRevocationConfirmed: true } }; }
       else if (r.path === 'status') reply = { json: { health: { available: true }, readiness: { available: true, value: { ready: true } } } };
-      else if (r.path === 'works') reply = { json: { works: [{ id: 'work-1', name: 'Recovery Work', observedState: 'ready', desiredState: 'running' }] } };
-      else if (r.path === 'works/work-1') reply = { json: { id: 'work-1', name: 'Recovery Work', observedState: 'ready', desiredState: 'running' } };
+      else if (r.path === 'works') reply = { json: { works: [{ id: workId, name: 'Recovery Work', observedState: 'ready', desiredState: 'running' }] } };
+      else if (r.path === `works/${workId}`) reply = { json: { id: workId, name: 'Recovery Work', observedState: 'ready', desiredState: 'running' } };
       else if (r.path === 'skills') reply = { json: { skills: [{ name: 'saved' }, { name: 'new' }] } };
       else if (r.path === 'packages') reply = { json: { packages: [{ name: 'pkg' }, { name: 'new-pkg' }] } };
       else if (r.path === 'known-operations') reply = { json: { operations: [] } };
-      else if (r.path === 'works/work-1/configuration') { if (r.method === 'PUT') desired = JSON.parse(r.body).configuration; reply = { json: { desired, active: desired, pendingApply: false, runtime: { state: 'ready' } } }; }
-      else if (r.path === 'works/work-1/configuration/editor/read') reply = { json: { desired, active: desired, pendingApply: false, skillFiles: [], files: [] } };
+      else if (r.path === `works/${workId}/configuration`) {
+        if (r.method === 'PUT') desired = JSON.parse(r.body).configuration;
+        reply = { json: { desired, active: desired, pendingApply: false, runtime: { state: 'ready' } } };
+      }
+      else if (r.path === `works/${workId}/configuration/editor/read`) reply = { json: { desired, active: desired, pendingApply: false, skillFiles: [], files: [] } };
       else if (r.path === 'works/work-1/configuration/editor' && r.method === 'PATCH') {
         const patch = JSON.parse(r.body);
         if (Array.isArray(patch.addSkills)) {
@@ -131,12 +134,12 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
     else if (reply.abort) await route.abort('failed');
     else await route.fulfill({ status: reply.status ?? 200, headers: reply.headers, ...(reply.json !== undefined ? { contentType: 'application/json', body: JSON.stringify(reply.json) } : { body: reply.body ?? '' }) });
   });
-  await page.goto(base + (anonymous ? '/' : '/#/work/work-1'));
+  await page.goto(base + (anonymous ? '/' : `/#/work/${workId}`));
   if (duringInitial) await duringInitial(page);
   if (gatePage) return {page,requests};
   await expect(page.getByRole('heading', { name: anonymous ? 'Connect to your Core' : 'Recovery Work', exact: true })).toBeVisible();
   if (!anonymous && waitForInitialWork) await expect.poll(() => api(page, `
-    const work = adapter.getWork('work-1');
+    const work = adapter.getWork(${JSON.stringify(workId)});
     if (!work || ['services', 'configuration', 'packages'].some(key => !work.resourceChecked?.[key] && !work.resourceErrors?.[key]) || Object.values(work.resourceLoading || {}).some(Boolean)) return false;
     if (['Ready', 'Degraded'].includes(work.status)) {
       const models = adapter.models.get(work.id), session = work.sessions[0];
@@ -1918,12 +1921,82 @@ test('DWUI-OPREC-001 recovered Work control is available on its own row and chec
   // are on demand from that Work's own menu.
   await expect(row.locator('.object-control-state')).toContainText('Stop Work');
   await expect(row.locator('.object-control-progress')).toHaveCount(0);
-  await row.locator('[data-action="work-menu"]').click();
-  await button(page,'work-current-tasks').click();
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await row.locator('[data-action="work-menu"]').click();
+    await button(page, 'work-current-tasks').click();
+    await expect(page.locator('#modal.inspector-drawer')).toHaveAttribute('aria-modal', 'false');
+    await expect(page.locator('#modal [data-filter="current"]')).toHaveAttribute('aria-pressed', 'true');
+    const historyBounds = await page.locator('#modal').boundingBox();
+    assert.ok(historyBounds && Math.abs(historyBounds.x + historyBounds.width - width) < 2);
+    await expect(async () => {
+      await page.locator('#search').focus();
+      await expect(page.locator('#search')).toBeFocused({ timeout: 500 });
+    }).toPass();
+    await expect(page.locator('#modal.inspector-drawer')).toBeVisible();
+    await button(page, 'close-modal').click();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await row.locator('.work-name').click();
+  await button(page, 'work-menu').click();
+  await button(page, 'work-info').click();
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator('.work-diagnostics > summary').click();
+    await button(page, 'work-history').click();
+    await expect(page.locator('#modal.inspector-drawer')).toHaveAttribute('aria-modal', 'false');
+    await expect(page.locator('#modal [data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+    const bounds = await page.locator('#modal').boundingBox();
+    assert.ok(bounds && Math.abs(bounds.x + bounds.width - width) < 2);
+    if (width === 1440) {
+      await button(page, 'close-modal').click();
+      await button(page, 'work-menu').click();
+      await button(page, 'work-info').click();
+    }
+  }
   await page.locator('#modal [data-action="operation"][data-id="original-stop"]').click();
   await button(page,'check-operation').click();
   assert.ok(requests.some(r => r.method === 'GET' && r.path === 'operations/original-stop'));
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
+});
+
+test('Work history late operation read cannot replace another Work panel', async t => {
+  const gate = deferred(); t.after(async () => gate.resolve());
+  let received = false, hold = false;
+  const a = { id: 'work-1', name: 'Recovery Work', desiredState: 'running', observedState: 'ready' };
+  const b = { id: 'work-b', name: 'Other Work', desiredState: 'running', observedState: 'ready' };
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path === 'works') return { json: { works: [a, b] } };
+    if (r.path === 'works/work-b') return { json: b };
+    if (r.path === 'known-operations') return { json: { operations: [{ operationId: 'late-history-a', workId: 'work-1', type: 'Work action' }] } };
+    if (r.path === 'operations/late-history-a') {
+      if (hold) {
+        received = true;
+        await gate.promise;
+      }
+      return { json: { operationId: 'late-history-a', workId: 'work-1', kind: 'start-work', state: 'failed', error: { message: hold ? 'Old Work receipt' : 'Initial result' } } };
+    }
+  });
+  await api(page, "await adapter.checkOperation('late-history-a')");
+  hold = true;
+  await button(page, 'work-menu').click();
+  await button(page, 'work-info').click();
+  await page.locator('.work-diagnostics > summary').click();
+  await button(page, 'work-history').click();
+  await page.locator('#modal [data-action=operation][data-id=late-history-a]').click();
+  await button(page, 'check-operation').click();
+  await expect.poll(() => received).toBe(true);
+  await button(page, 'back-works').click();
+  await page.locator('.work-name[data-id="work-b"]').click();
+  await expect(page.getByRole('heading', { name: 'Other Work', exact: true })).toBeVisible();
+  const response = page.waitForResponse(r => r.url().endsWith('/operations/late-history-a'));
+  gate.resolve();
+  await response;
+  await expect.poll(() => api(page, "return JSON.stringify(adapter.getOperation('late-history-a'))")).toContain('Old Work receipt');
+  assert.ok(requests.filter(r => r.path === 'operations/late-history-a').length >= 2);
+  await expect(page.getByRole('heading', { name: 'Other Work', exact: true })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('Old Work receipt');
+  assert.equal(requests.filter(r => !['GET', 'PROPFIND'].includes(r.method)).length, 0);
 });
 
 test('DWUI-OPREC-001 a converged successful Work task leaves the row while its original details remain reachable', async t => {
@@ -2980,6 +3053,8 @@ for (const width of [1440, 360]) test(`Session management targets a nonselected 
   await expect(page.locator('#modal')).toContainText('Conversation history');
   await button(page, 'close-modal').click();
   assert.equal(writes, 2, 'cancel does not delete');
+  await expect(page.locator('#modal [data-action=select-session][data-id=session-2]')).toContainText('Generated title');
+  await expect(page.locator('#modal [data-action=select-session][data-id=session-1]')).toHaveAttribute('aria-selected', 'true');
   await page.locator('#modal [data-action=delete-session]').click();
   await button(page, 'confirm-delete-session').click();
   await expect(page.locator('#modal [data-action=select-session][data-id=session-2]')).toHaveCount(0);
@@ -3449,6 +3524,10 @@ test('recovered Work keeps five failed retries in history, never as menu progres
     await button(page,'work-info').click();
     await page.locator('.work-diagnostics > summary').click();
     await button(page,'work-history').click();
+    await expect(page.locator('#modal.inspector-drawer')).toHaveAttribute('aria-modal', 'false');
+    await expect(page.locator('#modal [data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+    const bounds = await page.locator('#modal').boundingBox();
+    assert.ok(bounds && Math.abs(bounds.x + bounds.width - 1440) < 2);
 
     await expect(page.locator('.operation-list > button')).toHaveCount(5);
     await page.locator('[data-action=operation][data-id=retry-history-0]').click();
@@ -4063,6 +4142,8 @@ test('Clipboard denial retains the original value and persistent recovery withou
   });
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
+  await expect(page.locator('#modal.work-info-popover')).toHaveAttribute('aria-modal', 'false');
+  await expect(page.locator('.work-diagnostics > summary')).toBeVisible();
   await page.locator('[data-action="copy"][data-copy="work-1"]').click();
   const notice = page.locator('.notice-host .notice-message').filter({ hasText: 'Clipboard unavailable' });
   await expect(notice).toContainText('work-1');
@@ -4071,6 +4152,55 @@ test('Clipboard denial retains the original value and persistent recovery withou
   await notice.locator('..').locator('.notice-close').click();
   await expect(page.locator('#modal')).toContainText('work-1');
   assert.equal(requests.filter(record => record.method !== 'GET').length, 0);
+});
+
+test('Work info keeps a long ID copyable and outside action fires once', async t => {
+  const longId = 'work-' + 'long-identifier-'.repeat(8);
+  const { page, requests } = await fixture(t, () => undefined, false, true, undefined, false, longId);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text: string) => { (window as any).copiedWorkId = text; } },
+    });
+  });
+  await button(page, 'work-menu').click();
+  await button(page, 'work-info').click();
+  const popover = page.locator('#modal.work-info-popover');
+  await expect(popover).toHaveAttribute('aria-modal', 'false');
+  await expect(popover.locator('code').first()).toHaveText(longId);
+  await popover.locator('[data-action=copy]').first().click();
+  assert.equal(await page.evaluate(() => (window as any).copiedWorkId), longId);
+  await page.locator('.work-diagnostics > summary').click();
+  await expect(button(page, 'work-history')).toBeVisible();
+  await expect(button(page, 'find-work-task')).toBeVisible();
+  await page.evaluate(() => {
+    (window as any).outsideActions = 0;
+    document.addEventListener('click', event => {
+      if ((event.target as Element).closest('[data-action=back-works]')) (window as any).outsideActions++;
+    });
+  });
+  await button(page, 'back-works').click();
+  await expect(page.locator('.work-row')).toBeVisible();
+  assert.equal(await page.evaluate(() => (window as any).outsideActions), 1);
+  await expect(popover).toHaveCount(0);
+  assert.equal(requests.filter(r => r.method !== 'GET').length, 0);
+});
+
+test('Requests remain right aligned and change modality at 900px', async t => {
+  const { page, requests } = await fixture(t, () => undefined);
+  await page.locator('[data-action="tab-Chat"]').click();
+  await page.locator('#composer').fill('inspector draft');
+  for (const width of [900, 899]) {
+    await page.setViewportSize({ width, height: 800 });
+    await openRequests(page);
+    const panel = page.locator('#modal.request-inspector');
+    await expect(panel).toHaveAttribute('aria-modal', width === 900 ? 'false' : 'true');
+    const bounds = await panel.boundingBox();
+    assert.ok(bounds && Math.abs(bounds.x + bounds.width - width) < 2);
+    await button(page, 'close-modal').click();
+    await expect(page.locator('#composer')).toHaveValue('inspector draft');
+  }
+  assert.equal(requests.filter(r => r.path.includes('agent-requests') && r.method !== 'GET').length, 0);
 });
 
 test('Requests filter failure and retry share one recoverable read owner', async t => {

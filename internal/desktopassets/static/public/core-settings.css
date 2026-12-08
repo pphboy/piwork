@@ -1127,6 +1127,18 @@ dialog {
 dialog::backdrop {
   background: #1d2c3e50;
 }
+/* The scoped Settings stylesheet takes precedence over the shared surface. */
+dialog.settings-child-dialog {
+  overflow: hidden;
+  background: var(--surface);
+  border-color: var(--control-border);
+  border-radius: 12px;
+}
+.settings-child-dialog .dialog-description {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 16px;
+}
 .dialog-heading {
   display: flex;
   align-items: flex-start;
@@ -1143,7 +1155,7 @@ dialog::backdrop {
   font-size: 12px;
   color: var(--muted);
 }
-.dialog-body {
+.dialog-body:not(.desktop-dialog-body) {
   padding: 20px 22px;
 }
 [data-model-test-dialog] pre {
@@ -1167,7 +1179,7 @@ dialog::backdrop {
   display: block;
   padding: 0 0 7px;
 }
-.dialog-footer {
+.dialog-footer:not(.desktop-dialog-footer) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -1542,10 +1554,10 @@ dialog::backdrop {
     padding-right: 12px;
   }
   .dialog-heading,
-  .dialog-body {
+  .dialog-body:not(.desktop-dialog-body) {
     padding: 18px 16px;
   }
-  .dialog-footer {
+  .dialog-footer:not(.desktop-dialog-footer) {
     padding: 12px 16px;
   }
   .login {
@@ -2940,45 +2952,11 @@ dialog::backdrop {
   font-size:11px;
   color:var(--muted);
 }
-.setup-dialog {
-  width:min(640px, calc(100% - 32px));
-  max-height:calc(100dvh - 32px);
-  padding:0;
-  border:1px solid var(--border);
-  border-radius:8px;
-  color:var(--ink);
-  background:var(--surface);
-}
+.setup-dialog { width:min(640px, calc(100% - 32px)); }
 .setup-dialog::backdrop { background:#1b263455; }
-.setup-dialog .dialog-heading {
-  display:flex;
-  justify-content:space-between;
-  align-items:flex-start;
-  padding:20px;
-  gap:16px;
-  border-bottom:1px solid var(--border);
-}
-.setup-dialog .dialog-heading h2 { margin:0 0 5px; }
-.setup-dialog .dialog-heading p {
-  margin:0;
-  font-size:12px;
-  color:var(--muted);
-}
-.setup-dialog .dialog-body {
-  padding:20px;
-  overflow:auto;
-}
-.setup-dialog .dialog-body pre {
+.setup-dialog .desktop-dialog-body pre {
   white-space:pre-wrap;
   overflow-wrap:anywhere;
-}
-.setup-dialog .dialog-footer {
-  display:flex;
-  justify-content:flex-end;
-  flex-wrap:wrap;
-  gap:8px;
-  padding:16px 20px;
-  border-top:1px solid var(--border);
 }
 @media(max-width:600px) {
  .setup-topbar {

@@ -37,10 +37,16 @@ test('modal transitions contain no animation, exit snapshot, timer or late focus
  const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
  assert.doesNotMatch(source,/ModalExit|closingModal|modalExit|modal-closing|modal-exit-layer|modal-exit-backdrop/);
  assert.doesNotMatch(css,/modal-in|modal-out|modal-backdrop-in|modal-backdrop-out|modal-closing|modal-exit-/);
- const close=source.match(/^function closeModal\([\s\S]*?^}/m)![0];assert.doesNotMatch(close,/setTimeout|animationend|requestAnimationFrame/);
+ const close=source.match(/^function closeModal\([\s\S]*?^}/m)![0];
+ assert.doesNotMatch(close,/setTimeout|animationend|requestAnimationFrame/);
  assert.match(source,/syncDialogPresentation\(dialog, nonmodalDialog\(\)\)/);
 });
 test('footer geometry stays scoped and real destructive confirmation is preserved',()=>{
  const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8'),css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),stop=readFileSync(new URL('../../src/ui/stop-confirmation.tsx',import.meta.url),'utf8');
- assert.match(css,/\.modal \.modal-footer > \.button\s*\{\s*min-height:\s*40px/);assert.match(source,/id="delete-confirm" class="\$\{checkboxClass\}" type="checkbox"/);assert.match(source,/impact: t\('stopWork\.impact'\)/);assert.match(stop,/className="impact-box">\{props\.impact\}/);assert.match(stop,/data-action="confirm-stop"/);assert.equal(catalog.en['stopWork.impact'],'Entire Work · Services · Agent · Files');
+ assert.match(css,/\.modal \.modal-footer:not\(\.desktop-dialog-footer\) > \.button\s*\{\s*min-height:\s*40px/);
+ assert.match(source,/id="delete-confirm" class="\$\{checkboxClass\}" type="checkbox"/);
+ assert.match(source,/impact: t\('stopWork\.impact'\)/);
+ assert.match(stop,/className="impact-box">\{props\.impact\}/);
+ assert.match(stop,/data-action="confirm-stop"/);
+ assert.equal(catalog.en['stopWork.impact'],'Entire Work · Services · Agent · Files');
 });

@@ -194,6 +194,7 @@ test("browser connects without login and preserves Work checks without sending s
     await page.getByRole('button',{name:'Close dialog'}).click();
     await page.getByRole('button',{name:'Import Work',exact:true}).first().click();
     await expect(page.getByRole('heading',{name:'Import Work',exact:true})).toBeVisible();
+    await expect(page.locator('#modal.desktop-dialog-layout .desktop-dialog-body')).toBeVisible();
     await page.locator('#work-file-input').setInputFiles(workPackagePath);
     await page.getByText('Package format and contents verified locally.',{exact:true}).waitFor().catch(async error => { throw new Error(`${error}\nLocal inspection view: ${await page.locator('#modal').innerText()}`); });
     assert.equal(importRequests, 0, 'inspection submitted import without consent');
@@ -204,6 +205,7 @@ test("browser connects without login and preserves Work checks without sending s
     await page.getByRole('button',{name:'Close dialog'}).click();
     const beforeUnknownRetry = createPayloads.length;
     await page.getByRole('button', {name:'New Work',exact:true}).first().click();
+    await expect(page.locator('#modal.desktop-dialog-layout')).toBeVisible();
     await page.locator('#create-name').fill('Another name cannot bypass the unknown Create');
     await expect(page.getByRole('button',{name:'Create Work',exact:true})).toBeDisabled();
     await page.locator('#create-name').press('Enter');
@@ -354,7 +356,29 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     await page.getByRole('button',{name:'Work options'}).click();
     await page.locator('[role=menu] [data-action=export]').click();
     assert.equal(exportCalls, 0, 'running Work export submitted implicitly');
-    await page.getByRole('button',{name:'Stop and export',exact:true}).click();
+    const stopDialog = page.locator('#modal[role=dialog]');
+    await expect(stopDialog).toBeVisible();
+    await expect(stopDialog.locator('[data-action=confirm-stop]')).toHaveAttribute('data-id', workId);
+    await page.mouse.click(2, 2);
+    await expect(stopDialog).toBeVisible();
+    assert.deepEqual(submitted, ['start'], 'outside click must not submit Stop');
+    assert.equal(exportCalls, 0);
+    await stopDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+    await expect(stopDialog).toHaveCount(0);
+    assert.deepEqual(submitted, ['start'], 'cancel must not submit Stop');
+    assert.equal(exportCalls, 0, 'cancel must not start Export');
+    await expect.poll(() => page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      return !!el && el !== document.body && el.isConnected && !!el.getClientRects().length && !el.closest('[inert]') && !(el as HTMLButtonElement).disabled;
+    })).toBe(true);
+    await headerTrigger.click();
+    await page.locator('[role=menu] [data-action=export]').click();
+    await expect(stopDialog).toBeVisible();
+    await expect(stopDialog.locator('[data-action=confirm-stop]')).toHaveAttribute('data-id', workId);
+    await expect(stopDialog.getByRole('button',{name:'Stop and export',exact:true})).toBeEnabled();
+    assert.deepEqual(submitted, ['start'], 'reopening must not retain a submitted Stop');
+    assert.equal(exportCalls, 0);
+    await stopDialog.getByRole('button',{name:'Stop and export',exact:true}).click();
     await expect(page.locator('#modal')).toContainText('Stop failed');
     await expect(page.locator('#modal .export-snapshot')).toHaveCount(0);
     await page.getByRole('button',{name:'Close dialog'}).click();
@@ -380,6 +404,12 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     assert.deepEqual(submitted, ['start','stop']);
     await page.getByRole('button',{name:'Work options'}).click();
     await page.locator('[role=menu] [data-action=delete-work]').click();
+    const deleteDialog = page.locator('#modal');
+    await expect(deleteDialog).toHaveClass(/desktop-dialog-layout/);
+    await expect(deleteDialog.locator('.desktop-dialog-header')).toBeVisible();
+    await expect(deleteDialog.locator('.desktop-dialog-footer [data-action=confirm-delete]')).toBeDisabled();
+    const headerHeight = await deleteDialog.locator('.desktop-dialog-header').evaluate(el => el.getBoundingClientRect().height);
+    assert.equal(headerHeight, 44);
     await page.locator('#delete-confirm').check();
     await page.getByRole('button',{name:'Delete Work',exact:true}).last().click();
     await expect(page.locator('#modal .phase-track')).toContainText('succeeded');
@@ -461,6 +491,9 @@ test("browser opens a running Work Service in an iframe and a separate local tab
   let sessionCreates = 0;
   let submittedPrompt = "";
   let runAnswer = "";
+  const inspectorRequest = { requestId: 'request-second', goal: 'Inspect second page',
+    source: { kind: 'service', serviceName: 'Notes' }, state: 'succeeded', disposition: 'live',
+    updatedAt: '2026-10-28T00:00:00Z', runIds: [], result: 'Synthetic result' };
   const sessions = [{ sessionId: "session-12345678", title: "Analyze notes" }];
   let servicesAvailable = true;
   let workerRemoved = false;
@@ -517,6 +550,15 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     }
     if (request.url?.startsWith("/api/v1/operations/worker-"))
       return response.end(JSON.stringify({ operationId: request.url.split("/").at(-1), state: "succeeded", error: null }));
+    if (request.url?.startsWith(`/api/v1/works/${workId}/agent-requests`)) {
+      const url = new URL(request.url, 'http://core');
+      if (url.pathname.endsWith('/request-second'))
+        return response.end(JSON.stringify({ request: inspectorRequest, evidence: { items: [], nextCursor: null } }));
+      if (url.searchParams.get('cursor') === 'page-two')
+        return response.end(JSON.stringify({ items: [inspectorRequest], nextCursor: null, checkedAt: '2026-10-28T00:00:00Z' }));
+      return response.end(JSON.stringify({ items: [{ ...inspectorRequest, requestId: 'request-first',
+        goal: 'Inspect first page', source: { kind: 'chat' } }], nextCursor: 'page-two', checkedAt: '2026-10-28T00:00:00Z' }));
+    }
     if (request.url === `/api/v1/works/${workId}/models`) return response.end(JSON.stringify({models:[{modelRef:"model-test-0000000001",label:"Test model",provider:"fixture",model:"one"}],defaultModel:{modelRef:null,label:"Work model",provider:"fixture",model:"one"},availability:"available",checkedAt:new Date().toISOString()}));
     if (request.url === `/api/v1/works/${workId}/sessions` && request.method === "GET") {
       sessionFetches++;
@@ -540,7 +582,7 @@ test("browser opens a running Work Service in an iframe and a separate local tab
         response.writeHead(409, { "content-type": "application/json" });
         return response.end(JSON.stringify({ code: "RUN_BUSY", message: "Agent is busy" }));
       }
-      runAnswer = `Notes analyzed. Source: workspace /note.txt (${workspaceText}); Notes Service API /api/data (${serviceRecord}).`;
+      runAnswer = `Notes analyzed. Source: workspace /note.txt (${workspaceText}); Notes Service API /api/data (${serviceRecord}).\n\n${'Long synthetic reading content.\n\n'.repeat(100)}`;
       response.writeHead(202, { "content-type": "application/json" });
       return response.end(JSON.stringify({ run: { sessionId: "session-12345678", state:1, runId: submittedPrompt === "Expired cursor" ? "run-expired"
         : submittedPrompt === "Read inaccessible /private" ? "run-unreachable" : "run-12345678" }, reused: false }));
@@ -881,6 +923,17 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     await page.getByRole('button',{name:/^note.txt/}).click();
     await page.getByLabel('Edit note.txt').fill('saved through delivered UI');
     const notePutsBeforeSave = notePutCalls;
+    const backToFiles = page.getByRole('button',{name:'Back to files'});
+    await backToFiles.click();
+    const dirtyDialog = page.locator('#modal');
+    await expect(dirtyDialog).toHaveClass(/desktop-dialog-layout/);
+    await expect(dirtyDialog).toContainText('/note.txt');
+    await expect(dirtyDialog.locator('[data-action=dirty-save]')).toBeVisible();
+    await dirtyDialog.getByRole('button',{name:'Keep editing',exact:true}).click();
+    await expect(dirtyDialog).toHaveCount(0);
+    await expect(backToFiles).toBeFocused();
+    await expect(page.getByLabel('Edit note.txt')).toHaveValue('saved through delivered UI');
+    assert.equal(notePutCalls, notePutsBeforeSave, 'Keeping the original draft must not write');
     await page.getByRole('button',{name:'Save file',exact:true}).click();
     await expect(page.locator('.file-target-toolbar').getByText('Saved',{exact:true})).toBeVisible();
     await expect(page.getByRole('button',{name:'Save file',exact:true})).toBeDisabled();
@@ -908,6 +961,39 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     await page.locator('#modal .modal-footer').getByRole('button',{name:'Close',exact:true}).click();
     assert.equal(appRootLoads, roots, 'Run updates reloaded the Service iframe');
     assert.equal(submittedPrompt, 'Read shared workspace /note.txt and Notes Service API /api/data; summarize both and cite each source.');
+
+    // Inspect requests without leaving the running Service or the current conversation.
+    await page.locator('#composer').fill('Draft retained while inspecting');
+    await page.locator('iframe').evaluate(frame => { (window as any).__inspectorFrame = frame; });
+    await page.frameLocator('iframe').locator('body').evaluate(() => { (window as any).__inspectorDocument = document; });
+    const sessionKey = await page.locator('#messages').getAttribute('data-reading-key');
+    assert(sessionKey?.includes('session-12345678'), 'expected the selected Session');
+    const readingPosition = await page.locator('#messages').evaluate(element => {
+      element.scrollTop = 150;
+      return element.scrollTop;
+    });
+    assert(readingPosition > 0, 'fixture must provide a scrollable conversation');
+    await page.locator('[data-action=agent-menu]').click();
+    await page.locator('[data-action=pi-requests]').click();
+    await expect(page.locator('#modal')).toHaveAttribute('aria-modal', 'false');
+    await expect(page.locator('#modal')).toContainText('Inspect first page');
+    await page.locator('#pi-service-filter').selectOption({ label: 'Notes' });
+    await expect(page.locator('#modal')).toContainText('Inspect first page');
+    await page.locator('[data-action=next-pi-requests]').click();
+    await expect(page.locator('#modal')).toContainText('Inspect second page');
+    await page.locator('[data-action=pi-request-detail][data-id=request-second]').click();
+    await expect(page.locator('#modal')).toContainText('Synthetic result');
+    await expect(page.locator('#modal')).toContainText('Notes');
+    await page.locator('[data-action=back-pi-requests]').click();
+    await expect(page.locator('#modal')).toContainText('Inspect second page');
+    await page.locator('#modal').getByRole('button', { name: 'Close dialog' }).click();
+    assert.equal(await page.locator('iframe').evaluate(frame => frame === (window as any).__inspectorFrame), true);
+    assert.equal(await page.frameLocator('iframe').locator('body').evaluate(() => document === (window as any).__inspectorDocument), true);
+    await expect(page.frameLocator('iframe').getByRole('heading', { name: 'Notes app' })).toBeVisible();
+    await expect(page.locator('#composer')).toHaveValue('Draft retained while inspecting');
+    await expect(page.locator('#messages')).toHaveAttribute('data-reading-key', sessionKey!);
+    assert.equal(await page.locator('#messages').evaluate(element => element.scrollTop), readingPosition);
+    assert.equal(appRootLoads, roots, 'Request inspector reloaded the Service iframe');
     for (const width of [1440,390]) { await page.setViewportSize({width,height:900}); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
     await page.getByRole('button',{name:'Back to Works',exact:true}).focus();
     await page.keyboard.press('Enter');

@@ -692,14 +692,31 @@ test('real Engine prepares fixed release dependencies and permits one explicit W
 });
 
 test('a late Test cannot release a newer model view lock or replace its result',async()=>{
- const server=await start({PIWORK_ADMIN_ACCOUNT:'admin',PIWORK_ADMIN_PASSWORD:'synthetic-password'}),browser=await chromium.launch(browserOptions);
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
  let releaseOld=()=>{},releaseNew=()=>{};
  try {
-  const page=await browser.newPage();await loginSetup(page,server);
-  await page.route('**/console/api/admin/models',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({models:[{id:'saved',modelRef:'model-saved',model:'saved',name:'Saved fixture',enabled:true,credentialAvailable:true}]})}));await page.reload();await page.getByRole('button',{name:'Add model',exact:true}).click();await fillModel(page,'old-target');
+  const page=await browser.newPage();
+  await page.route('**/admin/models',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({models:[{id:'saved',modelRef:'model-saved',model:'saved',name:'Saved fixture',enabled:true,credentialAvailable:true}]})}));
+  await page.goto(server.origin+'/#/core/setup');
+  await page.getByRole('button',{name:'Add model',exact:true}).click();
+  await fillModel(page,'old-target');
   const oldGate=new Promise<void>(resolve=>{releaseOld=resolve;}),newGate=new Promise<void>(resolve=>{releaseNew=resolve;});let tests=0;
-  await page.route('**/console/api/admin/model-tests',async route=>{const input=route.request().postDataJSON();tests++;await(input.model==='old-target'?oldGate:newGate);await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({success:true,category:'success',api:input.api,model:input.model,testMessage:'Reply with OK.',replyText:input.model+' reply',replyTruncated:false,checkedAt:new Date().toISOString(),durationMs:1})});});
-  await page.getByRole('button',{name:'Test',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Close',exact:true}).click();page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'Choose saved model',exact:true}).click();await page.getByRole('button',{name:'Add model',exact:true}).click();await fillModel(page,'new-target');await page.getByLabel('API Key',{exact:true}).fill('synthetic-new-key');await page.getByRole('button',{name:'Test',exact:true}).click();await expect.poll(()=>tests).toBe(2);
+  await page.route('**/admin/model-tests',async route=>{
+   const input=route.request().postDataJSON();
+   tests++;
+   await(input.model==='old-target'?oldGate:newGate);
+   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({success:true,category:'success',api:input.api,model:input.model,testMessage:'Reply with OK.',replyText:input.model+' reply',replyTruncated:false,checkedAt:new Date().toISOString(),durationMs:1})});
+  });
+  await page.getByRole('button',{name:'Test',exact:true}).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button',{name:'Close',exact:true}).click();
+  await page.getByRole('button',{name:'Choose saved model',exact:true}).click();
+  await page.locator('#choose-dialog').getByRole('button',{name:'Discard and choose'}).click();
+  await page.getByRole('button',{name:'Add model',exact:true}).click();
+  await fillModel(page,'new-target');
+  await page.getByLabel('API Key',{exact:true}).fill('synthetic-new-key');
+  await page.getByRole('button',{name:'Test',exact:true}).click();
+  await expect.poll(()=>tests).toBe(2);
   releaseOld();await expect(page.getByRole('dialog')).toContainText('Sending the test message');await expect(page.getByRole('dialog')).not.toContainText('old-target reply');await expect(page.getByRole('button',{name:'Test',exact:true})).toBeDisabled();await expect(page.getByLabel('API Key',{exact:true})).toHaveValue('synthetic-new-key');releaseNew();await expect(page.locator('[data-model-test-reply]')).toHaveText('new-target reply');await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.getByRole('button',{name:'Test',exact:true})).toBeEnabled();
  } finally {releaseOld();releaseNew();await browser.close();await server.stop();}
 });
@@ -813,6 +830,99 @@ test('hosted management opens Settings from the Works menu with the keyboard',as
   await page.keyboard.press('Enter');
   await expect.poll(()=>new URL(page.url()).hash).toBe('#/core/runtime');
   await expect(page.locator('#core-settings-dialog').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
+ }finally{await browser.close();await server.stop();}
+});
+
+test('hosted Settings model confirmations keep their original target and cancel safely',async()=>{
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
+ try {
+  for(const viewport of [{width:1440,height:900},{width:360,height:320}]) {
+   const page=await browser.newPage({viewport});
+   let writes=0, unknown=false, reads=0, enableSuccess=false;
+   const model={id:'fixture-model',modelRef:'fixture-ref',name:'Synthetic model',model:'fixture',api:'openai-responses',baseUrl:'https://example.invalid',enabled:true,credentialAvailable:true};
+   await page.route(/\/admin\/models(?:\/.*)?(?:\?.*)?$/,async route=>{
+    if(route.request().method()==='GET') {
+     reads++;
+     await route.fulfill({json:{models:[model]}});
+    } else {
+     writes++;
+     if(unknown) await route.abort('failed');
+     else if(enableSuccess && route.request().url().endsWith('/enable')) {
+      model.enabled=true;
+      await route.fulfill({json:{model}});
+     } else await route.fulfill({status:409,json:{code:'CONFLICT',message:'Synthetic dependency rejection'}});
+    }
+   });
+   await page.goto(server.origin+'/');
+   await page.locator('.workbench-link').click();
+   await page.locator('[data-action=account]').click();
+   await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
+   const settings=page.locator('#core-settings-dialog');
+   await settings.locator('a[href="/#/core/models"]').first().click();
+   await settings.locator('a[href="/#/core/models/fixture-model"]').click();
+   const trigger=settings.locator('[data-model-action=delete]');
+   await trigger.click();
+   const confirmation=page.locator('dialog.settings-child-dialog:modal');
+   await expect(confirmation).toContainText('Synthetic model');
+   await expect(confirmation.locator('[data-choice=cancel]')).toBeFocused();
+   await expect(confirmation).toHaveCSS('overflow', 'hidden');
+   await page.evaluate(async()=>{
+    const modulePath='/desktop/browser/core-settings/locale.js';
+    const locale=await import(modulePath);
+    locale.chooseLocale('zh-CN');
+   });
+   await expect(confirmation).toContainText('Synthetic model');
+   await page.keyboard.press('Escape');
+   await settings.locator('[data-model-action=delete]').click();
+   await expect(confirmation.getByRole('heading',{name:'删除模型'})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await page.evaluate(async()=>{
+    const modulePath='/desktop/browser/core-settings/locale.js';
+    const locale=await import(modulePath);
+    locale.chooseLocale('en');
+   });
+   await expect(confirmation).toHaveCount(0);
+   await expect(settings).toBeVisible();
+   await expect(trigger).toBeFocused();
+   assert.equal(writes,0);
+   await trigger.click();
+   await confirmation.locator('[data-choice=confirm]').click();
+   await expect.poll(()=>writes).toBe(1);
+   await expect(settings.locator('[data-model-action=delete]')).toBeEnabled();
+   await expect(settings).toContainText('The request failed (CONFLICT)');
+   assert.equal(writes,1);
+   unknown=true;
+   await settings.locator('[data-model-action=disable]').click();
+   await confirmation.locator('[data-choice=confirm]').click();
+   await expect.poll(()=>writes).toBe(2);
+   await expect(settings.locator('[data-model-action=delete]')).toBeDisabled();
+   await expect(settings.locator('[data-model-action=disable]')).toBeDisabled();
+   const beforeRead=reads;
+   await settings.locator('[data-model-action=read]').click();
+   await expect.poll(()=>reads).toBeGreaterThan(beforeRead);
+   await expect(settings.locator('[data-model-action=delete]')).toBeEnabled();
+   assert.equal(writes,2);
+   await settings.locator('[data-model-action=delete]').click();
+   await page.evaluate(()=>history.back());
+   await expect(confirmation).toHaveCount(0);
+   await expect(settings.locator('a[href="/#/core/models/fixture-model"]')).toBeVisible();
+   assert.equal(writes,2);
+   model.enabled=false;
+   unknown=false;
+   enableSuccess=true;
+   await settings.locator('a[href="/#/core/models/fixture-model"]').click();
+   const enable=settings.locator('[data-model-action=enable]');
+   await enable.click();
+   await confirmation.locator('[data-choice=cancel]').click();
+   await expect(enable).toBeFocused();
+   assert.equal(writes,2);
+   await enable.click();
+   await confirmation.locator('[data-choice=confirm]').click();
+   await expect.poll(()=>writes).toBe(3);
+   await expect(settings.locator('[data-model-action=disable]')).toBeEnabled();
+   assert.equal(writes,3);
+   await page.close();
+  }
  }finally{await browser.close();await server.stop();}
 });
 
@@ -1018,4 +1128,72 @@ for(const destination of ['users','new-quick-draft'])test(`a delayed save-and-le
   }else await expect(page.locator('main h1')).toHaveText('Give people access');
   assert.deepEqual({posts,puts,tests,works},{posts:1,puts:1,tests:0,works:0});
  }finally{release();await browser.close();await server.stop();}
+});
+
+test('hosted quick setup keeps draft on cancel and switches only after confirmation', async () => {
+  const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}), browser=await chromium.launch(browserOptions);
+  try {
+    const page=await browser.newPage({viewport:{width:360,height:320}});
+    await page.route('**/admin/models', route => route.fulfill({json:{models:[{id:'saved',modelRef:'model-saved',model:'saved',name:'Saved fixture',enabled:true,credentialAvailable:true}]}}));
+    await page.goto(server.origin+'/#/core/setup');
+    await expect(page.getByRole('heading', {name:'Set up your Core runtime'})).toBeVisible();
+    await page.getByRole('button', {name:'Add model',exact:true}).click();
+    const choose = page.getByRole('button', {name:'Choose saved model',exact:true});
+    await choose.click();
+    await expect(page.locator('#choose-form')).toBeVisible();
+    await page.getByRole('button', {name:'Add model',exact:true}).click();
+    await page.getByLabel('API Key', {exact:true}).fill('synthetic-key');
+    let writes = 0;
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if ((path.endsWith('/admin/models') && request.method() === 'POST') || (path.endsWith('/admin/runtime') && request.method() === 'PUT') || path.endsWith('/model-tests')) writes++;
+    });
+    await choose.click();
+    const dialog = page.locator('#choose-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).not.toContainText('synthetic-key');
+    await expect(dialog.getByRole('button', {name:'Keep editing'})).toBeFocused();
+    // The hosted page loads the same generated theme used by Desktop.
+    await expect(dialog).toHaveCSS('display', 'flex');
+    await page.evaluate(async () => {
+      const modulePath = '/desktop/browser/core-settings/locale.js';
+      const locale = await import(modulePath);
+      locale.chooseLocale('zh-CN');
+    });
+    await expect(dialog.getByRole('heading', {name:'放弃模型草稿？'})).toBeVisible();
+    await expect(dialog).not.toContainText('synthetic-key');
+    await expect(page.getByLabel('API Key', {exact:true})).toHaveValue('synthetic-key');
+    await page.evaluate(async () => {
+      const modulePath = '/desktop/browser/core-settings/locale.js';
+      const locale = await import(modulePath);
+      locale.chooseLocale('en');
+    });
+    await expect(dialog.getByRole('heading', {name:'Discard model draft?'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+    await expect(choose).toBeFocused();
+    await expect(page.getByLabel('API Key', {exact:true})).toHaveValue('synthetic-key');
+    await choose.click();
+    await dialog.getByRole('button', {name:'Keep editing'}).click();
+    await expect(choose).toBeFocused();
+    await expect(page.getByLabel('API Key', {exact:true})).toHaveValue('synthetic-key');
+    await choose.click();
+    // A newer draft revision invalidates the already-open intent.
+    await page.locator('#model-key').evaluate((input: HTMLInputElement) => {
+      input.value = 'synthetic-new-key';
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+    });
+    await dialog.getByRole('button', {name:'Discard and choose'}).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.locator('#model-form')).toBeVisible();
+    await expect(page.getByLabel('API Key', {exact:true})).toHaveValue('synthetic-new-key');
+    await choose.click();
+    await expect(dialog).not.toContainText('synthetic-new-key');
+    await dialog.getByRole('button', {name:'Discard and choose'}).click();
+    await expect(page.locator('#choose-form')).toBeVisible();
+    assert.equal(writes, 0);
+  } finally {
+    await browser.close();
+    await server.stop();
+  }
 });
