@@ -188,26 +188,33 @@ export class DesktopAdapter {
     legacyHistoryLimit(id, error) {
         return this.historySupport.get(id) === false && error instanceof DesktopError && ['RESPONSE_TOO_LARGE', 'RATE_LIMITED', 'HISTORY_UNSUPPORTED'].includes(error.code);
     }
-    async supportsHistory(id) {
-        if (this.historySupport.get(id))
+    async supportsHistory(id, route) {
+        if (!route?.recheck && this.historySupport.get(id))
             return true;
         const epoch = this.epoch;
+        let value;
         try {
-            const value = await this.request(`works/${part(id)}/history-capabilities`);
-            if (epoch !== this.epoch)
-                return false;
-            if (value.contractVersion !== 1 || value.profile !== 'session-history-v1' || value.pageBytes !== 524288)
-                throw failure('INVALID_RESPONSE', 'd.error.historyCapabilities');
-            this.historySupport.set(id, true);
-            return true;
+            value = await this.request(`works/${part(id)}/history-capabilities`);
         }
         catch (error) {
             if (epoch === this.epoch && [404, 501].includes(error.httpStatus ?? 0)) {
                 this.historySupport.set(id, false);
                 return false;
             }
+            if (epoch === this.epoch && route?.observe && error instanceof DesktopError && error.httpStatus === 503 && error.code === 'WORK_UNAVAILABLE') {
+                route.observation = { kind: 'unavailable', status: 503, code: 'WORK_UNAVAILABLE' };
+                return false;
+            }
             throw error;
         }
+        if (epoch !== this.epoch)
+            return false;
+        if (value.contractVersion !== 1 || value.profile !== 'session-history-v1' || value.pageBytes !== 524288)
+            throw failure('INVALID_RESPONSE', 'd.error.historyCapabilities');
+        this.historySupport.set(id, true);
+        if (route?.observe)
+            route.observation = { kind: 'confirmed' };
+        return true;
     }
     cancelHistoryReads() { for (const controller of this.historyControllers)
         controller.abort(); this.historyControllers.clear(); this.historyReads.clear(); }
@@ -2773,7 +2780,7 @@ export class DesktopAdapter {
             this.emit();
         }
     }
-    async loadSession(id, sessionId) {
+    async loadSession(id, sessionId, options) {
         const work = this.getWork(id);
         if (work?.run?.sessionId === sessionId && ['accepted', 'running', 'cancelling'].includes(work.run.status) && this.streams.has(id))
             return;
@@ -2781,25 +2788,43 @@ export class DesktopAdapter {
         if (!target)
             return;
         target.loading = true;
-        target.error = '';
+        if (!options?.historyCapability)
+            target.error = '';
         this.emit();
+        const route = { recheck: options?.recheckHistoryCapability, observe: !!options?.historyCapability };
         try {
-            const supported = await this.supportsHistory(id);
-            if (epoch !== this.epoch)
-                return;
-            if (supported) {
-                await this.loadPagedSession(id, sessionId);
-                if (epoch === this.epoch)
-                    await this.readSessionOptions(id, sessionId);
-                return;
+            let supported;
+            try {
+                supported = await this.supportsHistory(id, route);
             }
-            return await this.loadLegacySession(id, sessionId);
-        }
-        catch (error) {
+            catch (error) {
+                if (epoch !== this.epoch)
+                    return;
+                target.error = errorText(error);
+                throw error;
+            }
             if (epoch !== this.epoch)
                 return;
-            target.error = errorText(error);
-            throw error;
+            if (route.observation)
+                options?.historyCapability?.(route.observation);
+            if (epoch !== this.epoch || route.observation?.kind === 'unavailable')
+                return;
+            target.error = '';
+            try {
+                if (supported) {
+                    await this.loadPagedSession(id, sessionId);
+                    if (epoch === this.epoch)
+                        await this.readSessionOptions(id, sessionId);
+                    return;
+                }
+                return await this.loadLegacySession(id, sessionId);
+            }
+            catch (error) {
+                if (epoch !== this.epoch)
+                    return;
+                target.error = errorText(error);
+                throw error;
+            }
         }
         finally {
             if (epoch === this.epoch) {

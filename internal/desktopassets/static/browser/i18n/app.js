@@ -1360,6 +1360,15 @@ export const appStrings = {
     'work.notFoundTitle': 'Work not found',
     'work.unavailableTitle': 'Work unavailable',
     'work.readAgainHint': 'Read this Work again to confirm its current availability.',
+    'workReadAlert.title': 'Could not read Work data',
+    'workReadAlert.review': 'Work read failure details',
+    'workReadAlert.reason': 'The conversation history for {name} could not be read because the Work was not ready.',
+    'workReadAlert.start': 'Use Start Work in the Work header, then return to the conversation once it is ready. You can still use Work Settings.',
+    'workReadAlert.retry': 'Use Retry Work in the Work header, then return to the conversation once it is ready.',
+    'workReadAlert.check': 'Use Check status in the Work header to confirm the current state before reading again.',
+    'workReadAlert.readAgain': 'Return to the Work to read the conversation again.',
+    'workReadAlert.response': 'Response',
+    'workReadAlert.request': 'Request',
 
     'pending.stillWaitingLong': 'Still waiting for this step to finish. You can leave this view and check the original target later.',
 
@@ -2897,6 +2906,15 @@ export const appStrings = {
     'work.notFoundTitle': '未找到 Work',
     'work.unavailableTitle': 'Work 不可用',
     'work.readAgainHint': '请重新读取此 Work，以确认其当前可用性。',
+    'workReadAlert.title': '无法读取 Work 数据',
+    'workReadAlert.review': 'Work 读取失败详情',
+    'workReadAlert.reason': '读取 {name} 的对话历史时，Work 尚未就绪。',
+    'workReadAlert.start': '可通过 Work 顶栏的「启动 Work」启动，待就绪后再返回对话。你仍可使用 Work 设置。',
+    'workReadAlert.retry': '可通过 Work 顶栏的「重试 Work」重试，待就绪后再返回对话。',
+    'workReadAlert.check': '请先通过 Work 顶栏的「检查状态」确认当前状态，再重新读取。',
+    'workReadAlert.readAgain': '可返回 Work 重新读取对话。',
+    'workReadAlert.response': '响应',
+    'workReadAlert.request': '请求',
 
     'pending.stillWaitingLong': '仍在等待此步骤完成。你可以离开此视图，稍后检查原始目标。',
 

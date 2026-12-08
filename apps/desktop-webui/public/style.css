@@ -1849,6 +1849,27 @@ pre,
   display: flex;
   flex-direction: column;
 }
+.work-read-alert {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  box-shadow: 0 20px 52px #101c3933;
+}
+.work-read-alert[open] { display: flex; flex-direction: column; }
+.work-read-alert::backdrop { background: #182b4555; }
+.work-read-alert-icon { display: flex; flex: none; color: var(--warning); }
+.work-read-alert .modal-body { padding: 20px 18px; overflow-wrap: anywhere; }
+.work-read-alert .modal-body > p { margin: 0 0 14px; color: var(--ink); }
+.work-read-alert details { color: var(--muted); }
+.work-read-alert summary { cursor: pointer; }
+.work-read-alert dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 6px 0 0; }
+.work-read-alert dd { margin: 0; }
+.work-read-alert .modal-footer { padding: 10px 18px; background: var(--surface-subtle); }
+.work-read-alert .modal-footer .button { min-width: 82px; min-height: 34px; }
+@media (max-width: 760px) {
+  .work-read-alert :is(.modal-body, .modal-footer) { padding-inline: 12px; }
+  .work-read-alert .modal-footer .button { min-height: 44px; }
+}
 .modal-head {
   display: flex;
   align-items: center;
@@ -5126,11 +5147,6 @@ html:has(.settings-task-dialog:modal) {
   max-width: none;
   max-height: calc(100dvh - 40px);
   margin: auto;
-  padding: 0;
-  border: 1px solid var(--control-border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
   overflow: hidden;
 }
 #core-settings-dialog::backdrop {
@@ -5140,14 +5156,6 @@ html:has(.settings-task-dialog:modal) {
   display: flex;
   flex-direction: column;
   height: 100%;
-}
-#core-settings-dialog .core-settings-heading {
-  flex: none;
-  align-items: center;
-  padding: 12px 20px;
-}
-#core-settings-dialog .core-settings-heading h2 {
-  font-size: 20px;
 }
 #core-settings-dialog .core-settings-layout {
   display: grid;
@@ -5293,7 +5301,6 @@ html:has(.settings-task-dialog:modal) {
   #core-settings-dialog .core-settings-nav a svg {
     display: none;
   }
-  #core-settings-dialog .core-settings-heading,
   #core-settings-dialog .core-settings-content > .main,
   #core-settings-dialog .core-settings-layout > .main {
     padding: 12px;
