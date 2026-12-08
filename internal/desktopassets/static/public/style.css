@@ -492,6 +492,10 @@
   .opacity-50 {
     opacity: 50%;
   }
+  .shadow {
+    --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
   .shadow-lg {
     --tw-shadow: 0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
@@ -3689,41 +3693,13 @@ p {
 .composer-wrap .feedback > .button {
   margin-left: 24px;
 }
-.toast {
-  position: fixed;
-  bottom: 25px;
-  left: 50%;
-  transform: translate(-50%, 14px);
-  opacity: 0;
-  pointer-events: none;
-  padding: 13px 18px;
-  border: 1px solid #40556b;
-  border-radius: 8px;
-  background: #263746;
-  color: #fff;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 12px;
-  z-index: 100;
-  max-width: min(90vw, 670px);
-  transition: opacity 0.16s, transform 0.16s;
-  box-shadow: none;
-  overflow-wrap: anywhere;
-}
-.toast.visible {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
 .modal {
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 13px;
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: none;
   overflow: hidden;
 }
 .modal.wide {
@@ -3739,12 +3715,6 @@ p {
 }
 .work-read-alert {
   width: min(520px, calc(100vw - 32px));
-  max-height: calc(100dvh - 48px);
-  overflow: hidden;
-  box-shadow: 0 20px 52px #101c3933;
-}
-.work-read-alert::backdrop {
-  background: #182b4555;
 }
 .work-read-alert-icon {
   display: flex;
@@ -4911,14 +4881,6 @@ dd > .button {
   .settings-savebar .button {
     font-size: 11px;
   }
-  .modal {
-    max-height: calc(100dvh - 25px);
-    width: calc(100vw - 24px);
-    border-radius: 10px;
-  }
-  .modal.wide {
-    width: calc(100vw - 24px);
-  }
   .modal-head:not(.desktop-dialog-header) {
     padding: 13px 15px;
   }
@@ -5144,10 +5106,6 @@ dd > .button {
   }
   .auth-main h1 {
     font-size: 23px;
-  }
-  .toast {
-    font-size: 11px;
-    padding: 11px 13px;
   }
   .field :is(input, select, textarea):where(:not(.ui-field)) {
     font-size: 12px;
@@ -8908,9 +8866,6 @@ html:has(.settings-task-dialog:modal) {
   margin: auto;
   overflow: hidden;
 }
-#core-settings-dialog::backdrop {
-  background: #233e5955;
-}
 #core-settings-dialog .core-settings-content {
   display: flex;
   flex-direction: column;
@@ -9091,20 +9046,15 @@ small, .help {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-:is(.button, .btn).small {
+:is(.button, .btn):is(.small, .ui-size-sm) {
   min-height: 24px;
   padding: 3px 8px;
-}
-:is(.button, .btn).ui-size-sm {
-  min-height: 24px;
-  padding: 3px 8px;
-  font-size: 12px;
 }
 :is(.button, .btn).ui-size-lg {
   min-height: 30px;
   padding: 5px 12px;
 }
-:is(.button, .btn).ui-size-icon {
+:is(.button, .btn).ui-size-icon:not(.icon-button) {
   width: 28px;
   height: 28px;
   min-height: 28px;
@@ -9163,6 +9113,10 @@ small, .help {
   font-weight: 400;
 }
 :where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-graphic);
+  outline-offset: 2px;
+}
+:is(.button, .btn, .ui-button):focus-visible {
   outline: 2px solid var(--accent-graphic);
   outline-offset: 2px;
 }
@@ -9246,6 +9200,8 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
   --mono: SFMono-Regular, Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", monospace;
   --focus: 0 0 0 2px #5b827133;
   --field-font-size: 13px;
+  --dialog-shadow: 0 20px 52px #101c3933;
+  --dialog-backdrop: #182b4555;
 }
 .desktop-dialog-surface {
   padding: 0;
@@ -9253,6 +9209,14 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
   border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
+  box-shadow: var(--dialog-shadow);
+}
+dialog.desktop-dialog-surface::backdrop {
+  background: var(--dialog-backdrop);
+  backdrop-filter: none;
+}
+.desktop-dialog-backdrop {
+  background: var(--dialog-backdrop);
 }
 .desktop-dialog-layout:not(dialog), dialog.desktop-dialog-layout[open] {
   display: flex;
@@ -9263,6 +9227,7 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
 .desktop-dialog-body {
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   overflow-wrap: anywhere;
   padding: 20px 18px;
 }
@@ -9325,8 +9290,8 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
 }
 @media (max-width: 760px) {
   .desktop-dialog-header {
-    min-height: 48px;
-    padding: 1px 12px;
+    min-height: 44px;
+    padding: 0 12px;
   }
   .desktop-dialog-close, .btn.desktop-dialog-close {
     flex-basis: 44px;

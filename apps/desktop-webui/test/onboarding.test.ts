@@ -7,7 +7,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test, { after } from 'node:test';
-import { chromium, expect, type Page } from '@playwright/test';
+import { chromium, expect, type Locator, type Page } from '@playwright/test';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 
@@ -355,6 +355,89 @@ for(const entry of ['/admin/runtime','/runtime'])test(`first runtime through ${e
   await expect(page.getByRole('button',{name:'Edit runtime',exact:true})).toBeVisible();
   const saved=await page.evaluate(async()=>(await fetch('/console/api/admin/runtime')).json());assert.equal(saved.agentImage,metadata.agentImage);
   await page.goto(server.origin+'/admin/default-work');await expect(page.locator('#default-image')).toHaveCount(0);await expect(page.getByRole('button',{name:'Edit image',exact:true})).toHaveCount(0);
+ }finally{await browser.close();await server.stop();}
+});
+
+async function openHostedCoreSettings(page:Page,server:BrowserServer,beforeSettings?:()=>void) {
+ await page.goto(server.origin+'/');
+ await page.locator('.workbench-link').click();
+ beforeSettings?.();
+ await page.locator('[data-action=account]').click();
+ await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
+ await expect(page.locator('#core-settings-dialog')).toBeVisible();
+ await expect(page.locator('#core-settings-dialog main')).toBeVisible();
+}
+async function centeredFrame(dialog: Locator) {
+ await expect(dialog).toBeVisible();
+ return dialog.evaluate(element=>{
+  const css=getComputedStyle(element), mask=getComputedStyle(element,'::backdrop');
+  return {radius:css.borderRadius, border:css.border, background:css.backgroundColor, shadow:css.boxShadow,
+   backdrop:mask.backgroundColor, backdropFilter:mask.backdropFilter};
+ });
+}
+
+test('hosted Workbench, Settings and Quick Setup share the computed Dialog frame and short-screen geometry',async()=>{
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
+ try {
+  for(const viewport of [{width:1440,height:900},{width:360,height:320}]) {
+   const page=await browser.newPage({viewport});
+   const writes:string[]=[];
+   page.on('request',request=>{if(request.url().startsWith(server.origin+'/')&&request.method()!=='GET')writes.push(request.method());});
+   await page.route('**/_desktop/api/core/admin/models',route=>route.fulfill({json:{models:[{id:'saved',modelRef:'model-saved',model:'saved',name:'Saved fixture',enabled:true,credentialAvailable:true}]}}));
+   for(const colorScheme of ['light','dark'] as const) {
+    await page.emulateMedia({colorScheme,reducedMotion:'no-preference'});
+    await page.goto(server.origin+'/');
+    await page.locator('.workbench-link').click();
+    // A fresh installation has Work creation gated; About is always available.
+    const account=page.locator('[data-action=account]');
+    await account.click();
+    await page.getByRole('menuitem',{name:'About Piwork',exact:true}).click();
+    const workbench=page.locator('#modal:modal');
+    const frame=await centeredFrame(workbench);
+    const header=workbench.locator('.modal-head');
+    if(viewport.width===1440) assert.equal((await header.boundingBox())?.height,44);
+    const x=header.getByRole('button',{name:'Close dialog',exact:true});
+    if(viewport.width===360) {
+     const rect=await x.boundingBox();
+     assert.ok(rect&&rect.width>=44&&rect.height>=44);
+    }
+    assert.equal(await workbench.evaluate(el=>el.getAnimations({subtree:false}).length),0);
+    await page.keyboard.press('Escape');
+    await expect(workbench).toHaveCount(0);
+    await account.click();
+    await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
+    const settings=page.locator('#core-settings-dialog:modal');
+    const settingsFrame=await centeredFrame(settings);
+    await page.keyboard.press('Escape');
+    await expect(settings).toHaveCount(0);
+    await page.goto(server.origin+'/#/core/setup');
+    await page.getByRole('button',{name:'Add model',exact:true}).click();
+    await page.getByLabel('API Key',{exact:true}).fill('synthetic-key');
+    const choose=page.getByRole('button',{name:'Choose saved model',exact:true});
+    await choose.click();
+    const confirmation=page.locator('#choose-dialog:modal');
+    const setupFrame=await centeredFrame(confirmation);
+    const label=`${viewport.width}x${viewport.height} ${colorScheme}`;
+    assert.equal(frame.radius,'12px',label);
+    assert.deepEqual(setupFrame,frame,`${label} Quick Setup / Workbench`);
+    assert.deepEqual(settingsFrame,frame,`${label} Settings / Workbench`);
+    const body=confirmation.locator('.desktop-dialog-body');
+    const title=confirmation.getByRole('heading');
+    if(viewport.width===1440) assert.equal((await title.locator('..').boundingBox())?.height,44);
+    else {
+     await title.evaluate(el=>{el.textContent='放弃尚未保存的模型配置？'.repeat(5);});
+     await body.evaluate(el=>{el.textContent='Discard only this unsaved draft. '.repeat(150);});
+     assert.equal(await confirmation.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+     assert.equal(await body.evaluate(el=>el.scrollHeight>el.clientHeight),true);
+    }
+    await confirmation.getByRole('button',{name:'Keep editing'}).click();
+    await expect(confirmation).toHaveCount(0);
+    await expect(choose).toBeFocused();
+    await expect(page.getByLabel('API Key',{exact:true})).toHaveValue('synthetic-key');
+   }
+   assert.deepEqual(writes,[]);
+   await page.close();
+  }
  }finally{await browser.close();await server.stop();}
 });
 
@@ -924,6 +1007,244 @@ test('hosted Settings model confirmations keep their original target and cancel 
    await page.close();
   }
  }finally{await browser.close();await server.stop();}
+});
+
+test('Core Settings projects one reachable failure in place, retries with GET and clears only on confirmation',async()=>{
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
+ try {
+  for(const viewport of [{width:1440,height:900},{width:360,height:320}]) {
+   const page=await browser.newPage({viewport});
+   await page.clock.install();
+   let availability:'down'|'up'='down',reads=0;
+   const methods:string[]=[],missing:string[]=[];
+   page.on('request',request=>{if(new URL(request.url()).pathname==='/_desktop/api/core/availability')methods.push(request.method());});
+   page.on('response',response=>{if(response.status()===404)missing.push(new URL(response.url()).pathname);});
+   await page.route('**/_desktop/api/core/availability',async route=>{
+    assert.equal(route.request().method(),'GET');
+    reads++;
+    await route.fulfill({json:{reachable:availability==='up'}});
+   });
+   await openHostedCoreSettings(page,server,()=>{
+    reads=0;
+    methods.length=0;
+   });
+   const settings=page.locator('#core-settings-dialog'),notice=settings.locator('#console-availability-notice');
+   const message='Core could not be reached. Check the connection and try again.';
+   await expect(settings.getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
+   await expect(notice).toBeVisible();
+   await expect(notice).toHaveCount(1);
+   await expect(notice).toHaveAttribute('role','status');
+   await expect(settings.getByText(message,{exact:false})).toHaveCount(1);
+   await expect(notice.getByRole('button',{name:'Retry',exact:true})).toHaveCount(1);
+   await expect(settings.locator('.notice-host .notice')).toHaveCount(0);
+   assert.equal(reads,1);
+   await page.evaluate(()=>{
+    const node=document.querySelector('#console-availability-notice') as HTMLElement;
+    (window as any).availabilityNode=node;
+    (window as any).availabilityMutations=0;
+    new MutationObserver(records=>{if(records.some(record=>record.type==='characterData'||record.type==='childList'))(window as any).availabilityMutations++;}).observe(node,{childList:true,subtree:true,characterData:true});
+   });
+   // The existing bounded automatic rechecks must not rebuild or republish the same cause.
+   await page.clock.fastForward(1001);
+   await expect.poll(()=>reads,{timeout:5000}).toBe(2);
+   await page.clock.fastForward(3001);
+   await expect.poll(()=>reads,{timeout:5000}).toBe(3);
+   await expect(notice).toHaveCount(1);
+   await expect(settings.locator('.notice-host .notice')).toHaveCount(0);
+   assert.equal(await page.evaluate(()=>(window as any).availabilityMutations),0);
+   assert.equal(await page.evaluate(()=>document.querySelector('#console-availability-notice')===(window as any).availabilityNode),true);
+   // Keyboard Retry remains a read-only request and does not duplicate the same-cause presentation.
+   await notice.getByRole('button',{name:'Retry',exact:true}).focus();
+   await page.keyboard.press('Enter');
+   await expect.poll(()=>reads,{timeout:5000}).toBe(4);
+   assert.equal(await page.evaluate(()=>(window as any).availabilityMutations),0);
+   await expect(settings.locator('.notice-host .notice')).toHaveCount(0);
+   // Only the matching availability GET clears this notice.
+   availability='up';
+   await notice.getByRole('button',{name:'Retry',exact:true}).focus();
+   await page.keyboard.press('Enter');
+   await expect(notice).toHaveCount(0);
+   await expect(settings.getByText(message,{exact:false})).toHaveCount(0);
+   await expect(settings.locator('.notice-host .notice')).toHaveCount(0);
+   await expect(settings.locator('.core-settings-nav [aria-current]')).toBeFocused();
+   assert.deepEqual([...new Set(methods)],['GET']);
+   assert.deepEqual(missing,[]);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   await page.close();
+  }
+ }finally{await browser.close();await server.stop();}
+});
+
+test('Core Settings routes concurrent availability and runtime transport failures to one Retry in either order', async () => {
+ const server = await start({ PIWORK_TEST_PRIVATE_INSTALLATION: '1' });
+ const browser = await chromium.launch(browserOptions);
+ try {
+  for (const runtimeFirst of [true, false]) {
+   const page = await browser.newPage({ viewport: runtimeFirst ? { width: 360, height: 320 } : { width: 1440, height: 900 } });
+   await page.clock.install();
+   await page.clock.pauseAt(new Date(Date.now() + 100));
+   let reachable = false;
+   let releaseSecond = () => {};
+   const second = new Promise<void>(resolve => { releaseSecond = resolve; });
+   const reads: string[] = [];
+   try {
+    await page.route('**/_desktop/api/core/availability', async route => {
+     reads.push(route.request().method());
+     if (runtimeFirst && !reachable) await second;
+     await route.fulfill({ json: { reachable } });
+    });
+    await page.route('**/_desktop/api/core/admin/runtime', async route => {
+     assert.equal(route.request().method(), 'GET');
+     if (reachable) await route.continue();
+     else {
+      if (!runtimeFirst) await second;
+      await route.fulfill({ status: 502, json: { code: 'CORE_UNAVAILABLE' } });
+     }
+    });
+    await openHostedCoreSettings(page, server, () => { reads.length = 0; });
+    const settings = page.locator('#core-settings-dialog');
+    const notice = settings.locator('#console-availability-notice[role=status]');
+    const message = 'Core could not be reached. Check the connection and try again.';
+    const unavailable = settings.getByRole('heading', { name: 'Data unavailable', exact: true });
+    if (runtimeFirst) await expect(unavailable).toBeVisible();
+    await expect(notice).toBeVisible();
+    const node = await notice.elementHandle();
+    releaseSecond();
+    await expect(unavailable).toBeVisible();
+    await page.clock.runFor(1100);
+    await expect.poll(() => reads.length).toBe(2);
+    await expect(settings.getByText(message, { exact: false })).toHaveCount(1);
+    await expect(settings.locator('main').getByRole('button', { name: /retry|try again|refresh/i })).toHaveCount(1);
+    await expect(settings.locator('.notice-host .notice')).toHaveCount(0);
+    assert.equal(await notice.evaluate((element, original) => element === original, node), true);
+    reachable = true;
+    await notice.getByRole('button', { name: 'Retry' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(notice).toHaveCount(0);
+    await expect(settings.getByRole('heading', { name: 'Configure runtime', exact: true, level: 1 })).toBeVisible();
+    await expect(settings.locator('.core-settings-nav [aria-current]')).toBeFocused();
+    assert.deepEqual(reads, ['GET', 'GET', 'GET']);
+   } finally {
+    releaseSecond();
+    await page.close();
+   }
+  }
+ } finally {
+  await browser.close();
+  await server.stop();
+ }
+});
+
+test('Core Settings keeps independent read errors and unknown writes while stale availability cannot cross views',async()=>{
+ const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
+ let releaseHeld=()=>{};
+ try {
+  const page=await browser.newPage();
+  await page.clock.install();
+  const model={id:'fixture-model',modelRef:'fixture-ref',name:'Synthetic model',model:'fixture',api:'openai-responses',baseUrl:'https://example.invalid',enabled:true,credentialAvailable:true};
+  let availability:'down'|'up'='down',reads=0,writes=0,holdNext=false;
+  const missing:string[]=[];
+  page.on('response',response=>{if(response.status()===404)missing.push(new URL(response.url()).pathname);});
+  await page.route('**/_desktop/api/core/availability',async route=>{
+   assert.equal(route.request().method(),'GET');
+   reads++;
+   const reachable=availability==='up';
+   if(holdNext){
+    holdNext=false;
+    await new Promise<void>(resolve=>{releaseHeld=resolve;});
+   }
+   await route.fulfill({json:{reachable}});
+  });
+  await page.route('**/_desktop/api/core/admin/runtime',route=>route.request().method()==='GET'
+   ? route.fulfill({status:502,json:{code:'SYNTHETIC_READ'}})
+   : route.continue());
+  await page.route(/\/_desktop\/api\/core\/admin\/models(?:\/.*)?(?:\?.*)?$/,async route=>{
+   if(route.request().method()==='GET')await route.fulfill({json:{models:[model]}});
+   else {
+    writes++;
+    await route.abort('failed');
+   }
+  });
+  await openHostedCoreSettings(page,server,()=>{reads=0;});
+  const settings=page.locator('#core-settings-dialog'),notice=settings.locator('#console-availability-notice');
+  const independent=settings.locator('main').getByText('The request failed (SYNTHETIC_READ)',{exact:false});
+  const models=settings.locator('.core-settings-nav a[href="/#/core/models"]');
+  const modelLink=settings.locator('a[href="/#/core/models/fixture-model"]');
+  const library=settings.locator('.core-settings-nav a[href="/#/core/skills"]');
+  const retry=notice.getByRole('button',{name:'Retry',exact:true});
+  await expect(notice).toHaveCount(1);
+  await expect(independent).toBeVisible();
+  assert.equal(reads,1);
+  // A matching availability success clears only the connection failure.
+  availability='up';
+  await retry.click();
+  await expect(notice).toHaveCount(0);
+  await expect(independent).toBeVisible();
+  // A stale failure from the old view cannot restore the notice on the new view.
+  availability='down';
+  await models.click();
+  await expect(modelLink).toBeVisible();
+  await expect(notice).toHaveCount(1);
+  assert.equal(reads,3);
+  holdNext=true;
+  await retry.click();
+  await expect.poll(()=>reads,{timeout:5000}).toBe(4);
+  availability='up';
+  await library.click();
+  await expect.poll(()=>reads,{timeout:5000}).toBe(5);
+  await expect(notice).toHaveCount(0);
+  releaseHeld();
+  await page.waitForTimeout(100);
+  await expect(notice).toHaveCount(0);
+  // A stale success from the old view cannot clear the new view's connection failure.
+  availability='down';
+  await models.click();
+  await expect(modelLink).toBeVisible();
+  await expect(notice).toHaveCount(1);
+  assert.equal(reads,6);
+  holdNext=true;
+  availability='up';
+  await retry.click();
+  await expect.poll(()=>reads,{timeout:5000}).toBe(7);
+  availability='down';
+  await library.click();
+  await expect.poll(()=>reads,{timeout:5000}).toBe(8);
+  await expect(notice).toHaveCount(1);
+  releaseHeld();
+  await page.waitForTimeout(100);
+  await expect(notice).toHaveCount(1);
+  availability='up';
+  await retry.click();
+  await expect(notice).toHaveCount(0);
+  // An unknown model write remains owned after the connection feedback clears.
+  availability='down';
+  await models.click();
+  await expect(modelLink).toBeVisible();
+  await expect(notice).toHaveCount(1);
+  assert.equal(reads,10);
+  await modelLink.click();
+  await settings.locator('[data-model-action=disable]').click();
+  const confirmation=page.locator('dialog.settings-child-dialog:modal');
+  await confirmation.locator('[data-choice=confirm]').click();
+  await expect.poll(()=>writes,{timeout:5000}).toBe(1);
+  const unknown=/The write response was lost|Save result is unconfirmed/;
+  await expect(settings.getByText(unknown).first()).toBeVisible();
+  const deleteModel=settings.locator('[data-model-action=delete]');
+  await expect(notice).toHaveCount(1);
+  await expect(deleteModel).toBeDisabled();
+  availability='up';
+  await retry.click();
+  await expect(notice).toHaveCount(0);
+  await expect(settings.getByText(unknown).first()).toBeVisible();
+  await expect(deleteModel).toBeDisabled();
+  assert.equal(writes,1);
+  assert.deepEqual(missing,[]);
+  assert.doesNotMatch(await settings.innerText(),/Core could not be reached/);
+ }finally{
+  releaseHeld();
+  await browser.close();
+  await server.stop();
+ }
 });
 
 test('hosted Library command menu stays in native modal and selects once',async()=>{

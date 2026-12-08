@@ -14,7 +14,7 @@ export function mountStopConfirmation(container: Element) {
   return {
     render(props: StopConfirmationProps) {
       flushSync(() => root.render(<Dialog open onOpenChange={open => { if (!open) props.onClose(); }}>
-        <DialogContent container={container} className="desktop-dialog-layout" id="modal" aria-modal="true" onPointerDownOutside={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}>
+        <DialogContent container={container} id="modal" aria-modal="true" onPointerDownOutside={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}>
           <DialogHeader><DialogTitle>{props.title}</DialogTitle></DialogHeader>
           <div className="desktop-dialog-body"><DialogDescription>{props.body}</DialogDescription><p>{props.preserved}</p><div className="impact-box">{props.impact}</div>{props.exportAfter && <p>{props.exportAfter}</p>}</div>
           <div className="desktop-dialog-footer"><Button variant="outline" className="button" data-action="close-modal" onClick={props.onClose}>{props.cancel}</Button><Button variant="destructive" className="button danger-solid" data-action="confirm-stop" data-id={props.workId} data-export-stop={props.exportStop ? 'true' : undefined} onClick={event => props.onConfirm(event.currentTarget)}>{props.confirm}</Button></div>

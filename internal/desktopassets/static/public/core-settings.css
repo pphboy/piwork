@@ -1056,21 +1056,6 @@ progress {
 .demo-links button {
   margin-top: 0 !important;
 }
-.toast {
-  position: fixed;
-  bottom: 58px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 9px 16px;
-  border: 1px solid #cdded5;
-  background: #f2faf5;
-  color: #256847;
-  box-shadow: 0 4px 16px #1532;
-  border-radius: 6px;
-  z-index: 80;
-  font-size: 12px;
-  max-width: calc(100vw - 30px);
-}
 .console-read-skeleton { max-width: 1100px; }
 .console-read-skeleton-heading {
   width: min(280px, 65%);
@@ -1113,50 +1098,12 @@ progress {
   margin:0;
   padding:5px 8px;
 }
-dialog {
-  max-width: 580px;
-  width: calc(100% - 32px);
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  color: var(--ink);
-  box-shadow: 0 20px 70px #17334d2b;
-  max-height: calc(100dvh - 40px);
-  overflow: auto;
-}
-dialog::backdrop {
-  background: #1d2c3e50;
-}
-/* The scoped Settings stylesheet takes precedence over the shared surface. */
-dialog.settings-child-dialog {
-  overflow: hidden;
-  background: var(--surface);
-  border-color: var(--control-border);
-  border-radius: 12px;
-}
+.settings-child-dialog { width: min(580px, calc(100% - 32px)); }
+.settings-child-dialog:has(> #dialog-form) { overflow: hidden; }
 .settings-child-dialog .dialog-description {
   color: var(--muted);
   font-size: 12px;
   margin: 0 0 16px;
-}
-.dialog-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 20px 22px;
-  border-bottom: 1px solid var(--border);
-  gap: 12px;
-}
-.dialog-heading h2 {
-  font-size: 17px;
-  margin-bottom: 4px;
-}
-.dialog-heading p {
-  font-size: 12px;
-  color: var(--muted);
-}
-.dialog-body:not(.desktop-dialog-body) {
-  padding: 20px 22px;
 }
 [data-model-test-dialog] pre {
   margin: 10px 0 18px;
@@ -1178,15 +1125,6 @@ dialog.settings-child-dialog {
 .dialog-body .field > label {
   display: block;
   padding: 0 0 7px;
-}
-.dialog-footer:not(.desktop-dialog-footer) {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 14px 22px;
-  border-top: 1px solid var(--border);
-  background: #fafcfe;
 }
 .dialog-body .form-grid {
   gap: 0;
@@ -1552,13 +1490,6 @@ dialog.settings-child-dialog {
   .operation-state {
     padding-left: 12px;
     padding-right: 12px;
-  }
-  .dialog-heading,
-  .dialog-body:not(.desktop-dialog-body) {
-    padding: 18px 16px;
-  }
-  .dialog-footer:not(.desktop-dialog-footer) {
-    padding: 12px 16px;
   }
   .login {
     margin: 35px auto;
@@ -2953,7 +2884,6 @@ dialog.settings-child-dialog {
   color:var(--muted);
 }
 .setup-dialog { width:min(640px, calc(100% - 32px)); }
-.setup-dialog::backdrop { background:#1b263455; }
 .setup-dialog .desktop-dialog-body pre {
   white-space:pre-wrap;
   overflow-wrap:anywhere;
@@ -3788,7 +3718,6 @@ dialog.settings-child-dialog {
   width: 470px;
   max-width: calc(100vw - 28px);
 }
-.unsaved-dialog .dialog-footer { gap: 8px; }
 .detail-note {
   margin-top: 26px;
   color: var(--muted);
@@ -3939,7 +3868,7 @@ body { font-size: 13px; line-height: 1.45; }
 .status-label.error { color: var(--danger); background: var(--danger-soft); border-color: var(--danger); }
 .status-label.info { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .status-label.plain { background: transparent; border: 0; }
-:is(.section-footer, th, .table-details, .selection-menu, .disclosure pre, [data-model-test-dialog] pre, .dialog-footer, .upload-box, .upload-summary) { background: var(--surface-subtle); }
+:is(.section-footer, th, .table-details, .selection-menu, .disclosure pre, [data-model-test-dialog] pre, .upload-box, .upload-summary) { background: var(--surface-subtle); }
 :is(.starting-point, .diagnostics-body, .task-lead, .task-actions, .skeleton, .source-option) { background: var(--surface); }
 :is(td, .check-row) { border-color: var(--border); }
 .check-row > svg, .phase-step.done, .saved-context { color: var(--positive); }
@@ -3948,7 +3877,6 @@ body { font-size: 13px; line-height: 1.45; }
 .setup-main .form-grid { gap: 16px; }
 .setup-main :is(.field, .field-body, .form-actions) { min-width: 0; }
 .setup-heading h1, .quick-setup .setup-heading h2 { font-size: 20px; }
-.setup-dialog, .setup-dialog::backdrop, dialog, dialog::backdrop { animation: none; transition: none; }
 @media (max-width: 600px) {
   .setup-main, .setup-main.setup-narrow { padding: 20px 16px 32px; }
   .setup-heading h1 { font-size: 20px; }

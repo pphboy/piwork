@@ -172,6 +172,7 @@ let feedbackRenderer: (() => string) | null = null;
 let renderedFeedback = '';
 let statusErrorRenderer: (() => string) | null = null;
 let renderedStatusError = '';
+let statusErrorSharesConnection = false;
 let feedbackSequence = 0;
 let activeFeedback: { owner: FeedbackOwner; key: number; text: string } | null = null;
 function localizedFeedback(render: () => string, owner?: FeedbackOwner): string {
@@ -209,9 +210,10 @@ function resultFeedback(message: string, tone = 'info', recovery = ''): string {
   if (tone === 'success' || tone === 'info') return '';
   return `<div class="owned-feedback ${tone}" role="status"><span>${esc(message)}</span>${recovery ? `<div class="feedback-actions">${recovery}</div>` : ''}</div>`;
 }
-function localizedStatusError(render: () => string): string {
-  statusErrorRenderer = render;
-  return renderedStatusError = render();
+function localizedStatusError(error: unknown, sharesConnection = false): string {
+  statusErrorSharesConnection = sharesConnection;
+  statusErrorRenderer = () => err(error);
+  return renderedStatusError = statusErrorRenderer();
 }
 let dirty = false,
   saving = false,
@@ -259,7 +261,9 @@ let preflightPending = false, selectionVersion = 0;
 const actions = new ActionState(() => renderConsoleActions());
 const modelManagement = new ModelManagement(()=>{if(path==='/models'||path.startsWith('/models/'))renderPage();},value=>{dirty=value;},(error,identity)=>isCurrentSessionError(error,identity),openModelTestDialog,publishNotice,undefined,owner=>notices.resolve(owner),scope,confirmModelAction);
 let defaultModelReadFailed = false;
-let modelCatalogError='';
+let defaultModelReadSharesConnection = false;
+let modelCatalogError = '';
+let modelCatalogSharesConnection = false;
 const pageReadState = new PageReadState();
 let shellView = '', preparation: Record<string, any> | null = null;
 let pageRead: { path: string; view: number; identity: number; promise: Promise<void> } | null = null;
@@ -287,7 +291,7 @@ let discardDialog: HTMLDialogElement | null = null;
 const libraryMenus = new Map<Element, ReturnType<typeof mountCommandMenu>>();
 let transitionDialog: HTMLDialogElement | null = null;
 let pendingTransition: { next: () => void; discardDefaultDraft: boolean } | null = null;
-const manualLabelKeys: Record<string, string> = { 'save-defaults': 'intent.savingDefaults', refresh: 'intent.readingPage', 'verify-runtime': 'intent.verifyingRuntime', 'refresh-status': 'intent.checkingStatus', 'refresh-operation': 'intent.checkingOperation', 'resume-observation': 'intent.resumingObservation', readback: 'intent.readingConfiguration', 'read-default-model': 'intent.readingConfiguration', 'sign-out': 'intent.signingOut', 'retry-connection': 'intent.checkingConnection' };
+const manualLabelKeys: Record<string, string> = { 'save-defaults': 'intent.savingDefaults', refresh: 'intent.readingPage', 'verify-runtime': 'intent.verifyingRuntime', 'refresh-status': 'intent.checkingStatus', 'refresh-operation': 'intent.checkingOperation', 'resume-observation': 'intent.resumingObservation', readback: 'intent.readingConfiguration', 'read-default-model': 'intent.readingConfiguration', 'sign-out': 'intent.signingOut' };
 function consoleIntent(button: HTMLElement): ActionIntent | undefined {
   if (button.closest('#quick-setup')) return;
   const name = button.dataset.action || '', label = manualLabelKeys[name] ? t(manualLabelKeys[name]) : undefined;
@@ -302,12 +306,14 @@ function publishPageReadNotice(notice: ResultFeedback) {
   }
   publishNotice(notice);
 }
-function reportReadFailure(error: unknown, identity: number, origin: string, view: number) {
+function reportReadFailure(error: unknown, identity: number, origin: string, view: number, retry = () => void loadPage(true)) {
+  if (ownTransportReadFailure(error)) return true;
   publishPageReadNotice(readFailureNotice({identity:String(identity),object:origin,generation:view},
     (error as {code?:string})?.code||'READ_FAILED',()=>err(error),
     {label:()=>t('common.retry'),run:()=>{
-      if(identity===adapter.identityEpoch&&origin===path&&view===loadId)void loadPage(true);
+      if(identity===adapter.identityEpoch&&origin===path&&view===loadId)retry();
     }}));
+  return false;
 }
 function renderConsoleActions() {
   if (!activeSettings()) return;
@@ -457,7 +463,7 @@ function shell(body: string) {
       <div id="account-dropdown" class="admin-account-dropdown command-dropdown compact-menu" role="menu" aria-label="${t('shell.menu')}" hidden>${accountMenuContent()}</div>
     </div>
   </div>`;
-  const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div>${body}</main>`;
+  const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div><div id="core-availability-slot"></div>${body}</main>`;
   const html = surface
     ? `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="core-settings-title">${t('shell.settings')}</h2>
       ${Button(icon('close', 17), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
@@ -475,6 +481,7 @@ function shell(body: string) {
   if (preserve) reconcileConsoleHTML(app, html);
   else app.innerHTML = html;
   shellView = view;
+  syncAvailability();
   app.querySelectorAll<HTMLAnchorElement>('a[data-nav]').forEach(link => {
     const value = link.getAttribute('href') ?? '';
     if (value.startsWith('/') && !value.startsWith('/#/')) link.setAttribute('href', publicPath(value));
@@ -511,7 +518,7 @@ function reconcileConsoleHTML(parent: Element, html: string) {
   const patch = (target: Node, incoming: Node) => {
     if (target instanceof Element && incoming instanceof Element) {
       // The action renderer owns its stable status regions and the open account menu.
-      if (target.id === 'page-read-status' || target.id === 'toast-root' || target.id === 'account-dropdown' || target.hasAttribute('data-action-status') || target.hasAttribute('data-library-menu')) return;
+      if (target.id === 'page-read-status' || target.id === 'core-availability-slot' || target.id === 'account-dropdown' || target.hasAttribute('data-action-status') || target.hasAttribute('data-library-menu')) return;
       for (const attr of [...target.attributes]) if (!incoming.hasAttribute(attr.name) && !(target instanceof HTMLDetailsElement && attr.name === 'open') && !attr.name.startsWith('data-action-') && !(target === focused && ['aria-invalid','aria-errormessage'].includes(attr.name))) target.removeAttribute(attr.name);
       for (const attr of [...incoming.attributes]) if (target.getAttribute(attr.name) !== attr.value) target.setAttribute(attr.name, attr.value);
       if (target instanceof HTMLInputElement && incoming instanceof HTMLInputElement) {
@@ -1040,7 +1047,10 @@ async function loadPage(preserve = false, automatic = false) {
     readbackRequired = !!actions.records.get(write)?.blocked;
   }
   const ticket = preserve ? loadId : ++loadId;
-  if (!preserve) modelManagement.leave();
+  if (!preserve) {
+    resetAvailability();
+    modelManagement.leave();
+  }
   if (!preserve) for (const [key, record] of actions.records) if (record.kind === 'read' && record.view === path) actions.records.delete(key);
   const task = {path, view: ticket, identity: adapter.identityEpoch, promise: Promise.resolve()};
   pageRead = task;
@@ -1069,8 +1079,12 @@ async function readPage(preserve: boolean, ticket: number) {
   }
   const originalPath = path, identity = adapter.identityEpoch;
   const read = async <T>(pending: Promise<T>): Promise<T> => {
-    const value = await pending;
-    if (ticket !== loadId || originalPath !== path || identity !== adapter.identityEpoch) throw new ConsoleViewChanged();
+    const valid = () => ticket === loadId && originalPath === path && identity === adapter.identityEpoch;
+    const value = await pending.catch(error => {
+      if (!valid() && adapter.session) throw new ConsoleViewChanged();
+      throw error;
+    });
+    if (!valid()) throw new ConsoleViewChanged();
     return value;
   };
   const readScope = { identity, view: ticket, path: originalPath };
@@ -1084,9 +1098,11 @@ async function readPage(preserve: boolean, ticket: number) {
     try {
       defaults = await read(adapter.defaults());
       defaultModelReadFailed = false;
+      defaultModelReadSharesConnection = false;
     } catch (error) {
       if (error instanceof ConsoleViewChanged || isSessionError(error)) throw error;
       defaultModelReadFailed = true;
+      defaultModelReadSharesConnection = ownTransportReadFailure(error);
     }
   };
   try {
@@ -1097,8 +1113,7 @@ async function readPage(preserve: boolean, ticket: number) {
         statusError = "";
       } catch (e) {
         if (e instanceof ConsoleViewChanged || isCurrentSessionError(e, identity)) return;
-        statusError = localizedStatusError(() => err(e));
-        reportReadFailure(e,identity,originalPath,ticket);
+        statusError = localizedStatusError(e, reportReadFailure(e, identity, originalPath, ticket));
         health = adapter.lastHealth;
         pageReadState.fail(readScope, e);
       }
@@ -1122,16 +1137,18 @@ async function readPage(preserve: boolean, ticket: number) {
       runtimeDefaultsError='';
       try{releaseAgentImage=await read(adapter.runtimeDefaults());}catch(error){
         if(error instanceof ConsoleViewChanged||error instanceof ConsoleError&&['SESSION_EXPIRED','SESSION_CHANGED'].includes(error.code))throw error;
-        runtimeDefaultsError=err(error);
+        runtimeDefaultsError = ownTransportReadFailure(error) ? '' : err(error);
       }
       try{
         await read(modelManagement.load('/models'));
-        modelCatalogError='';
+        modelCatalogError = '';
+        modelCatalogSharesConnection = false;
       }catch(error){
         if(error instanceof ConsoleViewChanged||error instanceof ConsoleError&&['SESSION_EXPIRED','SESSION_CHANGED'].includes(error.code))throw error;
-        modelCatalogError=err(error);
+        modelCatalogSharesConnection = ownTransportReadFailure(error);
+        modelCatalogError = err(error);
       }
-      if (!preserve) {
+      if (!preserve || initial) {
         runtimeEditing = !runtime || needsReadback ? 'full' : null;
       }
       try {
@@ -1139,8 +1156,7 @@ async function readPage(preserve: boolean, ticket: number) {
         statusError = "";
       } catch (e) {
         if (e instanceof ConsoleViewChanged || isCurrentSessionError(e, identity)) return;
-        statusError = localizedStatusError(() => err(e));
-        reportReadFailure(e,identity,originalPath,ticket);
+        statusError = localizedStatusError(e, reportReadFailure(e, identity, originalPath, ticket));
       }
       if (!needsReadback && (!preserve || !dirty)) runtimeDraft = runtime
         ? {
@@ -1236,7 +1252,7 @@ async function readPage(preserve: boolean, ticket: number) {
           libraryFiles = { skill: selected, files: await read(adapter.skillFiles(selected)) };
         } catch (error) {
           if (error instanceof ConsoleViewChanged || isSessionError(error)) throw error;
-          libraryError = err(error);
+          libraryError = ownTransportReadFailure(error) ? t('read.dataUnavailable') : err(error);
           libraryFiles = null;
         }
         if (libraryFiles) {
@@ -1281,9 +1297,10 @@ async function readPage(preserve: boolean, ticket: number) {
     if (isCurrentSessionError(e, identity)) return;
     if (ticket !== loadId || originalPath !== path || identity !== adapter.identityEpoch) return;
     pageReadState.fail(readScope, e);
-    if (record) actions.fail(record, e);
+    const connectionOwnsFailure = ownTransportReadFailure(e);
+    if (record && !connectionOwnsFailure) actions.fail(record, e);
     schedulePageRetry(ticket, originalPath, identity);
-    if (!initial) {
+    if (!initial && !connectionOwnsFailure) {
       const receipt = pageReadState.snapshot(readScope);
       const confirmedAt = receipt?.status === 'confirmed' ? receipt.confirmedAt : '', needsReadback = readbackRequired, readbackKey = path === '/runtime' ? 'recovery.readRuntime' : 'recovery.readDefaults';
       feedback = localizedFeedback(() => OwnedFeedback(t('read.unconfirmed', { from: confirmedAt ? t('read.from', { time: date(confirmedAt) }) : '', error: err(e), note: needsReadback ? t('read.note') : '' }), 'warning', (needsReadback ? Button(t(readbackKey), 'readback', 'secondary') : '') + Button(t('refresh.retry'), 'refresh', 'secondary')));
@@ -1303,23 +1320,15 @@ function renderLoadingPage() {
   shell(`<section class="console-read-skeleton" role="status" aria-busy="true" aria-label="${esc(t('read.loadingTitle'))}"><div class="console-read-skeleton-heading skeleton-fill" aria-hidden="true"></div><div class="console-read-skeleton-panel"><div class="skeleton-fill" aria-hidden="true"></div><div class="skeleton-fill" aria-hidden="true"></div><div class="skeleton-fill" aria-hidden="true"></div></div></section>`);
 }
 function renderUnavailablePage(error: unknown) {
+  const connectionOwnsFailure = isConnectionReadFailure(error) && connectionOwnsReadFailure();
   shell(
-      PageHeader(
-        moduleTitle(path, t('title.details')),
-        t('read.manageCore'),
-        Button(`${icon("refresh", 15)} ${t('common.refresh')}`, "refresh"),
-      ) +
-        OwnedFeedback(err(error), "error") +
-        Section(
-          t('read.dataUnavailable'),
-          "",
-          Empty(
-            t('read.couldNotLoad'),
-            t('read.failedNotEmpty'),
-            Button(t('read.tryAgain'), "refresh", "primary"),
-          ),
-        ),
-    );
+    PageHeader(moduleTitle(path, t('title.details')), t('read.manageCore'),
+      connectionOwnsFailure ? '' : Button(`${icon('refresh', 15)} ${t('common.refresh')}`, 'refresh')) +
+    (connectionOwnsFailure ? '' : OwnedFeedback(err(error), 'error')) +
+    Section(t('read.dataUnavailable'), '',
+      Empty(t('read.couldNotLoad'), t('read.failedNotEmpty'),
+        connectionOwnsFailure ? '' : Button(t('read.tryAgain'), 'refresh', 'primary'))),
+  );
 }
 function renderPage() {
   if (!activeSettings()) return;
@@ -1370,6 +1379,7 @@ function taskAction(
 }
 function statusPage() {
   const stale = !!statusError,
+    connectionOwnsFailure = stale && statusErrorSharesConnection && connectionOwnsReadFailure(),
     ready = !!health?.ready && !stale,
     hasRuntime = health?.checks.some(check => check.name === 'runtimeConfigured') ? health.checks.find(check => check.name === 'runtimeConfigured')?.state === true : !!runtime,
     components = Object.values(preparation?.components || {}) as Record<string, any>[],
@@ -1389,7 +1399,7 @@ function statusPage() {
     description = t('status.confirmConnectionDescription');
     label = t('status.needsAttention');
     tone = "blocked";
-    action = Button(
+    action = connectionOwnsFailure ? '' : Button(
       `${icon("refresh", 15)} ${t('status.recheckCore')}`,
       "refresh-status",
       "primary",
@@ -1429,7 +1439,7 @@ function statusPage() {
     taskAction('server', t('term.runtime'), t('status.maintainRuntimeDetail'), '', '/runtime'),
   ].join('');
   const retainedTask = known ? `<div class="overview-retained-task">${NavLink(t('status.continueOperation'), '/operations/' + encodeURIComponent(known.id))}<span>${esc(known.packageName)} · ${esc(known.packagePhase)}</span></div>` : '';
-  return `<div class="overview-heading"><div><h1>${t('shell.navOverview')}</h1><p>${t('status.overviewIntro')}</p></div><div class="overview-check">${Button(icon('refresh', 18), 'refresh-status', 'icon-button', `aria-label="${t('status.refreshAria')}"`)}</div></div>${feedback}
+  return `<div class="overview-heading"><div><h1>${t('shell.navOverview')}</h1><p>${t('status.overviewIntro')}</p></div><div class="overview-check">${connectionOwnsFailure ? '' : Button(icon('refresh', 18), 'refresh-status', 'icon-button', `aria-label="${t('status.refreshAria')}"`)}</div></div>${feedback}
     <section class="task-lead ${tone}" data-testid="overview-next-task">
       <div class="task-lead-content"><p class="eyebrow">${t('status.currentCore')}</p><div class="overview-lead-heading">${StatusLabel(label, stale || !ready ? 'warning' : 'success')}<h2>${esc(title)}</h2></div><p class="task-lead-description">${esc(description)}</p>${progress}<div class="task-lead-actions">${action}${secondarySetup}</div></div>
       <div class="task-lead-aside overview-facts"><dl>
@@ -1438,7 +1448,7 @@ function statusPage() {
         <div><dt>${t('runtime.aiModel')}</dt><dd>${esc(modelLabel)}</dd></div>
       </dl><small>${health ? t('status.checkedAt', { time: date(health.checkedAt) }) : t('status.noConfirmedCheck')}</small><p>${esc(next)}</p></div>
     </section>${retainedTask}
-    <div class="task-section-label"><h2>${t('status.manageCore')}</h2><span>${t('status.chooseObject')}</span></div><section class="task-actions overview-choices" aria-label="${t('status.adminTasks')}">${cards}</section><details class="core-diagnostics" id="core-checks"><summary><span>${icon("server", 16)} ${t('status.diagnostics')}</span><span>${StatusLabel(stale ? t('status.unconfirmed') : ready ? t('status.ready') : t('status.notReady'), stale || !ready ? "warning" : "success")}${icon("down", 14)}</span></summary><div class="diagnostics-body"><div class="diagnostic-facts"><div><span>${t('status.coreConnection')}</span><strong>${stale ? t('status.unreachable') : health ? t('status.reachable') : t('status.unknown')}</strong></div><div><span>${t('status.processHealth')}</span><strong>${health ? (stale ? t('status.lastKnownHealthy') : t('status.healthy')) : t('status.unknown')}</strong></div><div><span>${t('status.runtimeReadiness')}</span><strong>${health ? (stale ? t('status.lastKnown') : "") + (health.ready ? t('status.ready') : t('status.notReady')) : t('status.unknown')}</strong></div></div>${stale ? OwnedFeedback(statusError + " " + t('status.staleSuffix'), "warning") : ""}${health ? health.checks.map((c) => `<div class="check-row">${icon(c.state === true ? "check" : "warning", 15)}<span class="check-name">${esc(c.name)}</span><span class="check-note">${esc(c.detail)}</span>${StatusLabel(stale ? t('status.stale') : t(c.state === true ? 'adapter.health.ready' : c.state === false ? 'adapter.health.notReady' : 'adapter.health.unknown'), stale ? "neutral" : c.state === true ? "success" : "warning")}</div>`).join("") : Empty(t('status.noConfirmedChecks'), t('status.noConfirmedChecksDetail'))}<div class="section-footer"><span>${t('status.administratorValue', { account: esc(adapter.account) })}</span><span>${t('status.refreshInterval')}</span></div>${Disclosure(t('status.publicTechnicalFields'), `<pre>${esc(JSON.stringify({ core: "piwork-core", connection: "Console to Core loopback", health: health?.healthy ?? null, ready: health?.ready ?? null, reason: health?.reason ?? null, lastChecked: health?.checkedAt ?? null }, null, 2))}</pre>`)}</div></details>`;
+    <div class="task-section-label"><h2>${t('status.manageCore')}</h2><span>${t('status.chooseObject')}</span></div><section class="task-actions overview-choices" aria-label="${t('status.adminTasks')}">${cards}</section><details class="core-diagnostics" id="core-checks"><summary><span>${icon("server", 16)} ${t('status.diagnostics')}</span><span>${StatusLabel(stale ? t('status.unconfirmed') : ready ? t('status.ready') : t('status.notReady'), stale || !ready ? "warning" : "success")}${icon("down", 14)}</span></summary><div class="diagnostics-body"><div class="diagnostic-facts"><div><span>${t('status.coreConnection')}</span><strong>${stale ? t('status.unreachable') : health ? t('status.reachable') : t('status.unknown')}</strong></div><div><span>${t('status.processHealth')}</span><strong>${health ? (stale ? t('status.lastKnownHealthy') : t('status.healthy')) : t('status.unknown')}</strong></div><div><span>${t('status.runtimeReadiness')}</span><strong>${health ? (stale ? t('status.lastKnown') : "") + (health.ready ? t('status.ready') : t('status.notReady')) : t('status.unknown')}</strong></div></div>${stale && !connectionOwnsFailure ? OwnedFeedback(statusError + " " + t('status.staleSuffix'), "warning") : ""}${health ? health.checks.map((c) => `<div class="check-row">${icon(c.state === true ? "check" : "warning", 15)}<span class="check-name">${esc(c.name)}</span><span class="check-note">${esc(c.detail)}</span>${StatusLabel(stale ? t('status.stale') : t(c.state === true ? 'adapter.health.ready' : c.state === false ? 'adapter.health.notReady' : 'adapter.health.unknown'), stale ? "neutral" : c.state === true ? "success" : "warning")}</div>`).join("") : Empty(t('status.noConfirmedChecks'), t('status.noConfirmedChecksDetail'))}<div class="section-footer"><span>${t('status.administratorValue', { account: esc(adapter.account) })}</span><span>${t('status.refreshInterval')}</span></div>${Disclosure(t('status.publicTechnicalFields'), `<pre>${esc(JSON.stringify({ core: "piwork-core", connection: "Console to Core loopback", health: health?.healthy ?? null, ready: health?.ready ?? null, reason: health?.reason ?? null, lastChecked: health?.checkedAt ?? null }, null, 2))}</pre>`)}</div></details>`;
 }
 function confirmedDefaultModel(value: Defaults | null = defaults): string | undefined {
   const ref = value?.publicConfiguration?.modelRef;
@@ -1463,7 +1473,7 @@ function defaultModelRecovery() {
     return OwnedFeedback(t('coreSettings.runtimeSaveUnknown'), 'unknown', recovery);
   }
   const blocked = actions.records.get('change-default-model')?.blocked;
-  if (!blocked && !defaultModelReadFailed) return '';
+  if (!blocked && (!defaultModelReadFailed || (defaultModelReadSharesConnection && connectionOwnsReadFailure()))) return '';
   return OwnedFeedback(
     t(blocked ? 'coreSettings.defaultModelUnknown' : 'coreSettings.defaultModelReadFailed'),
     blocked ? 'unknown' : 'warning',
@@ -1502,7 +1512,7 @@ function runtimeModelForm() {
       <option value="">${t('runtime.chooseModel')}</option>${options}${missingSelection}
     </select>`, t(defaultOnly ? 'coreSettings.defaultModelHelp' : 'coreSettings.runtimeSaveHelp'))}
     ${NavLink(t('coreSettings.models'), '/models')}
-    ${modelCatalogError ? OwnedFeedback(t('runtime.modelListFailed', { error: modelCatalogError }), 'warning')
+    ${modelCatalogError ? (modelCatalogSharesConnection && connectionOwnsReadFailure() ? '' : OwnedFeedback(t('runtime.modelListFailed', { error: modelCatalogError }), 'warning'))
       : !modelManagement.models.length ? OwnedFeedback(t('runtime.noModels'), 'info') : ''}
     <div class="form-actions">
       <button type="submit" class="btn primary" ${formDisabled ? 'disabled' : ''}>${saving ? t('common.saving') : label}</button>
@@ -1516,14 +1526,15 @@ function runtimePage() {
   const model = modelManagement.models.find(entry => entry.modelRef === modelRef);
   const state = statusError || !health ? t('runtime.readinessUnconfirmed')
     : t(health.ready ? 'runtime.readyForWork' : 'status.notReady');
-  const healthReason = statusError || (health?.reason === 'RECOVERING' ? t('status.preparingDescription') : health?.reason) || '';
+  const connectionOwnsFailure = !!statusError && statusErrorSharesConnection && connectionOwnsReadFailure();
+  const healthReason = connectionOwnsFailure ? '' : statusError || (health?.reason === 'RECOVERING' ? t('status.preparingDescription') : health?.reason) || '';
   const diagnostics = Disclosure(t('runtime.diagnostics'), `<dl class="summary-list">
     <dt>${t('runtime.modelReference')}</dt><dd><code>${esc(modelRef ?? runtime?.modelRef ?? t('runtime.notConfigured'))}</code></dd>
     <dt>${t('runtime.releaseAgentImage')}</dt><dd><code data-runtime-agent-image>${esc(releaseAgentImage || t('shell.unavailable'))}</code></dd>
     <dt>${t('runtime.savedAgentImage')}</dt><dd><code>${esc(runtime?.agentImage || t('runtime.notConfigured'))}</code></dd>
   </dl>`);
   const heading = PageHeader(t(runtime ? 'coreSettings.runtime' : 'runtime.configure'), '',
-    Button(`${icon('refresh', 15)} ${t('common.refresh')}`, 'refresh', 'secondary'));
+    connectionOwnsFailure ? '' : Button(`${icon('refresh', 15)} ${t('common.refresh')}`, 'refresh', 'secondary'));
   if (!runtime) {
     return heading + feedback + defaultModelRecovery() +
       Section(t('runtime.configurationTitle'), t('runtime.configureDetail'), `<div class="section-body">${runtimeModelForm()}</div>`) +
@@ -2754,12 +2765,10 @@ async function refreshHealth(showNotice = true): Promise<void> {
       if (path === '/' || path === '/runtime') renderPage();
     } catch (e) {
       if (isCurrentSessionError(e, identity) || !valid()) return;
-      statusError = localizedStatusError(() => err(e));
-      publishPageReadNotice(readFailureNotice({identity:String(identity),object:origin,generation:task.view},
-        (e as {code?:string})?.code||'READ_FAILED',()=>err(e),
-        {label:()=>t('common.retry'),run:()=>{if(identity===adapter.identityEpoch&&origin===path)void refreshHealth(false);}}));
+      const sharesConnection = reportReadFailure(e, identity, origin, task.view, () => void refreshHealth(false));
+      statusError = localizedStatusError(e, sharesConnection);
       if (path === '/' || path === '/runtime') renderPage();
-      if (showNotice) throw e;
+      if (showNotice && !sharesConnection) throw e;
     } finally { if (healthRead === task) healthRead = null; }
   })();
   return task.promise;
@@ -2851,6 +2860,7 @@ async function readback() {
       } catch (error) {
         if (error instanceof ConsoleViewChanged || isSessionError(error)) throw error;
         defaultModelReadFailed = true;
+        defaultModelReadSharesConnection = false;
       }
       feedback = localizedFeedback(() => resultFeedback(
         matches
@@ -2995,13 +3005,14 @@ async function saveRuntime(form: FormData) {
     } catch (error) {
       if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
       defaultModelReadFailed = true;
+      defaultModelReadSharesConnection = false;
     }
     try {
       health = await awaitCurrent(adapter.health());
       statusError = '';
     } catch (error) {
       if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
-      statusError = localizedStatusError(() => err(error));
+      statusError = localizedStatusError(error);
     }
   } catch (error) {
     if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
@@ -3452,31 +3463,14 @@ async function handleConsoleAction(button: HTMLButtonElement) {
         Button(t('common.retry'), 'copy', 'secondary', `data-value="${esc(button.dataset.value || '')}"`)));
       renderPage();
     }
+  } else if (action === 'retry-availability') {
+    void readAvailability();
   } else if (action === "refresh") {
     interruptedOperation = null;
     await loadPage(true);
   } else if (action === "refresh-status") await refreshHealth();
   else if (action === "refresh-operation" || action === "resume-observation") {
     await refreshOperation(true);
-  } else if (action === "retry-connection") {
-    availabilitySequence++;
-    clearTimeout(availabilityTimer);
-    adapter.cancelReads(['availability']);
-    const sequence = availabilitySequence, ownsView = currentView(false);
-    const valid = () => sequence === availabilitySequence && ownsView();
-    try {
-      await adapter.connection();
-      if (!valid()) return;
-      feedback = localizedFeedback(() => resultFeedback(t('login.coreReachable'), "success"));
-    } catch (e) {
-      if (!valid()) return;
-      feedback = localizedFeedback(() => resultFeedback(
-        err(e),
-        "error",
-        Button(t('login.retryConnection'), "retry-connection", "secondary"),
-      ));
-    }
-    renderPage();
   } else if (action === "close-refresh") {
     closeDialog(true);
     interruptedOperation = null;
@@ -3591,7 +3585,27 @@ async function handleConsoleAction(button: HTMLButtonElement) {
 if (!surface) history.replaceState({ path }, '', publicPath(path + (currentSettings()?.search ?? '')));
 pageURL = currentURL();
 let startupSequence = 0, availabilitySequence = 0;
-let availabilityNoticeOwner: FeedbackOwner | null = null;
+let availabilityFailure: { identity: number; cause: unknown } | undefined;
+let availabilityConfirmed = false;
+let availabilityHasPageRead = false;
+function resetAvailability() {
+  availabilityFailure = undefined;
+  availabilityConfirmed = false;
+  availabilityHasPageRead = false;
+}
+function isConnectionReadFailure(error: unknown) {
+  return error instanceof ConsoleError && error.code === 'CORE_UNREACHABLE';
+}
+function connectionOwnsReadFailure() {
+  return !availabilityConfirmed && (!availabilityFailure || isConnectionReadFailure(availabilityFailure.cause));
+}
+// A business GET can see the same transport failure before /availability.
+function ownTransportReadFailure(error: unknown) {
+  if (!isConnectionReadFailure(error) || !connectionOwnsReadFailure()) return false;
+  availabilityHasPageRead = true;
+  availabilityFailure ??= { identity: adapter.identityEpoch, cause: error };
+  return true;
+}
 let startupTimer: ReturnType<typeof setTimeout> | undefined, availabilityTimer: ReturnType<typeof setTimeout> | undefined;
 let settingsStyles: Promise<void> | undefined;
 
@@ -3630,29 +3644,26 @@ function startupStatus(error = '') {
   if (app.querySelector('.startup-screen, .settings-pending')) app.innerHTML = consoleStartup(error);
 }
 
-function availabilityNotice(message: string) {
-  const identity=String(adapter.identityEpoch),generation=availabilitySequence,origin=path;
-  if(availabilityNoticeOwner)notices.resolve(availabilityNoticeOwner);
-  availabilityNoticeOwner={identity,object:origin,task:'availability',generation};
-  publishNotice({...availabilityNoticeOwner,key:'failed',tone:'error',message:()=>message,
-    recovery:{label:()=>t('common.retry'),run:()=>{if(identity===String(adapter.identityEpoch))void readAvailability();}}});
-  let node = scope.querySelector<HTMLElement>('#console-availability-notice');
-  if (!node) {
-    node = document.createElement('div');
-    node.id = 'console-availability-notice';
-    node.className = 'owned-feedback warning';
-    node.setAttribute('role', 'status');
-    const text = document.createElement('span');
-    text.dataset.availabilityMessage = '';
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.className = 'btn secondary';
-    retry.textContent = t('common.retry');
-    retry.addEventListener('click', () => { void readAvailability(); });
-    node.append(text, retry);
-    (scope.querySelector('main') || app).prepend(node);
+function syncAvailability() {
+  const slot = app.querySelector<HTMLElement>('#core-availability-slot');
+  if (!slot) return;
+  const node = slot.firstElementChild;
+  if (!availabilityFailure || availabilityFailure.identity !== adapter.identityEpoch) {
+    if (node?.contains(document.activeElement)) {
+      (app.querySelector<HTMLElement>('.core-settings-nav [aria-current]') ?? slot.closest<HTMLElement>('main'))?.focus({ preventScroll: true });
+    }
+    node?.remove();
+    return;
   }
-  node.querySelector<HTMLElement>('[data-availability-message]')!.textContent = message;
+  const message = err(availabilityFailure.cause), label = t('common.retry');
+  if (!node) {
+    slot.innerHTML = OwnedFeedback(message, 'warning', Button(label, 'retry-availability'));
+    slot.firstElementChild!.id = 'console-availability-notice';
+    return;
+  }
+  const text = node.querySelector('span')!, retry = node.querySelector('button')!;
+  if (text.textContent !== message) text.textContent = message;
+  if (retry.textContent !== label) retry.textContent = label;
 }
 async function readAvailability(automatic = false, attempt = 0): Promise<void> {
   if (!automatic) {
@@ -3665,12 +3676,25 @@ async function readAvailability(automatic = false, attempt = 0): Promise<void> {
   try {
     await adapter.connection();
     if (!valid()) return;
-    scope.querySelector<HTMLElement>('#console-availability-notice')?.remove();
-    if(availabilityNoticeOwner){notices.resolve(availabilityNoticeOwner);
-    availabilityNoticeOwner=null;}
+    availabilityConfirmed = true;
+    availabilityFailure = undefined;
+    syncAvailability();
+    if (availabilityHasPageRead) {
+      availabilityHasPageRead = false;
+      clearTimeout(pageRetryTimer);
+      // Wait for an overlapping observation before asking for a fresh read.
+      await pageRead?.promise;
+      if (valid() && availabilityConfirmed) void loadPage(true, true);
+    }
   } catch (error) {
     if (!valid()) return;
-    availabilityNotice(err(error));
+    availabilityConfirmed = false;
+    const ownerChanged = !!availabilityFailure && isConnectionReadFailure(availabilityFailure.cause) !== isConnectionReadFailure(error);
+    if (!availabilityFailure || ownerChanged || !isConnectionReadFailure(error)) {
+      availabilityFailure = { identity: adapter.identityEpoch, cause: error };
+    }
+    if (ownerChanged) renderPage();
+    else syncAvailability();
     if (attempt < 2) availabilityTimer = setTimeout(() => { if (valid()) void readAvailability(true, attempt + 1); }, attempt === 0 ? 1000 : 3000);
   }
 }
@@ -3718,6 +3742,7 @@ function endCoreSettings() {
   if (!surface?.open) return;
   startupSequence++;
   availabilitySequence++;
+  resetAvailability();
   loadId++;
   selectionVersion++;
   pageRetryCycle++;

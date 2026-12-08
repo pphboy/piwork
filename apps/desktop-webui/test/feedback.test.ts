@@ -773,11 +773,17 @@ test('Settings Package Details changes from a side panel to a full-screen modal'
   const launcher = page.locator('[data-action="package-detail"][data-id="pkg"]');
   await launcher.click();
   const dialog = page.locator('#modal');
-  await expect(dialog).toHaveAttribute('aria-modal', 'false');
-  await page.setViewportSize({ width: 360, height: 580 });
-  await expect(dialog).toHaveAttribute('aria-modal', 'true');
-  assert.equal(await dialog.evaluate(el => el.matches(':modal')), true);
-  assert.deepEqual(await dialog.boundingBox(), { x: 0, y: 0, width: 360, height: 580 });
+  for (const width of [900, 899, 900, 360]) {
+    await page.setViewportSize({ width, height: 580 });
+    const narrow = width < 900;
+    await expect(dialog).toHaveAttribute('aria-modal', String(narrow));
+    assert.equal(await dialog.evaluate(el => el.matches(':modal')), narrow);
+    const bounds = await dialog.boundingBox();
+    assert.ok(bounds && Math.abs(bounds.x + bounds.width - width) < 2);
+    assert.equal(await dialog.evaluate(el => getComputedStyle(el).borderRadius), narrow ? '0px' : '12px 0px 0px 12px');
+    if (narrow) assert.deepEqual(bounds, { x: 0, y: 0, width, height: 580 });
+    else assert.ok(bounds.width < width);
+  }
   await dialog.locator('[data-action="refresh-package-detail"]').focus();
   await page.keyboard.press('Tab');
   assert(await dialog.evaluate(el => el.contains(document.activeElement)));
@@ -4195,6 +4201,8 @@ test('Requests remain right aligned and change modality at 900px', async t => {
     await openRequests(page);
     const panel = page.locator('#modal.request-inspector');
     await expect(panel).toHaveAttribute('aria-modal', width === 900 ? 'false' : 'true');
+    assert.equal(await panel.evaluate(el => el.matches(':modal')), width < 900);
+    assert.equal(await panel.evaluate(el => getComputedStyle(el).borderRadius), width < 900 ? '0px' : '12px 0px 0px 12px');
     const bounds = await panel.boundingBox();
     assert.ok(bounds && Math.abs(bounds.x + bounds.width - width) < 2);
     await button(page, 'close-modal').click();

@@ -16,10 +16,19 @@ small, .help { font-size: 12px; }
   white-space: normal;
   overflow-wrap: anywhere;
 }
-:is(.button, .btn).small { min-height: 24px; padding: 3px 8px; }
-:is(.button, .btn).ui-size-sm { min-height: 24px; padding: 3px 8px; font-size: 12px; }
+/* Native `.small` and React `size="sm"` share the inline 24px role. */
+:is(.button, .btn):is(.small, .ui-size-sm) {
+  min-height: 24px;
+  padding: 3px 8px;
+}
 :is(.button, .btn).ui-size-lg { min-height: 30px; padding: 5px 12px; }
-:is(.button, .btn).ui-size-icon { width: 28px; height: 28px; min-height: 28px; padding: 0; }
+/* The 28px icon role must not shrink an existing independent `.icon-button` hit area. */
+:is(.button, .btn).ui-size-icon:not(.icon-button) {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+}
 :is(.button, .btn).primary { background: var(--button-primary); color: var(--accent-ink); border-color: var(--button-primary); }
 :is(.button, .btn).primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--button-primary-hover); border-color: var(--button-primary-hover); }
 :is(.button, .btn):not(.primary):not(.danger-solid):not(.danger):not(.danger-text):hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) { background: var(--control-hover); }
@@ -49,6 +58,11 @@ small, .help { font-size: 12px; }
 }
 .field :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) { font-size: 13px; font-weight: 400; }
 :where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-graphic);
+  outline-offset: 2px;
+}
+/* Native templates and React share one focus ring on the shared button role. */
+:is(.button, .btn, .ui-button):focus-visible {
   outline: 2px solid var(--accent-graphic);
   outline-offset: 2px;
 }

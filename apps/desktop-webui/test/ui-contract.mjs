@@ -27,6 +27,8 @@ function App() {
     {['sm','md','lg','icon'].map(s => <UI.Button key={s} size={s} data-testid={'size-'+s}>size</UI.Button>)}
     <UI.Button leadingIcon={<span>Before</span>} trailingIcon={<span>After</span>} className="custom-class bg-positive h-10">Icons</UI.Button>
     <button className="button primary ui-size-md" data-testid="native-primary">Native</button><button className="button" aria-pressed="true" data-testid="native-pressed">Pressed</button>
+    <button className="button small ui-secondary" data-testid="native-inline">Inline</button><UI.Button variant="secondary" size="sm" data-testid="react-inline">Inline</UI.Button>
+    <button className="button icon-button quiet" data-testid="native-icon-hit" aria-label="native hit">+</button><UI.Button variant="ghost" size="icon" className="icon-button quiet" data-testid="react-icon-hit" aria-label="react hit">+</UI.Button>
     <UI.Button asChild onClick={() => setClicks(c => c+1)}><a href="#active">Active slot</a></UI.Button>
     <UI.Button asChild loading><a href="#loading" onClick={() => setClicks(c => c+1)}>Loading slot</a></UI.Button>
     <UI.Button disabled onClick={() => setClicks(c => c+1)}>Disabled button</UI.Button>
@@ -171,6 +173,15 @@ createRoot(document.getElementById('root')).render(<App/>);
   for (const [size, height] of Object.entries({ sm: 24, md: 28, lg: 30, icon: 28 })) {
     assert.equal(await page.getByTestId(`size-${size}`).evaluate(el => el.getBoundingClientRect().height), height, size);
   }
+  // Inline native `.small` and React `size="sm"` are the same 24px role.
+  const inline = (id) => page.getByTestId(id).evaluate(el => {
+    const style = getComputedStyle(el);
+    return [el.getBoundingClientRect().height, style.fontSize];
+  });
+  assert.deepEqual(await inline('react-inline'), await inline('native-inline'));
+  assert.deepEqual(await inline('native-inline'), [24, '13px']);
+  // React `size="icon"` must not shrink an existing independent `.icon-button` hit area.
+  for (const id of ['native-icon-hit', 'react-icon-hit']) assert.equal(await page.getByTestId(id).evaluate(el => el.getBoundingClientRect().height), 40, id);
   const icons = page.getByRole('button', { name: 'Before Icons After' });
   assert.ok((await icons.getAttribute('class')).includes('custom-class'));
   assert.equal(await icons.evaluate(el => getComputedStyle(el).backgroundColor), await page.evaluate(() => { const el = document.createElement('div'); el.style.background = 'var(--positive)'; document.body.append(el); const color = getComputedStyle(el).backgroundColor; el.remove(); return color; }));

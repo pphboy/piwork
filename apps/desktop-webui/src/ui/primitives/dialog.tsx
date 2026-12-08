@@ -21,15 +21,16 @@ export function DialogHeaderClose({ label }: { label: string }) {
 export const DialogDescription = DialogPrimitive.Description;
 export const DialogPortal = DialogPrimitive.Portal;
 
-function ModalOverlay() {
+function ModalOverlay({ className }: { className?: string }) {
   const modal = React.useContext(ModalContext);
-  return modal ? <div data-piwork-modal-overlay="" aria-hidden="true" className="pointer-events-auto fixed inset-0 z-[1002] bg-black/40" /> : null;
+  return modal ? <div data-piwork-modal-overlay="" aria-hidden="true" className={cn('pointer-events-auto fixed inset-0 z-[1002] bg-black/40', className)} /> : null;
 }
 
 export const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { container?: Element | DocumentFragment | null }>(function DialogContent({ className, children, container, ...props }, ref) {
   const modal = React.useContext(ModalContext);
   const legacy = !modal;
-  return <DialogPrimitive.Portal container={container}><ModalOverlay /><DialogPrimitive.Content ref={ref} className={cn('fixed left-1/2 top-1/2 z-[1003] max-h-[90vh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto', legacy ? 'rounded-control border border-border bg-surface p-5 text-ink shadow-xl' : 'desktop-dialog-surface', className)} {...props}>{children}</DialogPrimitive.Content></DialogPrimitive.Portal>;
+  const positioned = 'fixed left-1/2 top-1/2 z-[1003] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2';
+  return <DialogPrimitive.Portal container={container}><ModalOverlay className={legacy ? undefined : 'desktop-dialog-backdrop'} /><DialogPrimitive.Content ref={ref} className={cn(positioned, legacy ? 'max-h-[90vh] overflow-auto rounded-control border border-border bg-surface p-5 text-ink shadow-xl' : 'desktop-dialog-surface desktop-dialog-layout', className)} {...props}>{children}</DialogPrimitive.Content></DialogPrimitive.Portal>;
 });
 
 export interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> { side?: 'left' | 'right' | 'top' | 'bottom' }
