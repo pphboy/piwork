@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 中英文界面资源检查：词条完整性、占位符一致性、共享术语以及未迁移的硬编码文案。
+// 同时检查本批已退出的组件呈现模式（toast 呈现、分对话框的遮罩外观覆盖）。
 // 词条文件是纯 JS 模块，直接 import；源码扫描使用轻量词法分析，避免依赖编译器。
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -645,6 +646,169 @@ export function scanAppSources(base = root, options = {}) {
   return findings;
 }
 
+/**
+ * 已退出的组件呈现模式。只覆盖本批确认删除、且已有共享替代的路径：
+ * - Desktop 生产样式/模板里的 `.toast` 呈现钩子；反馈统一走 notice/feedback。
+ * - 分对话框的 `::backdrop` 外观覆盖；遮罩颜色统一由 theme.css 的共享框体提供。
+ * 合法页面布局、原生控件、即时开关回退与具名边缘角色保持通行，不是通用 CSS 规则引擎。
+ */
+export const PRESENTATION_SOURCES = [
+  'apps/desktop-webui/src',
+  'apps/desktop-webui/public',
+  'apps/ui-shared',
+];
+
+const PRESENTATION_EXTENSIONS = new Set(['.css', '.html', '.ts', '.tsx']);
+const PRESENTATION_SKIP_DIRECTORIES = new Set(['dist', 'node_modules', 'test', 'tests', 'testdata']);
+
+/** 共享遮罩契约；具名边缘角色（锚定菜单/抽屉、透明取值选择器）保留自己的遮罩。 */
+export const BACKDROP_SHARED_SELECTOR = 'dialog.desktop-dialog-surface::backdrop';
+export const BACKDROP_EDGE_SELECTORS = ['.modal::backdrop', '.language-picker::backdrop'];
+
+// 即时开关回退只声明动画/过渡，不含外观，因此不构成遮罩分叉。
+const INSTANT_OPEN_PROPERTY = /^(?:animation|transition)(?:-|$)/;
+
+const TOAST_MESSAGE = '已退出的 .toast 呈现；反馈改用共享 notice/feedback，不再保留 toast 样式或标记';
+const BACKDROP_MESSAGE = `分对话框的遮罩外观覆盖已退出；改用 ${BACKDROP_SHARED_SELECTOR}（边缘角色与即时开关回退除外）`;
+
+function lineAt(source, offset) {
+  let line = 1;
+  for (let index = 0; index < offset && index < source.length; index += 1) {
+    if (source[index] === '\n') line += 1;
+  }
+  return line;
+}
+
+/** 按顶层逗号切分选择器列表，保留 :is()/:where() 等函数内的分组。 */
+function splitSelectorList(text) {
+  const parts = [];
+  let depth = 0;
+  let current = '';
+  for (const char of text) {
+    if (char === '(' || char === '[') depth += 1;
+    else if (char === ')' || char === ']') depth = Math.max(0, depth - 1);
+    if (char === ',' && depth === 0) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  parts.push(current);
+  return parts.map((part) => part.trim().replace(/\s+/g, ' ')).filter(Boolean);
+}
+
+function declarationNames(body) {
+  return body
+    .split(';')
+    .map((declaration) => declaration.trim())
+    .filter(Boolean)
+    .map((declaration) => declaration.split(':')[0].trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function stripCssComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+}
+
+/** 扫描一段 CSS：已退出的 toast 选择器与分对话框遮罩外观覆盖。 */
+export function scanStylePatterns(source, options = {}) {
+  const file = options.file || '<style>';
+  const cleaned = stripCssComments(source);
+  const findings = [];
+  const rulePattern = /([^{}]+)\{([^{}]*)\}/g;
+  for (const match of cleaned.matchAll(rulePattern)) {
+    const selectorText = match[1];
+    const leading = selectorText.search(/\S/);
+    if (leading < 0) continue;
+    const line = lineAt(cleaned, match.index + leading);
+    const body = match[2];
+    const selectors = splitSelectorList(selectorText);
+    const names = declarationNames(body);
+    const instantOnly = names.length > 0 && names.every((name) => INSTANT_OPEN_PROPERTY.test(name));
+    for (const selector of selectors) {
+      if (/(?:^|[\s>+~,(])\.toast(?![\w-])/.test(selector)) {
+        findings.push({ file, line, text: selector, message: TOAST_MESSAGE });
+      }
+      if (!selector.includes('::backdrop')) continue;
+      if (selector === BACKDROP_SHARED_SELECTOR || BACKDROP_EDGE_SELECTORS.includes(selector)) continue;
+      if (instantOnly) continue;
+      findings.push({ file, line, text: selector, message: BACKDROP_MESSAGE });
+    }
+  }
+  return findings;
+}
+
+function quotedValue(match) {
+  return match[2] ?? match[3] ?? match[4] ?? '';
+}
+
+/** 扫描 TS/TSX/HTML：已退出的 toast 样式类与 id 标记。 */
+export function scanMarkupPatterns(source, options = {}) {
+  const file = options.file || '<markup>';
+  const findings = [];
+  const push = (index, text) => findings.push({ file, line: lineAt(source, index), text, message: TOAST_MESSAGE });
+  const attributePattern = /\b(class|className|id)\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g;
+  for (const match of source.matchAll(attributePattern)) {
+    const value = quotedValue(match);
+    const isToast = match[1] === 'id'
+      ? value.trim() === 'toast'
+      : value.split(/\s+/).some((token) => token === 'toast');
+    if (isToast) push(match.index, `${match[1]}="${value}"`);
+  }
+  const classListPattern = /\.classList\.(?:add|toggle|replace)\s*\(([^)]*)\)/g;
+  for (const match of source.matchAll(classListPattern)) {
+    if (/(['"`])toast\1/.test(match[1])) push(match.index, `.classList.add(... 'toast' ...)`);
+  }
+  return findings;
+}
+
+/** 按文件类型分派：样式走 CSS 规则扫描，模板/页面走 toast 标记扫描，页面内联样式同样按规则扫描。 */
+export function scanRetiredUiPatterns(source, options = {}) {
+  const file = options.file || '<source>';
+  if (/\.css$/i.test(file)) return scanStylePatterns(source, { file });
+  const findings = scanMarkupPatterns(source, { file });
+  if (/\.html$/i.test(file)) {
+    for (const match of source.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) {
+      const offset = lineAt(source, match.index + match[0].indexOf('>') + 1) - 1;
+      findings.push(...scanStylePatterns(match[1], { file }).map((finding) => ({ ...finding, line: finding.line + offset })));
+    }
+  }
+  return findings.sort((a, b) => a.line - b.line || a.text.localeCompare(b.text, 'en'));
+}
+
+function listPresentationFiles(directory) {
+  const files = [];
+  const visit = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) {
+        if (!PRESENTATION_SKIP_DIRECTORIES.has(entry.name)) visit(path);
+        continue;
+      }
+      if (!PRESENTATION_EXTENSIONS.has(entry.name.slice(entry.name.lastIndexOf('.')))) continue;
+      if (/\.(?:test|spec)\.[^.]+$/.test(entry.name)) continue;
+      files.push(path);
+    }
+  };
+  visit(directory);
+  return files;
+}
+
+/** 扫描 Desktop 生产源与共享层中的已退出呈现模式，返回 [{file, line, text, message}]。 */
+export function scanPresentationSources(base = root) {
+  const findings = [];
+  for (const sourceRoot of PRESENTATION_SOURCES) {
+    const directory = join(base, sourceRoot);
+    if (!existsSync(directory)) continue;
+    for (const path of listPresentationFiles(directory)) {
+      const file = relative(base, path).split(sep).join('/');
+      findings.push(...scanRetiredUiPatterns(readFileSync(path, 'utf8'), { file }));
+    }
+  }
+  return findings;
+}
+
 function formatError(error) {
   return `${error.file}:${error.line}: ${error.message}${error.key ? ` [${error.key}]` : ''}${error.text ? ` ${JSON.stringify(error.text)}` : ''}`;
 }
@@ -657,13 +821,14 @@ export async function validateLanguageResources(base = root) {
     ...validateUsedKeysAgainst(catalogs, base),
   ];
   const findings = scanAppSources(base);
-  return { errors, findings, catalogs };
+  const uiIssues = scanPresentationSources(base);
+  return { errors, findings, uiIssues, catalogs };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const { errors, findings } = await validateLanguageResources(process.env.PIWORK_UI_LANGUAGE_ROOT || root);
-    const problems = [...errors, ...findings];
+    const { errors, findings, uiIssues } = await validateLanguageResources(process.env.PIWORK_UI_LANGUAGE_ROOT || root);
+    const problems = [...errors, ...findings, ...uiIssues];
     for (const problem of problems) process.stdout.write(formatError(problem) + '\n');
     if (problems.length) {
       process.stderr.write(`ui-language: ${problems.length} problem(s)\n`);

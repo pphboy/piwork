@@ -1770,48 +1770,20 @@ pre,
 .composer-wrap .feedback > .button {
   margin-left: 24px;
 }
-.toast {
-  position: fixed;
-  bottom: 25px;
-  left: 50%;
-  transform: translate(-50%, 14px);
-  opacity: 0;
-  pointer-events: none;
-  padding: 13px 18px;
-  border: 1px solid #40556b;
-  border-radius: 8px;
-  background: #263746;
-  color: #fff;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 12px;
-  z-index: 100;
-  max-width: min(90vw, 670px);
-  transition:
-    opacity 0.16s,
-    transform 0.16s;
-  box-shadow: none;
-  overflow-wrap: anywhere;
-}
-.toast.visible {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
 .modal {
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 13px;
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: none;
   overflow: hidden;
 }
 .modal.wide {
   width: min(630px, calc(100vw - 32px));
 }
+/* Edge panels keep their own mask and surface overrides; centered dialogs use
+   the shared .desktop-dialog-surface frame from theme.css. */
 .modal::backdrop {
   background: #182b4555;
   backdrop-filter: none;
@@ -1822,11 +1794,7 @@ pre,
 }
 .work-read-alert {
   width: min(520px, calc(100vw - 32px));
-  max-height: calc(100dvh - 48px);
-  overflow: hidden;
-  box-shadow: 0 20px 52px #101c3933;
 }
-.work-read-alert::backdrop { background: #182b4555; }
 .work-read-alert-icon { display: flex; flex: none; color: var(--warning); }
 .work-read-alert .desktop-dialog-body > p {
   margin: 0 0 14px;
@@ -2934,14 +2902,6 @@ dd > .button {
   .settings-savebar .button {
     font-size: 11px;
   }
-  .modal {
-    max-height: calc(100dvh - 25px);
-    width: calc(100vw - 24px);
-    border-radius: 10px;
-  }
-  .modal.wide {
-    width: calc(100vw - 24px);
-  }
   .modal-head:not(.desktop-dialog-header) {
     padding: 13px 15px;
   }
@@ -3167,10 +3127,6 @@ dd > .button {
   }
   .auth-main h1 {
     font-size: 23px;
-  }
-  .toast {
-    font-size: 11px;
-    padding: 11px 13px;
   }
   .field :is(input, select, textarea):where(:not(.ui-field)) {
     font-size: 12px;
@@ -5155,9 +5111,6 @@ html:has(.settings-task-dialog:modal) {
   max-height: calc(100dvh - 40px);
   margin: auto;
   overflow: hidden;
-}
-#core-settings-dialog::backdrop {
-  background: #233e5955;
 }
 #core-settings-dialog .core-settings-content {
   display: flex;

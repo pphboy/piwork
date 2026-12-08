@@ -53,11 +53,113 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     assert.equal(receipt.status(), 202, await receipt.text());
     const run = (await receipt.json()).run;
     await settled(run.runId);
-    const events = await fetch(coreUrl + path + '/runs/' + run.runId + '/events?after=0', { headers: { Authorization: 'Bearer ' + token } });
+    // Private Core APIs require the desktop client marker and reject browser-style Authorization.
+    const events = await fetch(coreUrl + path + '/runs/' + run.runId + '/events?after=0', { headers: { 'X-Piwork-Core-Client': '2' } });
     assert.equal(events.status, 200);
     const output = await events.text();
     assert.ok(output.includes(`service_${action}`) && output.includes('piwork.service-view'), 'real SDK tool result must cross the Core event projection');
     return run;
+  };
+  // Service Header owns the only Show/Hide Chat control. The independent Service
+  // route is reached only through the production header entry and never carries
+  // a chat panel or split. Toggling or opening the shell must not replace the
+  // mounted Service iframe, reload its document, or drop drafts.
+  const serviceShell = async (target, serviceId, mode) => {
+    const frame = target.frameLocator('iframe');
+    const frames = target.locator('iframe[data-service-key]');
+    const toggle = target.locator('.service-toolbar [data-action=toggle-workspace-chat]');
+    const originalDoc = await documentId(target);
+    const composerDraft = 'Keep the Piwork chat draft across the Service Header toggle';
+    const applicationDraft = 'Keep the application draft across the Service Header toggle';
+    await target.setViewportSize({ width: 1440, height: 900 });
+    await expect(target.locator('.work-tabs')).toBeVisible();
+    await expect(frames).toHaveCount(1);
+    await expect(toggle).toHaveCount(1);
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-label', 'Hide chat');
+    assert.equal(await target.locator('[data-action=toggle-workspace-chat]').count(), 1, 'Show/Hide Chat is owned by the Service Header only');
+    assert.equal(await target.locator('.work-header [data-action=toggle-workspace-chat], #workspace-chat [data-action=toggle-workspace-chat]').count(), 0, 'the Work header and chat panel must not duplicate the Service Header toggle');
+    await target.evaluate(() => { window.__piworkServiceFrame = document.querySelector('iframe[data-service-key]'); });
+    const entry = await frames.getAttribute('src');
+    await target.locator('#composer').fill(composerDraft);
+    await frame.getByLabel('Application draft').fill(applicationDraft);
+    const hidden = async () => {
+      await expect(toggle).toHaveAttribute('aria-label', 'Show chat');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(target.locator('.work-layout')).toHaveClass(/chat-hidden/);
+      assert.equal(await target.locator('#workspace-chat').evaluate(node => node.inert), true);
+    };
+    const shown = async () => {
+      await expect(toggle).toHaveAttribute('aria-label', 'Hide chat');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      assert.equal(await target.locator('#workspace-chat').evaluate(node => node.inert), false);
+    };
+    const retained = async label => {
+      assert.equal(await target.evaluate(() => window.__piworkServiceFrame === document.querySelector('iframe[data-service-key]')), true, `${label}: the Service iframe node must not be replaced`);
+      await expect(frames).toHaveCount(1);
+      assert.equal(await frames.getAttribute('src'), entry, `${label}: the Service entry URL must not change`);
+      assert.equal(await documentId(target), originalDoc, `${label}: the Service document must not reload`);
+      await expect(frame.getByLabel('Application draft')).toHaveValue(applicationDraft, `${label}: the application draft must remain`);
+      await expect(target.locator('#composer')).toHaveValue(composerDraft, `${label}: the Piwork draft must remain`);
+    };
+    await toggle.click();
+    await hidden();
+    await retained('wide hidden');
+    await target.screenshot({ path: '/tmp/piwork-asvc-shell-wide-hidden.png', fullPage: true });
+    await toggle.click();
+    await shown();
+    await retained('wide shown');
+    // Narrow representative: the same header toggle restores the Service before the chat panel.
+    await target.setViewportSize({ width: 360, height: 760 });
+    await hidden();
+    await retained('narrow hidden');
+    await toggle.click();
+    await shown();
+    await expect(target.locator('.work-layout')).toHaveClass(/narrow-chat/);
+    await expect(target.locator('.service-viewport')).toBeHidden();
+    await retained('narrow shown');
+    await target.screenshot({ path: '/tmp/piwork-asvc-shell-narrow-chat.png', fullPage: true });
+    await toggle.click();
+    await hidden();
+    await retained('narrow restored');
+    await target.setViewportSize({ width: 1440, height: 900 });
+    await shown();
+    // Production Service Header entry: the new tab keeps the safe local route.
+    const [shell] = await Promise.all([target.waitForEvent('popup'), target.locator('.service-toolbar [data-action=open-app]').click()]);
+    try {
+      await expect(shell.locator('.work-header')).toBeVisible({ timeout: 30000 });
+      const url = new URL(shell.url());
+      assert.equal(url.pathname, `/works/${encodeURIComponent(id)}/services/${encodeURIComponent(serviceId)}`, 'the Service Header entry must open the production local Service route');
+      assert.equal(url.searchParams.get('port'), '8099');
+      assert.equal(await shell.evaluate(() => window.opener), null, 'the independent shell must not retain an opener');
+      await expect(shell.locator('.standalone-label')).toContainText('Independent application window');
+      await expect(shell.locator('.work-tabs')).toHaveCount(0);
+      await expect(shell.locator('.work-layout')).toHaveCount(0);
+      await expect(shell.locator('#workspace-chat, #workspace-splitter, #composer, [data-action=toggle-workspace-chat], [data-action=tab-Chat]')).toHaveCount(0);
+      await expect(shell.locator('[data-action=back-work]')).toHaveAttribute('aria-label', 'Back to Work');
+      await expect(shell.frameLocator('iframe[data-service-key]').getByRole('heading', { name: 'view-b', exact: true })).toBeVisible();
+      const shellDocument = await shell.frameLocator('iframe[data-service-key]').locator('body').getAttribute('data-document');
+      assert.ok(shellDocument, 'the independent tab must mount the Service document');
+      assert.notEqual(shellDocument, originalDoc, 'the independent tab owns a separate Service document');
+      await shell.screenshot({ path: '/tmp/piwork-asvc-independent-wide.png', fullPage: true });
+      await retained('after opening the independent tab');
+      // Narrow independent shell keeps the one-way Back to Work and no chat/split.
+      await shell.setViewportSize({ width: 360, height: 760 });
+      await expect(shell.locator('.work-tabs')).toHaveCount(0);
+      await expect(shell.locator('#workspace-chat, #workspace-splitter, #composer')).toHaveCount(0);
+      await expect(shell.frameLocator('iframe[data-service-key]').getByRole('heading', { name: 'view-b', exact: true })).toBeVisible();
+      const back = shell.locator('[data-action=back-work]');
+      await expect(back).toBeVisible();
+      assert.ok(await back.boundingBox(), 'Back to Work must stay reachable at 360px');
+      await shell.screenshot({ path: '/tmp/piwork-asvc-independent-narrow.png', fullPage: true });
+      await back.click();
+      await expect(shell).toHaveURL(new RegExp(`#/work/${id}$`));
+      await expect(shell.locator('.work-tabs')).toBeVisible();
+      await expect(shell.locator('.work-header h1')).toHaveText('Service view acceptance');
+      await expect(shell.locator('#workspace-chat')).toHaveCount(1);
+      console.log(JSON.stringify({ result: 'Independent Service shell entry passed', mode, route: url.pathname, opener: null, chatSplitRemoved: true, backToWork: true, narrow: true, sameFrameNode: true, sameDocument: true, draftsRetained: true, englishWideAndNarrow: true }));
+    } finally { await shell.close(); }
+    await retained('after closing the independent tab');
   };
   const inspect = async (target, observer, mode) => {
     await open(target);
@@ -93,10 +195,11 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
       await adapter.loadRunDetails(id, run);
     }, { id, run: foreign.runId });
     assert.equal(await documentId(target), refreshed);
+    await serviceShell(target, b, mode);
     const filePath = path + '/files/ui-consistency.txt';
     const original = '\nOriginal UI verification file.\n';
     const createdFile = await fetch(coreUrl + filePath, {
-      method: 'PUT', headers: { Authorization: 'Bearer ' + token, 'If-None-Match': '*', 'Content-Type': 'application/octet-stream' }, body: original,
+      method: 'PUT', headers: { 'X-Piwork-Core-Client': '2', 'If-None-Match': '*', 'Content-Type': 'application/octet-stream' }, body: original,
     });
     // The other browser mode exercises the same retained Work and file.
     assert.ok([201, 204, 412].includes(createdFile.status), 'real file creation must be confirmed or already present');
@@ -114,7 +217,7 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     await expect(editor).toHaveValue(edited);
     await target.locator('[data-action=save-file]').click();
     await expect(target.locator('.file-target-toolbar')).toContainText('Saved');
-    const savedFile = await fetch(coreUrl + filePath, { headers: { Authorization: 'Bearer ' + token } });
+    const savedFile = await fetch(coreUrl + filePath, { headers: { 'X-Piwork-Core-Client': '2' } });
     assert.equal(savedFile.status, 200);
     assert.equal(await savedFile.text(), edited);
     await target.locator('[data-action=work-menu]').click();

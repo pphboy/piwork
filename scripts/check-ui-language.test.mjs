@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { extractUsedKeys, isProductText, scanSourceTokens, scanSourceText, validateCatalogPair, validateSourceKeys } from './check-ui-language.mjs';
+import { extractUsedKeys, isProductText, scanMarkupPatterns, scanPresentationSources, scanRetiredUiPatterns, scanSourceTokens, scanSourceText, scanStylePatterns, validateCatalogPair, validateSourceKeys } from './check-ui-language.mjs';
 import { sourceStyleIssues } from './check-source-style.mjs';
 import { sharedTerms } from './testdata/ui-language/catalogs/shared.js';
 import { catalog as desktopValid } from './testdata/ui-language/catalogs/desktop-valid.js';
@@ -171,4 +171,90 @@ test('maintenance tokens retain original offsets and lines inside nested templat
 test('shared maintenance tokens check interpolation statements without treating template data as code', () => {
   assert.deepEqual(sourceStyleIssues('const text = `read(); write();`;\n', 'feature.ts'), []);
   assert(sourceStyleIssues('const text = `${(() => { read(); write(); })()}`;\n', 'feature.ts').some(issue => issue.rule === 'one-statement-per-line'));
+});
+
+test('退出的 .toast 样式规则会报出文件、行号与选择器', () => {
+  const css = [
+    '/* .toast { background: #000; } 注释里的旧规则不算 */',
+    '.notice { color: var(--ink); }',
+    '.toast {',
+    '  position: fixed;',
+    '}',
+    '@media (prefers-color-scheme: dark) {',
+    '  .toast.visible { opacity: 1; }',
+    '}',
+  ].join('\n');
+  const findings = scanStylePatterns(css, { file: 'fixture.css' });
+  assert.deepEqual(findings.map((finding) => [finding.file, finding.line, finding.text]), [
+    ['fixture.css', 3, '.toast'],
+    ['fixture.css', 7, '.toast.visible'],
+  ]);
+  assert(findings.every((finding) => finding.message.includes('.toast')));
+});
+
+test('toast 标记会报出位置，notice 与 toast 前缀类名不误报', () => {
+  const markup = [
+    '<div class="toast visible"></div>',
+    '<div id="toast" role="status"></div>',
+    '<div class="notice toast-like"></div>',
+    '<div class="notice" id="notice"></div>',
+    'toast(new LocalizedMessage("save.saved"));',
+    'el.classList.add("toast");',
+  ].join('\n');
+  const findings = scanMarkupPatterns(markup, { file: 'fixture.ts' });
+  assert.deepEqual(findings.map((finding) => finding.line), [1, 2, 6]);
+  assert(findings.every((finding) => finding.file === 'fixture.ts' && finding.message.includes('.toast')));
+});
+
+test('分对话框的遮罩外观覆盖会报出位置', () => {
+  const css = [
+    '.work-read-alert::backdrop { background: #182b4555; }',
+    '#core-settings-dialog::backdrop {',
+    '  background: #233e5955;',
+    '}',
+    '.setup-dialog::backdrop { background: #1b263455; }',
+    'body[data-core-setup] dialog::backdrop { background: #000; }',
+    ':is(.settings-child-dialog, .setup-dialog)::backdrop { background: red; }',
+  ].join('\n');
+  const findings = scanStylePatterns(css, { file: 'style.css' });
+  assert.deepEqual(findings.map((finding) => [finding.line, finding.text]), [
+    [1, '.work-read-alert::backdrop'],
+    [2, '#core-settings-dialog::backdrop'],
+    [5, '.setup-dialog::backdrop'],
+    [6, 'body[data-core-setup] dialog::backdrop'],
+    [7, ':is(.settings-child-dialog, .setup-dialog)::backdrop'],
+  ]);
+  assert(findings.every((finding) => finding.message.includes('dialog.desktop-dialog-surface::backdrop')));
+});
+
+test('共享遮罩、即时开关回退和具名边缘角色保持通行', () => {
+  const css = [
+    'dialog.desktop-dialog-surface::backdrop { background: var(--dialog-backdrop); backdrop-filter: none; }',
+    'dialog, dialog::backdrop, [data-piwork-modal-overlay] { animation: none; transition: none; }',
+    'dialog::backdrop { animation: none; }',
+    '.modal::backdrop { background: #182b4555; backdrop-filter: none; }',
+    '.language-picker::backdrop { background: transparent; }',
+    '.desktop-dialog-backdrop { background: var(--dialog-backdrop); }',
+  ].join('\n');
+  assert.deepEqual(scanStylePatterns(css, { file: 'theme.css' }), []);
+});
+
+test('页面内联样式中的退出规则按页面行号报告', () => {
+  const html = [
+    '<!doctype html>',
+    '<html><head><style>',
+    'body { margin: 0; }',
+    '.toast { position: fixed; }',
+    '</style></head>',
+    '<body><div class="toast"></div></body></html>',
+  ].join('\n');
+  const findings = scanRetiredUiPatterns(html, { file: 'index.html' });
+  assert.deepEqual(findings.map((finding) => [finding.line, finding.text]), [
+    [4, '.toast'],
+    [6, 'class="toast"'],
+  ]);
+});
+
+test('Desktop 生产源、共享层与启动回退没有已退出的呈现模式', () => {
+  assert.deepEqual(scanPresentationSources(), []);
 });

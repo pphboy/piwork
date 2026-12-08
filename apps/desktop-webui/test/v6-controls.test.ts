@@ -20,6 +20,43 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         await page.setContent(`<div id="root"></div><h1>工作区 Workspaces</h1><p id="text">正文 Content</p><label class="field">Name 名称<input id="input"></label><button class="button primary" id="primary">Primary</button><button class="button" id="secondary">Secondary</button><button class="button" id="selected" aria-pressed="true">Selected 已选择</button><button class="button" id="disabled" disabled>Disabled 已禁用</button><button class="button" id="busy" disabled aria-busy="true">Loading 正在加载</button><button class="button icon-button" id="icon" aria-label="icon">+</button><button class="button" id="long" style="max-width:180px">A very long action label 长标签需要完整显示并换行</button><dialog id="native">Native dialog</dialog>`);
         await page.addStyleTag({ content: readFileSync(css, 'utf8') });
         await page.addScriptTag({ content: readFileSync(js, 'utf8') });
+        await page.getByTestId('react-size').waitFor();
+        const box = (id: string) => page.getByTestId(id).evaluate(el => {
+          const r = el.getBoundingClientRect();
+          const s = getComputedStyle(el);
+          return { w: r.width, h: r.height, font: s.fontSize, bg: s.backgroundColor, color: s.color,
+            cursor: s.cursor, opacity: s.opacity, border: s.borderColor, radius: s.borderRadius };
+        });
+        const focused = (id: string) => page.getByTestId(id).evaluate(el => {
+          (el as HTMLElement).focus();
+          const s = getComputedStyle(el);
+          return { visible: el.matches(':focus-visible'), width: s.outlineWidth, style: s.outlineStyle,
+            color: s.outlineColor, offset: s.outlineOffset };
+        });
+        const sameRole = async (nativeId: string, reactId: string, label: string) => {
+          const native = await box(nativeId);
+          assert.deepEqual(native, await box(reactId), `${scheme} ${label}`);
+          return native;
+        };
+        const standard = await sameRole('native-size', 'react-size', 'primary');
+        assert.equal(standard.h, 28);
+        const inline = await sameRole('native-inline', 'react-inline', 'inline');
+        assert.deepEqual([inline.h, inline.font], [24, '13px']);
+        const compact = await sameRole('native-icon-compact', 'react-icon-compact', 'icon 28');
+        assert.deepEqual([compact.w, compact.h], [28, 28]);
+        const hit = await sameRole('native-icon-hit', 'react-icon-hit', 'icon hit area');
+        assert.ok(hit.h >= 40 && hit.w >= 40, 'existing independent icon hit area is not shrunk');
+        await sameRole('native-selected', 'react-selected', 'selected');
+        const disabled = await sameRole('native-disabled', 'react-disabled', 'disabled');
+        assert.notEqual(disabled.cursor, 'progress');
+        const busy = await sameRole('native-busy', 'react-busy', 'busy');
+        assert.equal(busy.cursor, 'progress');
+        await sameRole('native-field-parity', 'react-field-parity', 'field');
+        const nativeFocus = await focused('native-size');
+        const reactFocus = await focused('react-size');
+        assert.equal(nativeFocus.visible && reactFocus.visible, true);
+        assert.deepEqual([nativeFocus.width, nativeFocus.style, nativeFocus.color, nativeFocus.offset], [reactFocus.width, reactFocus.style, reactFocus.color, reactFocus.offset]);
+        assert.deepEqual([nativeFocus.width, nativeFocus.style, nativeFocus.offset], ['2px', 'solid', '2px']);
         const styles = async (selector: string) => page.locator(selector).evaluate(el => { const s = getComputedStyle(el); return { color: s.color, bg: s.backgroundColor, outline: s.outlineWidth, outlineStyle: s.outlineStyle, cursor: s.cursor, animation: s.animationName, transition: s.transitionDuration, height: el.getBoundingClientRect().height, scroll: el.scrollWidth, width: el.clientWidth }; });
         const ratio = (a: string, b: string) => {
           const lum = (s: string) => { const v = s.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0]! + .7152 * v[1]! + .0722 * v[2]!; };

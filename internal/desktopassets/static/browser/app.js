@@ -3644,10 +3644,11 @@ function modalMarkup() {
         return `<dialog id="modal" tabindex="-1" aria-modal="false" aria-labelledby="modal-title" class="modal anchored-overlay chat-response-settings compact-response-picker ${view.data.expanded === 'thinking' ? 'thinking-options' : 'model-options'}"><div id="modal-title" class="dropdown-title">${title}</div><div class="modal-body">${view.modalError ? feedback(esc(view.modalError), 'warning') : ''}${body}</div></dialog>`;
     }
     const submissionError = view.modal === 'chat-submission' ? target?.sessions.find(s => s.id === view.data.sessionId)?.messages.find(m => m.submission?.key === view.data.submissionKey)?.submission?.error : undefined;
-    // Presentation is an explicit allowlist: role alone also includes non-modal
-    // Export, responsive Agent inspectors and the history drawer.
-    const compactDialog = ['new-work', 'import', 'delete-work', 'service-control', 'session-rename', 'session-delete', 'new-folder', 'file-transfer', 'file-delete', 'upload-overwrite', 'webdav', 'dirty-file', 'dirty-settings', 'add-skill', 'install-package', 'remove-package-confirm', 'switch-core', 'about-piwork', 'log-export', 'chat-image-preview'].includes(view.modal);
-    const compact = (name) => compactDialog ? ` desktop-dialog-${name}` : '';
+    // Shared compact presentation follows the centered modal role. Anchored
+    // menus/popovers, edge drawers, non-modal Export and the responsive request
+    // inspector keep their original role, mask and layout.
+    const centeredDialog = role === 'modal' && !nonmodalDialog() && !isRequestInspector() && view.modal !== 'package-detail';
+    const compact = (name) => centeredDialog ? ` desktop-dialog-${name}` : '';
     return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role === 'popover' ? 'anchored-overlay selection-popover' : role === 'drawer' ? 'inspector-drawer' : ''} ${view.modal === 'work-info' ? 'work-info-popover' : ''} ${isRequestInspector() ? 'request-inspector' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal === 'new-folder' || view.modal === 'file-transfer' && view.data.transfer === 'rename' ? 'modal-name' : ''} ${view.modal === "new-work" ? "modal-create" : ""} ${view.modal === 'chat-response-settings' ? 'chat-response-settings' : ''} ${view.modal === 'sessions' ? 'session-picker' : ''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${['chat-submission', 'chat-history-status'].includes(view.modal) ? 'chat-submission-popover' : ''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${view.modal === 'pi-request-detail' && requestNavigationCurrent() ? btn(`${icon('arrow', 16)} ${t('pi.back')}`, 'back-pi-requests', 'quiet inspector-back') : ''}<h2 id="modal-title" class="${compact('title').trim()}">${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", 14)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", 20), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError !== submissionError && view.modal !== "new-work" && !(view.modal === 'sessions' && view.modalError === target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal === "new-work" ? "create-action-status" : ""}" data-action-status-slot>${view.modal === "new-work" && view.modalError ? feedback(esc(view.modalError), "warning") : ""}</div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
 }
 function importExitButtons(op) {
@@ -6607,7 +6608,7 @@ function render() {
     syncStopConfirmation(!gate.blocked);
     syncFileDropOverlay();
     for (const child of [...root.children])
-        if (child instanceof HTMLElement && !['modal', 'toast', 'core-recovery-banner'].includes(child.id))
+        if (child instanceof HTMLElement && !['modal', 'core-recovery-banner'].includes(child.id))
             child.inert = !!retainedCoreView;
     syncNotices();
     observeServiceFrames();
