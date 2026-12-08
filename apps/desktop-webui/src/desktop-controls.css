@@ -1,0 +1,72 @@
+/* Desktop-only visual roles. Layout and feature-specific controls remain with
+   their owners; the embedded Service document does not inherit these rules. */
+body { font: 13px/1.45 var(--font); }
+h1, h2, h3 { font-weight: 600; letter-spacing: -.015em; }
+h1 { font-size: 15px; }
+h2, h3 { font-size: 14px; }
+small, .help { font-size: 12px; }
+
+:is(.button, .btn) {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:is(.button, .btn).small { min-height: 24px; padding: 3px 8px; }
+:is(.button, .btn).ui-size-sm { min-height: 24px; padding: 3px 8px; font-size: 12px; }
+:is(.button, .btn).ui-size-lg { min-height: 30px; padding: 5px 12px; }
+:is(.button, .btn).ui-size-icon { width: 28px; height: 28px; min-height: 28px; padding: 0; }
+:is(.button, .btn).primary { background: var(--button-primary); color: var(--accent-ink); border-color: var(--button-primary); }
+:is(.button, .btn).primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--button-primary-hover); border-color: var(--button-primary-hover); }
+:is(.button, .btn):not(.primary):not(.danger-solid):not(.danger):not(.danger-text):hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) { background: var(--control-hover); }
+:is(.button, .btn).ui-secondary { background: var(--surface); color: var(--ink); }
+:is(.button, .btn).ui-link { background: transparent; border-color: transparent; color: var(--accent); text-decoration: underline; }
+:is(.button, .btn):is([aria-pressed="true"], [aria-selected="true"]):not(.primary) {
+  background: var(--accent-soft);
+  color: var(--selected-ink);
+}
+:is(.button, .btn):disabled, :is(.button, .btn)[aria-disabled="true"] {
+  opacity: 1;
+  background: var(--control-disabled);
+  color: var(--muted);
+  border-color: var(--border);
+  box-shadow: none;
+}
+:is(.button, .btn)[aria-busy="true"] { cursor: progress; }
+/* Keep the equivalent React/native field defaults below caller utilities. */
+@layer components {
+:is(.ui-field, .field :where(input, select, textarea):not(:where([type="checkbox"], [type="radio"]))) {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 400;
+}
+:is(.ui-field, .field :is(input, textarea))::placeholder { color: var(--muted); opacity: 1; }
+}
+.field :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) { font-size: 13px; font-weight: 400; }
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-graphic);
+  outline-offset: 2px;
+}
+:is(button, a, input, textarea, select):focus-visible { outline-color: var(--accent-graphic); }
+:is(button, a, input, textarea, select):focus-visible:hover { outline-color: var(--accent-graphic-hover); }
+::selection { background: var(--accent-soft); color: var(--selected-ink); }
+dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-content] {
+  animation: none;
+  transition: none;
+}
+.feedback { color: var(--ink); border-color: var(--border); }
+.notice { border-inline-start-color: var(--accent); }
+.notice-error, .notice-unknown { border-inline-start-color: var(--danger); }
+.notice-warning { border-inline-start-color: var(--warning); }
+@media (prefers-color-scheme: dark) {
+  .skeleton-fill { background-image: linear-gradient(100deg, var(--surface-subtle) 15%, var(--border) 38%, var(--surface-subtle) 65%); }
+  .feedback { color: var(--ink); border-color: var(--border); }
+  .feedback.warning { color: var(--warning); border-color: var(--border); }
+  .feedback.success { color: var(--positive); border-color: var(--border); }
+  .feedback.error { color: var(--danger); border-color: var(--border); }
+}

@@ -1,3 +1,9 @@
+@import "./workspace-directory.css";
+@import "./workspace-service-chat.css";
+@import "./workspace-files.css";
+@import "./work-settings-v6.css";
+@import "./operation-panels-v6.css";
+
 html,
 body,
 #app {
@@ -4858,7 +4864,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   min-height: 44px;
 }
 .settings-page .settings-heading h1 {
-  font-size: 20px;
   white-space: nowrap;
 }
 .settings-heading .settings-savebar {

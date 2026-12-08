@@ -139,9 +139,9 @@ try {
     const dark = await page.locator('#model-key').evaluate(input => getComputedStyle(input).backgroundColor);
     const field = await page.locator('#model-key').evaluate(input => { const s = getComputedStyle(input); return { border: s.borderRadius, padding: s.padding, minHeight: s.minHeight, font: s.fontSize }; });
     console.log(JSON.stringify({setupFieldWidth:width, light, dark, ...field}));
-    assert.equal(field.padding, '9px 11px');
-    assert.equal(field.minHeight, '41px');
-    assert.equal(field.font, '14px');
+    assert.equal(field.padding, '4px 8px');
+    assert.equal(field.minHeight, '30px');
+    assert.equal(field.font, '13px');
     assert.notEqual(dark, light, 'Core setup input follows system appearance');
   }
   await page.emulateMedia({colorScheme:'light'});
@@ -177,6 +177,38 @@ try {
     assert.notEqual(dark, light, 'scoped Core settings follows system appearance');
     console.log(JSON.stringify({settingsWidth:width, light, dark}));
   }
+  // Probe real rendered controls at short mobile sizes in both locales and themes.
+  for (const locale of ['en', 'zh-CN']) {
+    const probe = await browser.newPage({locale, viewport:{width:390,height:600}});
+    await probe.goto(origin + '/#/core/setup');
+    await probe.locator('#model-key').waitFor();
+    for (const width of [360, 390]) {
+      await probe.setViewportSize({width,height:600});
+      for (const colorScheme of ['light', 'dark']) {
+        await probe.emulateMedia({colorScheme, reducedMotion:'reduce'});
+        const field = probe.locator('#model-key');
+        await field.focus();
+        const styles = await field.evaluate(el => {
+          const style = getComputedStyle(el);
+          return {font:style.fontSize, height:style.minHeight, outline:style.outlineStyle, background:style.backgroundColor};
+        });
+        assert.equal(styles.font, '13px');
+        assert.equal(styles.height, '30px');
+        assert.notEqual(styles.outline, 'none');
+        assert.equal(await probe.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const longLabel = probe.locator('.setup-steps li span').last();
+        await longLabel.evaluate(el => { el.textContent = 'Long setup label 设置准备状态 '.repeat(8); });
+        assert.equal(await probe.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      }
+    }
+    await probe.close();
+  }
+  const modalTiming = await settings.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {animation:style.animationName, transition:style.transitionDuration};
+  });
+  assert.equal(modalTiming.animation, 'none');
+  assert.equal(modalTiming.transition, '0s');
   // Reload the actual hosted Settings route with CSS blocked, not an admin URL
   // that redirects before the watchdog has observed the final document.
   let settingsStylesheetRequests = 0;
@@ -239,8 +271,8 @@ try {
       const s = getComputedStyle(el);
       return {font:s.fontSize, minHeight:s.minHeight, paddingLeft:s.paddingLeft, background:s.backgroundColor};
     });
-    assert.equal(appearance.font, '14px');
-    assert.equal(appearance.minHeight, '41px');
+    assert.equal(appearance.font, '13px');
+    assert.equal(appearance.minHeight, '30px');
     assert.equal(appearance.paddingLeft, '31px');
     console.log(JSON.stringify({catalogSearch:scheme, ...appearance}));
   }
@@ -467,9 +499,9 @@ try {
         const s = getComputedStyle(el);
         return {background:s.backgroundColor, color:s.color, border:s.borderRadius, padding:s.padding, minHeight:s.minHeight, font:s.fontSize};
       });
-      assert.equal(fields[scheme].font, '14px');
-      assert.equal(fields[scheme].padding, '9px 11px');
-      assert.equal(fields[scheme].minHeight, '41px');
+      assert.equal(fields[scheme].font, '13px');
+      assert.equal(fields[scheme].padding, '4px 8px');
+      assert.equal(fields[scheme].minHeight, '30px');
       assert.equal(fields[scheme].border, '6px');
     }
     assert.notEqual(fields.light.background, fields.dark.background);

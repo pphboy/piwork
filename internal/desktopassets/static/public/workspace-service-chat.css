@@ -1,0 +1,50 @@
+/* Service chrome and Chat presentation only: the embedded application is untouched. */
+.work-layout .service-toolbar {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.work-layout .agent-panel {
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+.work-layout .agent-panel .agent-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.work-layout .agent-panel .messages {
+  min-height: 0;
+  overflow-y: auto;
+}
+.work-layout .agent-panel .composer {
+  border-color: var(--control-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: none;
+}
+.work-layout .agent-panel .composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus);
+}
+.work-layout .agent-panel .composer textarea {
+  color: var(--ink);
+}
+.work-layout .agent-panel .composer textarea::placeholder {
+  color: var(--muted);
+}
+.work-layout .agent-panel .send-button {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.work-layout .agent-panel .send-button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+.work-layout .agent-panel .send-button:disabled {
+  background: var(--surface-subtle);
+  color: var(--muted);
+}
+@media (max-height: 500px) {
+  .work-layout .agent-panel .composer-wrap { padding-bottom: 4px; }
+  .work-layout .agent-panel .composer { min-height: 0; }
+  .work-layout .agent-panel .composer.expanded textarea { min-height: 60px; max-height: 25vh; }
+}

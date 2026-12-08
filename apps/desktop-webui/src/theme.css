@@ -3,19 +3,41 @@
 @import "../../ui-shared/controls.css";
 @import "../../ui-shared/form-controls.css" layer(components);
 @import "../public/style.css";
+@import "./desktop-controls.css";
 @source "./";
 
-:root { --field-font-size: 14px; }
-
-/* Button roles share the native .button/.btn recipe. Desktop-only variants
-   live in the component layer so caller utilities can intentionally override. */
-@layer components {
-  :is(.button, .btn).ui-secondary { background: var(--accent-soft); }
-  :is(.button, .btn).ui-link { background: transparent; border-color: transparent; color: var(--accent); text-decoration: underline; }
-  :is(.button, .btn).ui-size-sm { height: 32px; min-height: 32px; padding: 0 12px; font-size: 12px; }
-  :is(.button, .btn).ui-size-md { height: 36px; min-height: 36px; padding: 0 16px; font-size: 14px; }
-  :is(.button, .btn).ui-size-lg { height: 40px; min-height: 40px; padding: 0 20px; font-size: 14px; }
-  :is(.button, .btn).ui-size-icon { width: 36px; height: 36px; min-height: 36px; padding: 0; }
+:root {
+  --canvas: #fff;
+  --surface: #fff;
+  --surface-subtle: #f7f8f8;
+  --ink: #111815;
+  --muted: #525d57;
+  --border: #dce1de;
+  --control-border: #c9d1cc;
+  --accent: #3b6252;
+  --accent-hover: #315345;
+  --accent-ink: #fff;
+  --accent-soft: #e3f0ea;
+  --accent-graphic: #5b8271;
+  --accent-graphic-hover: #4d7061;
+  --button-primary: #3b6252;
+  --button-primary-hover: #315345;
+  --selected-ink: #243d33;
+  --control-hover: #f2f4f3;
+  --control-disabled: #ededee;
+  --positive: #3b6252;
+  --positive-soft: #e3f0ea;
+  --warning: #76561f;
+  --warning-soft: #fcf8ef;
+  --danger: #9b2e37;
+  --danger-hover: #80242c;
+  --danger-ink: #fff;
+  --danger-soft: #fceff0;
+  --radius: 6px;
+  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --mono: SFMono-Regular, Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", monospace;
+  --focus: 0 0 0 2px #5b827133;
+  --field-font-size: 13px;
 }
 
 /* Preflight resets the UA's auto margins, which center native modal dialogs.
@@ -49,26 +71,33 @@ html:has([data-piwork-modal-overlay]) {
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --canvas: #141b25;
-    --surface: #1d2734;
-    --surface-subtle: #253140;
-    --ink: #e4ebf3;
-    --muted: #adbdce;
-    --border: #3a4a5c;
-    --control-border: #617388;
-    --accent: #75b4ff;
-    --accent-hover: #a1ccff;
-    --accent-ink: #141b25;
-    --accent-soft: #253d5b;
-    --positive: #71d5b0;
-    --positive-soft: #203e38;
-    --warning: #f0c276;
-    --warning-soft: #423822;
-    --danger: #ff9ba4;
-    --danger-hover: #ffbac0;
-    --danger-ink: #141b25;
-    --danger-soft: #482b34;
-    --focus: 0 0 0 3px #75b4ff66;
+    --canvas: #161b23;
+    --surface: #1e2530;
+    --surface-subtle: #282f3a;
+    --ink: #eef2f7;
+    --muted: #b8c4d3;
+    --border: #3b4657;
+    --control-border: #707f92;
+    --accent: #a8d5bd;
+    --accent-hover: #c2e6d1;
+    --accent-ink: #14251b;
+    --accent-soft: #2d4541;
+    --accent-graphic: #a8d5bd;
+    --accent-graphic-hover: #c2e6d1;
+    --button-primary: #a8d5bd;
+    --button-primary-hover: #c2e6d1;
+    --selected-ink: #e1f3e9;
+    --control-hover: #303b4a;
+    --control-disabled: #282f3a;
+    --positive: #a8d5bd;
+    --positive-soft: #304b3d;
+    --warning: #f0d29a;
+    --warning-soft: #423b2b;
+    --danger: #ffb4ba;
+    --danger-hover: #ffd0d3;
+    --danger-ink: #35191b;
+    --danger-soft: #4a3033;
+    --focus: 0 0 0 2px #a8d5bd66;
   }
 
   /* Legacy page surfaces still own layout and interaction; only map their

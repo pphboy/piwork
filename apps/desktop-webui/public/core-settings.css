@@ -3938,6 +3938,44 @@ dialog::backdrop {
   .file-heading h2 { max-width: calc(100% - 63px); }
 }
 
+/* Desktop's scoped sheet loads after the shared controls. Keep the same
+   semantic roles here instead of restoring the legacy Console palette. */
+body { font-size: 13px; line-height: 1.45; }
+:is(.ui-field, .field :is(input, select, textarea):not([type="checkbox"]):not([type="radio"])) {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+#catalog-search { padding-left: 31px; }
+:is(.btn, .button) { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+:is(.btn, .button).primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+:is(.btn, .button):disabled { background: var(--surface-subtle); border-color: var(--border); color: var(--muted); }
+:where(button, a, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.status-label { color: var(--muted); background: var(--surface-subtle); border-color: var(--border); }
+.status-label.success, .system-icon { color: var(--positive); background: var(--positive-soft); border-color: var(--positive); }
+.status-label.warning, .system-icon.warning { color: var(--warning); background: var(--warning-soft); border-color: var(--warning); }
+.status-label.error { color: var(--danger); background: var(--danger-soft); border-color: var(--danger); }
+.status-label.info { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
+.status-label.plain { background: transparent; border: 0; }
+:is(.section-footer, th, .table-details, .selection-menu, .disclosure pre, [data-model-test-dialog] pre, .dialog-footer, .upload-box, .upload-summary) { background: var(--surface-subtle); }
+:is(.starting-point, .diagnostics-body, .task-lead, .task-actions, .skeleton, .source-option) { background: var(--surface); }
+:is(td, .check-row) { border-color: var(--border); }
+.check-row > svg, .phase-step.done, .saved-context { color: var(--positive); }
+.setup-steps .complete .step-marker { border-color: var(--positive); }
+:is(.setup-progress .active i, .task-rail .current .step-mark) { color: var(--accent-ink); }
+.setup-main .form-grid { gap: 16px; }
+.setup-main :is(.field, .field-body, .form-actions) { min-width: 0; }
+.setup-heading h1, .quick-setup .setup-heading h2 { font-size: 20px; }
+.setup-dialog, .setup-dialog::backdrop, dialog, dialog::backdrop { animation: none; transition: none; }
+@media (max-width: 600px) {
+  .setup-main, .setup-main.setup-narrow { padding: 20px 16px 32px; }
+  .setup-heading h1 { font-size: 20px; }
+  .setup-steps li > span:last-child { overflow-wrap: anywhere; }
+}
+
 /* Kept inside the generated Core Settings scope, including standalone setup. */
 @media (prefers-color-scheme: dark) {
   .context-tag, #file-editor, input[type="file"]::file-selector-button {

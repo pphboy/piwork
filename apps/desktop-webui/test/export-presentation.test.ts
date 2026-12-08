@@ -122,19 +122,21 @@ function shell(panel: { title: string; body: string; footer: string }, kind = 'e
 test('nonmodal progress stays keyboard-accessible at 360px/wide and in both languages', async t => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || '/usr/bin/chromium' });
   t.after(() => browser.close());
-  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8') + await readFile(new URL('../public/operation-panels-v6.css', import.meta.url), 'utf8');
   const page = await browser.newPage();
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  for (const locale of ['en', 'zh-CN']) for (const width of [1440, 360]) {
+  for (const locale of ['en', 'zh-CN']) for (const { width, height } of [{ width: 1440, height: 900 }, { width: 360, height: 900 }, { width: 390, height: 450 }]) {
     chooseLocale(locale);
     const input = fixture(true);
     const panel = renderExportPanel(exportPanelModel(input));
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height });
     await page.setContent(`<style>${css}</style>${shell(panel)}`);
     await page.locator('dialog').evaluate(dialog => (dialog as HTMLDialogElement).show());
     assert.equal(await page.locator('dialog').evaluate(dialog => dialog.matches(':modal')), false);
     await page.locator('#background').click();
     await expect(page.locator('#background')).toBeFocused();
+    await expect(page.locator('.export-privacy')).toBeVisible();
+    await expect(page.locator('[data-action="close-modal"]')).toBeInViewport();
     await page.locator('.export-details summary').click();
     const check = page.locator('[data-action="check-export-flow"]');
     await check.focus();
@@ -158,7 +160,7 @@ test('nonmodal progress stays keyboard-accessible at 360px/wide and in both lang
 test('independent recovery keeps long original identities readable and controls reachable', async t => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || '/usr/bin/chromium' });
   t.after(() => browser.close());
-  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8') + await readFile(new URL('../public/operation-panels-v6.css', import.meta.url), 'utf8');
   const page = await browser.newPage();
   for (const width of [1440, 360]) {
     const input = fixture();

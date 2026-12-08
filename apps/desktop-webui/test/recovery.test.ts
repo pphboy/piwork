@@ -12,7 +12,7 @@ let base = '';
 let nativeDownloadHandler: ((request: IncomingMessage, response: ServerResponse) => Promise<boolean>) | undefined;
 const server = createServer(async (request, response) => {
   if (nativeDownloadHandler && await nativeDownloadHandler(request, response)) return;
-  const path = request.url?.startsWith('/desktop/browser/') ? '../browser/' + request.url.slice('/desktop/browser/'.length) : '../public/' + (request.url === '/style.css' ? 'style.css' : request.url?.endsWith('/piwork-logo.png') ? 'piwork-logo.png' : 'index.html');
+  const path = request.url?.startsWith('/desktop/browser/') ? '../browser/' + request.url.slice('/desktop/browser/'.length) : '../public/' + (request.url?.match(/^\/[\w-]+\.css$/) ? request.url.slice(1) : request.url?.endsWith('/piwork-logo.png') ? 'piwork-logo.png' : 'index.html');
   try {
     response.setHeader('Content-Type', path.endsWith('.js') ? 'application/javascript' : path.endsWith('.css') ? 'text/css' : path.endsWith('.png') ? 'image/png' : 'text/html');
     response.end(await readFile(new URL(path, import.meta.url)));
@@ -4309,6 +4309,12 @@ test('Service details: explanation, safe diagnostics and bounded logs stay bound
   await expect(page.locator('#modal-title')).toHaveText('Tool B');
   await expect(page.locator('#modal .logs')).toContainText('B bounded log');
   await expect(page.locator('#modal .logs')).not.toContainText('Late A log');
+  await button(page, 'close-modal').click();
+  await button(page, 'service-picker').click();
+  await page.locator('#modal [data-action="service-details"][data-id="service-a"]').click();
+  await expect(page.locator('#modal-title')).toHaveText(`Tool A ${hostile}`);
+  await expect(page.locator('#modal .logs')).toContainText('Late A log');
+  await expect(page.locator('#modal .logs')).not.toContainText('B bounded log');
   assert.deepEqual([...new Set(requests.filter(r => r.path.endsWith('/logs')).map(r => r.path))].sort(), ['works/work-1/services/service-a/logs', 'works/work-1/services/service-b/logs']);
   assert.equal(noServiceControls(requests), 0);
   assert.equal(requests.filter(r => r.method === 'PATCH' || r.method === 'PUT' || r.path.endsWith('/configuration/apply')).length, 0);
@@ -4752,6 +4758,36 @@ test('History pages: tool-only cancelled Run recovers its complete empty result 
  assert.equal(requests.filter(r=>r.path.endsWith('/events')).length,1);
  assert.equal(requests.some(r=>r.path.endsWith('/sessions/session-1')),false);
  assert.equal(requests.filter(r=>r.method==='POST').length,0);
+});
+
+test('short-screen Import and Delete retain long targets and cancellation never submits', async t => {
+  const longName = 'Long工作区-'.repeat(12);
+  const { page, requests } = await fixture(t, r => {
+    if (r.path === 'work-packages' && r.method === 'POST') return { json: { transferId: r.headers['x-piwork-transfer-id'], summary: { sourceName: longName, integrityVerified: true } } };
+    if (r.path.startsWith('work-packages/') && r.method === 'DELETE') return { status: 204 };
+  });
+  await page.setViewportSize({ width: 390, height: 450 });
+  await api(page, `adapter.getWork('work-1').name=${JSON.stringify(longName)}; adapter.emit()`);
+  await button(page, 'work-menu').click(); await button(page, 'delete-work').click();
+  await expect(page.locator('#modal-title')).toContainText(longName);
+  await expect(button(page, 'confirm-delete')).toBeDisabled();
+  await page.locator('#delete-confirm').check();
+  await expect(button(page, 'confirm-delete')).toBeEnabled();
+  await button(page, 'confirm-delete').scrollIntoViewIfNeeded();
+  await expect(button(page, 'confirm-delete')).toBeInViewport();
+  await button(page, 'close-modal').last().click();
+  assert.equal(requests.filter(r => r.method === 'DELETE' && r.path.startsWith('works/')).length, 0);
+  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await page.locator('#work-file-input').setInputFiles({ name: 'long.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('synthetic package') });
+  await expect(page.locator('.import-result')).toContainText(longName);
+  await page.locator('#import-name').fill(longName);
+  await expect(page.locator('#import-name')).toHaveValue(longName);
+  await button(page, 'confirm-import').scrollIntoViewIfNeeded();
+  await expect(button(page, 'confirm-import')).toBeInViewport();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await button(page, 'close-modal').last().click();
+  assert.equal(requests.filter(r => r.path === 'work-imports' && r.method === 'POST').length, 0);
+  assert.equal(requests.filter(r => r.method === 'DELETE' && r.path.startsWith('works/')).length, 0);
 });
 
 test('Import dialog: verified facts replace the raw inspection JSON and focus the name once', async t => {

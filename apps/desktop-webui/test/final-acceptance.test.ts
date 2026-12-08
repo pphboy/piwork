@@ -9,7 +9,7 @@ let base = '';
 let nativeDownloadHandler: ((request: IncomingMessage, response: ServerResponse) => Promise<boolean>) | undefined;
 const server = createServer(async (request, response) => {
   if (nativeDownloadHandler && await nativeDownloadHandler(request, response)) return;
-  const path = request.url?.startsWith('/desktop/browser/') ? '../browser/' + request.url.slice('/desktop/browser/'.length) : '../public/' + (request.url === '/style.css' ? 'style.css' : request.url === '/desktop/piwork-logo.png' ? 'piwork-logo.png' : 'index.html');
+  const path = request.url?.startsWith('/desktop/browser/') ? '../browser/' + request.url.slice('/desktop/browser/'.length) : '../public/' + (request.url?.match(/^\/[\w-]+\.css$/) ? request.url.slice(1) : request.url === '/desktop/piwork-logo.png' ? 'piwork-logo.png' : 'index.html');
   try {
     response.setHeader('Content-Type', path.endsWith('.js') ? 'application/javascript' : path.endsWith('.css') ? 'text/css' : path.endsWith('.png') ? 'image/png' : 'text/html');
     response.end(await readFile(new URL(path, import.meta.url)));
@@ -457,6 +457,141 @@ test('Final 12.3 ordinary Hide/Show preserves iframe, split, Session, text and i
   // Leaving a Work is navigation, not a layout-only iframe identity guarantee.
   await api(page, 'await adapter.signOut();'); await signInAgain(page);
   await expect(page.locator('#composer')).toHaveValue(''); await expect(page.locator('.chat-image-draft')).toHaveCount(0);
+  assert.equal(businessWrites(requests).length, 0);
+});
+
+test('Service observation failures preserve the mounted document; confirmed stop revokes it', async t => {
+  let workStatus = 200, serviceStatus = 200, stopped = false;
+  const { page, requests } = await fixture(t, r => {
+    if (r.path === 'works/work-1' && r.method === 'GET') {
+      if (workStatus !== 200) return { status: workStatus, json: { message: 'synthetic Work observation failure' } };
+      if (stopped) return { json: { ...work(), observedState: 'stopped', desiredState: 'stopped' } };
+    }
+    if (r.path === 'works/work-1/services' && serviceStatus !== 200) return { status: serviceStatus, json: { message: 'synthetic Service observation failure' } };
+    return appFixture(r);
+  });
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.frameLocator('iframe').getByLabel('Application draft').fill('keep application');
+  await page.locator('#composer').fill('keep chat');
+  await page.evaluate(() => {
+    const frame = document.querySelector('iframe')!;
+    (window as any).savedFrame = { frame, document: frame.contentDocument, loads: 0 };
+    frame.addEventListener('load', () => (window as any).savedFrame.loads++);
+  });
+  const sameFrame = () => page.evaluate(() => {
+    const saved = (window as any).savedFrame;
+    return saved.frame.isConnected && document.querySelector('iframe') === saved.frame && saved.frame.contentDocument === saved.document && saved.loads === 0;
+  });
+  const entries = requests.filter(r => r.path === 'service-entries').length;
+  workStatus = 503;
+  await api(page, "try { await adapter.refreshWorkStatus('work-1'); } catch {} ");
+  await expect(page.getByText(/status.*not confirmed/i).first()).toBeVisible();
+  assert.equal(await sameFrame(), true);
+  workStatus = 200;
+  await api(page, "await adapter.refreshWorkStatus('work-1');");
+  assert.equal(await sameFrame(), true);
+  serviceStatus = 503;
+  await api(page, "try { await adapter.loadServices('work-1'); } catch {} ");
+  await expect(page.locator('[data-action="retry-services"]')).toBeVisible();
+  await expect(page.getByText('Service availability could not be confirmed.', { exact: false })).toBeVisible();
+  assert.equal(await sameFrame(), true);
+  serviceStatus = 200;
+  await api(page, "await adapter.loadServices('work-1');");
+  assert.equal(await sameFrame(), true);
+  await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('keep application');
+  await expect(page.locator('#composer')).toHaveValue('keep chat');
+  assert.equal(requests.filter(r => r.path === 'service-entries').length, entries);
+  assert.equal(businessWrites(requests).length, 0);
+  stopped = true;
+  await api(page, "await adapter.refreshWorkStatus('work-1');");
+  await expect(page.locator('iframe')).toHaveCount(0);
+});
+
+test('Service authorization denial removes the previously mounted document', async t => {
+  let denied = false;
+  const { page, requests } = await fixture(t, r => {
+    if (denied && r.path === 'works/work-1/services') return { status: 403, json: { message: 'synthetic denial' } };
+    return appFixture(r);
+  });
+  await expect(page.locator('iframe')).toBeVisible();
+  denied = true;
+  await api(page, "try { await adapter.loadServices('work-1'); } catch {} ");
+  await expect(page.locator('iframe')).toHaveCount(0);
+  assert.equal(businessWrites(requests).length, 0);
+});
+
+for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 360, height: 640 }, { width: 390, height: 450 }]) test(`Service and Chat remain accessible at ${width}x${height}`, async t => {
+  const { page, requests } = await fixture(t, r => {
+    if (r.path.endsWith('/sessions/session-1')) return { json: { session: { workId: 'work-1', sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' } }, messages: [{ role: 'assistant', text: 'long content '.repeat(500) }], runs: [] } };
+    return appFixture(r);
+  });
+  await page.setViewportSize({ width, height });
+  await expect(page.locator('.service-toolbar')).toBeVisible();
+  await expect(button(page, 'toggle-workspace-chat')).toHaveCount(1);
+  if (!await page.locator('#composer').isVisible()) {
+    await button(page, 'toggle-workspace-chat').focus();
+    await page.keyboard.press('Enter');
+  }
+  await expect(page.locator('#composer')).toBeVisible();
+  await page.locator('#composer').fill('short viewport draft');
+  const box = await page.locator('#composer').boundingBox();
+  assert(box && box.y >= 0 && box.y + box.height <= height && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.keyboard.press('Tab');
+  assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), 'BODY');
+  await button(page, 'toggle-workspace-chat').click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await button(page, 'toggle-workspace-chat').click();
+  await expect(page.locator('#composer')).toHaveValue('short viewport draft');
+  assert.equal(businessWrites(requests).length, 0);
+});
+
+for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 450 }]) test(`Service density and composer geometry ${width}x${height}`, async t => {
+  const { page, requests } = await fixture(t, appFixture);
+  await page.setViewportSize({ width, height });
+  await expect(page.locator('iframe')).toBeVisible();
+  const toolbar = page.locator('.service-toolbar');
+  const toolbarBox = await toolbar.boundingBox();
+  assert(toolbarBox && toolbarBox.height <= 56, JSON.stringify(toolbarBox));
+  if (!await page.locator('#composer').isVisible()) await button(page, 'toggle-workspace-chat').click();
+  await page.locator('#composer').fill('geometry draft');
+  const measure = async (selector: string) => {
+    const box = await page.locator(selector).boundingBox();
+    assert(box, selector);
+    return box;
+  };
+  const composer = await measure('.agent-panel .composer');
+  const text = await measure('#composer');
+  const bottom = await measure('.composer-bottom');
+  const send = await measure('.send-button');
+  const attachment = await measure('[data-action="add-chat-images"]');
+  for (const box of [composer, text, bottom, send, attachment]) {
+    assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1, JSON.stringify(box));
+  }
+  assert(text.height >= 42 && send.height >= 28 && attachment.height >= 28);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log(JSON.stringify({ scenario: 'service-chat-geometry', width, height, toolbar: toolbarBox.height, composer: composer.height, text: text.height, bottom: bottom.height, send: send.height, attachment: attachment.height }));
+  if (width >= 900) {
+    const layout = await measure('.service-workspace'), side = await measure('#workspace-chat');
+    const ratio = side.width / layout.width;
+    assert(ratio >= .28 && ratio <= .34, `side ratio ${ratio}`);
+    await page.evaluate(() => { const frame = document.querySelector('iframe')!; (window as any).geometryFrame = [frame, frame.contentDocument]; });
+    const split = page.locator('#workspace-splitter');
+    await split.focus(); await page.keyboard.press('Home');
+    const min = Number(await split.getAttribute('aria-valuenow'));
+    await page.keyboard.press('End');
+    const max = Number(await split.getAttribute('aria-valuenow'));
+    assert(min < max, `${min}, ${max}`);
+    await page.keyboard.press('Enter');
+    const handle = await split.boundingBox(); assert(handle);
+    const beforeDrag = Number(await split.getAttribute('aria-valuenow'));
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down(); await page.mouse.move(handle.x - 40, handle.y + handle.height / 2, { steps: 4 }); await page.mouse.up();
+    assert(Number(await split.getAttribute('aria-valuenow')) < beforeDrag);
+    await expect(page.locator('#composer')).toHaveValue('geometry draft');
+    assert.equal(await page.evaluate(() => { const [frame, doc] = (window as any).geometryFrame; return document.querySelector('iframe') === frame && frame.contentDocument === doc; }), true);
+    console.log(JSON.stringify({ scenario: 'service-split-geometry', ratio, min, max }));
+  }
   assert.equal(businessWrites(requests).length, 0);
 });
 
