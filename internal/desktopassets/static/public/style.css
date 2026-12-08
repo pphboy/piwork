@@ -1770,16 +1770,16 @@ dialog, dialog::backdrop {
     justify-content: flex-start;
   }
 }
-.modal.operation-confirmation, .modal.export-panel, .modal.inspector-drawer, #stop-confirmation-mount [role="dialog"] {
+.modal.export-panel, .modal.inspector-drawer {
   color: var(--ink);
   background: var(--surface);
   border-color: var(--border);
   border-radius: 8px;
 }
-.modal.operation-confirmation .modal-head, .modal.export-panel .modal-head, .modal.inspector-drawer .modal-head, #stop-confirmation-mount .modal-head {
+.modal.export-panel .modal-head, .modal.inspector-drawer .modal-head {
   padding: 13px 16px;
 }
-.modal.operation-confirmation .modal-head h2, .modal.export-panel .modal-head h2, .modal.inspector-drawer .modal-head h2, #stop-confirmation-mount .modal-head h2 {
+.modal.export-panel .modal-head h2, .modal.inspector-drawer .modal-head h2 {
   min-width: 0;
   max-height: 5.4em;
   overflow: auto;
@@ -1787,24 +1787,17 @@ dialog, dialog::backdrop {
   font-size: 15px;
   line-height: 1.35;
 }
-.modal.operation-confirmation .modal-body, .modal.export-panel .modal-body, .modal.inspector-drawer .modal-body, #stop-confirmation-mount .modal-body {
+.modal.export-panel .modal-body, .modal.inspector-drawer .modal-body {
   min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
   padding: 14px 16px;
   line-height: 1.5;
 }
-.modal.operation-confirmation .modal-footer, .modal.export-panel .modal-footer, .modal.inspector-drawer .modal-footer, #stop-confirmation-mount .modal-footer {
+.modal.export-panel .modal-footer, .modal.inspector-drawer .modal-footer {
   flex: none;
   padding: 10px 16px;
   background: var(--surface);
-}
-#stop-confirmation-mount [role="dialog"] {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 24px);
-  padding: 0;
-  overflow: hidden;
 }
 .operation-confirmation .file-drop {
   padding: 16px;
@@ -1828,9 +1821,6 @@ dialog, dialog::backdrop {
   }
   .modal.export-panel {
     bottom: 8px;
-  }
-  .modal.operation-confirmation .modal-head h2, #stop-confirmation-mount .modal-head h2 {
-    max-height: 3em;
   }
 }
 html, body, #app {
@@ -1904,21 +1894,6 @@ p {
   width: min(480px,calc(100vw - 32px));
   height: max-content;
 }
-#modal.modal-create .modal-head {
-  padding: 10px 18px;
-}
-#modal.modal-create .modal-head h2 {
-  font-size: 18px;
-  line-height: 1.5;
-}
-#modal.modal-create .modal-head .icon-button {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-}
-#modal.modal-create .modal-body {
-  padding: 16px 18px;
-}
 #modal.modal-create .modal-body > p {
   margin: 0 0 12px;
   font-size: 12px;
@@ -1976,20 +1951,6 @@ p {
   padding: 8px 10px;
   line-height: 1.5;
   resize: vertical;
-}
-#modal.modal-create .modal-footer {
-  padding: 12px 18px;
-  gap: 8px;
-  justify-content: flex-end;
-}
-#modal.modal-create .modal-footer > .button {
-  flex: 0 0 auto;
-  min-width: 76px;
-  min-height: 36px;
-  padding: 7px 12px;
-}
-#modal.modal-create .modal-footer > .primary {
-  min-width: 102px;
 }
 .modal-footer .button {
   flex: none;
@@ -3782,10 +3743,6 @@ p {
   overflow: hidden;
   box-shadow: 0 20px 52px #101c3933;
 }
-.work-read-alert[open] {
-  display: flex;
-  flex-direction: column;
-}
 .work-read-alert::backdrop {
   background: #182b4555;
 }
@@ -3794,11 +3751,7 @@ p {
   flex: none;
   color: var(--warning);
 }
-.work-read-alert .modal-body {
-  padding: 20px 18px;
-  overflow-wrap: anywhere;
-}
-.work-read-alert .modal-body > p {
+.work-read-alert .desktop-dialog-body > p {
   margin: 0 0 14px;
   color: var(--ink);
 }
@@ -3817,23 +3770,10 @@ p {
 .work-read-alert dd {
   margin: 0;
 }
-.work-read-alert .modal-footer {
-  padding: 10px 18px;
-  background: var(--surface-subtle);
-}
-.work-read-alert .modal-footer .button {
+.work-read-alert .desktop-dialog-footer .button {
   min-width: 82px;
-  min-height: 34px;
 }
-@media (max-width: 760px) {
-  .work-read-alert :is(.modal-body, .modal-footer) {
-    padding-inline: 12px;
-  }
-  .work-read-alert .modal-footer .button {
-    min-height: 44px;
-  }
-}
-.modal-head {
+.modal-head:not(.desktop-dialog-header) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3842,14 +3782,14 @@ p {
   border-bottom: 1px solid var(--border);
   flex: none;
 }
-.modal-head h2 {
+.modal-head:not(.desktop-dialog-header) h2 {
   font-size: 19px;
   letter-spacing: -0.3px;
   margin: 0;
   overflow-wrap: anywhere;
   min-width: 0;
 }
-.modal-body {
+.modal-body:not(.desktop-dialog-body) {
   padding: 22px;
   overflow: auto;
   min-height: 0;
@@ -3859,7 +3799,7 @@ p {
 .modal-body > p {
   margin-bottom: 20px;
 }
-.modal-footer {
+.modal-footer:not(.desktop-dialog-footer) {
   padding: 15px 22px;
   display: flex;
   justify-content: flex-end;
@@ -4979,21 +4919,21 @@ dd > .button {
   .modal.wide {
     width: calc(100vw - 24px);
   }
-  .modal-head {
+  .modal-head:not(.desktop-dialog-header) {
     padding: 13px 15px;
   }
-  .modal-head h2 {
+  .modal-head:not(.desktop-dialog-header) h2 {
     font-size: 17px;
   }
-  .modal-body {
+  .modal-body:not(.desktop-dialog-body) {
     padding: 18px 16px;
     font-size: 12px;
   }
-  .modal-footer {
+  .modal-footer:not(.desktop-dialog-footer) {
     padding: 13px 16px;
     gap: 6px;
   }
-  .modal-footer .button {
+  .modal-footer:not(.desktop-dialog-footer) .button {
     font-size: 11px;
     padding: 8px 11px;
   }
@@ -6521,12 +6461,12 @@ dd > .button {
     max-width: 100%;
   }
 }
-.modal .modal-footer {
+.modal .modal-footer:not(.desktop-dialog-footer) {
   align-items: center;
   gap: 8px;
   padding: 15px 22px;
 }
-.modal .modal-footer > .button {
+.modal .modal-footer:not(.desktop-dialog-footer) > .button {
   min-height: 40px;
   height: auto;
   min-width: 96px;
@@ -6537,14 +6477,14 @@ dd > .button {
   white-space: normal;
   text-align: center;
 }
-.modal .modal-footer > .button:first-child:nth-last-child(2),.modal .modal-footer > .button:first-child:nth-last-child(2) ~ .button {
+.modal .modal-footer:not(.desktop-dialog-footer) > .button:first-child:nth-last-child(2),.modal .modal-footer:not(.desktop-dialog-footer) > .button:first-child:nth-last-child(2) ~ .button {
   flex: 1 1 96px;
 }
 @media (max-width:500px) {
-  .modal .modal-footer {
+  .modal .modal-footer:not(.desktop-dialog-footer) {
     padding: 12px 16px;
   }
-  .modal .modal-footer > .button {
+  .modal .modal-footer:not(.desktop-dialog-footer) > .button {
     flex: 1 1 96px;
     max-width: 100%;
   }
@@ -6646,6 +6586,20 @@ dd > .button {
 }
 .selection-popover .modal-footer {
   padding: 10px 14px;
+}
+.work-info-popover .property-list dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.modal.work-info-popover .modal-footer {
+  padding: 10px 14px;
+}
+.modal.request-inspector .modal-head {
+  min-height: 44px;
+  padding: 4px 16px;
+}
+.modal.request-inspector .modal-footer {
+  padding: 10px 16px;
 }
 .session-picker .session-picker-context {
   margin: 0 0 10px;
@@ -7462,6 +7416,15 @@ a.button.primary {
 .core-recovery-banner > span {
   flex: 1;
   font-size: 13px;
+}
+.inspector-drawer .operation-list > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+}
+.inspector-drawer .history-record-meta {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 .operation-history-filters {
   display: flex;
@@ -9291,6 +9254,31 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
   background: var(--surface);
   color: var(--ink);
 }
+.desktop-dialog-layout:not(dialog), dialog.desktop-dialog-layout[open] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+}
+.desktop-dialog-body {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 20px 18px;
+}
+.desktop-dialog-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+.desktop-dialog-footer :is(.button, .btn) {
+  min-height: 34px;
+}
 .desktop-dialog-header {
   display: flex;
   align-items: center;
@@ -9344,6 +9332,12 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
     flex-basis: 44px;
     width: 44px;
     height: 44px;
+    min-height: 44px;
+  }
+  .desktop-dialog-body, .desktop-dialog-footer {
+    padding-inline: 12px;
+  }
+  .desktop-dialog-footer :is(.button, .btn) {
     min-height: 44px;
   }
 }

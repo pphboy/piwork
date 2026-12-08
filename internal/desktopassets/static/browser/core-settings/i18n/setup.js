@@ -241,6 +241,8 @@ export const setupStrings = {
     'setup.runtimeRetryBinding': 'Continue to retry only the binding.',
     'setup.stateRefreshFailed': 'State could not be refreshed: {detail}',
     'setup.discardConfirm': 'Discard this model draft and choose a saved model?',
+    'setup.dialog.chooseTitle': 'Discard model draft?',
+    'setup.dialog.discardChoose': 'Discard and choose',
     'setup.test.incomplete': 'The Test response is incomplete.',
 
     // Model management (model-management.ts).
@@ -610,6 +612,8 @@ export const setupStrings = {
     'setup.runtimeRetryBinding': '继续仅重试绑定。',
     'setup.stateRefreshFailed': '无法刷新状态：{detail}',
     'setup.discardConfirm': '放弃此模型草稿并选择已保存的模型？',
+    'setup.dialog.chooseTitle': '放弃模型草稿？',
+    'setup.dialog.discardChoose': '放弃并选择',
     'setup.test.incomplete': 'Test 响应不完整。',
 
     'models.pageTitle': 'AI 模型',

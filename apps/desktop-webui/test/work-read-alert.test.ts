@@ -30,8 +30,8 @@ after(async () => {
 });
 
 type Record = { path: string; method: string; body: string; key: string };
-async function fixture(t: { after: (fn: () => Promise<void>) => void }, options: { width?: number; locale?: string; dark?: boolean } = {}) {
-  const page = await browser.newPage({ viewport: { width: options.width ?? 1440, height: 900 }, locale: options.locale ?? 'en', colorScheme: options.dark ? 'dark' : 'light' });
+async function fixture(t: { after: (fn: () => Promise<void>) => void }, options: { width?: number; height?: number; locale?: string; dark?: boolean } = {}) {
+  const page = await browser.newPage({ viewport: { width: options.width ?? 1440, height: options.height ?? 900 }, locale: options.locale ?? 'en', colorScheme: options.dark ? 'dark' : 'light' });
   t.after(() => page.close());
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const requests: Record[] = [];
@@ -137,12 +137,12 @@ for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) for (cons
     if (width === 1440) assert.equal(geometry.header, 44);
     if (width === 360) { assert(geometry.closeWidth >= 44 && geometry.closeHeight >= 44); assert(geometry.width <= geometry.client); }
     await expect(alert.locator('details')).toHaveCount(1);
-    await expect(alert.locator('.modal-footer button')).toBeVisible();
+    await expect(alert.locator('.desktop-dialog-footer button')).toBeVisible();
     const title = alert.locator('.desktop-dialog-title span').last();
     await title.evaluate(el => { el.textContent = 'A deliberately very long dialog title that must wrap without hiding the close button or the available action'; });
     const longGeometry = await alert.evaluate(el => {
       const close = el.querySelector('.desktop-dialog-close')!.getBoundingClientRect();
-      const footer = el.querySelector('.modal-footer button')!.getBoundingClientRect();
+      const footer = el.querySelector('.desktop-dialog-footer button')!.getBoundingClientRect();
       return { overflow: el.scrollWidth > el.clientWidth, closeRight: close.right, footerRight: footer.right, viewport: window.innerWidth };
     });
     assert.equal(longGeometry.overflow, false);
@@ -161,6 +161,23 @@ for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) for (cons
     assert.equal(requests.length, count, 'details, close and review must not request or start Work');
   });
 }
+
+test('short viewport keeps long content scrollable and close action reachable', async t => {
+  const { page } = await fixture(t, { width: 360, height: 320 });
+  await enterSettings(page);
+  const alert = page.locator('#modal.work-read-alert');
+  await expect(alert).toBeVisible();
+  await alert.locator('#work-read-alert-description').evaluate(el => { el.textContent = 'long-content '.repeat(200); });
+  const body = alert.locator('.desktop-dialog-body');
+  const dimensions = await body.evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight }));
+  assert(dimensions.scroll > dimensions.client);
+  await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  assert(await body.evaluate(el => el.scrollTop) > 0);
+  const close = alert.locator('.desktop-dialog-footer button');
+  await expect(close).toBeInViewport();
+  await close.click();
+  await expect(alert).toHaveCount(0);
+});
 
 test('one Settings attempt opens once across redraws and its late skill read preserves confirmed configuration', async t => {
   const f = await fixture(t);

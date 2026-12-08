@@ -38,7 +38,7 @@ export class ModelManagement{
  private testResult:TestResult|null=null;
  private testDialog:ModelTestDialog|null=null;
  private testSlowTimer:ReturnType<typeof setTimeout>|undefined;
- constructor(private render:()=>void,private dirty:(v:boolean)=>void,private sessionError:(e:unknown,identity:number)=>boolean=()=>false,private showTestDialog?:(body:string)=>ModelTestDialog,private notify:NoticeSink=()=>{},private port:ModelPort=modelPort,private resolveNotice:(owner:FeedbackOwner)=>void=()=>{}, private root: ParentNode = document){
+ constructor(private render:()=>void,private dirty:(v:boolean)=>void,private sessionError:(e:unknown,identity:number)=>boolean=()=>false,private showTestDialog?:(body:string)=>ModelTestDialog,private notify:NoticeSink=()=>{},private port:ModelPort=modelPort,private resolveNotice:(owner:FeedbackOwner)=>void=()=>{}, private root: ParentNode = document, private confirmModel:(action:'enable'|'disable'|'delete', name:string)=>Promise<boolean>=async()=>false){
  this.root.addEventListener('input',e=>{
    const el=e.target as HTMLElement;
    if(!el.closest('[data-model-form]'))return;
@@ -310,11 +310,13 @@ export class ModelManagement{
    }
    return;
  }
+ if(action!=='enable'&&action!=='disable'&&action!=='delete')return;
  if(this.saving||this.reading||this.uncertain)return;
  const m=this.models.find(m=>m.id===id);
- if(!m)return;
- if(!confirm(action==='delete'?t('models.confirm.delete',{name:m.name}):action==='disable'?t('models.confirm.disable',{name:m.name}):t('models.confirm.enable',{name:m.name})))return;
+ if(!m||this.model()?.id!==m.id)return;
  const path=this.path,epoch=this.port.identityEpoch,view=this.view;
+ if(!await this.confirmModel(action,m.name))return;
+ if(!this.sameView(path,epoch,view)||this.saving||this.reading||this.uncertain||this.model()!==m)return;
  let committed=false;
  this.saving=true;
  this.beginPending(action);

@@ -17,6 +17,7 @@ export class ModelManagement {
     port;
     resolveNotice;
     root;
+    confirmModel;
     models = [];
     path = '/models';
     draft = blank();
@@ -40,7 +41,7 @@ export class ModelManagement {
     testResult = null;
     testDialog = null;
     testSlowTimer;
-    constructor(render, dirty, sessionError = () => false, showTestDialog, notify = () => { }, port = modelPort, resolveNotice = () => { }, root = document) {
+    constructor(render, dirty, sessionError = () => false, showTestDialog, notify = () => { }, port = modelPort, resolveNotice = () => { }, root = document, confirmModel = async () => false) {
         this.render = render;
         this.dirty = dirty;
         this.sessionError = sessionError;
@@ -49,6 +50,7 @@ export class ModelManagement {
         this.port = port;
         this.resolveNotice = resolveNotice;
         this.root = root;
+        this.confirmModel = confirmModel;
         this.root.addEventListener('input', e => {
             const el = e.target;
             if (!el.closest('[data-model-form]'))
@@ -374,14 +376,18 @@ export class ModelManagement {
             }
             return;
         }
+        if (action !== 'enable' && action !== 'disable' && action !== 'delete')
+            return;
         if (this.saving || this.reading || this.uncertain)
             return;
         const m = this.models.find(m => m.id === id);
-        if (!m)
-            return;
-        if (!confirm(action === 'delete' ? t('models.confirm.delete', { name: m.name }) : action === 'disable' ? t('models.confirm.disable', { name: m.name }) : t('models.confirm.enable', { name: m.name })))
+        if (!m || this.model()?.id !== m.id)
             return;
         const path = this.path, epoch = this.port.identityEpoch, view = this.view;
+        if (!await this.confirmModel(action, m.name))
+            return;
+        if (!this.sameView(path, epoch, view) || this.saving || this.reading || this.uncertain || this.model() !== m)
+            return;
         let committed = false;
         this.saving = true;
         this.beginPending(action);

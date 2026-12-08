@@ -44,6 +44,7 @@ let modelUnknown=false,runtimeUnknown=false,confirmedModel='',pendingRuntime:{mo
 let pendingModel:Data|null=null,beforeModels=new Set<string>();
 let timer:ReturnType<typeof setTimeout>|undefined,readGeneration=0,readLock:symbol|null=null,polling=false;
 let testResult:ModelTestRecord|null=null,leaveAction:(()=>void)|null=null,leaveGeneration=0;
+let chooseIntent:{view:number;identity:number;account:string|undefined;revision:number;leaveGeneration:number}|null=null;
 let readNoticeOwner:FeedbackOwner|null=null,catalogNoticeOwner:FeedbackOwner|null=null;
 let preparationReadError:Notice='',preparationReadAt='',advancedOpen=false,baselineReady=false;
 let baselineDraft=blankModel(),baselineRef='',confirmedReadGeneration=-1;
@@ -118,7 +119,7 @@ function render() {
  if(stage==='model')content=modelPage();
  if(stage==='preparation')content=`<p class="setup-description">${t('setup.preparation.description')}</p><div id="preparation-answer" class="preparation-state" aria-live="polite" aria-atomic="true"></div><div id="preparation-failures"></div><details class="disclosure" id="preparation-details"><summary>${t('setup.preparation.details')}</summary><ul id="preparation-components" class="preparation-list" aria-label="${esc(t('setup.preparation.componentsAria'))}"></ul></details><div class="form-actions"><a class="btn secondary" id="workbench-exit" role="link" tabindex="0" aria-disabled="true" aria-describedby="preparation-exit-help">${t('setup.preparation.openWorkbench')}${icon('arrow',16)}</a>${button(icon('refresh',15)+' '+t('setup.preparation.readState'),'refresh')}</div><p id="preparation-exit-help" class="help"></p>${diagnostics()}`;
  if(stage==='error')content=`<p>${t('onboarding.error.body')}</p>${button(t('setup.preparation.readState'),'refresh',true)}`;
- root.innerHTML=`${steps()}<div class="setup-heading"><h2 id="setup-title" ${stage==='loading'?'class="sr-only"':''}>${title}</h2></div><div id="setup-notice" aria-live="polite"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}<dialog id="test-dialog" class="setup-dialog" aria-labelledby="test-title"><div class="dialog-heading"><div><h2 id="test-title">${t('setup.dialog.testTitle')}</h2><p>${t('setup.dialog.testDescription')}</p></div><button class="btn icon-button" type="button" data-action="close-test" aria-label="${esc(t('setup.dialog.closeTestAria'))}">${icon('close')}</button></div><div id="test-body" class="dialog-body"></div><div class="dialog-footer"><button class="${cn(buttonVariants({variant:'secondary'}), 'btn')}" type="button" data-action="close-test">${t('setup.dialog.close')}</button></div></dialog><dialog id="leave-dialog" class="setup-dialog" aria-labelledby="leave-title"><div class="dialog-heading"><h2 id="leave-title">${t('setup.dialog.leaveTitle')}</h2></div><div class="dialog-body"><p>${t('setup.dialog.leaveBody')}</p></div><div class="dialog-footer">${button(t('setup.dialog.keepEditing'),'keep-editing')}${button(t('setup.dialog.discard'),'discard-draft')}${button(t('setup.model.saveContinue'),'save-leave',true)}</div></dialog>`;
+ root.innerHTML=`${steps()}<div class="setup-heading"><h2 id="setup-title" ${stage==='loading'?'class="sr-only"':''}>${title}</h2></div><div id="setup-notice" aria-live="polite"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}<dialog id="test-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="test-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="test-title">${t('setup.dialog.testTitle')}</h2><button class="btn desktop-dialog-close" type="button" data-action="close-test" aria-label="${esc(t('setup.dialog.closeTestAria'))}">${icon('close')}</button></div><div class="desktop-dialog-body"><p>${t('setup.dialog.testDescription')}</p><div id="test-body"></div></div><div class="desktop-dialog-footer"><button class="${cn(buttonVariants({variant:'secondary'}), 'btn')}" type="button" data-action="close-test">${t('setup.dialog.close')}</button></div></dialog><dialog id="leave-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="leave-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="leave-title">${t('setup.dialog.leaveTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.dialog.leaveBody')}</p></div><div class="desktop-dialog-footer">${button(t('setup.dialog.keepEditing'),'keep-editing')}${button(t('setup.dialog.discard'),'discard-draft')}${button(t('setup.model.saveContinue'),'save-leave',true)}</div></dialog><dialog id="choose-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="choose-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="choose-title">${t('setup.dialog.chooseTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.discardConfirm')}</p></div><div class="desktop-dialog-footer"><button type="button" class="btn secondary" data-action="cancel-choose" autofocus>${t('setup.dialog.keepEditing')}</button><button type="button" class="btn danger" data-action="confirm-choose">${t('setup.dialog.discardChoose')}</button></div></dialog>`;
  updateNotice();
  updatePreparation();
  updateLocks();
@@ -687,8 +688,48 @@ async function testModel() {
     }
   }
 }
+function switchModelMode(next:'add'|'choose') {
+  view++;
+  readGeneration++;
+  testResult=null;
+  testing=false;
+  clearSecrets();
+  draft=blankModel();
+  baselineDraft={...draft};
+  advancedOpen=true;
+  confirmedModel='';
+  mode=next;
+  render();
+  scheduleStatus();
+}
+function validChooseIntent(intent:NonNullable<typeof chooseIntent>) {
+  return current(intent)&&intent.account===options.identity?.()&&intent.revision===revision&&intent.leaveGeneration===leaveGeneration&&stage==='model'&&mode==='add'&&!writing&&!reading&&!modelUnknown&&!runtimeUnknown;
+}
+function restoreChooseFocus(intent:NonNullable<typeof chooseIntent>) {
+  setTimeout(()=>{
+    const active=document.activeElement;
+    if(!validChooseIntent(intent)||root.querySelector('dialog[open]'))return;
+    if(active!==document.body&&!active?.closest('#choose-dialog'))return;
+    const trigger=root.querySelector<HTMLButtonElement>('[data-action="choose-model"]');
+    if(trigger?.isConnected&&!trigger.disabled)trigger.focus();
+  },0);
+}
 async function action(action:string) {
  if(disposed||!options.current())return;
+ if(action==='cancel-choose'){
+   const intent=chooseIntent;
+   chooseIntent=null;
+   root.querySelector<HTMLDialogElement>('#choose-dialog')?.close();
+   if(intent)restoreChooseFocus(intent);
+   return;
+ }
+ if(action==='confirm-choose'){
+   const intent=chooseIntent;
+   chooseIntent=null;
+   root.querySelector<HTMLDialogElement>('#choose-dialog')?.close();
+   if(intent&&validChooseIntent(intent))switchModelMode('choose');
+   return;
+ }
  if(action==='close-test'){
    root.querySelector<HTMLDialogElement>('#test-dialog')?.close();
    return;
@@ -728,18 +769,12 @@ async function action(action:string) {
  if(action==='add-model'||action==='choose-model'){
    autoEnter=null;
    capture();
-   if(action==='choose-model'&&dirty()&&!confirm(t('setup.discardConfirm')))return;
-   view++;
-   readGeneration++;
-   testResult=null;
-   testing=false;
-   draft=blankModel();
-   baselineDraft={...draft};
-   advancedOpen=true;
-   confirmedModel='';
-   mode=action==='add-model'?'add':'choose';
-   render();
-   scheduleStatus();
+   if(action==='choose-model'&&mode==='add'&&dirty()){
+     chooseIntent={...context(),account:options.identity?.(),revision,leaveGeneration};
+     root.querySelector<HTMLDialogElement>('#choose-dialog')?.showModal();
+     return;
+   }
+   switchModelMode(action==='add-model'?'add':'choose');
    return;
  }
 }
@@ -812,6 +847,7 @@ function relocalize(){
  const draftKey=draft.key;
  const testOpen=!!root.querySelector<HTMLDialogElement>('#test-dialog')?.open;
  const leaveOpen=!!root.querySelector<HTMLDialogElement>('#leave-dialog')?.open;
+ const chooseOpen=!!root.querySelector<HTMLDialogElement>('#choose-dialog')?.open;
  render();
  // Re-rendering must not discard a typed Key; only stage changes clear secrets.
  const keyInput=root.querySelector<HTMLInputElement>('#model-key');
@@ -825,6 +861,8 @@ function relocalize(){
    root.querySelector<HTMLDialogElement>('#test-dialog')?.showModal();
  }
  if(leaveOpen&&leaveAction)root.querySelector<HTMLDialogElement>('#leave-dialog')?.showModal();
+ if(chooseOpen&&chooseIntent&&validChooseIntent(chooseIntent))root.querySelector<HTMLDialogElement>('#choose-dialog')?.showModal();
+ else if(chooseOpen)chooseIntent=null;
 }
 function dispose(){
   if(disposed)return;
@@ -832,6 +870,7 @@ function dispose(){
   disposed=true;
   leaveGeneration++;
   leaveAction=null;
+  chooseIntent=null;
   view++;
   identity++;
   readGeneration++;
@@ -846,7 +885,20 @@ function dispose(){
   root.removeEventListener('submit',submit);
   root.removeEventListener('input',input);
   root.removeEventListener('click',click);
+  root.removeEventListener('cancel',cancel,true);
 }
+const cancel=(event:Event)=>{
+  if((event.target as HTMLElement).id==='choose-dialog'){
+    const intent=chooseIntent;
+    chooseIntent=null;
+    if(intent)restoreChooseFocus(intent);
+  }
+  if((event.target as HTMLElement).id==='leave-dialog'){
+    leaveAction=null;
+    leaveGeneration++;
+  }
+};
+root.addEventListener('cancel',cancel,true);
 root.addEventListener('submit',submit);
 root.addEventListener('input',input);
 root.addEventListener('click',click);

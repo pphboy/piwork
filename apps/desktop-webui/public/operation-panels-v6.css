@@ -1,25 +1,19 @@
 /* Operation surfaces are presentation only; task ownership and admission stay elsewhere. */
-.modal.operation-confirmation,
 .modal.export-panel,
-.modal.inspector-drawer,
-#stop-confirmation-mount [role="dialog"] {
+.modal.inspector-drawer {
   color: var(--ink);
   background: var(--surface);
   border-color: var(--border);
   border-radius: 8px;
 }
 
-.modal.operation-confirmation .modal-head,
 .modal.export-panel .modal-head,
-.modal.inspector-drawer .modal-head,
-#stop-confirmation-mount .modal-head {
+.modal.inspector-drawer .modal-head {
   padding: 13px 16px;
 }
 
-.modal.operation-confirmation .modal-head h2,
 .modal.export-panel .modal-head h2,
-.modal.inspector-drawer .modal-head h2,
-#stop-confirmation-mount .modal-head h2 {
+.modal.inspector-drawer .modal-head h2 {
   min-width: 0;
   max-height: 5.4em;
   overflow: auto;
@@ -28,10 +22,8 @@
   line-height: 1.35;
 }
 
-.modal.operation-confirmation .modal-body,
 .modal.export-panel .modal-body,
-.modal.inspector-drawer .modal-body,
-#stop-confirmation-mount .modal-body {
+.modal.inspector-drawer .modal-body {
   min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
@@ -39,21 +31,11 @@
   line-height: 1.5;
 }
 
-.modal.operation-confirmation .modal-footer,
 .modal.export-panel .modal-footer,
-.modal.inspector-drawer .modal-footer,
-#stop-confirmation-mount .modal-footer {
+.modal.inspector-drawer .modal-footer {
   flex: none;
   padding: 10px 16px;
   background: var(--surface);
-}
-
-#stop-confirmation-mount [role="dialog"] {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 24px);
-  padding: 0;
-  overflow: hidden;
 }
 
 .operation-confirmation .file-drop {
@@ -88,10 +70,5 @@
 
   .modal.export-panel {
     bottom: 8px;
-  }
-
-  .modal.operation-confirmation .modal-head h2,
-  #stop-confirmation-mount .modal-head h2 {
-    max-height: 3em;
   }
 }

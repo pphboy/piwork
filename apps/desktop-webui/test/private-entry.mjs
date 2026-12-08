@@ -273,13 +273,37 @@ try {
   assert.equal(await settings.isVisible(), true);
   assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.id), 'core-settings-dialog');
   const settingsRoute = new URL(page.url()).hash;
+  const warningSkill = await page.evaluate(async () => {
+    const session = await (await fetch('/_desktop/api/core/session')).json();
+    const directory = new FormData();
+    directory.set('directoryName', 'warning-fixture');
+    directory.append('files', new Blob(['---\nname: warning-fixture\ndescription: Fixture\n---\n']), 'SKILL.md');
+    return (await fetch('/_desktop/api/core/admin/skills', {
+      method: 'POST', headers: {'X-Csrf-Token': session.csrfToken}, body: directory,
+    })).status;
+  });
+  assert.equal(warningSkill, 201);
+  await page.goto(origin + '/admin/skills');
+  const actions = settings.locator('[data-library-menu][data-name="warning-fixture"]');
+  await actions.locator('button').click();
+  await page.getByRole('menuitem', {name: 'Skill information'}).click();
+  const information = page.locator('.settings-child-dialog[open]');
+  await information.waitFor();
+  assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.classList.contains('settings-child-dialog')), true);
+  await information.locator('.dialog-footer [data-action="close-dialog"]').click();
+  assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.id), 'core-settings-dialog');
+  await actions.locator('button').click();
+  await page.getByRole('menuitem', {name: 'Skill information'}).click();
+  await information.waitFor();
   blockSettingsStylesheet = false;
-  // The warning must remain actionable while the hosted native dialog is open.
+  // The existing warning stays actionable even above a read-only child dialog.
   await settingsWarning.locator('button[data-boot-recovery]').click({timeout: 5000, noWaitAfter: true});
   await settingsWarning.waitFor({state: 'hidden', timeout: 5000});
-  await heading('Configure runtime');
+  await heading('Library');
   assert.equal(await settings.isVisible(), true);
-  assert.equal(new URL(page.url()).hash, settingsRoute, 'reload preserves the hosted Settings route');
+  assert.equal(new URL(page.url()).hash, '#/core/skills', 'reload preserves the hosted Settings route');
+  await page.goto(origin + '/' + settingsRoute);
+  await heading('Configure runtime');
   assert.equal(await settings.locator('#modelRef').isEnabled(), true);
   assert.equal(await settingsWarning.count(), 0);
   assert.ok(settingsStylesheetRequests >= 2, 'hosted Settings reload retries stylesheet');

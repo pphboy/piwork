@@ -26,9 +26,9 @@ function ModalOverlay() {
   return modal ? <div data-piwork-modal-overlay="" aria-hidden="true" className="pointer-events-auto fixed inset-0 z-[1002] bg-black/40" /> : null;
 }
 
-export const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { container?: Element | DocumentFragment | null; staticOverlay?: boolean; legacyLayout?: boolean }>(function DialogContent({ className, children, container, staticOverlay: _staticOverlay, legacyLayout = false, ...props }, ref) {
+export const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { container?: Element | DocumentFragment | null }>(function DialogContent({ className, children, container, ...props }, ref) {
   const modal = React.useContext(ModalContext);
-  const legacy = legacyLayout || !modal;
+  const legacy = !modal;
   return <DialogPrimitive.Portal container={container}><ModalOverlay /><DialogPrimitive.Content ref={ref} className={cn('fixed left-1/2 top-1/2 z-[1003] max-h-[90vh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto', legacy ? 'rounded-control border border-border bg-surface p-5 text-ink shadow-xl' : 'desktop-dialog-surface', className)} {...props}>{children}</DialogPrimitive.Content></DialogPrimitive.Portal>;
 });
 

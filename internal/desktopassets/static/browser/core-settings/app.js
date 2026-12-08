@@ -35,7 +35,8 @@ function placeBootStyleWarning() {
     if (!surface)
         return;
     const warning = document.getElementById('piwork-boot-style-warning');
-    const parent = surface.open ? surface : document.body;
+    const modal = [...surface.querySelectorAll('dialog[open]')].at(-1);
+    const parent = surface.open ? modal ?? surface : document.body;
     if (warning && warning.parentElement !== parent)
         parent.append(warning);
 }
@@ -47,6 +48,7 @@ const notices = new NoticeStore({ onChange: () => noticeHost?.render() });
 noticeHost = createNoticeHost(notices, { document, closeLabel: () => t('common.close') });
 scope.append(noticeHost.element);
 function syncNotices() {
+    placeBootStyleWarning();
     notices.setIdentity(String(adapter.identityEpoch));
     const modal = [...scope.querySelectorAll('dialog[open]')].at(-1) ?? (surface?.open ? surface : null);
     const parent = modal || scope;
@@ -66,7 +68,7 @@ function syncNotices() {
         }
     }
     noticeHost.setModalRegion(modal ? { container: modal,
-        header: headerBoundary, footer: modal.querySelector('.dialog-footer') } : null);
+        header: headerBoundary, footer: modal.querySelector('.desktop-dialog-footer, .dialog-footer') } : null);
     const header = scope.querySelector('.topbar');
     noticeHost.setPageRegion(header ? { header } : null);
     noticeHost.render();
@@ -190,7 +192,7 @@ let pendingNavigation = null, modalError = "", currentModalTitle = "", submissio
 let preflightPending = false, selectionVersion = 0;
 const actions = new ActionState(() => renderConsoleActions());
 const modelManagement = new ModelManagement(() => { if (path === '/models' || path.startsWith('/models/'))
-    renderPage(); }, value => { dirty = value; }, (error, identity) => isCurrentSessionError(error, identity), openModelTestDialog, publishNotice, undefined, owner => notices.resolve(owner), scope);
+    renderPage(); }, value => { dirty = value; }, (error, identity) => isCurrentSessionError(error, identity), openModelTestDialog, publishNotice, undefined, owner => notices.resolve(owner), scope, confirmModelAction);
 let defaultModelReadFailed = false;
 let modelCatalogError = '';
 const pageReadState = new PageReadState();
@@ -755,6 +757,7 @@ async function guardIdentity() {
     if (!activeSettings())
         throw new ConsoleViewChanged();
     if (epoch !== adapter.identityEpoch) {
+        modelConfirmation?.cancel();
         closeAccountMenu();
         disposeQuickSetup();
         dirty = false;
@@ -855,6 +858,7 @@ function navigate(next, force = false, fromHistory = false, focusDefault) {
     if (next === path && destination.search === settingsLocation(new URL(pageURL, location.origin))?.search && !force && !fromHistory)
         return;
     const execute = () => {
+        modelConfirmation?.cancel();
         disposeQuickSetup();
         clearPolling();
         skillEditor.leave();
@@ -927,8 +931,52 @@ function trapDialogFocus(el) {
 }
 function closeDiscardDialog() {
     discardDialog?.close();
+    placeBootStyleWarning();
     discardDialog?.remove();
     discardDialog = null;
+    syncNotices();
+}
+let modelConfirmation = null;
+function confirmModelAction(action, name) {
+    if (modelConfirmation)
+        return Promise.resolve(false);
+    const origin = document.activeElement;
+    const element = document.createElement('dialog');
+    element.className = 'settings-child-dialog desktop-dialog-surface desktop-dialog-layout';
+    element.setAttribute('aria-labelledby', 'model-confirm-title');
+    const label = t(action === 'delete' ? 'models.deleteModel' : action === 'disable' ? 'models.disableModel' : 'models.enableModel');
+    element.innerHTML = `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="model-confirm-title">${esc(label)}</h2></header><div class="desktop-dialog-body"><p>${esc(t(`models.confirm.${action}`, { name }))}</p></div><footer class="desktop-dialog-footer"><button type="button" class="btn secondary" data-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn ${action === 'enable' ? 'primary' : 'danger'}" data-choice="confirm">${esc(label)}</button></footer>`;
+    scope.append(element);
+    return new Promise(resolve => {
+        const finish = (accepted) => {
+            if (modelConfirmation?.element !== element)
+                return;
+            modelConfirmation = null;
+            element.close();
+            placeBootStyleWarning();
+            element.remove();
+            if (origin?.isConnected && activeSettings() && !origin.closest('[inert]'))
+                origin.focus();
+            syncNotices();
+            resolve(accepted);
+        };
+        modelConfirmation = { element, cancel: () => finish(false) };
+        element.addEventListener('cancel', event => {
+            event.preventDefault();
+            finish(false);
+        });
+        element.addEventListener('click', event => {
+            const choice = event.target.closest('[data-choice]')?.dataset.choice;
+            if (choice) {
+                event.stopPropagation();
+                finish(choice === 'confirm');
+            }
+        });
+        trapDialogFocus(element);
+        element.showModal();
+        syncNotices();
+        element.querySelector('[data-choice="cancel"]')?.focus();
+    });
 }
 function confirmDiscard(action, detail = t('discard.detail')) {
     if (discardDialog || transitionDialog)
@@ -936,8 +984,9 @@ function confirmDiscard(action, detail = t('discard.detail')) {
     const origin = document.activeElement;
     const confirm = document.createElement("dialog");
     discardDialog = confirm;
+    confirm.className = 'settings-child-dialog desktop-dialog-surface desktop-dialog-layout';
     confirm.setAttribute("aria-labelledby", "discard-title");
-    confirm.innerHTML = `<div class="dialog-heading"><div><h2 id="discard-title">${t('discard.title')}</h2><p>${esc(detail)}</p></div></div><div class="dialog-body"><p class="muted">${t('discard.note')}</p></div><div class="dialog-footer"><button type="button" class="btn secondary" data-discard-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn danger" data-discard-choice="discard">${t('discard.discard')}</button></div>`;
+    confirm.innerHTML = `<div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="discard-title">${t('discard.title')}</h2></div><div class="dialog-body desktop-dialog-body"><p>${esc(detail)}</p><p class="muted">${t('discard.note')}</p></div><div class="dialog-footer desktop-dialog-footer"><button type="button" class="btn secondary" data-discard-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn danger" data-discard-choice="discard">${t('discard.discard')}</button></div>`;
     scope.append(confirm);
     const cancel = () => {
         closeDiscardDialog();
@@ -962,6 +1011,7 @@ function confirmDiscard(action, detail = t('discard.detail')) {
     });
     trapDialogFocus(confirm);
     confirm.showModal();
+    syncNotices();
     confirm.querySelector("button")?.focus();
 }
 function followSettingsHistory() {
@@ -972,6 +1022,7 @@ function followSettingsHistory() {
         return;
     closeAccountMenu();
     const target = currentSettings();
+    modelConfirmation?.cancel();
     const confirming = !!discardDialog || !!transitionDialog;
     const protect = confirming || dirty || dialogDirty || skillEditor.dirty || skillEditor.unknown ||
         (!target && hasDefaultDraftInLibrary()) || settingsWritePending();
@@ -1922,16 +1973,16 @@ function requestSkillLeave(next, discardDefaultDraft = false) {
     pendingTransition = { next, discardDefaultDraft };
     const unknown = skillEditor.unknown;
     const dialogElement = document.createElement("dialog");
-    dialogElement.className = "unsaved-dialog";
+    dialogElement.className = "unsaved-dialog settings-child-dialog desktop-dialog-surface desktop-dialog-layout";
     dialogElement.setAttribute("aria-labelledby", "unsaved-title");
-    dialogElement.innerHTML = `<div class="dialog-heading">
-    <div><h2 id="unsaved-title">${t('editor.unsavedTitle')}</h2><p>${esc(skillEditor.path)}</p></div>
-    ${Button(icon('close', 17), 'cancel-transition', 'icon-button', `aria-label="${t('common.close')}"`)}
-  </div><div class="dialog-body">
-    <p class="confirm-note">${t(unknown ? 'editor.unknownTransition' : 'editor.unsavedTransition')}</p>
+    dialogElement.innerHTML = `<div class="desktop-dialog-header">
+    <h2 class="desktop-dialog-title" id="unsaved-title">${t('editor.unsavedTitle')}</h2>
+    ${Button(icon('close', 17), 'cancel-transition', 'desktop-dialog-close', `aria-label="${t('common.close')}"`)}
+  </div><div class="dialog-body desktop-dialog-body">
+    <p>${esc(skillEditor.path)}</p><p class="confirm-note">${t(unknown ? 'editor.unknownTransition' : 'editor.unsavedTransition')}</p>
     ${discardDefaultDraft ? `<p>${t('journey.discardOnClose')}</p>` : ''}
     <div id="unsaved-feedback"></div>
-  </div><div class="dialog-footer">
+  </div><div class="dialog-footer desktop-dialog-footer">
     ${Button(t('editor.continueEditing'), 'cancel-transition', 'secondary')}
     ${Button(t('editor.discardChanges'), 'discard-transition', 'danger')}
     ${unknown ? Button(t('editor.verify'), 'verify-transition', 'primary')
@@ -1944,13 +1995,16 @@ function requestSkillLeave(next, discardDefaultDraft = false) {
         cancelTransition();
     });
     dialogElement.showModal();
+    syncNotices();
     dialogElement.querySelector('[data-action="cancel-transition"]')?.focus();
 }
 function cancelTransition() {
     transitionDialog?.close();
+    placeBootStyleWarning();
     transitionDialog?.remove();
     transitionDialog = null;
     pendingTransition = null;
+    syncNotices();
 }
 async function finishTransition(save) {
     const transition = pendingTransition;
@@ -2154,8 +2208,9 @@ function openDialog(title, description, body, submitLabel, action, kind = "prima
     if (!preserveDraft)
         dialogDirty = false;
     dialog = document.createElement("dialog");
+    dialog.className = 'settings-child-dialog desktop-dialog-surface';
     dialog.setAttribute("aria-labelledby", "dialog-title");
-    dialog.innerHTML = `<form id="dialog-form"><div class="dialog-heading"><div><h2 id="dialog-title">${esc(currentModalTitle)}</h2><p>${esc(description)}</p></div>${Button(icon("close", 17), "close-dialog", "icon-button", `aria-label="${esc(t('dialog.closeAria'))}"`)}</div><div class="dialog-body"><div id="dialog-feedback"></div>${body}</div><div class="dialog-footer">${readOnly ? Button(t('common.close'), "close-dialog", "secondary") : `${Button(t('common.cancel'), "close-dialog", "secondary")}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button>`}</div></form>`;
+    dialog.innerHTML = `<form id="dialog-form" class="desktop-dialog-layout"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="dialog-title">${esc(currentModalTitle)}</h2>${Button(icon("close", 17), "close-dialog", "desktop-dialog-close", `aria-label="${esc(t('dialog.closeAria'))}"`)}</div><div class="dialog-body desktop-dialog-body"><p class="dialog-description">${esc(description)}</p><div id="dialog-feedback"></div>${body}</div><div class="dialog-footer desktop-dialog-footer">${readOnly ? Button(t('common.close'), "close-dialog", "secondary") : `${Button(t('common.cancel'), "close-dialog", "secondary")}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button>`}</div></form>`;
     scope.append(dialog);
     dialog.addEventListener("cancel", (event) => {
         if (submissionPending) {
@@ -2182,10 +2237,10 @@ function openModelTestDialog(body) {
                 return;
             currentModalTitle = t('dialog.modelTestTitle');
             target.querySelector('#dialog-title').textContent = currentModalTitle;
-            target.querySelector('.dialog-heading p').textContent = t('dialog.modelTestDetail');
-            target.querySelector('.dialog-heading [data-action="close-dialog"]').setAttribute('aria-label', t('dialog.closeAria'));
+            target.querySelector('.dialog-description').textContent = t('dialog.modelTestDetail');
+            target.querySelector('.desktop-dialog-header [data-action="close-dialog"]').setAttribute('aria-label', t('dialog.closeAria'));
             target.querySelector('.dialog-footer [data-action="close-dialog"]').textContent = t('common.close');
-            target.querySelector('.dialog-body').innerHTML = `<div id="dialog-feedback"></div>${body}`;
+            target.querySelector('.dialog-body').innerHTML = `<p class="dialog-description">${esc(t('dialog.modelTestDetail'))}</p><div id="dialog-feedback"></div>${body}`;
         },
         close() { if (dialog === target)
             closeDialog(true); },
@@ -2201,6 +2256,7 @@ function closeDialog(force = false) {
     const origin = dialogOrigin;
     const query = dialogOriginQuery;
     dialog?.close();
+    placeBootStyleWarning();
     dialog?.remove();
     dialog = null;
     dialogRecord = null;
@@ -3733,6 +3789,7 @@ function endCoreSettings() {
     clearTimeout(pageRetryTimer);
     adapter.cancelReads();
     clearPolling();
+    modelConfirmation?.cancel();
     modelManagement.leave();
     closeLibraryMenu();
     closeAccountMenu();
@@ -3786,6 +3843,7 @@ window.addEventListener('pagehide', () => {
     clearTimeout(pageRetryTimer);
     adapter.cancelReads(['session', 'availability']);
     languagePicker.close();
+    modelConfirmation?.cancel();
     modelManagement.leave();
     disposeQuickSetup();
     closeAccountMenu();

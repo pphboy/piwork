@@ -32,6 +32,7 @@ export function mountQuickSetup(root, options) {
     let pendingModel = null, beforeModels = new Set();
     let timer, readGeneration = 0, readLock = null, polling = false;
     let testResult = null, leaveAction = null, leaveGeneration = 0;
+    let chooseIntent = null;
     let readNoticeOwner = null, catalogNoticeOwner = null;
     let preparationReadError = '', preparationReadAt = '', advancedOpen = false, baselineReady = false;
     let baselineDraft = blankModel(), baselineRef = '', confirmedReadGeneration = -1;
@@ -116,7 +117,7 @@ export function mountQuickSetup(root, options) {
             content = `<p class="setup-description">${t('setup.preparation.description')}</p><div id="preparation-answer" class="preparation-state" aria-live="polite" aria-atomic="true"></div><div id="preparation-failures"></div><details class="disclosure" id="preparation-details"><summary>${t('setup.preparation.details')}</summary><ul id="preparation-components" class="preparation-list" aria-label="${esc(t('setup.preparation.componentsAria'))}"></ul></details><div class="form-actions"><a class="btn secondary" id="workbench-exit" role="link" tabindex="0" aria-disabled="true" aria-describedby="preparation-exit-help">${t('setup.preparation.openWorkbench')}${icon('arrow', 16)}</a>${button(icon('refresh', 15) + ' ' + t('setup.preparation.readState'), 'refresh')}</div><p id="preparation-exit-help" class="help"></p>${diagnostics()}`;
         if (stage === 'error')
             content = `<p>${t('onboarding.error.body')}</p>${button(t('setup.preparation.readState'), 'refresh', true)}`;
-        root.innerHTML = `${steps()}<div class="setup-heading"><h2 id="setup-title" ${stage === 'loading' ? 'class="sr-only"' : ''}>${title}</h2></div><div id="setup-notice" aria-live="polite"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}<dialog id="test-dialog" class="setup-dialog" aria-labelledby="test-title"><div class="dialog-heading"><div><h2 id="test-title">${t('setup.dialog.testTitle')}</h2><p>${t('setup.dialog.testDescription')}</p></div><button class="btn icon-button" type="button" data-action="close-test" aria-label="${esc(t('setup.dialog.closeTestAria'))}">${icon('close')}</button></div><div id="test-body" class="dialog-body"></div><div class="dialog-footer"><button class="${cn(buttonVariants({ variant: 'secondary' }), 'btn')}" type="button" data-action="close-test">${t('setup.dialog.close')}</button></div></dialog><dialog id="leave-dialog" class="setup-dialog" aria-labelledby="leave-title"><div class="dialog-heading"><h2 id="leave-title">${t('setup.dialog.leaveTitle')}</h2></div><div class="dialog-body"><p>${t('setup.dialog.leaveBody')}</p></div><div class="dialog-footer">${button(t('setup.dialog.keepEditing'), 'keep-editing')}${button(t('setup.dialog.discard'), 'discard-draft')}${button(t('setup.model.saveContinue'), 'save-leave', true)}</div></dialog>`;
+        root.innerHTML = `${steps()}<div class="setup-heading"><h2 id="setup-title" ${stage === 'loading' ? 'class="sr-only"' : ''}>${title}</h2></div><div id="setup-notice" aria-live="polite"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}<dialog id="test-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="test-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="test-title">${t('setup.dialog.testTitle')}</h2><button class="btn desktop-dialog-close" type="button" data-action="close-test" aria-label="${esc(t('setup.dialog.closeTestAria'))}">${icon('close')}</button></div><div class="desktop-dialog-body"><p>${t('setup.dialog.testDescription')}</p><div id="test-body"></div></div><div class="desktop-dialog-footer"><button class="${cn(buttonVariants({ variant: 'secondary' }), 'btn')}" type="button" data-action="close-test">${t('setup.dialog.close')}</button></div></dialog><dialog id="leave-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="leave-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="leave-title">${t('setup.dialog.leaveTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.dialog.leaveBody')}</p></div><div class="desktop-dialog-footer">${button(t('setup.dialog.keepEditing'), 'keep-editing')}${button(t('setup.dialog.discard'), 'discard-draft')}${button(t('setup.model.saveContinue'), 'save-leave', true)}</div></dialog><dialog id="choose-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="choose-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="choose-title">${t('setup.dialog.chooseTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.discardConfirm')}</p></div><div class="desktop-dialog-footer"><button type="button" class="btn secondary" data-action="cancel-choose" autofocus>${t('setup.dialog.keepEditing')}</button><button type="button" class="btn danger" data-action="confirm-choose">${t('setup.dialog.discardChoose')}</button></div></dialog>`;
         updateNotice();
         updatePreparation();
         updateLocks();
@@ -798,9 +799,54 @@ export function mountQuickSetup(root, options) {
             }
         }
     }
+    function switchModelMode(next) {
+        view++;
+        readGeneration++;
+        testResult = null;
+        testing = false;
+        clearSecrets();
+        draft = blankModel();
+        baselineDraft = { ...draft };
+        advancedOpen = true;
+        confirmedModel = '';
+        mode = next;
+        render();
+        scheduleStatus();
+    }
+    function validChooseIntent(intent) {
+        return current(intent) && intent.account === options.identity?.() && intent.revision === revision && intent.leaveGeneration === leaveGeneration && stage === 'model' && mode === 'add' && !writing && !reading && !modelUnknown && !runtimeUnknown;
+    }
+    function restoreChooseFocus(intent) {
+        setTimeout(() => {
+            const active = document.activeElement;
+            if (!validChooseIntent(intent) || root.querySelector('dialog[open]'))
+                return;
+            if (active !== document.body && !active?.closest('#choose-dialog'))
+                return;
+            const trigger = root.querySelector('[data-action="choose-model"]');
+            if (trigger?.isConnected && !trigger.disabled)
+                trigger.focus();
+        }, 0);
+    }
     async function action(action) {
         if (disposed || !options.current())
             return;
+        if (action === 'cancel-choose') {
+            const intent = chooseIntent;
+            chooseIntent = null;
+            root.querySelector('#choose-dialog')?.close();
+            if (intent)
+                restoreChooseFocus(intent);
+            return;
+        }
+        if (action === 'confirm-choose') {
+            const intent = chooseIntent;
+            chooseIntent = null;
+            root.querySelector('#choose-dialog')?.close();
+            if (intent && validChooseIntent(intent))
+                switchModelMode('choose');
+            return;
+        }
         if (action === 'close-test') {
             root.querySelector('#test-dialog')?.close();
             return;
@@ -844,19 +890,12 @@ export function mountQuickSetup(root, options) {
         if (action === 'add-model' || action === 'choose-model') {
             autoEnter = null;
             capture();
-            if (action === 'choose-model' && dirty() && !confirm(t('setup.discardConfirm')))
+            if (action === 'choose-model' && mode === 'add' && dirty()) {
+                chooseIntent = { ...context(), account: options.identity?.(), revision, leaveGeneration };
+                root.querySelector('#choose-dialog')?.showModal();
                 return;
-            view++;
-            readGeneration++;
-            testResult = null;
-            testing = false;
-            draft = blankModel();
-            baselineDraft = { ...draft };
-            advancedOpen = true;
-            confirmedModel = '';
-            mode = action === 'add-model' ? 'add' : 'choose';
-            render();
-            scheduleStatus();
+            }
+            switchModelMode(action === 'add-model' ? 'add' : 'choose');
             return;
         }
     }
@@ -939,6 +978,7 @@ export function mountQuickSetup(root, options) {
         const draftKey = draft.key;
         const testOpen = !!root.querySelector('#test-dialog')?.open;
         const leaveOpen = !!root.querySelector('#leave-dialog')?.open;
+        const chooseOpen = !!root.querySelector('#choose-dialog')?.open;
         render();
         // Re-rendering must not discard a typed Key; only stage changes clear secrets.
         const keyInput = root.querySelector('#model-key');
@@ -953,6 +993,10 @@ export function mountQuickSetup(root, options) {
         }
         if (leaveOpen && leaveAction)
             root.querySelector('#leave-dialog')?.showModal();
+        if (chooseOpen && chooseIntent && validChooseIntent(chooseIntent))
+            root.querySelector('#choose-dialog')?.showModal();
+        else if (chooseOpen)
+            chooseIntent = null;
     }
     function dispose() {
         if (disposed)
@@ -961,6 +1005,7 @@ export function mountQuickSetup(root, options) {
         disposed = true;
         leaveGeneration++;
         leaveAction = null;
+        chooseIntent = null;
         view++;
         identity++;
         readGeneration++;
@@ -975,7 +1020,21 @@ export function mountQuickSetup(root, options) {
         root.removeEventListener('submit', submit);
         root.removeEventListener('input', input);
         root.removeEventListener('click', click);
+        root.removeEventListener('cancel', cancel, true);
     }
+    const cancel = (event) => {
+        if (event.target.id === 'choose-dialog') {
+            const intent = chooseIntent;
+            chooseIntent = null;
+            if (intent)
+                restoreChooseFocus(intent);
+        }
+        if (event.target.id === 'leave-dialog') {
+            leaveAction = null;
+            leaveGeneration++;
+        }
+    };
+    root.addEventListener('cancel', cancel, true);
     root.addEventListener('submit', submit);
     root.addEventListener('input', input);
     root.addEventListener('click', click);
