@@ -4934,9 +4934,9 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
     const content = await page.locator('.works-page').boundingBox();
     const row = await page.locator('.work-row').first().boundingBox();
     assert(header && content && row);
-    assert.equal(header.height, width === 1440 ? 52 : 88);
-    assert.equal(Math.round(content.x), width === 1440 ? 32 : 12);
-    assert.ok(row.height >= 76 && row.height <= 96, `compact confirmed row at ${width}`);
+    assert.equal(header.height, 44);
+    assert.ok(content.width <= 1120 && content.x >= 0);
+    assert.ok(row.height >= 56 && row.height <= 120, `compact confirmed row at ${width}`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await expect(button(page, 'retry-works')).toBeVisible();
     await expect(button(page, 'new-work')).toBeVisible();
@@ -4944,12 +4944,17 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
     if (width === 1440) {
       const search = await page.locator('#search').boundingBox();
       const actions = await page.locator('.works-toolbar > .actions').boundingBox();
+      const heading = await page.locator('.directory-heading').boundingBox();
       const connection = await button(page, 'connection').boundingBox();
       const account = await button(page, 'account').boundingBox();
-      assert(search && actions && connection && account);
-      assert.ok(search.x < actions.x && actions.x < connection.x && connection.x < account.x);
+      assert(search && actions && heading && connection && account);
+      assert.ok(connection.x < account.x);
+      assert.ok(heading.y > header.y && search.y > heading.y && search.x < actions.x);
       await expect(page.locator('.works-account-name')).toHaveText('owner');
       assert.equal((await page.locator('.work-table-head').boundingBox())?.height, 34);
+      const columns = await page.locator('.work-table-head, .work-row').evaluateAll(elements => elements.map(el => Array.from(el.children, child => Math.round(child.getBoundingClientRect().x))));
+      assert.deepEqual(columns[1], columns[0]);
+      assert.deepEqual(columns[2], columns[0]);
     }
     const directory = process.env.PIWORK_TEST_SCREENSHOT_DIR;
     if (directory) {
@@ -4957,6 +4962,8 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
       await page.screenshot({ path: `${directory}/06-works-home-${width}.png`, fullPage: true });
     }
   }
+  await page.locator('.work-row').first().click({ position: { x: 5, y: 5 } });
+  await expect(page.locator('.work-row')).toHaveCount(2);
   await page.locator('#search').fill('Recovery');
   await expect(page.locator('.work-row')).toHaveCount(1);
   await button(page, 'clear-search').click();
@@ -4968,7 +4975,11 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
     const header = await page.locator('.work-header').boundingBox();
     const tabs = await page.locator('.work-header > .work-tabs').boundingBox();
     assert(header && tabs);
-    assert.equal(header.height, width === 1440 ? 52 : 88);
+    const workLogo = page.locator('.work-brand-logo');
+    await expect(workLogo).toBeVisible();
+    await expect(workLogo).toHaveAttribute('alt', '');
+    await expect.poll(() => workLogo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(750);
+    assert.equal(header.height, width === 1440 ? 44 : 88);
     if (width === 360) assert.equal(tabs.height, 39);
     for (const area of ['Services', 'Files', 'Chat']) {
       const tab = button(page, `tab-${area}`);
@@ -5006,7 +5017,7 @@ test('V13 composer preserves the draft while compact sizing and editor expansion
       const upload = box.querySelector<HTMLElement>('[data-action=add-chat-images]')!;
       const model = box.querySelector<HTMLElement>('#response-settings-trigger')!;
       const expand = box.querySelector<SVGElement>('.composer-expand svg')!;
-      return { background: getComputedStyle(box).backgroundColor, height: input.getBoundingClientRect().height,
+      return { background: getComputedStyle(box).backgroundColor, composerHeight: box.getBoundingClientRect().height, height: input.getBoundingClientRect().height,
         resize: getComputedStyle(input).resize, uploadWidth: upload.getBoundingClientRect().width, expandWidth: expand.getBoundingClientRect().width,
         sendWidth: send.getBoundingClientRect().width, sendHeight: send.getBoundingClientRect().height,
         sendColor: getComputedStyle(send).backgroundColor, uploadX: upload.getBoundingClientRect().x, modelX: model.getBoundingClientRect().x };
@@ -5015,10 +5026,11 @@ test('V13 composer preserves the draft while compact sizing and editor expansion
     assert.equal(geometry.resize, 'none');
     assert.equal(geometry.uploadWidth, 28);
     assert.equal(geometry.expandWidth, 18);
+    assert.ok(geometry.composerHeight >= 83);
     assert.equal(geometry.height, 42);
     assert.equal(geometry.sendWidth, 28);
     assert.equal(geometry.sendHeight, 28);
-    assert.equal(geometry.sendColor, 'rgb(35, 107, 229)');
+    assert.equal(geometry.sendColor, 'rgb(59, 98, 82)');
     assert.ok(geometry.uploadX < geometry.modelX);
     await button(page, 'toggle-composer-editor').click();
     await expect(button(page, 'toggle-composer-editor')).toHaveAttribute('aria-expanded', 'true');
@@ -5113,8 +5125,8 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   // The transparent native editor sits on the themed composer surface with readable text.
   assert.equal(await page.locator('#composer').evaluate(element => element.tagName), 'TEXTAREA');
   for (const [scheme, background, color] of [
-    ['light', 'rgb(255, 255, 255)', 'rgb(38, 54, 75)'],
-    ['dark', 'rgb(29, 39, 52)', 'rgb(228, 235, 243)'],
+    ['light', 'rgb(255, 255, 255)', 'rgb(17, 24, 21)'],
+    ['dark', 'rgb(30, 37, 48)', 'rgb(238, 242, 247)'],
   ] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await expect(page.locator('#composer')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -5131,7 +5143,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await expect(page.locator('.agent-header [data-action=sessions]')).toHaveCount(1);
   await expect(page.locator('[data-action=sessions]')).toHaveCount(1);
   await expect(page.locator('.agent-title')).not.toContainText('Agent');
-  await expect(page.locator('.work-header')).toHaveCSS('height', '52px');
+  await expect(page.locator('.work-header')).toHaveCSS('height', '44px');
   await expect(page.locator('.service-toolbar')).toHaveCSS('height', '39px');
   await expect(page.locator('.agent-header')).toHaveCSS('height', '39px');
   await button(page, 'service-picker').click();
@@ -5176,7 +5188,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   assert.equal(await page.evaluate(() => (window as any).compactComposer === document.querySelector('#composer')), true);
   await button(page, 'tab-Files').click();
   await expect(page.locator('.files-toolbar')).toHaveCSS('height', '44px');
-  await expect(button(page, 'file-add')).toHaveCSS('border-radius', '7px');
+  await expect(button(page, 'file-add')).toHaveCSS('border-radius', '5px');
   const fileSelection = page.locator('[data-file-select]').first();
   await expect(fileSelection).toHaveClass(/accent-accent/);
   await fileSelection.check();

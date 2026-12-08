@@ -320,6 +320,42 @@ try {
   await page.getByRole('link', { name: /^Real Browser Work/ }).click();
   await expect(page.locator('.work-header')).toContainText('Real Browser Work');
   await expect(page.locator('.work-header')).toContainText('Ready');
+  // Exercise the real Work header on both native entry points, using the
+  // already-created Work rather than a synthetic browser adapter.
+  const expectedLogo = await readFile(join(repositoryRoot, 'apps/ui-shared/assets/piwork-logo.png'));
+  const checkWorkBrand = async (surface, entry) => {
+    for (const width of [1440, 360]) for (const colorScheme of ['light', 'dark']) {
+      await surface.setViewportSize({ width, height: 780 });
+      await surface.emulateMedia({ colorScheme });
+      const logo = surface.locator('.work-header .work-brand-logo');
+      await expect(logo).toBeVisible();
+      await expect(logo).toHaveAttribute('alt', '');
+      await expect.poll(() => logo.evaluate(img => img.complete && img.naturalWidth === 750)).toBe(true);
+      const response = await surface.request.get(new URL(await logo.getAttribute('src'), surface.url()).href);
+      assert.equal(response.status(), 200);
+      assert.deepEqual(await response.body(), expectedLogo, `${entry} embedded Work logo`);
+      const back = surface.getByRole('button', { name: 'Back to Works', exact: true });
+      await expect(back).toBeVisible();
+      await back.focus();
+      await expect(back).toBeFocused();
+      await surface.keyboard.press('Enter');
+      await expect(surface.locator('.works-page')).toBeVisible();
+      await surface.getByRole('link', { name: /^Real Browser Work/ }).click();
+      await expect(surface.locator('.work-header')).toBeVisible();
+    }
+    await surface.setViewportSize({ width: 1440, height: 900 });
+    await surface.emulateMedia({ colorScheme: 'light' });
+  };
+  await checkWorkBrand(page, 'CLI');
+  const brandHostedContext = await browser.newContext({ locale: 'en' });
+  try {
+    const hosted = await brandHostedContext.newPage();
+    await hosted.goto(`http://127.0.0.1:${uiPort}/`);
+    await hosted.locator('.works-page').waitFor();
+    await hosted.getByRole('link', { name: /^Real Browser Work/ }).click();
+    await checkWorkBrand(hosted, 'hosted');
+  } finally { await brandHostedContext.close(); }
+  console.log('Real CLI and hosted Work brand: light/dark, 1440/360, embedded bytes and keyboard return verified');
   const localeURL = page.url();
   const lifecycleBeforeLocale = lifecycleRequests.length;
   // The global language menu is covered separately. Apply the same preference

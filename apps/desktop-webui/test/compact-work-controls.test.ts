@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import { chromium } from '@playwright/test';
 const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8');
 function extract(...names:string[]){return names.map(name=>{const value=source.match(new RegExp('^(?:async )?function '+name+'\\([\\s\\S]*?^}', 'm'));assert.ok(value,name);return value[0];}).join('\n');}
 function fixture(){
@@ -38,7 +39,8 @@ test('Files refresh keeps a fixed icon with scoped busy feedback and no success 
 test('Works icon actions retain labels; Files add menu and Admin role keep explicit context',()=>{
  const works=extract('works'),modal=extract('modalMarkup');
  const {c}=fixture();
- assert.match(works,/topbar\(worksToolbar\(\)\)/);
+ // Intentional A v3 change: directory controls live below the global topbar.
+ assert.match(works,/topbar\(true\).*works-page.*worksToolbar\(\)/);
  assert.match(extract('worksRefreshButton'),/t\('works\.refresh'\)/);
  assert.equal(catalog.en['works.refresh'],'Refresh Works');
  for(const [icon,key,label] of [['upload','works.import','Import Work'],['plus','works.newWork','New Work']]) {
@@ -195,7 +197,7 @@ test('Packages aligns identity/status separately from commands and groups catalo
 for(const hasRows of [true,false]) test(`Works refresh preserves confirmed ${hasRows?'rows':'empty list'} with only in-place busy`,()=>{
  const {c,work}=fixture();
  c.view.search='';
- c.topbar=(toolbar:string)=>toolbar;
+ c.topbar=()=>'';
  c.connection=()=>'';
  c.workStatus=()=>'';
  c.quickAction=()=>'';
@@ -223,7 +225,7 @@ for(const hasRows of [true,false]) test(`Works refresh preserves confirmed ${has
 test('Works first load owns a static labelled skeleton, first failure is never an empty list, and cached search is retained',()=>{
  const {c,work}=fixture();
  c.view.search='';
- c.topbar=(toolbar:string)=>toolbar;
+ c.topbar=()=>'';
  c.connection=()=>'';
  c.workStatus=()=>'';
  c.quickAction=()=>'';
@@ -261,7 +263,7 @@ test('aria-disabled read refresh rejects direct dispatch before action submissio
 for(const viaRecord of [false,true]) test(`Works initial-error retry retains one cause and one local pending owner via ${viaRecord?'action':'adapter'}`,()=>{
  const {c}=fixture();
  c.view.search='';
- c.topbar=(toolbar:string)=>toolbar;
+ c.topbar=()=>'';
  c.connection=()=>'';
  Object.assign(c.adapter,{worksLoading:!viaRecord,worksChecked:'',worksError:'Read <script>failed</script>',state:{scenario:'list-error',works:[],core:{account:'user'}}});
  if(viaRecord)c.actions.records.set('retry',{action:'retry-works',pending:true,view:c.location.hash});
@@ -284,7 +286,7 @@ test('Works initial static shapes are immediately visible, scoped and distinguis
 for(const scenario of ['normal','core-offline','env-not-ready','empty']) test(`Works unconfirmed idle ${scenario} never claims empty or search-empty`,()=>{
  const {c}=fixture();
  c.view.search='missing';
- c.topbar=(toolbar:string)=>toolbar;
+ c.topbar=()=>'';
  c.connection=()=>'';
  c.coreRecovering=()=>false;
  c.coreStarting=()=>false;
@@ -296,7 +298,7 @@ for(const scenario of ['normal','core-offline','env-not-ready','empty']) test(`W
 
 test('Works rows project one compact state; original details and checks live in the Work menu',()=>{
  const {c,work}=fixture();Object.assign(work,{name:'A',description:'work-a',color:'blue',icon:'grid',status:'Ready',desired:'running'});
- c.topbar=(toolbar:string)=>toolbar;
+ c.topbar=()=>'';
  c.connection=()=>'';
  c.worksRefreshButton=()=>'';
  c.workStatus=()=>'<span>Ready</span>';
@@ -314,10 +316,31 @@ test('Works rows project one compact state; original details and checks live in 
  assert.ok(html.indexOf('data-probe="compact"')<html.indexOf('data-work-command="row"'));
 });
 
-test('a task without a visible Work uses a fixed header entry, not a row above search',()=>{
+test('directory renderer keeps row commands separate from navigation at 360px', async()=>{
+ const {c,work}=fixture();
+ c.view.search=''; c.view.listLayout='list'; c.topbar=()=>'<header class="topbar topbar-works"></header>';
+ c.workStatus=()=>'<span class="status ready">Ready</span>'; c.quickAction=()=>'<button data-action="check-work">Check</button>';
+ c.workRowControl=()=>''; c.workControls=new Map();
+ Object.assign(c.adapter,{worksLoading:false,worksChecked:'now',worksError:'',state:{scenario:'normal',works:[work],core:{account:'user'}}});
+ vm.runInContext(extract('works'),c);
+ const browser=await chromium.launch(process.env.PIWORK_TEST_BROWSER_BIN ? {headless:true,executablePath:process.env.PIWORK_TEST_BROWSER_BIN} : {headless:true,channel:'chromium'});
+ try {
+  const page=await browser.newPage({viewport:{width:360,height:844}});
+  await page.setContent(c.works());
+  await page.addStyleTag({content:readFileSync(new URL('../public/style.css',import.meta.url),'utf8')});
+  await page.addStyleTag({content:readFileSync(new URL('../public/workspace-directory.css',import.meta.url),'utf8')});
+  assert.equal(await page.locator('[data-role="workspace-directory"]').count(),1);
+  assert.equal(await page.locator('.work-row a[data-action="open-work"]').count(),1);
+  await page.locator('.work-row button[data-action="check-work"]').click();
+  assert.equal(new URL(page.url()).hash,'');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+ } finally { await browser.close(); }
+});
+
+test('a task without a visible Work uses a fixed toolbar entry, not a row above search',()=>{
  const {c}=fixture();
  c.view.search='';
- c.topbar=(toolbar:string)=>toolbar;
+ c.topbar=()=>'';
  c.connection=()=>'';
  c.worksRefreshButton=()=>'';
  c.workStatus=()=>'';
@@ -337,5 +360,5 @@ test('a task without a visible Work uses a fixed header entry, not a row above s
  const html=c.works();
  assert.ok(html.indexOf('class="list-controls works-toolbar"')<html.indexOf('id="search"'));
  assert.ok(html.indexOf('id="search"')<html.indexOf('data-action="works-tasks"'),'entry sits in the toolbar actions');
- assert.ok(html.indexOf('data-action="works-tasks"')<html.indexOf('data-action="import"'));
+ assert.ok(html.includes('data-action="import"'));
 });

@@ -122,11 +122,11 @@ createRoot(document.getElementById('root')).render(<App/>);
       assert.deepEqual(react, native, `${scheme} ${state}`);
       styles[state] = react;
     }
-    assert.equal(styles.field.font, '14px');
+    assert.equal(styles.field.font, '13px');
     assert.notEqual(styles.invalid.border, styles.field.border);
     assert.notEqual(styles.disabled.background, styles.field.background);
     assert.equal(styles.disabled.cursor, 'not-allowed');
-    assert.equal(styles.custom.padding, '9px 16px');
+    assert.equal(styles.custom.padding, '4px 16px');
     assert.equal(styles.custom.font, '14px');
     assert.notEqual(styles.custom.background, styles.field.background);
     console.log(JSON.stringify({scheme, fields: styles}));
@@ -140,8 +140,10 @@ createRoot(document.getElementById('root')).render(<App/>);
   await page.getByTestId('variant-primary').hover();
   assert.notEqual((await presentation(page.getByTestId('variant-primary')))[0], primaryBeforeHover[0]);
   assert.notEqual((await presentation(page.getByTestId('native-pressed')))[0], (await presentation(page.getByTestId('variant-outline')))[0]);
-  assert.ok(Number(await page.getByRole('button', { name: 'Disabled button' }).evaluate(el => getComputedStyle(el).opacity)) < 1);
-  for (const [size, height] of Object.entries({ sm: 32, md: 36, lg: 40, icon: 36 })) {
+  const disabledButton = page.getByRole('button', { name: 'Disabled button' });
+  await expect(disabledButton).toBeDisabled();
+  assert.notDeepEqual(await presentation(disabledButton), await presentation(page.getByTestId('variant-outline')));
+  for (const [size, height] of Object.entries({ sm: 24, md: 28, lg: 30, icon: 28 })) {
     assert.equal(await page.getByTestId(`size-${size}`).evaluate(el => el.getBoundingClientRect().height), height, size);
   }
   const icons = page.getByRole('button', { name: 'Before Icons After' });
@@ -179,7 +181,7 @@ createRoot(document.getElementById('root')).render(<App/>);
   await page.keyboard.press('End');
   await expect(page.getByRole('menuitem', { name: 'Last Ctrl+L' })).toBeFocused();
   await page.keyboard.press('Escape');
-  assert.equal(await trigger.evaluate(el => el === document.activeElement), true);
+  await expect(trigger).toBeFocused();
   for (const side of ['left', 'right', 'top', 'bottom']) {
     const open = page.getByRole('button', { name: `Open ${side}` });
     await open.click();

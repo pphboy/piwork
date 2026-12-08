@@ -1,0 +1,63 @@
+/* Files keeps its existing renderer and operation owners; only its local
+   surfaces are adjusted here. The breadcrumb scrolls, not the toolbar. */
+.files-toolbar,
+.files-toolbar.file-target-toolbar {
+  min-width: 0;
+  background: var(--surface);
+  border-color: var(--border);
+}
+.files-toolbar > .breadcrumbs {
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+.files-toolbar > .breadcrumbs button { flex: 0 0 auto; }
+.file-toolbar-actions { gap: 3px; }
+.selection-count { color: var(--ink); font-size: 12px; }
+
+.file-table { background: var(--surface); }
+.file-head,
+.file-row {
+  grid-template-columns: 32px minmax(0, 1fr) 76px 113px 38px;
+  gap: 10px;
+  padding-inline: 16px;
+}
+.file-head {
+  height: 34px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: normal;
+}
+.file-row { min-height: 48px; color: var(--muted); font-size: 12px; }
+.file-row:has(.file-select-hit input:checked) { background: var(--accent-soft); }
+.file-select-hit { width: 32px; min-width: 32px; height: 32px; }
+.file-name { gap: 10px; padding-block: 7px; font-size: 13px; }
+.file-name svg { color: var(--accent-graphic); }
+.file-name small { margin-top: 1px; font-size: 11px; }
+.file-target-heading > strong { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.file-editor {
+  min-height: min(320px, 45dvh);
+  padding: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  line-height: 1.6;
+  font-size: 13px;
+}
+.editor-footer { padding: 10px 16px; background: var(--surface); font-size: 11px; }
+.transfer-results { padding: 14px 16px; background: var(--surface-subtle); }
+.transfer-results h3 { font-size: 13px; }
+.transfer-row { font-size: 12px; }
+.transfer-row > code { min-width: 0; overflow-wrap: anywhere; }
+.transfer-row > span { min-width: 0; overflow-wrap: anywhere; }
+.file-drop-overlay { background: var(--accent-soft); }
+
+@media (max-width: 700px) {
+  .file-head, .file-row {
+    grid-template-columns: 32px minmax(0, 1fr) 38px;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .file-head > span:nth-child(3), .file-row > span:nth-child(3),
+  .file-head > span:nth-child(4), .file-row > span:nth-child(4) { display: none; }
+  .editor-footer { padding: 8px; }
+}

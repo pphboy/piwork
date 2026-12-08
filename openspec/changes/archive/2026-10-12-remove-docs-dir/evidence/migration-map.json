@@ -3737,8 +3737,9 @@
       "plannedDestinations": "见 design.md 非 Markdown 去向表",
       "targets": [
         {
-          "kind": "asset",
-          "path": "apps/ui-shared/assets/piwork-logo.png",
+          "kind": "evidence",
+          "ownerChange": "remove-docs-dir",
+          "artifactPath": "evidence/legacy-docs/piwork-logo.png",
           "sha256": "bed999510609e8e24b96a4f4f0aaa7c3572384248fd2bc37cce943190abd95ab"
         }
       ],

@@ -9,9 +9,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 
-const root = new URL('../dist/', import.meta.url);
+const root = process.env.PIWORK_DESKTOP_DIST
+  ? pathToFileURL(resolve(process.env.PIWORK_DESKTOP_DIST) + '/')
+  : new URL('../dist/', import.meta.url);
 const server = createServer(async (req, res) => {
   const path = req.url?.startsWith('/desktop/browser/') ? `browser/${req.url.slice('/desktop/browser/'.length)}` : req.url === '/style.css' ? 'public/style.css' : req.url?.endsWith('/piwork-logo.png') ? 'public/piwork-logo.png' : 'public/index.html';
   try {
@@ -25,24 +29,25 @@ const base = `http://127.0.0.1:${server.address().port}`;
 let browser;
 try {
   browser = await chromium.launch({ headless: true, ...(process.env.PIWORK_TEST_BROWSER_BIN ? { executablePath: process.env.PIWORK_TEST_BROWSER_BIN } : { channel: 'chromium' }) });
-  for (const width of [1440, 360]) {
-    const page = await browser.newPage({ viewport: { width, height: 900 }, locale: 'en-US' });
+  for (const [width, height] of [[1440, 900], [390, 844], [360, 640], [390, 450]]) {
+    const page = await browser.newPage({ viewport: { width, height }, locale: 'en-US' });
     page.setDefaultTimeout(6000);
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
     const workName = 'Matrix Work with a deliberately long searchable name';
+    const longSkill = 'Long synthetic skill name for narrow screens 超长合成技能名称用于窄屏验证';
     const requests = [];
     await page.route('**/_desktop/**', async route => {
       requests.push(route.request().method());
       const req = route.request();
       const p = new URL(req.url()).pathname.replace('/_desktop/api/', '');
-      const desired = { skills: ['saved'], packages: [{ name: 'pkg', enabled: true }], agentsMd: 'saved agents', modelRef: 'original', mcp: { servers: [] } };
+      const desired = { skills: ['saved', longSkill], packages: [{ name: 'pkg', enabled: true }], agentsMd: 'saved agents', modelRef: 'original', mcp: { servers: [] } };
       let json;
       if (p === 'session') json = { state: 'authenticated', generation: 1, csrf: 'synthetic', coreUrl: 'http://core.test', user: { account: 'owner', role: 'user' } };
       else if (p === 'preferences') json = { coreUrl: null };
       else if (p === 'status') json = { health: { available: true }, readiness: { available: true, value: { ready: true } } };
       else if (p === 'works') json = { works: [{ id: 'work-1', name: workName, observedState: 'ready', desiredState: 'running' }] };
       else if (p === 'works/work-1') json = { id: 'work-1', name: workName, observedState: 'ready', desiredState: 'running' };
-      else if (p === 'skills') json = { skills: [{ name: 'saved' }, { name: 'new' }] };
+      else if (p === 'skills') json = { skills: [{ name: 'saved' }, { name: 'new' }, { name: longSkill }] };
       else if (p === 'packages') json = { packages: [{ name: 'pkg' }] };
       else if (p === 'known-operations') json = { operations: [] };
       else if (p === 'works/work-1/configuration' || p === 'works/work-1/configuration/editor/read') json = { desired, active: desired, pendingApply: false, runtime: { state: 'ready' }, skillFiles: [], files: [] };
@@ -121,10 +126,17 @@ try {
       await expect(search).toHaveValue('deliberately long searchable');
       console.log(JSON.stringify({ width, scheme, label: 'Works List/Grid', selected, unselected, work: 'work-1' }));
     }
+    await search.fill('no such workspace');
+    await expect(page.getByRole('heading', { name: 'No matching Works' })).toBeVisible();
+    await expect(page.locator('.work-row')).toHaveCount(0);
+    await action('clear-search').click();
+    await expect(page.locator('.work-row')).toHaveCount(1);
     assert.ok(requests.every(method => method === 'GET'), 'layout and search do not mutate Work');
     await page.locator('[data-action="open-work"][data-id="work-1"]').first().click();
     await expect(page).toHaveURL(/#\/work\/work-1$/);
     await expect(page.getByRole('heading', { name: workName, exact: true })).toBeVisible();
+    await expect(page.locator('.works-page')).toHaveCount(0);
+    await expect(page.locator('.work-tabs')).toBeVisible();
     await action('tab-Files').click();
     if (width === 1440) await themeCheck('Files header', '.file-head');
     await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
@@ -174,12 +186,52 @@ try {
     await trigger.click();
     await menu.locator('[data-action="settings"]').click();
     if (width === 1440) await themeCheck('Work Settings selection', '.settings-page .object-item');
+    if (width === 390 && height === 450) {
+      for (const locale of ['en', 'zh-CN']) {
+        await page.evaluate(locale => import('/desktop/browser/locale.js').then(m => m.chooseLocale(locale)), locale);
+        for (const scheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme: scheme });
+          const heading = page.locator('.settings-heading h1');
+          const typography = await heading.evaluate(el => ({ size: getComputedStyle(el).fontSize, weight: getComputedStyle(el).fontWeight }));
+          assert.deepEqual(typography, { size: '15px', weight: '600' }, `Settings heading ${locale} ${scheme}`);
+          for (const tab of ['Skills', 'Pi Packages', 'AGENTS.md']) {
+            const button = page.locator(`[data-action="settings-section"][data-tab="${tab}"]`);
+            await button.focus();
+            await page.keyboard.press('Tab');
+            await page.keyboard.press('Shift+Tab');
+            await expect(button).toBeFocused();
+            const focus = await button.evaluate(el => ({ visible: el.matches(':focus-visible'), outline: getComputedStyle(el).outlineStyle, width: parseFloat(getComputedStyle(el).outlineWidth) }));
+            assert.ok(focus.visible && focus.outline !== 'none' && focus.width >= 2, `Settings focus ${locale} ${scheme} ${tab}: ${JSON.stringify(focus)}`);
+            await page.keyboard.press('Enter');
+            await expect(button).toHaveAttribute('aria-current', 'page');
+            const selectedBackground = await button.evaluate(el => getComputedStyle(el).backgroundColor);
+            const other = page.locator('[data-action="settings-section"]:not([aria-current])').first();
+            assert.notEqual(selectedBackground, await other.evaluate(el => getComputedStyle(el).backgroundColor), `Settings selected style ${locale} ${scheme} ${tab}`);
+            if (tab === 'AGENTS.md') {
+              const longText = 'Long English configuration content for a narrow screen. 超长中文配置内容用于验证短屏显示。 '.repeat(12);
+              await page.locator('#agents-editor').fill(longText);
+              await expect(page.locator('#agents-editor')).toHaveValue(longText);
+            }
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Settings overflow ${locale} ${scheme} ${tab}`);
+          }
+          await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
+          const skill = page.locator('.settings-mobile-objects select');
+          await expect(skill.locator('option', { hasText: longSkill })).toHaveCount(1);
+          await skill.selectOption({ label: longSkill });
+          await expect(skill).toHaveValue(longSkill);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `long skill overflow ${locale} ${scheme}`);
+          console.log(JSON.stringify({ width, height, label: 'Work Settings short screen', locale, scheme, typography, tabs: 3, selectedSkill: longSkill }));
+        }
+      }
+      await page.evaluate(() => import('/desktop/browser/locale.js').then(m => m.chooseLocale('en')));
+    }
     await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
     const agents = page.locator('#agents-editor'); await expect(agents).toBeVisible(); await agents.fill('matrix settings draft');
     await themeCheck('Work Settings editor', '#agents-editor', 'color');
     await editorContrast('Work Settings editor text', agents);
     await page.emulateMedia({ colorScheme: 'dark' }); await expect(agents).toHaveValue('matrix settings draft');
     await page.emulateMedia({ colorScheme: 'light' }); await expect(agents).toHaveValue('matrix settings draft');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Settings overflow at ${width}×${height}`);
     await page.close();
   }
   console.log('Page theme matrix passed (synthetic API, production Desktop assets).');
