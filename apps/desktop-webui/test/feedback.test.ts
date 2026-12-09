@@ -1309,6 +1309,7 @@ for (const entry of ['connection', 'readiness', 'retry-works', 'open-work', 'set
   else if (entry==='open-work') { await expect(page.locator('.work-header .work-read-feedback[role="status"][aria-busy="true"]')).toBeVisible(); await expect(page.getByRole('heading',{name:'Recovery Work',exact:true})).toBeVisible(); }
   else if (entry==='files') { await expect(button(page,'refresh-files')).toHaveAttribute('aria-busy','true'); await expect(page.locator('.main-panel .read-placeholder[aria-busy="true"]')).toBeVisible(); }
   else if (entry==='sessions'||entry==='select-session') await expect(page.locator('.agent-header [data-action="sessions"]')).toHaveAttribute('aria-busy','true');
+  else if (entry==='connection'||entry==='readiness') { await expect(button(page,'check-connection')).toHaveAttribute('aria-busy','true'); await expect(page.locator('#modal .works-connection-note')).toBeVisible(); }
   else await expect(page.locator('[aria-busy="true"]').filter({ has: page.locator('.pending-dots') }).first()).toBeVisible();
   if(catalogGeometry) assert.deepEqual(await button(page,trigger).boundingBox(),catalogGeometry);
   await expect.poll(()=>requests.filter(r=>r.path===endpoint[entry]).length-before).toBe(1);
@@ -5088,7 +5089,8 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
       assert(search && actions && heading && connection && account);
       assert.ok(connection.x < account.x);
       assert.ok(heading.y > header.y && search.y > heading.y && search.x < actions.x);
-      await expect(page.locator('.works-account-name')).toHaveText('owner');
+      await expect(button(page, 'account')).toHaveAttribute('aria-label', 'More options');
+      assert.equal((await button(page, 'account').innerText()).trim(), '');
       assert.equal((await page.locator('.work-table-head').boundingBox())?.height, 34);
       const columns = await page.locator('.work-table-head, .work-row').evaluateAll(elements => elements.map(el => Array.from(el.children, child => Math.round(child.getBoundingClientRect().x))));
       assert.deepEqual(columns[1], columns[0]);
@@ -5375,7 +5377,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await page.keyboard.press('Escape');
   await expect(page.locator('[role=menu][data-menu-scope=global-account]')).toHaveCount(0);
   await button(page, 'connection').click();
-  await expect(page.locator('.connection-status-row')).toHaveCount(4);
+  await expect(page.locator('.works-connection-result')).toHaveCount(4);
   await expect(page.locator('#modal .core-check-slot')).toHaveCount(0);
   await page.screenshot({ path: 'dist/ui-apply/core-pop-wide.png' });
   await page.keyboard.press('Escape');

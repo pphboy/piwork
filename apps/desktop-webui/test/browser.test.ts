@@ -52,8 +52,8 @@ async function checkBrand(page: Page, name: string): Promise<void> {
   for (const width of [1440, 360]) {
     await page.setViewportSize({width, height:900});
     const brand = page.getByRole('link', {name:'Piwork Works', exact:true});
-    await expect(brand).toHaveText('Desktop');
-    await expect(brand.getByText('Desktop',{exact:true})).toBeVisible();
+    await expect(brand).toHaveText('Piwork');
+    await expect(brand.locator('.works-brand-name')).toHaveText('Piwork');
     await expect(brand).toHaveAttribute('href','#/works');
     await expect(brand.locator('img')).toHaveAttribute('alt','');
     await expect.poll(()=>brand.locator('img').evaluate(image=>(image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);

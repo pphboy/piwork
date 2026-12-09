@@ -512,7 +512,7 @@ test('pending Core: initial and manual checks have one local indicator, end on f
   let statusCalls = 0, fail = false; const first = pending(), manual = pending(); t.after(async () => { first.resolve(); manual.resolve(); });
   const { page, records } = await fixture(t, async r => {
     if (r.path === 'session') return { json: signedIn() };
-    if (r.path === 'status') { statusCalls++; await (statusCalls === 1 ? first.promise : manual.promise); return fail ? { status: 503, json: { message: 'Connection test failed' } } : { json: { health: { available: true }, readiness: { available: true, value: { ready: true } } } }; }
+    if (r.path === 'status') { statusCalls++; await (statusCalls === 1 ? first.promise : manual.promise); return fail ? { status: 503, json: { message: 'Connection test failed' } } : { json: { health: { available: true }, readiness: { available: true, value: { ready: true } }, service: { available: true }, files: { available: true } } }; }
   });
   await expect(page.locator('.core-startup-page .pending-dots')).toHaveCount(1);
   await expect(page.locator('.loading-list')).toHaveCount(0);
@@ -531,14 +531,15 @@ test('pending Core: initial and manual checks have one local indicator, end on f
   await expect(page.locator('#app')).not.toContainText('Starting Core');
   await api(page, 'void Promise.all([adapter.checkConnection(), adapter.checkConnection()]);');
   first.resolve();
-  await expect(button(page, 'connection')).toContainText('Connected');
+  await expect(button(page, 'connection')).toHaveAttribute('aria-label', /Connected/);
   await expect(page.locator('.works-footer')).toContainText('0 Works');
   await expect(page.locator('.works-footer')).not.toContainText('Works not yet read');
   assert.equal(records.filter(r => r.path === 'status').length, 1);
   await button(page, 'connection').click(); fail = true; await button(page, 'check-connection').click();
-  await expect(page.locator('#modal .pending-dots')).toHaveCount(1);
-  manual.resolve(); await expect(page.locator('#modal')).toContainText('Connection test failed');
-  await expect(page.locator('#modal .pending-dots')).toHaveCount(0); await expect(button(page, 'check-connection')).toBeEnabled();
+  await expect(page.locator('#modal .works-connection-note')).toContainText('Checking');
+  await expect(page.locator('#modal .works-connection-check')).toHaveAttribute('aria-busy', 'true');
+  manual.resolve(); await expect(page.locator('#modal .works-connection-error')).toContainText('Connection test failed');
+  await expect(page.locator('#modal .works-connection-check')).not.toHaveAttribute('aria-busy', 'true'); await expect(button(page, 'check-connection')).toBeEnabled();
   assert.equal(records.filter(r => r.path === 'status').length, 2);
 });
 
@@ -548,7 +549,7 @@ async function captureWorksEvidence(page: Page, name: string) {
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await expect(page.locator('.connection > .pending-icon-slot > i')).toHaveCount(1);
+    await expect(page.locator('#works-core-trigger .works-core-mark > svg')).toHaveCount(1);
     if (process.env.PIWORK_UI_EVIDENCE === '1') {
       await expect.poll(() => page.locator('.brand-logo').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
       await mkdir('dist/server-ui-core-flow/desktop', { recursive: true });

@@ -17,13 +17,14 @@ export function overlayAnchorBounds(name: string, anchor: Readonly<{left:number;
   return { left: clamp(anchor.left, viewport.width), right: clamp(anchor.right, viewport.width),
     top: clamp(anchor.top, viewport.height), bottom: clamp(anchor.bottom, viewport.height) };
 }
-export function overlayPlacement(anchor: {left:number;right:number;top:number;bottom:number}, size: {width:number;height:number}, viewport: {width:number;height:number}) {
+export function overlayPlacement(anchor: {left:number;right:number;top:number;bottom:number}, size: {width:number;height:number}, viewport: {width:number;height:number}, align: 'start' | 'end' = 'start') {
   const margin=8,gap=6,width=Math.min(size.width,Math.max(0,viewport.width-margin*2));
   const below=viewport.height-anchor.bottom-gap-margin,above=anchor.top-gap-margin;
   const upward=below<Math.min(size.height,240) && above>below;
   const maxHeight=Math.max(0,(upward?above:below));
   const height=Math.min(size.height,maxHeight);
-  return {left:Math.max(margin,Math.min(anchor.left,viewport.width-width-margin)),top:Math.max(margin,upward?anchor.top-gap-height:anchor.bottom+gap),maxHeight};
+  const left = align === 'end' ? anchor.right - width : anchor.left;
+  return {left:Math.max(margin,Math.min(left,viewport.width-width-margin)),top:Math.max(margin,upward?anchor.top-gap-height:anchor.bottom+gap),maxHeight};
 }
 export function menuDestination(key: string, index: number, count: number) {
   if(!count)return -1;

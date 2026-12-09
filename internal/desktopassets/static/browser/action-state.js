@@ -215,8 +215,8 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
         const intent = intentFor(button);
         if (!intent)
             continue;
-        // Only the read-only Files refresh retains keyboard focus while locked.
-        if (button.dataset.action === 'refresh-files' && intent.kind === 'read' && button.dataset.readBusy && button.getAttribute('aria-disabled') === 'true')
+        // Read buttons that project their own busy state retain keyboard focus while locked.
+        if (intent.kind === 'read' && button.dataset.readBusy && button.getAttribute('aria-disabled') === 'true')
             continue;
         const conflict = actions.conflict(intent);
         if (conflict) {

@@ -237,6 +237,7 @@ export const appStrings = {
 
     'topbar.account': 'Account',
     'topbar.globalMenu': 'Desktop menu',
+    'topbar.more': 'More options',
     'topbar.coreSettings': 'Core settings',
     'account.settings': 'Settings',
     'topbar.accountMenuAria': '{account} account menu',
@@ -258,6 +259,7 @@ export const appStrings = {
 
     'conn.stillChecking': 'Still checking Core connection. You can leave this view; no Core is started.',
     'conn.checking': 'Checking Core connection…',
+    'conn.checkingShort': 'Checking…',
     'conn.notConfirmed': 'Core check not confirmed: {error}',
     'conn.unavailable': 'Connection unavailable',
     'conn.unreachable': 'Unreachable',
@@ -883,7 +885,12 @@ export const appStrings = {
     'account.signOut': 'Sign out',
 
     'connection.title': 'Core connection',
+    'connection.summary': 'Core connection: {status}',
+    'connection.address': 'Address',
+    'connection.partial': 'Some capabilities are unavailable or not confirmed',
+    'connection.previousResults': 'Showing results from the last completed check.',
     'connection.lastChecked': 'Last checked',
+    'connection.lastConfirmed': 'Last confirmed',
     'connection.capabilities': 'Capabilities',
     'connection.services': 'Services',
     'connection.files': 'Files',
@@ -1782,6 +1789,7 @@ export const appStrings = {
 
     'topbar.account': '账号',
     'topbar.globalMenu': 'Desktop 菜单',
+    'topbar.more': '更多选项',
     'topbar.coreSettings': 'Core 设置',
     'account.settings': '设置',
     'topbar.accountMenuAria': '{account} 账号菜单',
@@ -1803,6 +1811,7 @@ export const appStrings = {
 
     'conn.stillChecking': '仍在检查 Core 连接。你可以离开此视图；不会启动任何 Core。',
     'conn.checking': '正在检查 Core 连接…',
+    'conn.checkingShort': '正在检查…',
     'conn.notConfirmed': 'Core 检查尚未确认：{error}',
     'conn.unavailable': '连接不可用',
     'conn.unreachable': '无法访问',
@@ -2429,7 +2438,12 @@ export const appStrings = {
     'account.signOut': '退出登录',
 
     'connection.title': 'Core 连接',
+    'connection.summary': 'Core 连接：{status}',
+    'connection.address': '地址',
+    'connection.partial': '部分能力不可用或尚未确认',
+    'connection.previousResults': '显示上次完成检查的结果。',
     'connection.lastChecked': '上次检查',
+    'connection.lastConfirmed': '上次确认',
     'connection.capabilities': '能力',
     'connection.services': 'Services',
     'connection.files': '文件',

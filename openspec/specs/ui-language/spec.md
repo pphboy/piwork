@@ -200,7 +200,7 @@ Serve 管理面板 SHALL 按容器角色而非路由名称决定内容布局：�
 
 **Identifier:** UIL-010
 
-托管与独立 Desktop SHALL 使用仓库当前项目 Logo、Desktop 标签及紧凑 Work Header。Logo 为所有者选定的灰色像素图形与绿色指针；首次配置、Core 设置和现有共享资产消费者使用同源图形，只允许保留图形与配色的裁切和尺寸适配。保留业务标题和内容名称。静态 Logo 从固定地址加载，深链接和窄屏亦可使用。
+托管与独立 Desktop SHALL 使用仓库当前项目 Logo 及紧凑 Work Header。Works 顶栏品牌仅显示 Piwork 标志与名称，不显示 Desktop 标签；其他已使用 Desktop 标签的入口维持原状。Logo 为所有者选定的灰色像素图形与绿色指针；首次配置、Core 设置和现有共享资产消费者使用同源图形，只允许保留图形与配色的裁切和尺寸适配。保留业务标题和内容名称。静态 Logo 从固定地址加载，深链接和窄屏亦可使用。
 
 #### Scenario: 管理登录页与已登录管理页
 - **WHEN** 用户在桌面或 360px 视口查看 Work、首次配置和 Core 设置
@@ -221,6 +221,10 @@ Serve 管理面板 SHALL 按容器角色而非路由名称决定内容布局：�
 #### Scenario: 窄屏与原功能标题
 - **WHEN** 在 360px 访问模型、管理或 Work
 - **THEN** 业务标题、返回入口和品牌仍清楚可达
+
+#### Scenario: Works 顶栏的品牌
+- **WHEN** 用户在托管或 CLI Desktop 打开 Works 目录
+- **THEN** 顶栏品牌显示同源 Piwork 标志与名称，不显示 Desktop 标签或遗留分隔符，返回链接语义不变
 
 ### Requirement: 在 Spec 中保留共享语义颜色基准
 

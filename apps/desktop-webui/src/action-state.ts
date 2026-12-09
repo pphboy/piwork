@@ -199,8 +199,8 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
   for (const button of root.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
     if (button.dataset.actionLocked) { button.disabled = button.dataset.actionBaseDisabled === 'true'; delete button.dataset.actionLocked; delete button.dataset.actionBaseDisabled; if (!button.dataset.readBusy) button.removeAttribute('aria-busy'); }
     const intent = intentFor(button); if (!intent) continue;
-    // Only the read-only Files refresh retains keyboard focus while locked.
-    if (button.dataset.action === 'refresh-files' && intent.kind === 'read' && button.dataset.readBusy && button.getAttribute('aria-disabled') === 'true') continue;
+    // Read buttons that project their own busy state retain keyboard focus while locked.
+    if (intent.kind === 'read' && button.dataset.readBusy && button.getAttribute('aria-disabled') === 'true') continue;
     const conflict = actions.conflict(intent);
     if (conflict) { button.dataset.actionBaseDisabled = String(button.disabled); button.dataset.actionLocked = 'true'; button.disabled = true; button.setAttribute('aria-busy', String(conflict.pending || conflict.refresh === 'refreshing')); }
   }
