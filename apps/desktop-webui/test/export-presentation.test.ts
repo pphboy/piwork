@@ -100,6 +100,47 @@ test('separately opened recovery preserves scoped IDs, lookup, old packages and 
   assert.ok(withoutWork.body.includes(input.snapshot.id));
 });
 
+test('recovery projection keeps original facts, separates known packages and leaves current progress untouched', () => {
+  chooseLocale('en');
+  const input = fixture();
+  const before = structuredClone(input);
+  const panel = renderExportRecoveryPanel(input);
+  const facts = /<dl class="export-snapshot">([\s\S]*?)<\/dl>/.exec(panel.body)?.[1] || '';
+  for (const fact of [input.snapshot.id, input.snapshot.status, input.snapshot.size, input.snapshot.expiresAt, input.snapshot.operationId, input.flow.stopOperationId, input.flow.transferId]) {
+    assert.ok(facts.includes(fact), `original fact remains readable: ${fact}`);
+  }
+  assert.ok(!facts.includes('snapshot-older'), 'known packages stay outside the original snapshot facts');
+  const known = /<section class="export-recovery-known">([\s\S]*?)<\/section>/.exec(panel.body)?.[1] || '';
+  assert.ok(known.includes('snapshot-older'));
+  assert.ok(!known.includes('foreign-snapshot'));
+  assert.ok(panel.body.indexOf('id="snapshot-query"') < panel.body.indexOf('export-recovery-facts'), 'the original lookup precedes recovered facts');
+  assert.match(panel.body, /<section class="export-recovery-facts"><h3 class="export-recovery-heading">Work package<\/h3>/);
+  assert.deepEqual(input, before, 'recovery rendering cannot mutate the original task');
+
+  // The current-task progress keeps its own projection and never borrows recovery content.
+  const progress = renderExportPanel(exportPanelModel(input));
+  assert.doesNotMatch(progress.body, /snapshot-query|export-snapshot|export-recovery|view-snapshot/);
+
+  // A snapshot from another Work is never admitted as this Work's original package.
+  const foreign = renderExportRecoveryPanel({ work: { id: 'foreign-work', name: 'Foreign Work' }, snapshot: input.snapshot, snapshots: input.snapshots });
+  assert.doesNotMatch(foreign.body, /snapshot-original|snapshot-older/);
+  assert.doesNotMatch(foreign.body, /export-recovery-facts|download-work|prepare-export/);
+
+  // A verified same-Work snapshot keeps the existing legal download action in the footer.
+  const downloaded = renderExportRecoveryPanel({ work: input.work, snapshot: input.snapshot });
+  assert.match(downloaded.footer, /class="button primary" data-action="download-work" data-id="snapshot-original"/);
+  assert.match(downloaded.footer, /data-action="close-modal"/);
+  assert.doesNotMatch(downloaded.footer, /save-export-file|prepare-export/);
+  assert.ok(downloaded.body.includes(input.snapshot.expiresAt));
+
+  // Expiry keeps the original status/limits and never invents a download for an unavailable package.
+  const expiredSnapshot = { ...input.snapshot, status: 'expired' as const, expiresAt: '2000-01-01T00:00:00Z' };
+  const expired = renderExportRecoveryPanel({ work: input.work, snapshot: expiredSnapshot });
+  assert.match(expired.body, /expired/i);
+  assert.doesNotMatch(expired.footer, /data-action="download-work"/);
+  assert.match(expired.footer, /class="button primary" data-action="prepare-export" data-id="work-original"/);
+});
+
 test('locale is read at render time and unavailable bytes never invent a percentage', () => {
   const input = fixture();
   chooseLocale('zh-CN');
@@ -189,6 +230,13 @@ test('independent recovery keeps long original identities readable and controls 
       assert.ok(row.textLeft >= row.left - 1 && row.textRight <= row.right + 1);
       assert.ok(row.textTop >= row.top - 1 && row.textBottom <= row.bottom + 1);
     }
+    assert.equal(await page.locator('.export-recovery-facts').count(), 1);
+    assert.equal(await page.locator('.export-recovery-known').count(), 1);
+    await expect(page.locator('.export-snapshot')).not.toContainText('snapshot-older');
+    await expect(page.locator('.export-recovery-known')).toContainText('snapshot-older');
+    const lookupTop = (await page.locator('#snapshot-query').boundingBox())!.y;
+    const factsTop = (await page.locator('.export-recovery-facts').boundingBox())!.y;
+    assert.ok(lookupTop < factsTop, 'the original lookup stays above recovered facts');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     const originalStop = page.locator('[data-action="operation"]').first();
     await originalStop.focus();

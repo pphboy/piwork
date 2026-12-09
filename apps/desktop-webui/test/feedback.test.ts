@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile, mkdir } from 'node:fs/promises';
 import { chromium, expect, type Page, type Route } from '@playwright/test';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 let browser: Awaited<ReturnType<typeof chromium.launch>>;
 let base = '';
@@ -35,9 +36,7 @@ async function openWorkForRecovery(page: Page) {
 async function findPreviousExport(page: Page) {
   await openWorkForRecovery(page);
   await button(page, 'work-menu').click(); await button(page, 'work-info').click();
-  await page.locator('.work-diagnostics > summary').click();
   await button(page, 'find-previous-export').click();
-
 }
 async function openWorksTasks(page: Page) {
   // Reload restores the original tasks asynchronously; wait for the fixed entry.
@@ -1948,7 +1947,6 @@ test('DWUI-OPREC-001 recovered Work control is available on its own row and chec
   await button(page, 'work-info').click();
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.locator('.work-diagnostics > summary').click();
     await button(page, 'work-history').click();
     await expect(page.locator('#modal.inspector-drawer')).toHaveAttribute('aria-modal', 'false');
     await expect(page.locator('#modal [data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
@@ -1987,7 +1985,6 @@ test('Work history late operation read cannot replace another Work panel', async
   hold = true;
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
-  await page.locator('.work-diagnostics > summary').click();
   await button(page, 'work-history').click();
   await page.locator('#modal [data-action=operation][data-id=late-history-a]').click();
   await button(page, 'check-operation').click();
@@ -2180,21 +2177,49 @@ test('DWUI-OPREC-002 New Work has no manual original-ID recovery entry', async t
 });
 
 test('DWUI-OPREC-001 a previous snapshot is found only within the original Work', async t => {
+  const bytes = Buffer.from('old!');
+  let transferId = '';
   const { page, requests } = await fixture(t, r => {
     if (r.path === 'work-snapshots/snapshot-other') return { json: { snapshotId: 'snapshot-other', workId: 'work-other', operationId: 'op-other', state: 'succeeded', size: 4, digest: 'hash', expiresAt: '2099-01-01T00:00:00Z' } };
     if (r.path === 'work-snapshots/snapshot-original') return { json: { snapshotId: 'snapshot-original', workId: 'work-1', operationId: 'op-original', state: 'succeeded', size: 4, digest: 'hash', expiresAt: '2099-01-01T00:00:00Z' } };
+    if (r.path === 'operations/op-original') return { json: { operationId: 'op-original', workId: 'work-1', kind: 'export-work', state: 'succeeded', result: { snapshotId: 'snapshot-original' } } };
+    if (r.path === 'work-snapshots/snapshot-original/downloads' && r.method === 'POST') {
+      transferId = r.headers['x-piwork-transfer-id']!;
+      return { json: { transferId, workId: 'work-1', snapshotId: 'snapshot-original', size: 4, digest: 'hash', ready: true } };
+    }
+    if (transferId && r.path === `downloads/${transferId}`) return { json: { transferId, workId: 'work-1', snapshotId: 'snapshot-original', size: 4, digest: 'hash', ready: true, kind: 'download', phase: 'ready', transferred: 4, total: 4 } };
+    if (transferId && r.path === `downloads/${transferId}/content`) return { body: bytes, headers: { 'content-type': 'application/vnd.piwork.work-package', 'content-disposition': 'attachment; filename="original.work"' } };
   });
   await button(page, 'work-menu').click(); await button(page, 'work-info').click();
-  await page.locator('.work-diagnostics > summary').click();
   await button(page, 'find-previous-export').click();
+  await expect(page.locator('#modal.export-recovery-panel')).toHaveAttribute('aria-modal', 'false');
+  await expect(page.locator('.export-recovery-intro')).toBeVisible();
+  await expect(page.locator('#snapshot-query')).toBeVisible();
 
   await page.locator('#snapshot-query').fill('snapshot-other'); await button(page, 'lookup-snapshot').click();
   await expect(page.locator('#modal')).toContainText('does not match');
   assert.equal(await api(page, "return !!adapter.getSnapshot('snapshot-other')"), false);
+  assert.equal(requests.filter(r => r.method === 'POST').length, 0);
   await page.locator('#snapshot-query').fill('snapshot-original'); await button(page, 'lookup-snapshot').click();
   await expect(page.locator('.export-recovery')).toBeVisible();
-  await expect(page.locator('.export-snapshot')).toContainText('snapshot-original');
+  const lookupBox = await page.locator('#snapshot-query').boundingBox(), factsBox = await page.locator('.export-recovery-facts').boundingBox();
+  assert.ok(lookupBox && factsBox && lookupBox.y < factsBox.y, 'snapshot lookup stays before the recovered facts');
+  await expect(page.locator('.export-recovery-heading')).toHaveText('Work package');
+  const facts = page.locator('.export-snapshot');
+  await expect(facts).toContainText('snapshot-original');
+  await expect(facts).toContainText('op-original');
+  await expect(facts).toContainText('verified');
+  await expect(facts).toContainText('4');
+  await expect(facts).toContainText('2099-01-01T00:00:00Z');
+  await expect(page.locator('[data-action=download-work]')).toHaveAttribute('data-id', 'snapshot-original');
   assert.equal(requests.filter(r => r.method === 'POST' && r.path.endsWith('/exports')).length, 0);
+  assert.equal(requests.filter(r => r.method === 'POST').length, 0);
+
+  const completed = page.waitForEvent('download');
+  await button(page, 'download-work').click();
+  assert.deepEqual(await readFile((await (await completed).path())!), bytes);
+  assert.equal(requests.filter(r => r.method === 'POST' && r.path.endsWith('/exports')).length, 0);
+  assert.deepEqual(requests.filter(r => r.method === 'POST').map(r => r.path), ['work-snapshots/snapshot-original/downloads']);
 });
 
 test('DWUI-016 create validation retains field and execution failure offers Retry only for running goal', async t => {
@@ -2500,7 +2525,6 @@ test('C02 list Start keeps original local progress and gates Open Work on real r
   // The read-only check lives in the Work's own menu, next to its original task.
   const checkFromMenu = async () => { await page.locator('.work-row').filter({ hasText: 'Recovery Work' }).locator('[data-action="work-menu"]').click();
   await button(page,'work-info').click();
-  await page.locator('.work-diagnostics > summary').click();
   await button(page,'work-history').click();
   await page.locator('#modal [data-action=operation][data-id=c02-start]').click();
   await button(page,'check-operation').click();
@@ -3528,7 +3552,6 @@ test('recovered Work keeps five failed retries in history, never as menu progres
     await expect(button(page,'work-menu')).toBeVisible();await button(page,'work-menu').click();
     await expect(page.locator('.work-menu-task')).toHaveCount(0);
     await button(page,'work-info').click();
-    await page.locator('.work-diagnostics > summary').click();
     await button(page,'work-history').click();
     await expect(page.locator('#modal.inspector-drawer')).toHaveAttribute('aria-modal', 'false');
     await expect(page.locator('#modal [data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
@@ -3641,7 +3664,6 @@ test('WARN-2 failed current Service stays current with Ready Work and becomes hi
  assert.equal(await api(page,"return adapter.workSynchronizationPending('work-1');"),false);
  await button(page,'work-menu').click();await expect(button(page,'work-current-tasks')).toHaveCount(1);
  await button(page,'work-info').click();
- await page.locator('.work-diagnostics > summary').click();
  await button(page,'work-history').click();
  await page.locator('[data-action="history-filter"][data-filter="current"]').click();
 
@@ -4139,7 +4161,10 @@ test('Requests first-read failure is not empty and refresh failure retains the o
 
 
 test('Clipboard denial retains the original value and persistent recovery without a business write', async t => {
-  const { page, requests } = await fixture(t, () => undefined);
+  const network = 'network-' + 'denied-'.repeat(6) + 'edge';
+  const { page, requests } = await fixture(t, r => {
+    if (r.path === 'works/work-1/services') return { json: { services: [{ serviceId: 'web', name: 'Web', enabled: true, observedState: 'stopped', access: { hostname: `app.${network}.test`, ports: [{ port: 80, url: `http://app.${network}.test` }] } }] } };
+  });
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -4149,7 +4174,10 @@ test('Clipboard denial retains the original value and persistent recovery withou
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
   await expect(page.locator('#modal.work-info-popover')).toHaveAttribute('aria-modal', 'false');
-  await expect(page.locator('.work-diagnostics > summary')).toBeVisible();
+  await expect(page.locator('#modal.work-info-popover details')).toHaveCount(0);
+  await expect(button(page, 'work-history')).toBeVisible();
+  await expect(button(page, 'find-previous-export')).toBeVisible();
+  await expect(button(page, 'find-work-task')).toBeVisible();
   await page.locator('[data-action="copy"][data-copy="work-1"]').click();
   const notice = page.locator('.notice-host .notice-message').filter({ hasText: 'Clipboard unavailable' });
   await expect(notice).toContainText('work-1');
@@ -4157,7 +4185,11 @@ test('Clipboard denial retains the original value and persistent recovery withou
   await expect(notice).toBeVisible();
   await notice.locator('..').locator('.notice-close').click();
   await expect(page.locator('#modal')).toContainText('work-1');
-  assert.equal(requests.filter(record => record.method !== 'GET').length, 0);
+  await expect(page.locator('.work-info-properties code').nth(1)).toHaveText(network);
+  await page.locator(`[data-action="copy"][data-copy="${network}"]`).click();
+  const networkNotice = page.locator('.notice-host .notice-message').filter({ hasText: 'Clipboard unavailable' });
+  await expect(networkNotice).toContainText(network);
+  assert.equal(requests.filter(record => record.method !== 'GET').length, 0, JSON.stringify(requests.filter(record => record.method !== 'GET').map(record => `${record.method} ${record.path}`)));
 });
 
 test('Work info keeps a long ID copyable and outside action fires once', async t => {
@@ -4176,7 +4208,8 @@ test('Work info keeps a long ID copyable and outside action fires once', async t
   await expect(popover.locator('code').first()).toHaveText(longId);
   await popover.locator('[data-action=copy]').first().click();
   assert.equal(await page.evaluate(() => (window as any).copiedWorkId), longId);
-  await page.locator('.work-diagnostics > summary').click();
+  await expect(page.locator('#modal.work-info-popover details')).toHaveCount(0);
+  await expect(popover.locator('.work-info-actions > button')).toHaveCount(3);
   await expect(button(page, 'work-history')).toBeVisible();
   await expect(button(page, 'find-work-task')).toBeVisible();
   await page.evaluate(() => {
@@ -4190,6 +4223,309 @@ test('Work info keeps a long ID copyable and outside action fires once', async t
   assert.equal(await page.evaluate(() => (window as any).outsideActions), 1);
   await expect(popover).toHaveCount(0);
   assert.equal(requests.filter(r => r.method !== 'GET').length, 0);
+});
+
+test('A v2 Work info binds both menu sources to one Work and opens read-only defaults', async t => {
+  const currentId = 'work-' + 'current-scope-'.repeat(6) + 'end';
+  const otherId = 'work-' + 'other-scope-'.repeat(7) + 'end';
+  const network = 'network-' + 'scope-'.repeat(8) + 'edge';
+  const failedId = 'operation-' + 'current-failure-'.repeat(4) + 'end';
+  const runningId = 'operation-' + 'current-running-'.repeat(4) + 'end';
+  const otherFailedId = 'operation-' + 'other-failure-'.repeat(4) + 'end';
+  const current = { id: currentId, name: 'Recovery Work', observedState: 'ready', desiredState: 'running' };
+  const other = { id: otherId, name: 'Other Work', observedState: 'ready', desiredState: 'running' };
+  const { page, requests } = await fixture(t, r => {
+    if (r.path === 'works') return { json: { works: [current, other] } };
+    if (r.path === `works/${currentId}`) return { json: current };
+    if (r.path === `works/${otherId}`) return { json: other };
+    if (r.path === `works/${currentId}/services`) return { json: { services: [{ serviceId: 'web', name: 'Web', enabled: true, observedState: 'stopped', access: { hostname: `app.${network}.test`, ports: [{ port: 80, url: `http://app.${network}.test` }] } }] } };
+    if (r.path === `works/${currentId}/sessions/session-1`) return { json: { session: { workId: currentId, sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' }, messages: [], runs: [] } } };
+    if (r.path === 'known-operations') return { json: { operations: [
+      { operationId: failedId, workId: currentId, type: 'Start Work', recordedAt: '2026-01-01T00:00:00Z', terminal: true, terminalState: 'failed', terminalCheckedAt: '2026-01-01T00:00:02Z' },
+      { operationId: runningId, workId: currentId, type: 'Start Work', recordedAt: '2026-01-02T00:00:00Z' },
+      { operationId: otherFailedId, workId: otherId, type: 'Stop Work', recordedAt: '2026-01-03T00:00:00Z', terminal: true, terminalState: 'failed', terminalCheckedAt: '2026-01-03T00:00:02Z' },
+    ] } };
+    if (r.path === `operations/${failedId}`) return { json: { operationId: failedId, workId: currentId, kind: 'start-work', state: 'failed' } };
+    if (r.path === `operations/${runningId}`) return { json: { operationId: runningId, workId: currentId, kind: 'start-work', state: 'running' } };
+    if (r.path === `operations/${otherFailedId}`) return { json: { operationId: otherFailedId, workId: otherId, kind: 'stop-work', state: 'failed' } };
+  }, false, true, undefined, false, currentId);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { (window as any).copied = text; } } }));
+  await button(page, 'back-works').click();
+  await expect(page.locator('.works-page')).toBeVisible();
+  const otherRow = page.locator('.work-row').filter({ hasText: 'Other Work' });
+  await otherRow.locator('[data-action="work-menu"]').click();
+  await button(page, 'work-info').click();
+  const info = page.locator('#modal.work-info-popover');
+  await expect(info).toHaveAttribute('aria-modal', 'false');
+  await expect(info.locator('.work-info-name')).toHaveText('Other Work');
+  await expect(info.locator('.work-info-properties code').first()).toHaveText(otherId);
+  await expect(info.locator('details')).toHaveCount(0);
+  await expect(info.locator('.work-info-actions > button')).toHaveCount(3);
+  for (const action of ['work-history', 'find-previous-export', 'find-work-task']) {
+    await expect(info.locator(`.work-info-actions [data-action="${action}"]`)).toHaveAttribute('data-id', otherId);
+    await expect(info.locator(`.work-info-actions [data-action="${action}"]`)).toBeVisible();
+  }
+  await page.keyboard.press('Escape');
+  await expect(info).toHaveCount(0);
+  await expect(page.locator(`[data-work-command="row"][data-work-id="${otherId}"] [data-action="work-menu"]`)).toBeFocused();
+
+  await otherRow.locator('[data-action="work-menu"]').click();
+  await button(page, 'work-info').click();
+  await button(page, 'work-history').click();
+  const otherHistory = page.locator('#modal.operation-list-inspector');
+  await expect(otherHistory).toHaveAttribute('aria-modal', 'false');
+  await expect(otherHistory.locator('.operation-history-work')).toHaveText('Other Work');
+  await expect(otherHistory.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(otherHistory.locator(`[data-action="operation"][data-id="${otherFailedId}"]`)).toBeVisible();
+  await expect(otherHistory.locator(`[data-action="operation"][data-id="${failedId}"]`)).toHaveCount(0);
+  await expect(otherHistory.locator(`[data-action="operation"][data-id="${otherFailedId}"] code`)).toHaveText(otherFailedId);
+  await button(page, 'close-modal').click();
+
+  await otherRow.locator('[data-action="work-menu"]').click();
+  await button(page, 'work-info').click();
+  await button(page, 'find-work-task').click();
+  const otherTasks = page.locator('#modal.operation-list-inspector');
+  await expect(otherTasks.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(otherTasks).toContainText('Other Work');
+  await expect(otherTasks.locator(`[data-action="operation"][data-id="${otherFailedId}"]`)).toBeVisible();
+  await button(page, 'close-modal').click();
+
+  const currentRow = page.locator('.work-row').filter({ hasText: 'Recovery Work' });
+  await currentRow.locator('.work-name').click();
+  await expect(page.getByRole('heading', { name: 'Recovery Work', exact: true })).toBeVisible();
+  await button(page, 'work-menu').click(); await button(page, 'work-info').click();
+  const headerInfo = page.locator('#modal.work-info-popover');
+  await expect(headerInfo.locator('.work-info-name')).toHaveText('Recovery Work');
+  await expect(headerInfo.locator('.work-info-properties code').first()).toHaveText(currentId);
+  await expect(headerInfo.locator('.work-info-properties code').nth(1)).toHaveText(network);
+  await expect(headerInfo.locator('[data-action="work-history"]')).toHaveAttribute('data-id', currentId);
+  await headerInfo.locator(`[data-action="copy"][data-copy="${currentId}"]`).click();
+  assert.equal(await page.evaluate(() => (window as any).copied), currentId);
+  await headerInfo.locator(`[data-action="copy"][data-copy="${network}"]`).click();
+  assert.equal(await page.evaluate(() => (window as any).copied), network);
+  await page.keyboard.press('Escape');
+  await expect(headerInfo).toHaveCount(0);
+  await expect(page.locator(`[data-work-command="header"][data-work-id="${currentId}"] [data-action="work-menu"]`)).toBeFocused();
+
+  await button(page, 'work-menu').click();
+  await button(page, 'work-info').click();
+  await button(page, 'work-history').click();
+  const currentHistory = page.locator('#modal.operation-list-inspector');
+  await expect(currentHistory.locator('.operation-history-work')).toHaveText('Recovery Work');
+  await expect(currentHistory.locator('.operation-record')).toHaveCount(2);
+  await currentHistory.locator('[data-filter="history"]').click();
+  await expect(currentHistory.locator(`[data-action="operation"][data-id="${failedId}"]`)).toBeVisible();
+  await expect(currentHistory.locator(`[data-action="operation"][data-id="${runningId}"]`)).toHaveCount(0);
+  await currentHistory.locator('[data-filter="current"]').click();
+  await expect(currentHistory.locator(`[data-action="operation"][data-id="${runningId}"]`)).toBeVisible();
+  await expect(currentHistory.locator(`[data-action="operation"][data-id="${failedId}"]`)).toHaveCount(0);
+  await button(page, 'close-modal').click();
+  await button(page, 'work-menu').click();
+  await button(page, 'work-current-tasks').click();
+  const currentTasks = page.locator('#modal.operation-list-inspector');
+  await expect(currentTasks.locator('[data-filter="current"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(currentTasks.locator(`[data-action="operation"][data-id="${runningId}"]`)).toBeVisible();
+  await expect(currentTasks.locator(`[data-action="operation"][data-id="${failedId}"]`)).toHaveCount(0);
+  await button(page, 'close-modal').click();
+  assert.equal(requests.filter(r => !['GET', 'PROPFIND'].includes(r.method)).length, 0);
+});
+
+test('A v2 Work history keeps a failed original result and checks without replaying a Start', async t => {
+  const failedId = 'operation-' + 'failed-original-'.repeat(5) + 'end';
+  const { page, requests } = await fixture(t, r => {
+    if (r.path === 'known-operations') return { json: { operations: [
+      { operationId: failedId, workId: 'work-1', type: 'Start Work', recordedAt: '2026-01-01T00:00:00Z', terminal: true, terminalState: 'failed', terminalCheckedAt: '2026-01-01T00:00:02Z' },
+      { operationId: 'running-task', workId: 'work-1', type: 'Start Work', recordedAt: '2026-01-02T00:00:00Z' },
+      { operationId: 'completed-task', workId: 'work-1', type: 'Stop Work', recordedAt: '2026-01-03T00:00:00Z', terminal: true, terminalState: 'succeeded', terminalCheckedAt: '2026-01-03T00:00:02Z' },
+    ] } };
+    if (r.path === `operations/${failedId}`) return { json: { operationId: failedId, workId: 'work-1', kind: 'start-work', state: 'failed', createdAt: '2026-01-01T00:00:00Z', correlationId: 'corr-original', checkedWorkId: 'work-1', checkedKind: 'start-work', error: { message: 'Original failed result', code: 'START_FAILED', stage: 'readiness', remediation: 'Check the Work then retry' } } };
+    if (r.path === 'operations/running-task') return { json: { operationId: 'running-task', workId: 'work-1', kind: 'start-work', state: 'running' } };
+    if (r.path === 'operations/completed-task') return { json: { operationId: 'completed-task', workId: 'work-1', kind: 'stop-work', state: 'succeeded' } };
+  });
+  await button(page, 'work-menu').click();
+  await button(page, 'work-info').click();
+  await button(page, 'work-history').click();
+  const history = page.locator('#modal.operation-list-inspector');
+  await expect(history.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(history.locator('.operation-record')).toHaveCount(3);
+  const failed = history.locator(`[data-action="operation"][data-id="${failedId}"]`);
+  await expect(failed).toContainText('failed');
+  await expect(failed.locator('code')).toHaveText(failedId);
+  await history.locator('[data-filter="history"]').click();
+  await expect(failed).toBeVisible();
+  await expect(history.locator('[data-action="operation"][data-id="running-task"]')).toHaveCount(0);
+  await history.locator('[data-filter="current"]').click();
+  await expect(history.locator('[data-action="operation"][data-id="running-task"]')).toBeVisible();
+  await expect(failed).toHaveCount(0);
+  await history.locator('[data-filter="all"]').click();
+  await failed.click();
+  const detail = page.locator('#modal.operation-detail-inspector');
+  await expect(detail).toHaveAttribute('aria-modal', 'false');
+  await expect(detail.locator('.operation-failure')).toContainText('Original failed result');
+  await expect(detail.locator('.operation-failure')).toContainText('Check the Work then retry');
+  const technical = detail.locator('.operation-technical');
+  await expect(technical).not.toHaveAttribute('open');
+  await expect(technical.locator('code').filter({ hasText: failedId })).toBeHidden();
+  await technical.locator('summary').click();
+  await expect(technical).toContainText(failedId);
+  await expect(technical).toContainText('START_FAILED');
+  await expect(technical).toContainText('readiness');
+  await expect(technical).toContainText('corr-original');
+  const opened = requests.filter(r => r.path === `operations/${failedId}` && r.method === 'GET').length;
+  await button(page, 'check-operation').click();
+  await expect(detail.locator('.operation-failure')).toContainText('Original failed result');
+  await expect.poll(() => requests.filter(r => r.path === `operations/${failedId}` && r.method === 'GET').length).toBe(opened + 1);
+  assert.equal(requests.filter(r => !['GET', 'PROPFIND'].includes(r.method)).length, 0);
+});
+
+test('A v2 four-panel matrix stays compact, readable and right-aligned at desktop and 360px short viewports', async t => {
+  const workId = 'work-' + 'matrix-identifier-'.repeat(6) + 'end';
+  const operationId = 'operation-' + 'matrix-failure-'.repeat(6) + 'end';
+  const snapshotId = 'snapshot-' + 'matrix-package-'.repeat(6) + 'end';
+  const network = 'network-' + 'matrix-region-'.repeat(8) + 'edge';
+  const shortId = 'op-short';
+  const work = { id: workId, name: 'Recovery Work', observedState: 'ready', desiredState: 'running' };
+  const { page, requests } = await fixture(t, r => {
+    if (r.path === 'works') return { json: { works: [work] } };
+    if (r.path === `works/${workId}`) return { json: work };
+    if (r.path === `works/${workId}/services`) return { json: { services: [{ serviceId: 'web', name: 'Web', enabled: true, observedState: 'stopped', access: { hostname: `app.${network}.test`, ports: [{ port: 80, url: `http://app.${network}.test` }] } }] } };
+    if (r.path === `works/${workId}/sessions/session-1`) return { json: { session: { workId, sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' }, messages: [], runs: [] } } };
+    if (r.path === 'known-operations') return { json: { operations: [{ operationId, workId, type: 'Start Work', recordedAt: '2026-01-01T00:00:00Z', terminal: true, terminalState: 'failed', terminalCheckedAt: '2026-01-01T00:00:02Z' }, { operationId: shortId, workId, type: 'Stop Work', recordedAt: '2026-01-02T00:00:00Z', terminal: true, terminalState: 'succeeded', terminalCheckedAt: '2026-01-02T00:00:02Z' }] } };
+    if (r.path === `operations/${shortId}`) return { json: { operationId: shortId, workId, kind: 'stop-work', state: 'succeeded' } };
+    if (r.path === `operations/${operationId}`) return { json: { operationId, workId, kind: 'start-work', state: 'failed', createdAt: '2026-01-01T00:00:00Z', correlationId: 'corr-matrix', error: { message: 'Synthetic matrix failure', code: 'START_FAILED', stage: 'readiness', remediation: 'Check the Work then retry' } } };
+    if (r.path === `work-snapshots/${snapshotId}`) return { json: { snapshotId, workId, operationId: 'export-matrix', state: 'succeeded', size: 42, digest: 'a'.repeat(64), expiresAt: '2099-01-01T00:00:00Z' } };
+  }, false, true, undefined, false, workId);
+  const shots = fileURLToPath(new URL('../../../../dist/work-info-a-v2/', import.meta.url));
+  await mkdir(shots, { recursive: true });
+  const openInfo = async () => {
+    await button(page, 'work-menu').click();
+    await button(page, 'work-info').click();
+  };
+  const noHorizontalOverflow = async (label: string) => {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${label}: no page horizontal overflow`);
+    const body = page.locator('#modal .modal-body');
+    assert.equal(await body.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `${label}: no internal horizontal overflow`);
+  };
+  for (const [width, height] of [[1440, 900], [360, 450]] as const) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme });
+    await page.evaluate(async value => (await import('/desktop/browser/' + 'locale.js')).chooseLocale(value), locale);
+    assert.equal(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), colorScheme === 'dark');
+    const tag = `${width}x${height}-${locale}-${colorScheme}`;
+
+    await openInfo();
+    const info = page.locator('#modal.work-info-popover');
+    await expect(info).toBeVisible();
+    await expect(info).toHaveAttribute('aria-modal', 'false');
+    assert.equal(await info.evaluate(node => node.matches(':modal')), false, `${tag}: Work info stays non-modal without a backdrop`);
+    await expect(info.locator('#modal-title')).toHaveText(locale === 'en' ? 'Work information' : 'Work 信息');
+    await noHorizontalOverflow(`${tag} work info`);
+    const idCode = info.locator('.work-info-properties code').first();
+    await expect(idCode).toHaveText(workId);
+    assert.equal(await idCode.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `${tag}: full Work ID wraps inside its cell`);
+    const networkCode = info.locator('.work-info-properties code').nth(1);
+    await expect(networkCode).toHaveText(network);
+    assert.equal(await networkCode.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `${tag}: full network identifier wraps inside its cell`);
+    await expect(info.locator('.work-info-actions')).toHaveCSS('flex-wrap', 'wrap');
+    for (const action of ['work-history', 'find-previous-export', 'find-work-task']) {
+      const target = info.locator(`.work-info-actions [data-action="${action}"]`);
+      await target.scrollIntoViewIfNeeded();
+      await expect(target).toBeVisible();
+      const box = await target.boundingBox();
+      assert.ok(box && box.y >= -1 && box.y + box.height <= height + 1, `${tag}: ${action} stays reachable`);
+    }
+    const close = info.locator('.modal-footer [data-action="close-modal"]');
+    await close.scrollIntoViewIfNeeded();
+    await expect(close).toBeVisible();
+    await page.screenshot({ path: `${shots}work-info-${tag}.png` });
+    await page.keyboard.press('Escape');
+    await expect(info).toHaveCount(0);
+
+    await openInfo();
+    await button(page, 'work-history').click();
+    const history = page.locator('#modal.operation-list-inspector');
+    await expect(history).toHaveAttribute('aria-modal', 'false');
+    assert.equal(await history.evaluate(node => node.matches(':modal')), false, `${tag}: history stays non-modal without a backdrop`);
+    await expect(history.locator('#modal-title')).toHaveText(locale === 'en' ? 'Operation history' : '操作记录');
+    const historyBounds = await history.boundingBox();
+    assert.ok(historyBounds && Math.abs(historyBounds.x + historyBounds.width - width) < 2, `${tag}: history hugs the right edge`);
+    await noHorizontalOverflow(`${tag} operation history`);
+    await expect(history.locator('.operation-history-work')).toHaveText('Recovery Work');
+    await expect(history.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+    assert.ok(parseFloat(await history.locator('.modal-head h2').evaluate(node => getComputedStyle(node).fontSize)) <= 14, `${tag}: history title stays short`);
+    const record = history.locator(`[data-action="operation"][data-id="${operationId}"]`);
+    await record.scrollIntoViewIfNeeded();
+    await expect(record).toBeVisible();
+    await expect(record.locator('code')).toHaveText(operationId);
+    assert.equal(await record.locator('code').evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `${tag}: original Operation ID wraps`);
+    const recordBox = await record.boundingBox();
+    assert.ok(recordBox && recordBox.height <= 120, `${tag}: long-ID history row wraps without exploding (${recordBox?.height})`);
+    const shortRecordBox = await history.locator(`[data-action="operation"][data-id="${shortId}"]`).boundingBox();
+    assert.ok(shortRecordBox && shortRecordBox.height <= (width <= 480 ? 84 : 72), `${tag}: history rows stay compact (${shortRecordBox?.height})`);
+    const historyFooter = history.locator('.modal-footer');
+    const historyFooterBox = await historyFooter.boundingBox();
+    assert.ok(historyFooterBox && historyFooterBox.y + historyFooterBox.height <= height + 1, `${tag}: history footer stays reachable`);
+    await page.locator('#composer').focus();
+    await expect(page.locator('#composer')).toBeFocused();
+    await expect(history).toBeVisible();
+    await page.screenshot({ path: `${shots}operation-history-${tag}.png` });
+    await button(page, 'close-modal').click();
+
+    await openInfo();
+    await button(page, 'work-history').click();
+    await page.locator(`[data-action="operation"][data-id="${operationId}"]`).click();
+    const detail = page.locator('#modal.operation-detail-inspector');
+    await expect(detail).toHaveAttribute('aria-modal', 'false');
+    assert.equal(await detail.evaluate(node => node.matches(':modal')), false, `${tag}: original Operation stays non-modal`);
+    const detailBounds = await detail.boundingBox();
+    assert.ok(detailBounds && Math.abs(detailBounds.x + detailBounds.width - width) < 2, `${tag}: original Operation hugs the right edge`);
+    await noHorizontalOverflow(`${tag} original Operation`);
+    await expect(detail.locator('.operation-failure')).toContainText('Synthetic matrix failure');
+    const technical = detail.locator('.operation-technical');
+    await expect(technical).not.toHaveAttribute('open');
+    const technicalSummary = technical.locator('> summary');
+    await technicalSummary.scrollIntoViewIfNeeded();
+    await technicalSummary.click();
+    const technicalId = technical.locator('code').filter({ hasText: operationId });
+    await expect(technicalId).toBeVisible();
+    assert.equal(await technicalId.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `${tag}: technical Operation ID wraps`);
+    const check = detail.locator('.modal-footer [data-action="check-operation"]');
+    await check.scrollIntoViewIfNeeded();
+    await expect(check).toBeVisible();
+    const checkBox = await check.boundingBox();
+    assert.ok(checkBox && checkBox.y + checkBox.height <= height + 1, `${tag}: read-only check stays reachable`);
+    await page.screenshot({ path: `${shots}operation-detail-${tag}.png` });
+    await button(page, 'close-modal').click();
+
+    await openInfo();
+    await button(page, 'find-previous-export').click();
+    const recovery = page.locator('#modal.export-recovery-panel');
+    await expect(recovery).toHaveAttribute('aria-modal', 'false');
+    assert.equal(await recovery.evaluate(node => node.matches(':modal')), false, `${tag}: export recovery stays non-modal`);
+    await expect(recovery.locator('#modal-title')).toHaveText(locale === 'en' ? 'Find a previous export' : '查找以前的导出');
+    const recoveryBounds = await recovery.boundingBox();
+    assert.ok(recoveryBounds && Math.abs(recoveryBounds.x + recoveryBounds.width - width) < 2, `${tag}: export recovery hugs the right edge`);
+    await noHorizontalOverflow(`${tag} export recovery`);
+    await page.locator('#snapshot-query').scrollIntoViewIfNeeded();
+    await page.locator('#snapshot-query').fill(snapshotId);
+    await button(page, 'lookup-snapshot').click();
+    await expect(recovery.locator('.export-recovery-facts')).toBeVisible();
+    const snapshotFacts = recovery.locator('.export-snapshot');
+    await expect(snapshotFacts).toContainText(snapshotId);
+    await expect(snapshotFacts).toContainText('42');
+    await expect(snapshotFacts).toContainText('2099-01-01T00:00:00Z');
+    const snapshotCode = snapshotFacts.locator('code').filter({ hasText: snapshotId });
+    assert.equal(await snapshotCode.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `${tag}: recovered snapshot ID wraps`);
+    const download = recovery.locator('.modal-footer [data-action="download-work"]');
+    await download.scrollIntoViewIfNeeded();
+    await expect(download).toBeVisible();
+    const downloadBox = await download.boundingBox();
+    assert.ok(downloadBox && downloadBox.y + downloadBox.height <= height + 1, `${tag}: legal original download stays reachable`);
+    await page.screenshot({ path: `${shots}export-recovery-${tag}.png` });
+    await page.keyboard.press('Escape');
+    await expect(recovery).toHaveCount(0);
+  }
+  assert.equal(requests.filter(r => !['GET', 'PROPFIND'].includes(r.method)).length, 0, JSON.stringify(requests.filter(r => !['GET', 'PROPFIND'].includes(r.method)).map(r => `${r.method} ${r.path}`)));
 });
 
 test('Requests remain right aligned and change modality at 900px', async t => {
@@ -5042,7 +5378,6 @@ test('original snapshot lookup survives late stopped-Work Service hydration with
   await expect.poll(() => servicesStarted).toBe(true);
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
-  await page.locator('.work-diagnostics > summary').click();
   await button(page, 'find-previous-export').click();
   await page.locator('#snapshot-query').fill('original-snapshot');
   await button(page, 'lookup-snapshot').click();

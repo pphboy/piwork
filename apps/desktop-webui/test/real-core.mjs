@@ -219,7 +219,6 @@ try {
       await recoveredPage.locator('[data-action="work-info"]').click();
       if (kind === 'snapshot') {
         stage = 'lookup original snapshot';
-        await recoveredPage.locator('details.work-diagnostics > summary').click();
         await recoveredPage.locator('[data-action="find-previous-export"]').click();
         await recoveredPage.locator('#snapshot-query').fill(id);
         const [receipt] = await Promise.all([

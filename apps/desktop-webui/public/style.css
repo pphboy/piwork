@@ -3551,12 +3551,109 @@ dd > .button {
 .selection-popover .modal-head h2 { font-size:15px; }
 .selection-popover .modal-body { padding:12px 14px; }
 .selection-popover .modal-footer { padding:10px 14px; }
-.work-info-popover .property-list dd {
+/* Work information leads with the confirmed name and status, then keeps
+   identifiers and the three recovery entries directly reachable. */
+.modal.work-info-popover .modal-body { padding: 0; }
+.modal.work-info-popover .modal-body > .feedback { margin: 10px 12px 0; }
+.modal.work-info-popover .work-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 10px 12px 6px;
+}
+.modal.work-info-popover .work-summary > div:first-child {
   min-width: 0;
+  max-width: 100%;
+}
+.modal.work-info-popover .work-info-name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.modal.work-info-popover .work-info-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.modal.work-info-popover .work-info-state small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.modal.work-info-popover .work-info-properties {
+  grid-template-columns: minmax(74px, max-content) minmax(0, 1fr);
+  gap: 0 8px;
+  margin: 0;
+  padding: 0 12px 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.modal.work-info-popover .work-info-properties dt,
+.modal.work-info-popover .work-info-properties dd { padding: 3px 0; }
+.modal.work-info-popover .work-info-properties dd {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+}
+.modal.work-info-popover .work-info-properties code {
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.modal.work-info-popover .property-value-action .button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  margin-left: auto;
+}
+.modal.work-info-popover .work-info-recovery {
+  margin: 0 12px 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.modal.work-info-popover .work-info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-top: 1px solid var(--border);
+}
+.modal.work-info-popover .work-info-actions .button {
+  min-height: 30px;
+  padding: 4px 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.modal.work-info-popover .work-info-actions .button:hover {
+  color: var(--ink);
+}
+.modal.work-info-popover .work-info-actions .button svg {
+  width: 15px;
+  height: 15px;
+  color: currentColor;
+}
 .modal.work-info-popover .modal-footer {
-  padding: 10px 14px;
+  padding: 8px 14px;
+}
+.modal.work-info-popover .modal-footer .button {
+  min-height: 32px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.modal.work-info-popover .modal-footer .button:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
 }
 .modal.request-inspector .modal-head {
   min-height: 44px;
@@ -4499,15 +4596,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   width: 40px;
   height: 40px;
   flex: 0 0 40px;
-}
-.work-diagnostics {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.work-diagnostics > .actions {
-  margin-top: 12px;
-  flex-wrap: wrap;
 }
 .service-toolbar .service-trigger {
   border: 0;
