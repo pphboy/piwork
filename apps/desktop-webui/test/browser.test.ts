@@ -530,11 +530,12 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
     await expect(rows).toHaveCount(4);
     const row = (id: string) => page.locator(`.work-row:has(> [data-work-command="row"][data-work-id="${id}"])`);
     const menuFor = (id: string) => page.locator(`[role="menu"][data-menu-scope="work-row"][data-menu-work="${id}"]`);
-    const expected: Record<string, { status: string; action: string; canStop: boolean }> = {
-      [ready.id]: { status: "Ready", action: "Open Work", canStop: true },
-      [stopped.id]: { status: "Stopped", action: "Start Work", canStop: false },
-      [checking.id]: { status: "Work status not confirmed", action: "Check status", canStop: false },
-      [failed.id]: { status: "Failed", action: "Retry Work", canStop: false },
+    // The directory renders icon-only controls; the accessible name is what stays stable.
+    const expected: Record<string, { status: string; action: string; command: string; href?: string; canStop: boolean }> = {
+      [ready.id]: { status: "Ready", action: "Open Work", command: "open-work", href: `#/work/${encodeURIComponent(ready.id)}`, canStop: true },
+      [stopped.id]: { status: "Stopped", action: "Start Work", command: "start-work", canStop: false },
+      [checking.id]: { status: "Work status not confirmed", action: "Check status", command: "check-work", canStop: false },
+      [failed.id]: { status: "Failed", action: "Retry Work", command: "start-work", canStop: false },
     };
     const setLayout = async (layout: "list" | "grid") => {
       await page.locator(`[data-action="works-layout"][data-layout="${layout}"]`).click();
@@ -556,6 +557,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
         const statusLabel = card.querySelector(".work-status .status")!;
         const quick = card.children[2]!;
         const action = quick.querySelector(".button") ?? quick;
+        const actionIcon = action.querySelector("svg");
         const mount = card.querySelector('[data-work-command="row"]')!;
         const trigger = mount.querySelector('[data-action="work-menu"]')!;
         const icon = trigger.querySelector("svg")!;
@@ -566,10 +568,16 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
         });
         return {
           id: mount.getAttribute("data-work-id"), card: rect(card), title: rect(title),
-          status: rect(status), quick: rect(quick), action: rect(action), trigger: rect(trigger), dots,
-          text: { id: identifier.textContent?.trim() ?? "", status: statusLabel.textContent?.trim() ?? "",
-            action: action.textContent?.replace(/\s+/g, " ").trim() ?? "" },
-          actionOverflowX: action.scrollWidth - action.clientWidth,
+          status: rect(status), quick: rect(quick), action: rect(action), actionIcon: actionIcon ? rect(actionIcon) : undefined,
+          trigger: rect(trigger), dots,
+          text: { id: identifier.textContent?.trim() ?? "", status: statusLabel.textContent?.trim() ?? "" },
+          actionName: action.getAttribute("aria-label")?.replace(/\s+/g, " ").trim() ?? "",
+          actionText: action.textContent?.replace(/\s+/g, " ").trim() ?? "",
+          actionTip: action.getAttribute("data-ui-tip")?.replace(/\s+/g, " ").trim() ?? "",
+          actionCommand: action.getAttribute("data-action") ?? "",
+          actionTarget: action.getAttribute("data-id"),
+          actionTag: action.tagName.toLowerCase(),
+          actionHref: action.getAttribute("href"),
           style: { identifierDisplay: getComputedStyle(identifier).display, overflow: nameStyle.overflow,
             textOverflow: nameStyle.textOverflow, whiteSpace: nameStyle.whiteSpace,
             cardOverflowX: card.scrollWidth - card.clientWidth, nameClipped: name.scrollWidth > name.clientWidth + 1 },
@@ -602,10 +610,25 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
         assert.ok(gapA > 0 && Math.abs(gapA - gapB) <= 0.1, `${layout} ${width}: menu dots are not equally spaced`);
         assert.ok(Math.abs(middle!.x - value.trigger.centerX) <= 0.75, `${layout} ${width}: menu dots are not horizontally centered`);
         assert.ok(value.dots.every(dot => Math.abs(dot.y - value.trigger.centerY) <= 0.75), `${layout} ${width}: menu dots are not vertically centered`);
+        const wanted = expected[value.id!]!;
         assert.equal(value.text.id, value.id, `${layout} ${width}: Work identifier changed`);
-        assert.equal(value.text.status, expected[value.id!]?.status, `${layout} ${width}: status label changed`);
-        assert.equal(value.text.action, expected[value.id!]?.action, `${layout} ${width}: quick action label changed`);
-        assert.ok(value.actionOverflowX <= 1, `${layout} ${width}: quick action label is clipped`);
+        assert.equal(value.text.status, wanted.status, `${layout} ${width}: status label changed`);
+        assert.equal(value.actionName, wanted.action, `${layout} ${width}: quick action accessible name changed`);
+        assert.equal(value.actionText, "", `${layout} ${width}: quick action is not icon-only`);
+        assert.equal(value.actionTip, wanted.action, `${layout} ${width}: quick action hover/focus tip changed`);
+        assert.equal(value.actionCommand, wanted.command, `${layout} ${width}: quick action command changed`);
+        assert.equal(value.actionTarget, value.id, `${layout} ${width}: quick action targets another Work`);
+        assert.ok(value.actionIcon, `${layout} ${width}: quick action lost its icon`);
+        if (wanted.href) {
+          assert.equal(value.actionTag, "a", `${layout} ${width}: Open Work is not a real link`);
+          assert.equal(value.actionHref, wanted.href, `${layout} ${width}: Open Work link no longer opens its Work`);
+        } else {
+          assert.equal(value.actionTag, "button", `${layout} ${width}: ${wanted.action} is not a button`);
+          assert.equal(value.actionHref, null, `${layout} ${width}: ${wanted.action} is a link`);
+        }
+        assert.ok(value.actionIcon!.left >= value.action.left - 0.5 && value.actionIcon!.right <= value.action.right + 0.5
+          && value.actionIcon!.top >= value.action.top - 0.5 && value.actionIcon!.bottom <= value.action.bottom + 0.5,
+          `${layout} ${width}: quick action icon is clipped`);
         assert.ok(value.style.cardOverflowX <= 1, `${layout} ${width}: row overflows horizontally`);
         assert.ok(!overlaps(value.title, value.trigger), `${layout} ${width}: title overlaps the menu`);
         assert.ok(!overlaps(value.status, value.trigger), `${layout} ${width}: status overlaps the menu`);
@@ -627,7 +650,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
           assert.ok(!overlaps(value.title, value.action), "list title overlaps the quick action");
           assert.ok(!overlaps(value.status, value.action), "list status overlaps the quick action");
           if (width === 360) assert.ok(value.status.top >= value.title.bottom - 0.75, "narrow list status is not on the lower row");
-          if (width === 1440) assert.equal(value.style.identifierDisplay, "block", "desktop list hides the Work identifier");
+          assert.equal(value.style.identifierDisplay, "block", `${width}px list hides the Work identifier`);
         }
       }
       if (layout === "grid" || width === 360) {
@@ -636,6 +659,21 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1), true,
         `${layout} ${width}: page overflows horizontally`);
+    };
+    const assertToolbarIconControls = async (layout: "list" | "grid", width: number) => {
+      const controls = await page.evaluate(() =>
+        [".directory-heading .actions > [data-action]", ".works-toolbar [data-action=\"works-layout\"]", ".works-toolbar [data-action=\"retry-works\"]"]
+          .flatMap(selector => [...document.querySelectorAll<HTMLElement>(selector)])
+          .map(element => ({ action: element.getAttribute("data-action") ?? "",
+            name: element.getAttribute("aria-label")?.replace(/\s+/g, " ").trim() ?? "",
+            tip: element.getAttribute("data-ui-tip")?.replace(/\s+/g, " ").trim() ?? "",
+            text: element.textContent?.replace(/\s+/g, " ").trim() ?? "" })));
+      assert.ok(controls.length >= 5, `${layout} ${width}: directory toolbar controls are missing`);
+      for (const control of controls) {
+        assert.ok(control.name.length > 0, `${layout} ${width}: ${control.action} has no accessible name`);
+        assert.equal(control.tip, control.name, `${layout} ${width}: ${control.action} hover/focus tip changed`);
+        assert.equal(control.text, "", `${layout} ${width}: ${control.action} is not icon-only`);
+      }
     };
     const screenshot = async (layout: "list" | "grid", width: number, scheme: "light" | "dark") => {
       await page.screenshot({ path: join(screenshotDirectory, `works-${layout}-${width}-${scheme}.png`), fullPage: true });
@@ -646,6 +684,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
         await page.setViewportSize({ width, height: 900 });
         await setLayout(layout);
         await assertGeometry(layout, width);
+        await assertToolbarIconControls(layout, width);
         await screenshot(layout, width, scheme);
       }
     }
@@ -674,7 +713,11 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
       const filtered = (await readGeometry()).find(value => value.id === failed.id);
       assert.ok(filtered, `${layout}: the searched Work row is missing`);
       assert.equal(filtered.text.status, expected[failed.id]!.status, `${layout}: searched status changed`);
-      assert.equal(filtered.text.action, expected[failed.id]!.action, `${layout}: searched quick action changed`);
+      assert.equal(filtered.actionName, expected[failed.id]!.action, `${layout}: searched quick action changed`);
+      const clear = page.locator('.works-toolbar [data-action="clear-search"]');
+      await expect(clear).toHaveAttribute("aria-label", "Clear search");
+      await expect(clear).toHaveAttribute("data-ui-tip", "Clear search");
+      assert.equal((await clear.textContent())?.trim(), "", `${layout}: clear search is not icon-only`);
       const { trigger, menu } = await openMenu(failed.id);
       assert.deepEqual(await menu.locator('[role="menuitem"]').evaluateAll(items => items.map(item => item.getAttribute("data-action"))),
         ["settings", "work-info", "export", "delete-work"], `${layout}: searched Work commands changed`);
@@ -723,6 +766,16 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
       `/api/v1/works/${stopped.id}/start`,
       `/api/v1/works/${failed.id}/retry`,
     ]);
+    // Open Work stays a real link to the original Work and never runs a lifecycle action.
+    const openQuick = page.locator(`.work-row:has(> [data-work-command="row"][data-work-id="${ready.id}"]) [data-action="open-work"].work-open`);
+    await expect(openQuick).toHaveAttribute("href", `#/work/${encodeURIComponent(ready.id)}`);
+    await expect(openQuick).toHaveAttribute("aria-label", "Open Work");
+    await openQuick.click();
+    await expect.poll(() => page.url()).toContain(`#/work/${encodeURIComponent(ready.id)}`);
+    assert.deepEqual(mutations.map(value => value.path), [
+      `/api/v1/works/${stopped.id}/start`,
+      `/api/v1/works/${failed.id}/retry`,
+    ], "Open Work ran a lifecycle action");
   } finally {
     await browser?.close();
     if (child.exitCode === null) { const exited = new Promise<void>((done) => child.once("exit", () => done())); child.kill("SIGINT"); await exited; }

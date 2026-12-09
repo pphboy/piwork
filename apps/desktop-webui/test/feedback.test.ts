@@ -3499,7 +3499,10 @@ test('automatic Work recovery stays observable after one failed attempt and beco
   await page.evaluate(async () => { const { adapter } = await import('/desktop/browser/' + 'adapter.js'); await adapter.checkConnection(); });
   const row = page.locator('.work-row');
   await expect(row).toContainText('Work status not confirmed');
+  // Directory row actions are icon-only, so the absence of Retry is also asserted
+  // on the action itself; visible text alone would not catch a stray control.
   await expect(row).not.toContainText('Retry Work');
+  await expect(row.locator('[data-action="start-work"]')).toHaveCount(0);
   const readsBefore = requests.filter(r => r.path === 'works').length;
   observed = 'ready';
   await expect(row).toContainText('Ready', { timeout: 8000 });
@@ -5426,10 +5429,21 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
       assert.ok(heading.y > header.y && search.y > heading.y && search.x < actions.x);
       await expect(button(page, 'account')).toHaveAttribute('aria-label', 'More options');
       assert.equal((await button(page, 'account').innerText()).trim(), '');
-      assert.equal((await page.locator('.work-table-head').boundingBox())?.height, 34);
-      const columns = await page.locator('.work-table-head, .work-row').evaluateAll(elements => elements.map(el => Array.from(el.children, child => Math.round(child.getBoundingClientRect().x))));
-      assert.deepEqual(columns[1], columns[0]);
-      assert.deepEqual(columns[2], columns[0]);
+      const headHeight = (await page.locator('.work-table-head').boundingBox())?.height;
+      assert.equal(headHeight, 32);
+      const rowHeight = (await page.locator('.work-row').first().boundingBox())?.height;
+      assert.ok(headHeight && rowHeight && headHeight < rowHeight, 'header stays slimmer than a row');
+      // The quick-action heading is sr-only (absolute), so only the in-flow named
+      // columns are compared against rows; the menu slot is checked across rows.
+      const headColumns = await page.locator('.work-table-head > span:not(.sr-only)').evaluateAll(elements => elements.map(el => Math.round(el.getBoundingClientRect().x)));
+      const rowColumns = await page.locator('.work-row').evaluateAll(rows => rows.map(row => Array.from(row.children, child => Math.round(child.getBoundingClientRect().x))));
+      assert.equal(headColumns.length, 3);
+      assert.equal(rowColumns.length, 2);
+      for (const columns of rowColumns) {
+        assert.equal(columns.length, 4);
+        assert.deepEqual(columns.slice(0, headColumns.length), headColumns);
+        assert.deepEqual(columns, rowColumns[0]);
+      }
     }
     const directory = process.env.PIWORK_TEST_SCREENSHOT_DIR;
     if (directory) {
@@ -5716,14 +5730,25 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await expect(page.locator('#modal .core-check-slot')).toHaveCount(0);
   await page.screenshot({ path: 'dist/ui-apply/core-pop-wide.png' });
   await page.keyboard.press('Escape');
+  await page.locator('#search').fill('no-such-work');
+  await expect(page.getByText('No matching Works', { exact: true })).toBeVisible();
+  await expect(page.locator('.works-empty')).toHaveCount(0);
   await page.locator('#search').fill('');
   empty = true;
   await button(page, 'retry-works').click();
-  await expect(page.locator('.works-empty')).toBeVisible();
-  await expect(page.locator('.works-empty [data-action=new-work]')).toBeVisible();
-  await expect(page.locator('.works-empty [data-action=import]')).toBeVisible();
+  const emptyState = page.locator('.works-empty');
+  await expect(emptyState.getByText('Start with your first Work')).toBeVisible();
+  for (const name of ['New Work', 'Import Work']) {
+    const action = emptyState.getByRole('button', { name, exact: true });
+    await expect(action).toHaveText('');
+    await expect(action.locator('svg')).toBeVisible();
+    await expect(action).toHaveAttribute('data-ui-tip', name);
+  }
   await page.screenshot({ path: 'dist/ui-apply/empty-wide.png' });
-  await page.locator('.works-empty [data-action=new-work]').click();
+  await emptyState.getByRole('button', { name: 'Import Work', exact: true }).click();
+  await expect(page.locator('#modal').getByRole('heading', { name: 'Import Work' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await emptyState.getByRole('button', { name: 'New Work', exact: true }).click();
   await expect(page.locator('#modal')).not.toHaveClass(/compact-menu/);
   await expect(page.locator('#create-name')).toBeVisible();
 });

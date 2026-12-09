@@ -29,7 +29,7 @@ function fixture() {
   const c: any = {
   ...localeSandbox,
     cn, buttonVariants, fieldClass, checkboxClass, pendingDots, sharedIcon, menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToolbarModel, confirmedDirectorySelection, languageChoices,
-    acceptedFlows: [], exportFeedback: new ExportFeedbackRegistry(),
+    acceptedFlows: [], exportFeedback: new ExportFeedbackRegistry(), workRouteReadFailures: new Map(),
     view: { layout:'workspace', modal: '', data: { scope: 'work-header', epoch: '1' }, path: '/', selected: [], file: '', modalError: '' },
     adapter: { identityEpoch: 1, connectionCheck: { checking: false, error: '' }, state: { sessionState: 'ready', core: { account: 'admin', role: 'admin', address: 'https://core.test' }, snapshots: [], operations: [] },
       project: () => ({ action: 'start', label: 'Stopped' }), getWork: (id: string) => id === work.id ? work : undefined,
@@ -47,7 +47,7 @@ function fixture() {
     return flow;
   };
   c.fileActionsContext="";c.overlayRole=overlayRole;vm.createContext(c); vm.runInContext(helpers, c);
-  vm.runInContext(extract('coreConnectionStatus', 'fileReadPending', 'isRequestInspector', 'brand', 'canOpenCoreSettings', 'topbar', 'quickAction', 'workRouteFeedback', 'workHeader', 'modalMarkup', 'fileRefreshButton', 'files', 'syncDialogPresentation', 'beginExport', 'workMenuTasks'), c);
+  vm.runInContext(extract('coreConnectionStatus', 'fileReadPending', 'isRequestInspector', 'brand', 'canOpenCoreSettings', 'topbar', 'quickAction', 'workRouteFeedback', 'workHeader', 'modalMarkup', 'fileRefreshButton', 'files', 'syncDialogPresentation', 'beginExport', 'workMenuTasks', 'currentWorkReadFailure'), c);
   return { c, work };
 }
 
@@ -82,6 +82,7 @@ test('global controls live in Admin, not the topbar or Work header', () => {
 test('Ready uses Open in the list; Stop and information stay with the original Work menu', () => {
   const { c, work } = fixture(); c.adapter.project = () => ({ action: 'stop', label: 'Ready', usable: true });
   assert.match(c.quickAction(work), /data-action="open-work"/);
+  assert.match(c.quickAction(work, false), />Open Work<\/a>/, 'operation dialog keeps its original text link on Works');
   c.route = () => ['work', 'work-a']; assert.equal(c.quickAction(work), '');
   const menu = menuConfig(c, 'work-menu');
   assert.equal(menu.scope.work, 'work-a');

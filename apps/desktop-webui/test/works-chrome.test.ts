@@ -9,7 +9,8 @@ let base = '';
 const server = createServer(async (request, response) => {
   const url = request.url || '/';
   const relative = url.startsWith('/desktop/browser/') ? '../browser/' + url.slice('/desktop/browser/'.length)
-    : '../public/' + (url === '/style.css' ? 'style.css' : url === '/piwork-logo.png' || url === '/desktop/piwork-logo.png' ? 'piwork-logo.png' : 'index.html');
+    : '../public/' + (url === '/style.css' || url === '/workspace-directory.css' ? url.slice(1)
+      : url === '/piwork-logo.png' || url === '/desktop/piwork-logo.png' ? 'piwork-logo.png' : 'index.html');
   try {
     response.setHeader('Content-Type', relative.endsWith('.js') ? 'application/javascript' : relative.endsWith('.css') ? 'text/css' : relative.endsWith('.png') ? 'image/png' : 'text/html');
     response.end(await readFile(new URL(relative, import.meta.url)));
@@ -105,6 +106,56 @@ async function openWorks(t: { after: (fn: () => Promise<void>) => void }, option
   if (options.waitForWorks !== false) await expect(page.locator('.works-page')).toBeVisible();
   return { page, requests };
 }
+
+test('directory hints, row hover and metadata stay usable in List and Grid', async t => {
+  for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
+    const { page, requests } = await openWorks(t, { width, locale, colorScheme, works: [
+      { id: 'work-known', name: 'First Work with a deliberately overlong name for testing narrow directory layouts', observedState: 'ready', desiredState: 'running' },
+      { id: 'work-other', name: 'Second Work', observedState: 'stopped', desiredState: 'stopped' },
+    ] });
+    const search = page.locator('#search');
+    await search.fill('Work');
+    for (const layout of ['list', 'grid']) {
+      const toggle = page.locator(`[data-layout="${layout}"]`);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(search).toHaveValue('Work');
+      await expect(page.locator('.work-row')).toHaveCount(2);
+      const firstRow = page.locator('.work-row').first();
+      await expect(firstRow.locator('.work-name small')).toBeVisible();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      const initial = await firstRow.evaluate(node => getComputedStyle(node).backgroundColor);
+      await firstRow.hover({ position: { x: 6, y: 6 } });
+      const hovered = await firstRow.evaluate(node => getComputedStyle(node).backgroundColor);
+      assert.notEqual(hovered, initial);
+      const menu = firstRow.locator('[data-action="work-menu"]');
+      const box = await menu.boundingBox();
+      await menu.hover();
+      assert.deepEqual(await menu.boundingBox(), box);
+      const hint = () => menu.evaluate(node => {
+        const style = getComputedStyle(node, '::after');
+        const x = parseFloat(style.left), y = parseFloat(style.top);
+        const right = x + parseFloat(style.width), bottom = y + parseFloat(style.height);
+        const adjacent = [...document.querySelectorAll('button,input,a[href]')].some(element => {
+          if (element === node) return false;
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && Math.min(right, rect.right) > Math.max(x, rect.left)
+            && Math.min(bottom, rect.bottom) > Math.max(y, rect.top);
+        });
+        return { visible: style.visibility === 'visible', adjacent, withinViewport: x >= 0 && y >= 0 && right <= innerWidth && bottom <= innerHeight };
+      });
+      assert.deepEqual(await hint(), { visible: true, adjacent: false, withinViewport: true });
+      await page.mouse.move(1, 1);
+      await firstRow.locator('.work-open').focus();
+      await page.keyboard.press('Tab');
+      await expect(menu).toBeFocused();
+      assert.equal(await menu.evaluate(node => node.matches(':focus-visible')), true);
+      assert.deepEqual(await hint(), { visible: true, adjacent: false, withinViewport: true });
+    }
+    assert.equal(requests.filter(request => request.method !== 'GET').length, 0);
+    await page.close();
+  }
+});
 
 const trigger = (page: Page) => page.locator('#works-core-trigger');
 const moreTrigger = (page: Page) => page.locator('#account-command-mount [data-action="account"]');

@@ -2283,9 +2283,6 @@ dd > .button {
   .composer-caption {
     font-size: 8px;
   }
-  .works-page {
-    padding-top: 17px;
-  }
 }
 @media (max-width: 1050px) and (min-width: 769px) {
   .work-layout {
@@ -2332,29 +2329,6 @@ dd > .button {
   .note-body {
     font-size: 17px;
   }
-  .work-table-head,
-  .work-row {
-    grid-template-columns: minmax(0, 1fr) 110px 110px 32px;
-    column-gap: 13px;
-    padding-left: 18px;
-    padding-right: 18px;
-  }
-  .work-row {
-    min-height: 76px;
-  }
-  .work-name {
-    gap: 13px;
-  }
-  .work-name strong {
-    font-size: 13px;
-  }
-  .work-name small {
-    font-size: 11px;
-  }
-  .works-page {
-    width: calc(100% - 40px);
-    padding-inline: 0;
-  }
 }
 @media (max-width: 768px) {
   .prototype-bar {
@@ -2382,7 +2356,7 @@ dd > .button {
   .topbar-right {
     gap: 5px;
   }
-  .topbar-right > .button > span:not(.avatar) {
+  .topbar-right > .button > span:not(.avatar):not(.works-core-glyph) {
     display: none;
   }
   .topbar-right > .button {
@@ -2392,10 +2366,6 @@ dd > .button {
   .account-button > span:not(.avatar),
   .account-button > svg {
     display: none;
-  }
-  .works-page {
-    width: calc(100% - 24px);
-    padding: 10px 0 30px;
   }
   .page-heading {
     align-items: flex-start;
@@ -2411,73 +2381,6 @@ dd > .button {
   }
   .page-heading .actions {
     margin-top: 0;
-  }
-  .list-controls {
-    gap: 10px;
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .search-box {
-    width: 100%;
-  }
-  .connection {
-    justify-content: flex-end;
-    min-height: 24px;
-  }
-  .work-table-head {
-    display: none;
-  }
-  .work-row {
-    grid-template-columns: minmax(0, 1fr) auto 40px;
-    position: relative;
-    padding: 8px 10px;
-    column-gap: 6px;
-    row-gap: 4px;
-    min-height: 76px;
-  }
-  .work-name {
-    grid-column: 1;
-    grid-row: 1;
-    padding: 0;
-    gap: 8px;
-  }
-  .work-name strong {
-    font-size: 13px;
-  }
-  .work-name small {
-    display: none;
-  }
-  .work-icon {
-    width: 33px;
-    height: 33px;
-    border-radius: 8px;
-  }
-  .work-status {
-    grid-column: 1;
-    grid-row: 2;
-    padding-left: 41px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .work-status small {
-    margin: 0;
-    font-size: 9px;
-  }
-  .work-row > div:nth-child(3) {
-    grid-column: 2;
-    grid-row: 1 / 3;
-    padding-left: 0;
-  }
-  .work-row > div:nth-child(3) > .button {
-    font-size: 10px;
-    min-height: 29px;
-    padding: 3px 7px;
-  }
-  .works-footer {
-    font-size: 9px;
-    flex-direction: column;
-    gap: 9px;
   }
   .works-help {
     margin-top: 32px;
@@ -3942,14 +3845,9 @@ a.button.primary { color:var(--on-accent,#fff); }
 .history-limit { margin:0; max-width:60ch; font-size:11px; line-height:1.6; color:var(--warning); overflow-wrap:anywhere; }
 .history-partial { display: block; color: var(--muted); margin-bottom: 6px; font: 12px/1.5 var(--font-sans, sans-serif); }
 
-/* Work list toolbar: search and Core status share one aligned row. */
-.works-toolbar { justify-content: flex-start; gap: 12px; }
-.works-toolbar .connection { margin-left: auto; }
-.works-toolbar .actions { display: flex; align-items: center; gap: 8px; }
 .connection > i.core-starting-spinner { width: 13px; height: 13px; background: transparent; border: 2px solid #bfd1e5; border-top-color: #5681b1; animation: core-starting-spin 1s linear infinite; }
 @keyframes core-starting-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .connection > i.core-starting-spinner { animation: none; } }
-@media (max-width: 650px) { .works-toolbar { flex-wrap: wrap; } .works-toolbar .search-box { flex: 1 1 180px; min-width: 0; } .works-toolbar .connection { order: 3; margin-left: 0; } .works-toolbar .actions { margin-left: auto; } }
 
 /* Core startup admission is separate from per-Work pending operations. */
 .core-startup-page { max-width: 720px; margin: 92px auto 0; padding: 0 24px 40px; }
@@ -4078,30 +3976,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.works-page .work-icon > svg {
-  width: 19px;
-  height: 19px;
-}
-.topbar-works .works-toolbar {
-  flex: 1;
-  min-width: 0;
-  justify-content: flex-end;
-  gap: 8px;
-  margin: 0;
-}
-.topbar-works .search-box {
-  width: auto;
-  min-width: 100px;
-  max-width: 390px;
-  flex: 1;
-  height: 34px;
-}
-.topbar-works .connection {
-  max-width: 210px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .work-header:has(> .work-tabs) {
   display: grid;
   grid-template-columns: minmax(150px, auto) minmax(210px, 1fr) auto;
@@ -4168,67 +4042,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   flex: 0 0 18px;
 }
 @media (max-width: 899px) {
-  .topbar-works {
-    height: var(--chrome-narrow-height);
-    min-height: var(--chrome-narrow-height);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: 48px 39px;
-    align-content: start;
-    row-gap: 0;
-    padding: 0 12px;
-  }
-  .topbar-works > .brand {
-    order: 0;
-  }
-  .topbar-works > .topbar-right {
-    order: 1;
-    margin-left: auto;
-    padding-left: 6px;
-    gap: 5px;
-  }
-  .topbar-works > .works-toolbar {
-    order: 2;
-    grid-column: 1 / -1;
-    grid-row: 2;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 6px;
-  }
-  .topbar-works .works-toolbar .actions {
-    flex: 0 0 auto;
-    gap: 4px;
-    margin-left: 0;
-  }
-  .topbar-works .works-toolbar .icon-button,
-  .topbar-works .works-task-entry .button {
-    width: 34px;
-    min-width: 34px;
-    height: 34px;
-    min-height: 34px;
-    padding: 0;
-  }
-  .topbar-works .works-task-entry .button > span {
-    display: none;
-  }
-  .topbar-works .works-toolbar .search-box {
-    min-width: 80px;
-    max-width: none;
-  }
-  .topbar-works .connection {
-    display: inline-flex;
-    order: 0;
-    flex: 0 0 32px;
-    margin-left: 0;
-    min-width: 32px;
-    max-width: 32px;
-    padding: 0 6px;
-    font-size: 0;
-  }
-  .topbar-works .connection > span:not(.pending-icon-slot) {
-    display: none;
-  }
   .work-header:has(> .work-tabs) {
     height: var(--chrome-narrow-height);
     grid-template-columns: minmax(0, 1fr) auto;
@@ -4493,161 +4306,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   height: 100%;
   border-radius: 3px;
 }
-.works-layout-switch {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.works-layout-switch .button {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 6px;
-  border: 0;
-}
-.works-layout-switch .active {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.work-open {
-  font-weight: 450;
-  padding-inline: 10px;
-}
-.works-empty {
-  max-width: 720px;
-  min-height: 280px;
-  margin: 28px auto 36px;
-  padding: 36px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: center;
-}
-.works-empty-icon {
-  display: inline-flex;
-  width: 48px;
-  height: 48px;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-  background: var(--surface-subtle);
-  border-radius: var(--radius);
-}
-.works-empty h2 {
-  margin: 18px 0 10px;
-  font-size: 22px;
-}
-.works-empty p {
-  max-width: 440px;
-  margin: 0 auto 24px;
-  color: var(--muted);
-  line-height: 1.7;
-}
-.works-empty .actions {
-  justify-content: center;
-  flex-wrap: wrap;
-}
-.work-table.work-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(275px, 100%), 1fr));
-  gap: 16px;
-  border: 0;
-  background: transparent;
-  overflow: visible;
-}
-.work-grid .work-table-head {
-  display: none;
-}
-/* The directory owns the Work row layout. The shared command menu is mounted in
-   [data-work-command="row"], so the fixed menu slot must target that mount, not
-   a card-direct button. Keep this scoped to the Works page: account chrome and
-   the Work header have their own menu geometry. */
-.works-page .work-grid .work-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 40px;
-  grid-template-rows: auto auto;
-  gap: 10px 8px;
-  align-items: center;
-  padding: 12px 16px 10px;
-  min-width: 0;
-  overflow: visible;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.works-page .work-grid .work-name {
-  grid-column: 1 / 3;
-  grid-row: 1;
-  justify-self: stretch;
-  align-self: center;
-  padding: 0;
-  min-width: 0;
-}
-.works-page .work-grid .work-status {
-  grid-column: 1;
-  grid-row: 2;
-  align-self: center;
-  flex-wrap: wrap;
-  row-gap: 2px;
-  padding-left: 0;
-  min-width: 0;
-}
-.works-page .work-grid .work-status .status {
-  flex: 0 1 auto;
-  min-width: 0;
-  white-space: normal;
-}
-.works-page .work-grid .work-status small {
-  flex: 1 1 100%;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.works-page .work-grid .work-status .object-control-state {
-  flex: 1 1 100%;
-  max-width: 100%;
-}
-.works-page .work-grid .work-row > div:nth-child(3) {
-  grid-column: 2 / 4;
-  grid-row: 2;
-  align-self: center;
-  justify-self: end;
-  min-width: 0;
-}
-.works-page .work-grid .work-row > [data-work-command="row"] {
-  grid-column: 3;
-  grid-row: 1;
-  align-self: center;
-  justify-self: end;
-  display: flex;
-  width: 40px;
-  height: 40px;
-  align-items: center;
-  justify-content: flex-end;
-}
-.works-page .work-grid .work-row [data-action="work-menu"] {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0;
-}
-.works-page .work-table:not(.work-grid) .work-row > [data-work-command="row"] {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.works-page .work-table:not(.work-grid) .work-row > [data-work-command="row"] [data-action="work-menu"] {
-  flex: none;
-}
-.works-page .work-grid .work-icon {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-}
 .service-toolbar .service-trigger {
   border: 0;
   background: transparent;
@@ -4901,10 +4559,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   margin: 10px 0 0;
 }
 @media (max-width: 899px) {
-  .works-layout-switch .button {
-    width: 28px;
-    padding: 4px;
-  }
   .settings-layout {
     grid-template-columns: 1fr;
     gap: 20px;
@@ -4926,29 +4580,6 @@ a.button.primary { color:var(--on-accent,#fff); }
   }
   .file-target-toolbar .file-target-back span {
     display: none;
-  }
-  .works-empty {
-    margin-top: 20px;
-    padding: 28px 20px;
-  }
-}
-@media (max-width: 768px) {
-  /* The mount, not the inner trigger, owns the list row's final column. This
-     keeps the 40px hit area centered across both lines without covering the
-     quick action. */
-  .works-page .work-table:not(.work-grid) .work-row > [data-work-command="row"] {
-    grid-column: 3;
-    grid-row: 1 / 3;
-    align-self: center;
-    justify-self: end;
-  }
-  /* Grid keeps the Work identifier on narrow screens; only List keeps its
-     existing compact metadata rule. */
-  .works-page .work-grid .work-name small {
-    display: block;
-  }
-  .works-page .work-grid .work-row {
-    padding: 12px 14px 10px;
   }
 }
 .files-toolbar {
