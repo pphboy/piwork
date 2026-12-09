@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { chromium, expect, type Page } from "@playwright/test";
+import { chromium, expect, type Locator, type Page } from "@playwright/test";
 async function selectService(page: Page, id: string) {
   await page.getByRole('button', {name: /^Service: /}).click();
   await page.locator(`[role=option][data-action=select-service][data-id="${id}"]`).click();
@@ -423,6 +423,288 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     await page.locator('.operation-technical > summary').click();
     await expect(page.locator('.operation-technical')).toContainText('delete-succeeded-1234');
     assert.equal(exportCalls, 0);
+  } finally {
+    await browser?.close();
+    if (child.exitCode === null) { const exited = new Promise<void>((done) => child.once("exit", () => done())); child.kill("SIGINT"); await exited; }
+    await new Promise<void>((done) => core.close(() => done()));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("browser Work List keeps the header menu slot, aligned list columns and scoped menus", async () => {
+  const ready = { id: "work-8a1f2c34-52d9-43ed-ac31-7cefa84cbe38", name: "Customer feedback archive with a deliberately long display name that must truncate inside a compact card", desiredState: "running", observedState: "ready", controlVersion: 1, updatedAt: "2026-01-01T00:00:00Z" };
+  const stopped = { id: "work-2b3275e8-5c34-4a17-b307-4cee89b48f47", name: "Archive", desiredState: "stopped", observedState: "stopped", controlVersion: 2, updatedAt: "2026-01-01T00:00:00Z" };
+  const checking = { id: "work-c3f47622-caa4-49c6-b942-8f4f80d771c2", name: "Status review", desiredState: "running", observedState: "unknown", controlVersion: 3, updatedAt: "2026-01-01T00:00:00Z" };
+  const failed = { id: "work-d4a424e2-fa45-4333-a851-d753222b4ff0", name: "Runtime recovery", desiredState: "running", observedState: "failed", controlVersion: 4, updatedAt: "2026-01-01T00:00:00Z", lastError: { message: "Runtime failed to start" } };
+  const works = [ready, stopped, checking, failed];
+  const mutations: { method: string; path: string }[] = [];
+  const operationWork = new Map<string, string>();
+  const core = createServer(async (request, response) => {
+    const path = request.url ?? "";
+    const method = request.method ?? "GET";
+    if (!["GET", "HEAD"].includes(method)) mutations.push({ method, path });
+    response.setHeader("content-type", "application/json");
+    if (path === "/healthz") return response.end(JSON.stringify({ status: "healthy" }));
+    if (path === "/readyz") return response.end(JSON.stringify({ status: "ready", state: "READY", ready: true }));
+    if (path === "/api/v1/me") return response.end(JSON.stringify({ id: "owner", account: "owner", role: "user" }));
+    if (path === "/api/v1/works" && method === "GET") return response.end(JSON.stringify({ works }));
+    if (method === "POST") {
+      const lifecycle = path.match(/^\/api\/v1\/works\/([^/]+)\/(start|retry|stop)$/);
+      if (!lifecycle) {
+        response.writeHead(405);
+        return response.end(JSON.stringify({ code: "METHOD_NOT_ALLOWED" }));
+      }
+      const id = decodeURIComponent(lifecycle[1]!);
+      if (!works.some(work => work.id === id)) {
+        response.writeHead(404);
+        return response.end("{}");
+      }
+      const action = lifecycle[2]!;
+      const operationId = `operation-${action}-${id.slice(-8)}`;
+      operationWork.set(operationId, id);
+      response.writeHead(202);
+      return response.end(JSON.stringify({ workId: id, operationId }));
+    }
+    if (path.startsWith("/api/v1/operations/")) {
+      const operationId = path.split("/").at(-1)!;
+      return response.end(JSON.stringify({ operationId, workId: operationWork.get(operationId) ?? "", state: "pending", error: null }));
+    }
+    if (/^\/api\/v1\/works\/[^/]+$/.test(path) && method === "GET") {
+      const id = decodeURIComponent(path.split("/").at(-1)!);
+      const work = works.find(value => value.id === id);
+      if (work) return response.end(JSON.stringify(work));
+    }
+    response.writeHead(404);
+    response.end("{}");
+  });
+  await new Promise<void>((done) => core.listen(0, "127.0.0.1", done));
+  const address = core.address(); assert(address && typeof address !== "string");
+  const coreUrl = `http://127.0.0.1:${address.port}`;
+  const directory = await mkdtemp(join(tmpdir(), "piwork-desktop-work-list-"));
+  await saveTestCredential(join(directory, "credentials", "client.json"), { version: 1, coreUrl, token: "work-list-token",
+    expiresAt: "2099-01-01T00:00:00Z", user: { id: "owner", account: "owner", role: "user" } });
+  const listener = createServer();
+  await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));
+  const local = listener.address(); assert(local && typeof local !== "string");
+  const port = local.port;
+  await new Promise<void>((done) => listener.close(() => done()));
+  const child = spawnClient(["--core", coreUrl, "desktop", "--port", String(port), "--no-open"],
+    { ...process.env, PIWORK_CONFIG_PATH: join(directory, "credentials", "client.json") });
+  const screenshotDirectory = fileURLToPath(new URL("../../../../dist/work-list-layout/", import.meta.url));
+  await mkdir(screenshotDirectory, { recursive: true });
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    const launchUrl = await new Promise<string>((done, fail) => {
+      let stderr = "";
+      child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+      child.stdout.on("data", (chunk: Buffer) => {
+        const match = chunk.toString().match(/http:\/\/desktop\.localhost:\d+\//);
+        if (match) done(match[0]);
+      });
+      child.once("exit", (code) => fail(new Error(`Desktop exited ${code}: ${stderr}`)));
+      setTimeout(() => fail(new Error("Desktop did not start")), 4000).unref();
+    });
+    browser = await chromium.launch(browserLaunchOptions);
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.goto(launchUrl);
+    await page.locator(".works-page").waitFor();
+    const rows = page.locator(".work-row");
+    await expect(rows).toHaveCount(4);
+    const row = (id: string) => page.locator(`.work-row:has(> [data-work-command="row"][data-work-id="${id}"])`);
+    const menuFor = (id: string) => page.locator(`[role="menu"][data-menu-scope="work-row"][data-menu-work="${id}"]`);
+    const expected: Record<string, { status: string; action: string; canStop: boolean }> = {
+      [ready.id]: { status: "Ready", action: "Open Work", canStop: true },
+      [stopped.id]: { status: "Stopped", action: "Start Work", canStop: false },
+      [checking.id]: { status: "Work status not confirmed", action: "Check status", canStop: false },
+      [failed.id]: { status: "Failed", action: "Retry Work", canStop: false },
+    };
+    const setLayout = async (layout: "list" | "grid") => {
+      await page.locator(`[data-action="works-layout"][data-layout="${layout}"]`).click();
+      await expect(page.locator(`[data-action="works-layout"][data-layout="${layout}"]`)).toHaveAttribute("aria-pressed", "true");
+      if (layout === "grid") await expect(page.locator(".work-table")).toHaveClass(/work-grid/);
+      else await expect(page.locator(".work-table")).not.toHaveClass(/work-grid/);
+    };
+    const readGeometry = () => page.evaluate(() => {
+      const rect = (element: Element) => {
+        const box = element.getBoundingClientRect();
+        return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height,
+          centerX: box.left + box.width / 2, centerY: box.top + box.height / 2 };
+      };
+      return [...document.querySelectorAll(".work-row")].map(card => {
+        const title = card.querySelector(".work-name")!;
+        const name = card.querySelector(".work-name strong") as HTMLElement;
+        const identifier = card.querySelector(".work-name small") as HTMLElement;
+        const status = card.querySelector(".work-status")!;
+        const statusLabel = card.querySelector(".work-status .status")!;
+        const quick = card.children[2]!;
+        const action = quick.querySelector(".button") ?? quick;
+        const mount = card.querySelector('[data-work-command="row"]')!;
+        const trigger = mount.querySelector('[data-action="work-menu"]')!;
+        const icon = trigger.querySelector("svg")!;
+        const nameStyle = getComputedStyle(name);
+        const dots = [...icon.querySelectorAll("circle")].map(circle => {
+          const box = rect(circle);
+          return { x: box.centerX, y: box.centerY };
+        });
+        return {
+          id: mount.getAttribute("data-work-id"), card: rect(card), title: rect(title),
+          status: rect(status), quick: rect(quick), action: rect(action), trigger: rect(trigger), dots,
+          text: { id: identifier.textContent?.trim() ?? "", status: statusLabel.textContent?.trim() ?? "",
+            action: action.textContent?.replace(/\s+/g, " ").trim() ?? "" },
+          actionOverflowX: action.scrollWidth - action.clientWidth,
+          style: { identifierDisplay: getComputedStyle(identifier).display, overflow: nameStyle.overflow,
+            textOverflow: nameStyle.textOverflow, whiteSpace: nameStyle.whiteSpace,
+            cardOverflowX: card.scrollWidth - card.clientWidth, nameClipped: name.scrollWidth > name.clientWidth + 1 },
+        };
+      });
+    });
+    const overlaps = (a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }) =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    const assertGeometry = async (layout: "list" | "grid", width: number) => {
+      const geometry = await readGeometry();
+      assert.equal(geometry.length, 4);
+      const rightMargins = geometry.map(value => value.card.right - value.trigger.right);
+      const statusLefts = geometry.map(value => value.status.left - value.card.left);
+      const actionRights = geometry.map(value => value.card.right - value.quick.right);
+      const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+      assert.ok(spread(rightMargins) <= 0.75, `${layout} ${width}: menu right margins differ: ${JSON.stringify(rightMargins)}`);
+      assert.ok(spread(statusLefts) <= 0.75, `${layout} ${width}: status slots differ: ${JSON.stringify(statusLefts)}`);
+      assert.ok(spread(actionRights) <= 0.75, `${layout} ${width}: quick action slots differ: ${JSON.stringify(actionRights)}`);
+      assert.ok(rightMargins.every(value => value > 8), `${layout} ${width}: menu lost its fixed edge`);
+      const cardLefts = new Set(geometry.map(value => Math.round(value.card.left)));
+      if (layout === "grid" && width === 1440) assert.ok(cardLefts.size > 1, "desktop grid did not form multiple columns");
+      if (width === 360) assert.equal(cardLefts.size, 1, `${layout} 360: expected one card column`);
+      for (const value of geometry) {
+        assert.ok(value.trigger.width >= 39.5 && value.trigger.width <= 40.5, `${layout} ${width}: menu hit area is not 40px`);
+        assert.ok(value.trigger.height >= 39.5 && value.trigger.height <= 40.5, `${layout} ${width}: menu hit area height is not 40px`);
+        assert.equal(value.dots.length, 3, `${layout} ${width}: menu icon does not have three dots`);
+        const [left, middle, right] = value.dots;
+        const gapA = middle!.x - left!.x;
+        const gapB = right!.x - middle!.x;
+        assert.ok(gapA > 0 && Math.abs(gapA - gapB) <= 0.1, `${layout} ${width}: menu dots are not equally spaced`);
+        assert.ok(Math.abs(middle!.x - value.trigger.centerX) <= 0.75, `${layout} ${width}: menu dots are not horizontally centered`);
+        assert.ok(value.dots.every(dot => Math.abs(dot.y - value.trigger.centerY) <= 0.75), `${layout} ${width}: menu dots are not vertically centered`);
+        assert.equal(value.text.id, value.id, `${layout} ${width}: Work identifier changed`);
+        assert.equal(value.text.status, expected[value.id!]?.status, `${layout} ${width}: status label changed`);
+        assert.equal(value.text.action, expected[value.id!]?.action, `${layout} ${width}: quick action label changed`);
+        assert.ok(value.actionOverflowX <= 1, `${layout} ${width}: quick action label is clipped`);
+        assert.ok(value.style.cardOverflowX <= 1, `${layout} ${width}: row overflows horizontally`);
+        assert.ok(!overlaps(value.title, value.trigger), `${layout} ${width}: title overlaps the menu`);
+        assert.ok(!overlaps(value.status, value.trigger), `${layout} ${width}: status overlaps the menu`);
+        assert.ok(!overlaps(value.action, value.trigger), `${layout} ${width}: quick action overlaps the menu`);
+        if (layout === "grid") {
+          assert.ok(value.title.right <= value.trigger.left + 0.75, "grid title does not stop before the menu slot");
+          assert.ok(value.status.top >= value.title.bottom - 0.75, "grid status is not on the lower row");
+          assert.ok(value.action.top >= value.title.bottom - 0.75, "grid quick action is not on the lower row");
+          assert.ok(value.status.right <= value.action.left + 0.75, "grid status overlaps the quick action");
+          assert.ok(Math.abs(value.trigger.centerY - value.title.centerY) <= 0.75, "grid menu is not centered on the title row");
+          assert.ok(Math.abs(value.action.right - value.trigger.right) <= 0.75, "grid quick action and menu do not share the fixed edge");
+          assert.equal(value.style.identifierDisplay, "block", "grid hides the Work identifier");
+          assert.equal(value.style.overflow, "hidden", "grid name does not clip");
+          assert.equal(value.style.textOverflow, "ellipsis", "grid name does not ellipsize");
+          assert.equal(value.style.whiteSpace, "nowrap", "grid name wraps instead of truncating");
+        } else {
+          assert.ok(Math.abs(value.trigger.centerY - value.quick.centerY) <= 1.5, "list menu is not aligned with the quick action row");
+          assert.ok(!overlaps(value.title, value.status), "list title overlaps status");
+          assert.ok(!overlaps(value.title, value.action), "list title overlaps the quick action");
+          assert.ok(!overlaps(value.status, value.action), "list status overlaps the quick action");
+          if (width === 360) assert.ok(value.status.top >= value.title.bottom - 0.75, "narrow list status is not on the lower row");
+          if (width === 1440) assert.equal(value.style.identifierDisplay, "block", "desktop list hides the Work identifier");
+        }
+      }
+      if (layout === "grid" || width === 360) {
+        assert.equal(geometry.find(value => value.id === ready.id)?.style.nameClipped, true,
+          `${layout} ${width}: the long Work name was not truncated`);
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1), true,
+        `${layout} ${width}: page overflows horizontally`);
+    };
+    const screenshot = async (layout: "list" | "grid", width: number, scheme: "light" | "dark") => {
+      await page.screenshot({ path: join(screenshotDirectory, `works-${layout}-${width}-${scheme}.png`), fullPage: true });
+    };
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const layout of ["list", "grid"] as const) for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: 900 });
+        await setLayout(layout);
+        await assertGeometry(layout, width);
+        await screenshot(layout, width, scheme);
+      }
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const openMenu = async (id: string) => {
+      const trigger = row(id).locator('[data-action="work-menu"]');
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+      const menu = menuFor(id);
+      await expect(menu).toBeVisible();
+      const targets = await menu.locator('[role="menuitem"]').evaluateAll(items => items.map(item => item.getAttribute("data-id")));
+      assert.ok(targets.length > 0 && targets.every(target => target === id), `menu commands crossed Work scope: ${JSON.stringify(targets)}`);
+      return { trigger, menu };
+    };
+    const closeMenu = async (trigger: Locator, menu: Locator, context: string) => {
+      const url = page.url();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      await expect(trigger).toBeFocused();
+      assert.equal(page.url(), url, `${context}: closing the menu navigated`);
+      assert.equal(mutations.length, 0, `${context}: menu open/close wrote to Core`);
+    };
+    const assertFilteredWork = async (layout: "list" | "grid") => {
+      await expect(rows).toHaveCount(1);
+      const filtered = (await readGeometry()).find(value => value.id === failed.id);
+      assert.ok(filtered, `${layout}: the searched Work row is missing`);
+      assert.equal(filtered.text.status, expected[failed.id]!.status, `${layout}: searched status changed`);
+      assert.equal(filtered.text.action, expected[failed.id]!.action, `${layout}: searched quick action changed`);
+      const { trigger, menu } = await openMenu(failed.id);
+      assert.deepEqual(await menu.locator('[role="menuitem"]').evaluateAll(items => items.map(item => item.getAttribute("data-action"))),
+        ["settings", "work-info", "export", "delete-work"], `${layout}: searched Work commands changed`);
+      await closeMenu(trigger, menu, `${layout} search`);
+    };
+    const openAndCloseMenu = async (layout: "list" | "grid", width: number) => {
+      await setLayout(layout);
+      for (const id of [ready.id, stopped.id]) {
+        const { trigger, menu } = await openMenu(id);
+        await expect(menu.locator('[data-action="work-info"]')).toBeVisible();
+        assert.equal(await menu.locator('[data-action="stop-work"]').count(), expected[id]!.canStop ? 1 : 0, `${layout} ${width}: ${id} stop admission changed`);
+        await closeMenu(trigger, menu, `${layout} ${width}`);
+      }
+    };
+    for (const layout of ["list", "grid"] as const) for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openAndCloseMenu(layout, width);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await setLayout("grid");
+    await expect(row(checking.id).getByRole("button", { name: "Check status", exact: true })).toBeVisible();
+    const searchUrl = page.url();
+    await page.locator("#search").fill("Runtime recovery");
+    await assertFilteredWork("grid");
+    await setLayout("list");
+    await assertFilteredWork("list");
+    assert.equal(await page.locator("#search").inputValue(), "Runtime recovery");
+    await setLayout("grid");
+    await assertFilteredWork("grid");
+    assert.equal(mutations.length, 0, "search or layout switching wrote to Core");
+    assert.equal(page.url(), searchUrl, "search or layout switching navigated");
+    await page.locator("#search").fill("");
+    await expect(rows).toHaveCount(4);
+    await page.setViewportSize({ width: 360, height: 900 });
+    await setLayout("list");
+    await row(stopped.id).getByRole("button", { name: "Start Work", exact: true }).click();
+    await expect.poll(() => mutations.filter(value => value.path === `/api/v1/works/${stopped.id}/start`).length).toBe(1);
+    assert.equal(page.url().includes("#/work/"), false, "Start Work navigated to the Work");
+    await expect(page.locator(".works-page")).toBeVisible();
+    await setLayout("grid");
+    await row(failed.id).getByRole("button", { name: "Retry Work", exact: true }).click();
+    await expect.poll(() => mutations.filter(value => value.path === `/api/v1/works/${failed.id}/retry`).length).toBe(1);
+    assert.equal(page.url().includes("#/work/"), false, "Retry Work navigated to the Work");
+    await expect(page.locator(".works-page")).toBeVisible();
+    assert.deepEqual(mutations.map(value => value.path), [
+      `/api/v1/works/${stopped.id}/start`,
+      `/api/v1/works/${failed.id}/retry`,
+    ]);
   } finally {
     await browser?.close();
     if (child.exitCode === null) { const exited = new Promise<void>((done) => child.once("exit", () => done())); child.kill("SIGINT"); await exited; }
