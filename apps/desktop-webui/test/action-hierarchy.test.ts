@@ -54,7 +54,7 @@ function fixture() {
 // Capture the actual props assembled by the production menu synchronizers.
 function menuConfig(c: any, menu: string): any {
   let result: any;
-  const node = { id: 'account-command-mount', dataset: { workId: 'work-a', workCommand: 'header' }, getAttribute(name: string) { return name === 'data-work-id' ? 'work-a' : 'header'; } };
+  const node = { id: 'account-command-mount', dataset: { workId: 'work-a', workCommand: 'header' }, getAttribute(name: string) { return name === 'data-work-id' ? 'work-a' : 'header'; }, closest() { return null; } };
   const mount = () => ({ render(props: any) { result = props; }, dispose() {} });
   c.root.querySelector = () => node;
   c.root.querySelectorAll = () => [node];

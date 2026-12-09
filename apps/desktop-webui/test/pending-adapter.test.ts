@@ -54,6 +54,26 @@ test('pending Core: actual error stops waiting without clearing last confirmed f
   assert.equal(requests.filter(path => path === 'status').length, 2);
 });
 
+test('Core status keeps the last confirmation on offline or unconfirmed replies', async t => {
+  const confirmedAt = '2026-10-20T02:00:00Z', attemptAt = '2026-10-20T02:01:00Z';
+  let status: Reply = { json: { ...ready.json, checkedAt: confirmedAt } };
+  const { adapter } = fixture(t, path => path === 'status' ? status : fallback(path));
+  await adapter.checkConnection();
+  assert.equal(adapter.connectionCheck.checkedAt, confirmedAt);
+  status = { json: { ...ready.json, checkedAt: attemptAt, readiness: { available: false, error: 'Unconfirmed readiness' } } };
+  await adapter.checkConnection();
+  assert.equal(adapter.status.readiness.error, 'Unconfirmed readiness');
+  assert.equal(adapter.connectionCheck.checkedAt, confirmedAt);
+  status = { json: { checkedAt: attemptAt, health: { available: false, error: 'Core unavailable' } } };
+  await adapter.checkConnection();
+  assert.equal(adapter.status.health.error, 'Core unavailable');
+  assert.equal(adapter.state.lastChecked, attemptAt);
+  assert.equal(adapter.connectionCheck.checkedAt, confirmedAt);
+  status = { json: { ...ready.json, checkedAt: attemptAt, readiness: { available: true, value: { ready: false } } } };
+  await adapter.checkConnection();
+  assert.equal(adapter.connectionCheck.checkedAt, attemptAt);
+});
+
 test('pending Core: a session generation update continues the same check against its accepted identity', async t => {
   let generation = 1; const status = gate();
   const { adapter, requests } = fixture(t, path => path === 'status' ? generation === 1 ? ready : status.promise : path === 'works' ? { json: { works: [{ id: `work-${generation}`, name: `Work ${generation}`, observedState: 'stopped', desiredState: 'stopped' }] } } : fallback(path), () => session(generation));

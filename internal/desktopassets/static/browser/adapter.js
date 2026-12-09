@@ -630,6 +630,11 @@ export class DesktopAdapter {
         this.status = status;
         this.statusReadReceipt = status;
         this.statusReadError = '';
+        this.state.lastChecked = status.checkedAt ?? new Date().toISOString();
+        // An offline or unconfirmed reply describes this attempt, not a fresh confirmation.
+        if (status.health?.available && status.readiness?.available && typeof status.readiness.value?.ready === 'boolean') {
+            this.connectionCheck.checkedAt = this.state.lastChecked;
+        }
         if (status.health?.available && status.readiness?.available && status.readiness.value?.ready === true) {
             this.coreAdmitted = true;
             this.coreHeld = false;
@@ -1627,9 +1632,8 @@ export class DesktopAdapter {
                 if (epoch !== this.epoch)
                     return;
                 this.acceptCoreStatus(status);
-                this.state.lastChecked = status.checkedAt ?? new Date().toISOString();
                 this.state.scenario = !status.health?.available ? 'core-offline' : !status.readiness?.available || status.readiness.value?.ready === false ? 'env-not-ready' : 'normal';
-                Object.assign(this.connectionCheck, { checking: false, checkedAt: this.state.lastChecked, waiting: false });
+                Object.assign(this.connectionCheck, { checking: false, waiting: false });
                 this.emit();
                 if (this.state.signedIn && this.state.scenario !== 'core-offline') {
                     // The local record read is independent of the Work list. A failed or
@@ -3467,9 +3471,8 @@ export class DesktopAdapter {
                 if (epoch !== this.epoch || version !== this.recoveryObservation)
                     return;
                 this.acceptCoreStatus(status);
-                this.state.lastChecked = status.checkedAt ?? new Date().toISOString();
                 this.state.scenario = !status.health?.available ? 'core-offline' : !status.readiness?.available || status.readiness.value?.ready === false ? 'env-not-ready' : 'normal';
-                Object.assign(this.connectionCheck, { checkedAt: this.state.lastChecked, error: status.health?.available && !status.readiness?.available ? t('common.notConfirmed') : '' });
+                this.connectionCheck.error = status.health?.available && !status.readiness?.available ? t('common.notConfirmed') : '';
                 await this.listWorks(false, () => epoch === this.epoch && version === this.recoveryObservation);
                 if (epoch === this.epoch && version === this.recoveryObservation)
                     this.emit();

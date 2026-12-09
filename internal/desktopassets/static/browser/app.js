@@ -96,6 +96,7 @@ const icon = (name, size = 18) => {
         plus: '<path d="M12 5v14M5 12h14"/>',
         search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
         more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+        server: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18M7 7.5h.01M7 16.5h.01M11 7.5h6m-6 9h3"/>',
         note: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
         counter: '<path d="M9 3 7 21M17 3l-2 18M3 9h18M2 15h18"/>',
         spark: '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/>',
@@ -1819,8 +1820,8 @@ function closeModal(restoreFocus = true) {
 }
 const phase = (op) => `<div class="phase-track" role="status" aria-busy="${operationBusy(op)}"><div>${operationBusy(op) ? pendingStatus(t('phase.current', { phase: stateText(op.phase || op.state) })) : `<span>${op.state === 'succeeded' ? icon('check', 14) : icon('clock', 14)}</span>${t('phase.current', { phase: esc(stateText(op.phase || op.state)) })}`}</div></div>`;
 function scenarioBar() { return ""; }
-function brand() {
-    return `<a href="#/works" class="brand" aria-label="${esc(t('brand.worksAria'))}"><img class="brand-logo" src="/desktop/piwork-logo.png" alt="" width="40" height="40"><span class="brand-product">Desktop</span></a>`;
+function brand(directory = false) {
+    return `<a href="#/works" class="brand" aria-label="${esc(t('brand.worksAria'))}"><img class="brand-logo" src="/desktop/piwork-logo.png" alt="" width="40" height="40">${directory ? '<strong class="works-brand-name">Piwork</strong>' : '<span class="brand-product">Desktop</span>'}</a>`;
 }
 function canOpenCoreSettings() {
     return adapter.hosted && adapter.state.signedIn && adapter.state.core.role === 'admin';
@@ -1859,7 +1860,7 @@ function quickSetupLink() {
 function topbar(directory = false) {
     if (adapter.state.sessionState !== "ready")
         return `<header class="topbar">${brand()}<div class="topbar-right">${languageTrigger()}</div></header>`;
-    return `<header class="topbar${directory ? ' topbar-works' : ''}">${brand()}${view.modal !== "connection" && route()[0] !== "works" ? coreConnectionStatus() : ""}<div class="topbar-right">${directory ? connection() : ''}${!adapter.state.signedIn ? languageTrigger() : ''}<span id="account-command-mount" data-ui-leaf></span></div></header>`;
+    return `<header class="topbar${directory ? ' topbar-works' : ''}">${brand(directory)}${!directory && view.modal !== 'connection' && route()[0] !== 'works' ? coreConnectionStatus() : ''}<div class="topbar-right">${directory ? worksConnectionTrigger() : ''}${!directory && !adapter.state.signedIn ? languageTrigger() : ''}<span id="account-command-mount" data-ui-leaf></span></div></header>`;
 }
 function defaultCorePreferences() {
     const p = adapter.preferences, blocked = ['saving', 'clearing', 'unconfirmed'].includes(p.phase);
@@ -1879,11 +1880,54 @@ function coreConnectionStatus() {
 }
 function coreRuntimeUnavailable() { return adapter.status?.readiness?.available && adapter.status.readiness.value?.state === 'RUNTIME_UNAVAILABLE'; }
 function coreRecovering() { return !adapter.connectionCheck.error && adapter.status.health?.available && adapter.status?.readiness?.available && adapter.status.readiness.value?.state === 'RECOVERING'; }
-function coreStarting() { return !adapter.connectionCheck.checking && coreRecovering(); }
-function connection() {
-    const s = adapter.state.scenario;
-    const check = adapter.connectionCheck, label = check.waiting ? t('conn.stillChecking') : t('conn.checking');
-    return `<button class="connection" data-action="connection" ${check.checking ? `aria-busy="true" title="${esc(label)}"` : ''}><span class="pending-icon-slot micro" aria-hidden="true">${check.checking && view.modal !== 'connection' ? pendingDots() : coreStarting() ? '<i class="core-starting-spinner" aria-hidden="true"></i>' : `<i class="${["core-offline", "env-not-ready"].includes(s) || adapter.state.sessionState === "unavailable" ? "warn" : ""}"></i>`}</span>${esc(adapter.state.core.name)}<span>·</span>${adapter.state.sessionState === "unavailable" ? t('conn.unavailable') : check.error ? t('common.notConfirmed') : s === "core-offline" ? t('conn.unreachable') : coreRecovering() ? t('conn.starting') : s === "env-not-ready" && !adapter.status?.readiness?.available ? t('common.notConfirmed') : coreRuntimeUnavailable() ? t('conn.runtimeUnavailable') : s === "env-not-ready" ? t('conn.runtimeNotReady') : check.checkedAt ? t('conn.connected') : t('conn.notChecked')}${icon("down", 12)}${check.checking && view.modal !== 'connection' ? `<span class="sr-only" role="status">${esc(label)}</span>` : ''}</button>`;
+function worksConnectionTrigger() {
+    const { health, readiness, service, files } = adapter.status;
+    const check = adapter.connectionCheck;
+    const [tone, mark, status] = check.checking ? ['checking', 'refresh', 'conn.checkingShort']
+        : adapter.state.sessionState === 'unavailable' ? ['unknown', 'send-unknown', 'conn.unavailable']
+            : adapter.statusReadError || check.error ? ['unknown', 'send-unknown', 'common.notConfirmed']
+                : health?.available === false ? ['offline', 'close', 'conn.unreachable']
+                    : !health?.available ? ['unknown', 'send-unknown', 'conn.notChecked']
+                        : !readiness?.available || typeof readiness.value?.ready !== 'boolean' ? ['unknown', 'send-unknown', 'common.notConfirmed']
+                            : coreRecovering() ? ['degraded', 'clock', 'conn.starting']
+                                : readiness.value?.ready === false ? ['degraded', 'alert', coreRuntimeUnavailable() ? 'conn.runtimeUnavailable' : 'conn.runtimeNotReady']
+                                    : !service?.available || !files?.available ? ['degraded', 'alert', 'connection.partial']
+                                        : ['ready', 'check', 'conn.connected'];
+    const label = esc(t('connection.summary', { status: t(status) }));
+    return btn(`<span class="works-core-glyph" aria-hidden="true">${icon('server', 19)}<span class="works-core-mark">${icon(mark, 10)}</span></span>`, 'connection', 'icon-button quiet works-core-trigger', `id="works-core-trigger" aria-label="${label}" data-ui-tip="${label}" data-state="${tone}" ${check.checking ? 'aria-busy="true"' : ''}`);
+}
+function worksConnectionPanel() {
+    const { health, readiness, service, files } = adapter.status;
+    const check = adapter.connectionCheck;
+    const busy = check.checking || [...actions.records.values()].some(record => actions.current(record) && record.action === 'check-connection' && record.pending);
+    const error = adapter.statusReadError || check.error;
+    const rows = [
+        { id: 'core', name: 'term.core', state: health, result: health?.available === false ? 'conn.unreachable' : undefined },
+        { id: 'runtime', name: 'term.runtime', state: readiness, result: !readiness?.available || typeof readiness.value?.ready !== 'boolean' ? 'common.notConfirmed' : readiness.value.ready === false ? coreRuntimeUnavailable() ? 'conn.runtimeUnavailable' : 'conn.runtimeNotReady' : undefined },
+        { id: 'services', name: 'connection.services', state: service },
+        { id: 'files', name: 'connection.files', state: files },
+    ].map(({ id, name, state, result }) => {
+        const confirmed = state?.available && !result;
+        const label = result || (confirmed ? 'connection.available' : state?.value ? 'connection.unavailable' : 'common.notConfirmed');
+        const detail = [state?.error, state?.reason, state?.value?.reason].find(value => typeof value === 'string' && value);
+        return `<div class="works-connection-result" data-capability="${id}"><dt>${esc(t(name))}</dt><dd><span class="works-connection-result-label" data-tone="${confirmed ? 'positive' : label === 'common.notConfirmed' ? 'neutral' : 'warning'}">${icon(confirmed ? 'check' : label === 'common.notConfirmed' ? 'info' : 'alert', 14)}${esc(t(label))}</span>${detail ? `<p>${esc(detail)}</p>` : ''}</dd></div>`;
+    }).join('');
+    const label = esc(t('connection.check'));
+    return `<dialog id="modal" aria-modal="false" aria-labelledby="modal-title" class="modal anchored-overlay selection-popover works-connection-popover">
+    <div class="modal-head"><h2 id="modal-title">${t('connection.title')}</h2>${btn(icon('close', 16), 'close-modal', 'icon-button quiet', `aria-label="${esc(t('modal.closeDialog'))}"`)}</div>
+    <div class="modal-body">
+      <dl class="works-connection-address"><dt>${t('connection.address')}</dt><dd>${esc(adapter.state.core.address)}</dd></dl>
+      ${check.checking ? `<p class="works-connection-note" role="status">${t(check.waiting ? 'conn.stillChecking' : 'conn.checking')}${check.checkedAt ? ` ${t('connection.previousResults')}` : ''}</p>` : ''}
+      ${error && !check.checking ? `<p class="works-connection-error" role="status">${t('conn.notConfirmed', { error: esc(error) })}${check.checkedAt ? ` ${t('connection.previousResults')}` : ''}</p>` : ''}
+      <dl class="works-connection-results" aria-label="${esc(t('connection.capabilities'))}">${rows}</dl>
+    </div>
+    <div class="modal-action-status" data-action-status-slot></div>
+    <div class="modal-footer">
+      <div class="works-connection-time">${t('connection.lastConfirmed')} ${check.checkedAt ? `<time datetime="${esc(check.checkedAt)}">${esc(formatDateTime(check.checkedAt))}</time>` : esc(t('text.notProvided'))}</div>
+      ${adapter.hosted ? '' : btn(t('account.switchCore'), 'switch-core', 'quiet small works-connection-switch')}
+      ${btn(icon('refresh', 16), 'check-connection', 'icon-button quiet works-connection-check', `id="works-connection-check" aria-label="${label}" data-ui-tip="${label}" ${busy ? 'aria-disabled="true" aria-busy="true" data-read-busy="true" data-pending-action="check-connection"' : ''}`)}
+    </div>
+  </dialog>`;
 }
 function startupSessionVisible() {
     return !adapter.state.signedIn && adapter.state.sessionState !== 'ready' &&
@@ -3111,7 +3155,7 @@ function positionOverlay(dialog) {
         dismissAnchoredOverlay();
         return;
     }
-    const placed = overlayPlacement(rect, dialog.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+    const placed = overlayPlacement(rect, dialog.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, dialog.classList.contains('works-connection-popover') ? 'end' : 'start');
     dialog.style.left = `${placed.left}px`;
     dialog.style.top = `${placed.top}px`;
     dialog.style.maxHeight = `${placed.maxHeight}px`;
@@ -3218,6 +3262,8 @@ function modalMarkup() {
             footer = close();
             break;
         case "connection":
+            if (overlayAnchor === '#works-core-trigger')
+                return worksConnectionPanel();
             title = t('connection.title');
             body = `<dl class="connection-properties"><dt>${t('term.core')}</dt><dd>${esc(adapter.state.core.address)}</dd><dt>${t('connection.lastChecked')}</dt><dd>${esc(adapter.state.lastChecked ? formatDateTime(adapter.state.lastChecked) : t('text.notProvided'))}</dd></dl><div class="connection-status-list">${[[t('term.core'), adapter.status.health], [t('term.runtime'), adapter.status.readiness], [t('connection.services'), adapter.status.service], [t('connection.files'), adapter.status.files]].map(([name, state]) => `<div class="connection-status-row"><span>${name}</span>${badge(state?.available ? name === t('term.runtime') && state.value?.ready === false ? t(coreRuntimeUnavailable() ? 'conn.runtimeUnavailable' : 'conn.runtimeNotReady') : t('connection.available') : state ? t('connection.unavailable') : t('common.notConfirmed'))}</div>`).join('')}</div><p class="muted">${t('connection.separate')}</p>`;
             if (adapter.statusReadError || adapter.connectionCheck.error)
@@ -4493,6 +4539,8 @@ async function handleAction(action, el, record, requestEntry) {
             openModal('new-work');
             break;
         case "connection":
+            openModal(action, {}, el.id === 'works-core-trigger' ? root.querySelector('#works-core-trigger') ?? undefined : undefined);
+            break;
         case "import":
         case "webdav":
             openModal(action);
@@ -8177,14 +8225,21 @@ function syncAccountCommandMenu() {
         items.push({ action: 'sign-out', label: t('account.signOut'), icon: icon('logout'), danger: true, separatorBefore: true, pendingLabel: signOut ? actions.message(signOut) : undefined });
     for (const node of nodes) {
         const recovery = node.id === 'recovery-account-command-mount';
+        const directory = !!node.closest('.topbar-works');
+        const context = adapter.privateAccess ? [] : [t('account.roleLine', { role: adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role })];
+        if (!directory)
+            context.push(t('account.coreLine', { address: adapter.state.core.address }));
+        else if (!adapter.privateAccess && adapter.state.core.account)
+            context.unshift(adapter.state.core.account);
         if (!accountCommandMounts.has(node))
             accountCommandMounts.set(node, { epoch: adapter.identityEpoch, menu: mountAccountMenu(node) });
         accountCommandMounts.get(node).menu.render({
             recovery,
-            label: adapter.privateAccess ? t('topbar.globalMenu') : t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }),
+            moreIcon: directory ? icon('more', 18) : undefined,
+            label: directory ? t('topbar.more') : adapter.privateAccess ? t('topbar.globalMenu') : t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }),
             avatar: adapter.privateAccess ? icon('more', 16) : esc(adapter.state.core.account.slice(0, 1).toUpperCase() || '?'),
-            name: recovery || route()[0] === 'works' && !adapter.privateAccess ? adapter.state.core.account : undefined,
-            context: [...(adapter.privateAccess ? [] : [t('account.roleLine', { role: adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role })]), t('account.coreLine', { address: adapter.state.core.address })],
+            name: recovery || !directory && route()[0] === 'works' && !adapter.privateAccess ? adapter.state.core.account : undefined,
+            context,
             languageLabel: t('lang.menu'), languageIcon: icon('globe', 16), choices: languageChoices(), items,
             onLocale: locale => chooseLocale(locale),
             onAction: element => { focusReturn = `#${node.id} [data-action="account"]`; void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
