@@ -15,7 +15,7 @@ export function mountWorksLayout(container: Element) {
   return {
     render(props: WorksLayoutProps) {
       flushSync(() => root.render(<div className="works-layout-switch" role="group" aria-label={props.label}>
-        {props.options.map(option => <Button key={option.id} variant="ghost" size="icon" className={`button icon-button quiet ${props.selected === option.id ? 'active' : ''}`} data-action="works-layout" data-id={option.id} data-layout={option.id} aria-label={option.label} aria-pressed={props.selected === option.id}><span dangerouslySetInnerHTML={{ __html: option.icon }} /></Button>)}
+        {props.options.map(option => <Button key={option.id} variant="ghost" size="icon" className={`button icon-button quiet ${props.selected === option.id ? 'active' : ''}`} data-action="works-layout" data-id={option.id} data-layout={option.id} data-ui-tip={option.label} aria-label={option.label} aria-pressed={props.selected === option.id}><span dangerouslySetInnerHTML={{ __html: option.icon }} /></Button>)}
       </div>));
     },
     dispose() { root.unmount(); },

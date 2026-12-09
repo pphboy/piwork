@@ -19,7 +19,7 @@ export interface AccountMenuProps {
 }
 
 function AccountMenu(props: AccountMenuProps) {
-  return <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className={props.moreIcon ? 'button icon-button quiet works-more-trigger' : props.recovery ? 'small' : 'account-button quiet'} data-action="account" aria-label={props.label}>
+  return <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className={props.moreIcon ? 'button icon-button quiet works-more-trigger' : props.recovery ? 'small' : 'account-button quiet'} data-action="account" data-ui-tip={props.moreIcon ? props.label : undefined} aria-label={props.label}>
     {props.moreIcon ? <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: props.moreIcon }} /> : props.recovery ? props.name : <><span className="avatar" dangerouslySetInnerHTML={{ __html: props.avatar }} />{props.name && <span className="works-account-name">{props.name}</span>}</>}
   </button></DropdownMenuTrigger>
     <DropdownMenuContent data-menu-scope="global-account" className="account-command-menu">

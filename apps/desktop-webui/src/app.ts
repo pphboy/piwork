@@ -146,6 +146,7 @@ const icon = (name: string, size = 18) => {
     stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
     'stop-send': '<rect x="3" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M16 19V5m-4 4 4-4 4 4"/>',
     check: '<path d="m4 12 5 5L20 6"/>',
+    'check-status': '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5M7.8 10.5l1.9 1.9 3.4-4"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
     send: '<path d="M12 20V4m-6 6 6-6 6 6"/>',
@@ -169,8 +170,13 @@ const languageTrigger = (cls = 'account-button quiet', key = 'topbar') => btn(
   'language', `${cls} language-trigger`,
   `data-language-trigger="${key}" aria-label="${esc(t('lang.triggerAria', { language: languageName() }))}" aria-haspopup="listbox" aria-expanded="${typeof languagePicker !== 'undefined' && languagePicker.isOpen}"`,
 );
-const workLink = (label: string, id: string, cls = '', withIcon = true) =>
-  `<a class="button ${cls}" data-action="open-work" data-id="${esc(id)}" href="#/work/${encodeURIComponent(id)}">${withIcon ? icon('open-work') : ''}${label}</a>`;
+const workLink = (label: string, id: string, cls = '', withIcon = true, extra = '') =>
+  `<a class="button ${cls}" data-action="open-work" data-id="${esc(id)}" href="#/work/${encodeURIComponent(id)}" ${extra}>${withIcon ? icon('open-work') : ''}${label}</a>`;
+/** Directory-only icon actions keep the original action, target and accessible name. */
+const workOpenLink = (w: Work) =>
+  workLink('', w.id, 'icon-button quiet work-open', true, `aria-label="${esc(t('quick.openWork'))}" data-ui-tip="${esc(t('quick.openWork'))}"`);
+const workQuickIcon = (name: string, label: string, action: string, w: Work) =>
+  btn(icon(name, 18), action, 'icon-button quiet work-quick-action', `data-id="${esc(w.id)}" aria-label="${esc(label)}" data-ui-tip="${esc(label)}"`);
 const badge = (status: string, label?: string) =>
   `<span class="status ${status.toLowerCase().replaceAll(" ", "-")}"><i></i>${esc(label ?? stateText(status))}</span>`;
 const feedback = (text: string, tone = "info", action = "") =>
@@ -1770,10 +1776,10 @@ function coreRecoveryHTML() {
 function worksRefreshButton() {
   const pending = adapter.worksLoading || [...actions.records.values()].some(record => record.action === 'retry-works' && record.pending && record.view === location.hash);
   const label = pending ? t('works.reading') : t('works.refresh');
-  return btn(pending && (!!adapter.worksChecked || !!adapter.worksError || adapter.state.works.length > 0) ? pendingDots() : icon('refresh'), 'retry-works', `icon-button quiet ${pending ? 'is-reading' : ''}`, `title="${esc(label)}" aria-label="${esc(label)}" ${pending ? 'disabled aria-busy="true" data-read-busy="true"' : ''}`);
+  return btn(pending && (!!adapter.worksChecked || !!adapter.worksError || adapter.state.works.length > 0) ? pendingDots() : icon('refresh'), 'retry-works', `icon-button quiet ${pending ? 'is-reading' : ''}`, `aria-label="${esc(label)}" ${pending ? 'disabled aria-busy="true" data-read-busy="true"' : ''} data-ui-tip="${esc(label)}"`);
 }
 function worksToolbar() {
-  return `<header class="directory-heading"><h1>${esc(t('works.directoryTitle'))}</h1><div class="actions">${btn(`${icon("upload")} <span>${esc(t('works.import'))}</span>`, "import", "quiet", `title="${esc(t('works.import'))}"`)}${btn(`${icon("plus")} <span>${esc(t('works.newWork'))}</span>`, "new-work", "primary", `title="${esc(t('works.newWork'))}"`)}</div></header><div class="list-controls works-toolbar"><div class="search-box">${icon("search")}<input id="search" class="${fieldClass}" value="${esc(view.search)}" placeholder="${esc(t('works.searchPlaceholder'))}" aria-label="${esc(t('works.searchAria'))}">${view.search ? btn(icon("close"), "clear-search", "icon-button quiet", `aria-label="${esc(t('works.clearSearch'))}"`) : ""}</div><div class="actions"><span id="works-layout-mount" data-ui-leaf></span>${orphanTasksEntry()}${worksRefreshButton()}</div></div>`;
+  return `<header class="directory-heading"><h1>${esc(t('works.directoryTitle'))}</h1><div class="actions">${btn(icon("upload", 16), "import", "icon-button quiet", `aria-label="${esc(t('works.import'))}" data-ui-tip="${esc(t('works.import'))}"`)}${btn(icon("plus", 16), "new-work", "icon-button primary", `aria-label="${esc(t('works.newWork'))}" data-ui-tip="${esc(t('works.newWork'))}"`)}</div></header><div class="list-controls works-toolbar"><div class="search-box">${icon("search")}<input id="search" class="${fieldClass}" value="${esc(view.search)}" placeholder="${esc(t('works.searchPlaceholder'))}" aria-label="${esc(t('works.searchAria'))}">${view.search ? btn(icon("close", 16), "clear-search", "icon-button quiet", `aria-label="${esc(t('works.clearSearch'))}" data-ui-tip="${esc(t('works.clearSearch'))}"`) : ""}</div><div class="actions"><span id="works-layout-mount" data-ui-leaf></span>${orphanTasksEntry()}${worksRefreshButton()}</div></div>`;
 }
 function works() {
   applyDocumentTitle(t('doc.works'));
@@ -1782,15 +1788,20 @@ function works() {
   const all = adapter.state.works.filter((w) =>
     w.name.toLowerCase().includes(view.search.toLowerCase()),
   );
-  return `${topbar(true)}<main class="works-page" data-role="workspace-directory">${worksToolbar()}${confirmed && adapter.worksError ? feedback(t('works.refreshFailed', { error: esc(adapter.worksError) }), 'warning', btn(t('works.retryLoading'), 'retry-works', 'small')) : ''}${s === "core-offline" ? feedback(t('works.coreOffline', { time: esc(adapter.state.lastChecked) }), "warning", btn(t('works.checkConnection'), "check-connection", "small")) : ""}${s === "env-not-ready" && !coreRecovering() ? feedback(adapter.status?.readiness?.available && !adapter.connectionCheck.error ? t(coreRuntimeUnavailable() ? 'works.runtimeUnavailable' : 'works.runtimeNotReady') : t('works.readinessUnconfirmed'), "warning", btn(t('works.checkReadiness'), "check-connection", "small")) : ""}${(!confirmed && !adapter.worksError && (s === "loading" || adapter.worksLoading || adapter.connectionCheck.checking)) ? `<div class="loading-list" role="status" aria-label="${esc(t('works.loadingAria'))}" aria-busy="true">${[1, 2, 3].map(() => '<div class="skeleton" aria-hidden="true"><i class="skeleton-fill"></i><span class="skeleton-fill"></span><span class="skeleton-fill"></span></div>').join("")}</div>` : !confirmed && (s === "list-error" || adapter.worksError) ? empty("refresh", t('works.loadFailed'), `${adapter.worksError ? `<span class="works-error-cause">${esc(adapter.worksError)}</span>` : ""}${t('works.loadFailedBody')}`, btn(t('works.retryLoading'), "retry-works", "primary")) : !confirmed ? empty("grid", t('works.notReadTitle'), t('works.notReadBody'), btn(t('works.read'), "retry-works", "primary")) : !adapter.state.works.length ? `<section class="works-empty"><span class="works-empty-icon">${icon('work', 28)}</span><h2>${t('works.emptyTitle')}</h2><p>${t('works.emptyBody')}</p><div class="actions">${btn(`${icon('plus')} ${t('works.newWork')}`, 'new-work', 'primary')}${btn(`${icon('upload')} ${t('works.import')}`, 'import')}</div></section>` : all.length ? `<div class="work-table ${view.listLayout === 'grid' ? 'work-grid' : ''}"><div class="work-table-head"><span>${t('works.colName')}</span><span>${t('works.colStatus')}</span><span>${t('works.colQuick')}</span><span></span></div>${all.map((w) => `<div class="work-row"><a class="work-name" data-action="open-work" data-id="${esc(w.id)}" href="#/work/${encodeURIComponent(w.id)}"><span class="work-icon ${w.color}">${icon("work", 22)}</span><span><strong>${esc(w.name)}</strong><small>${esc(w.description)}</small></span></a><div class="work-status">${workStatus(w)}${workRowControl(w, workControl(w))}</div><div>${quickAction(w)}</div><span id="work-command-row-${esc(w.id)}" data-ui-leaf data-work-command="row" data-work-id="${esc(w.id)}"></span></div>`).join("")}</div>` : empty("search", t('works.noMatchTitle'), t('works.noMatchBody'), btn(t('works.clearSearch'), "clear-search"))}<div class="works-footer"><span>${icon("lock", 14)} ${t('works.ownOnly')}</span><span>${confirmed ? t('works.count', { count: adapter.state.works.length }) : t('works.countUnread')} <b>·</b> ${esc(adapter.state.core.account)}</span></div></main>`;
+  return `${topbar(true)}<main class="works-page" data-role="workspace-directory">${worksToolbar()}${confirmed && adapter.worksError ? feedback(t('works.refreshFailed', { error: esc(adapter.worksError) }), 'warning', btn(t('works.retryLoading'), 'retry-works', 'small')) : ''}${s === "core-offline" ? feedback(t('works.coreOffline', { time: esc(adapter.state.lastChecked) }), "warning", btn(t('works.checkConnection'), "check-connection", "small")) : ""}${s === "env-not-ready" && !coreRecovering() ? feedback(adapter.status?.readiness?.available && !adapter.connectionCheck.error ? t(coreRuntimeUnavailable() ? 'works.runtimeUnavailable' : 'works.runtimeNotReady') : t('works.readinessUnconfirmed'), "warning", btn(t('works.checkReadiness'), "check-connection", "small")) : ""}${(!confirmed && !adapter.worksError && (s === "loading" || adapter.worksLoading || adapter.connectionCheck.checking)) ? `<div class="loading-list" role="status" aria-label="${esc(t('works.loadingAria'))}" aria-busy="true">${[1, 2, 3].map(() => '<div class="skeleton" aria-hidden="true"><i class="skeleton-fill"></i><span class="skeleton-fill"></span><span class="skeleton-fill"></span></div>').join("")}</div>` : !confirmed && (s === "list-error" || adapter.worksError) ? empty("refresh", t('works.loadFailed'), `${adapter.worksError ? `<span class="works-error-cause">${esc(adapter.worksError)}</span>` : ""}${t('works.loadFailedBody')}`, btn(t('works.retryLoading'), "retry-works", "primary")) : !confirmed ? empty("grid", t('works.notReadTitle'), t('works.notReadBody'), btn(t('works.read'), "retry-works", "primary")) : !adapter.state.works.length ? `<section class="works-empty"><span class="works-empty-icon">${icon('work', 28)}</span><h2>${t('works.emptyTitle')}</h2><p>${t('works.emptyBody')}</p><div class="actions">${btn(icon('plus', 16), 'new-work', 'icon-button primary', `aria-label="${esc(t('works.newWork'))}" data-ui-tip="${esc(t('works.newWork'))}"`)}${btn(icon('upload', 16), 'import', 'icon-button quiet', `aria-label="${esc(t('works.import'))}" data-ui-tip="${esc(t('works.import'))}"`)}</div></section>` : all.length ? `<div class="work-table ${view.listLayout === 'grid' ? 'work-grid' : ''}"><div class="work-table-head"><span>${t('works.colName')}</span><span>${t('works.colStatus')}</span><span class="sr-only">${t('works.colQuick')}</span><span aria-hidden="true"></span></div>${all.map((w) => `<div class="work-row"><a class="work-name" data-action="open-work" data-id="${esc(w.id)}" href="#/work/${encodeURIComponent(w.id)}"><span class="work-icon ${w.color}">${icon("work", 22)}</span><span><strong>${esc(w.name)}</strong><small>${esc(w.description)}</small></span></a><div class="work-status">${workStatus(w)}${workRowControl(w, workControl(w))}</div><div>${quickAction(w, true)}</div><span id="work-command-row-${esc(w.id)}" data-ui-leaf data-work-command="row" data-work-id="${esc(w.id)}"></span></div>`).join("")}</div>` : empty("search", t('works.noMatchTitle'), t('works.noMatchBody'), btn(t('works.clearSearch'), "clear-search"))}<div class="works-footer"><span>${icon("lock", 14)} ${t('works.ownOnly')}</span><span>${confirmed ? t('works.count', { count: adapter.state.works.length }) : t('works.countUnread')} <b>·</b> ${esc(adapter.state.core.account)}</span></div></main>`;
 }
-function quickAction(w: Work) {
-  if (route()[0] === 'works' && controlReady(workControls.get(w.id), w)) return workLink(t('quick.openWork'), w.id, 'quiet small work-open', false);
-  const state = adapter.project(w), action = state.action;
-  if (action === 'stop') return route()[0] === 'works' ? state.usable ? workLink(t('quick.openWork'), w.id, 'quiet small work-open', false) : btn(`${icon('refresh',15)} ${t('quick.checkStatus')}`, 'check-work', 'quiet small', `data-id="${esc(w.id)}"`) : '';
+function quickAction(w: Work, directory = route()[0] === 'works') {
+  const onWorks = route()[0] === 'works';
+  const open = () => directory ? workOpenLink(w) : workLink(t('quick.openWork'), w.id, 'quiet small work-open', false);
+  if (onWorks && controlReady(workControls.get(w.id), w)) return open();
+  const state = adapter.project(w);
+  if (state.action === 'stop' && !onWorks) return '';
+  if (state.action === 'stop' && state.usable) return open();
+  const action = state.action === 'stop' ? 'check' : state.action;
   const label = { start: t('action.startWork'), retry: t('action.retryWork'), check: t('quick.checkStatus') }[action];
-  return btn(`${icon(action === 'start' ? 'play' : 'refresh', 15)} ${label}`,
-    action === 'check' ? 'check-work' : 'start-work', 'quiet small', `data-id="${esc(w.id)}"`);
+  const command = action === 'check' ? 'check-work' : 'start-work';
+  if (directory) return workQuickIcon(action === 'start' ? 'play' : action === 'retry' ? 'refresh' : 'check-status', label, command, w);
+  return btn(`${icon(action === 'start' ? 'play' : 'refresh', 15)} ${label}`, command, 'quiet small', `data-id="${esc(w.id)}"`);
 }
 function workStatus(w: Work) {
   const state = adapter.project(w);
@@ -3258,7 +3269,7 @@ function modalMarkup() {
       title = op ? esc(operationAction(op)) : t('ops.notFoundTitle');
       const originalStart = start ? `<dt>${t('ops.originalStart')}</dt><dd><code>${esc(start.startId || start.phase)}</code></dd>` : '';
       body = op
-        ? `${op.terminalHint ? `<p class="operation-history-summary">${stateText(op.terminalHint.state || 'unknown')} · ${t('history.previousResult')}</p>` : phase(op)}${importNameFeedback(op)}${op.action && adapter.getWork(op.workId) ? `<div class="operation-work-status">${t('ops.workLine', { status: workStatus(adapter.getWork(op.workId)!) + quickAction(adapter.getWork(op.workId)!) })}</div>` : ""}${op.state === 'unknown' ? feedback(t('ops.unknownNote'), 'warning') : ''}${operationFailure(op)}${op.observationError ? feedback(t('ops.observationInterrupted', { error: esc(op.observationError) }), "warning") : ""}${op.localRecordSaved === false ? feedback(t('ops.localSaveFailed'), "warning") : ""}${operationTechnicalDetails(op, originalStart)}`
+        ? `${op.terminalHint ? `<p class="operation-history-summary">${stateText(op.terminalHint.state || 'unknown')} · ${t('history.previousResult')}</p>` : phase(op)}${importNameFeedback(op)}${op.action && adapter.getWork(op.workId) ? `<div class="operation-work-status">${t('ops.workLine', { status: workStatus(adapter.getWork(op.workId)!) + quickAction(adapter.getWork(op.workId)!, false) })}</div>` : ""}${op.state === 'unknown' ? feedback(t('ops.unknownNote'), 'warning') : ''}${operationFailure(op)}${op.observationError ? feedback(t('ops.observationInterrupted', { error: esc(op.observationError) }), "warning") : ""}${op.localRecordSaved === false ? feedback(t('ops.localSaveFailed'), "warning") : ""}${operationTechnicalDetails(op, originalStart)}`
         : `<p>${t('ops.notKnown')}</p>`;
       if (op && kind === 'transfer:import' && op.state === 'succeeded') {
         const imported = adapter.getWork(op.workId);
@@ -5874,6 +5885,73 @@ function positionMessageTooltip(event:Event){
  const target=(event.target as Element)?.closest<HTMLElement>('.message-submission [data-status-label],.message-submission[data-status-label]');if(!target)return;
  const box=target.getBoundingClientRect();target.style.setProperty('--chat-tooltip-offset',`${Math.max(8,Math.min(box.left,innerWidth-218))-box.left}px`);
 }
+let activeWorksTip: HTMLElement | undefined;
+function workspaceTipTarget(event: Event): HTMLElement | undefined {
+  const target = (event.target as Element | null)?.closest<HTMLElement>('[data-ui-tip]');
+  if (!target) return undefined;
+  if (!target.closest('.works-page') && !target.closest('.topbar-works')) return undefined;
+  if (target.getAttribute('aria-expanded') === 'true' || target.dataset.state === 'open') return undefined;
+  return target;
+}
+function placeWorkspaceTip(target: HTMLElement) {
+  const pseudo = getComputedStyle(target, '::after');
+  const width = parseFloat(pseudo.width), height = parseFloat(pseudo.height);
+  if (!(width > 0) || !(height > 0)) return;
+  const trigger = target.getBoundingClientRect();
+  const controls = [...document.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select')]
+    .filter(element => element !== target && element.getClientRects().length > 0)
+    .map(element => element.getBoundingClientRect())
+    .filter(box => box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight);
+  const clamp = (value: number, max: number) => Math.max(8, Math.min(Math.max(8, max), value));
+  const measure = (x: number, y: number) => {
+    const left = clamp(x, innerWidth - width - 8);
+    const top = clamp(y, innerHeight - height - 8);
+    let cost = Number(left !== x) + Number(top !== y);
+    for (const box of controls) {
+      const overlapX = Math.min(left + width, box.right) - Math.max(left, box.left);
+      const overlapY = Math.min(top + height, box.bottom) - Math.max(top, box.top);
+      if (overlapX > 0.5 && overlapY > 0.5) cost += 1 + overlapX * overlapY / (width * height);
+    }
+    return { x: left, y: top, cost };
+  };
+  const candidates: { x: number; y: number; cost: number }[] = [];
+  const heading = target.closest('.directory-heading .actions')?.getBoundingClientRect();
+  const toolbarActions = target.closest('.works-toolbar .actions')?.getBoundingClientRect();
+  const row = target.closest('.work-row');
+  const topbar = target.closest('.topbar-works .topbar-right')?.getBoundingClientRect();
+  if (heading) candidates.push(measure(heading.left - 5 - width, trigger.top + trigger.height / 2 - height / 2));
+  if (toolbarActions) candidates.push(measure(toolbarActions.left - 5 - width, trigger.top - 9 - height));
+  if (row) {
+    const rowBox = row.getBoundingClientRect();
+    const anchor = row.querySelector<HTMLElement>('.work-open, .work-quick-action')?.getBoundingClientRect() ?? trigger;
+    candidates.push(measure(anchor.left - 5 - width, anchor.top + anchor.height / 2 - height / 2));
+    candidates.push(measure(anchor.left - 5 - width, rowBox.bottom - height));
+  }
+  if (topbar) candidates.push(measure(topbar.left - 5 - width, trigger.top + trigger.height / 2 - height / 2));
+  candidates.push(
+    measure(trigger.right - width, trigger.top - 5 - height),
+    measure(trigger.right - width, trigger.bottom + 5),
+    measure(trigger.left - 5 - width, trigger.top + trigger.height / 2 - height / 2),
+    measure(trigger.right + 5, trigger.top + trigger.height / 2 - height / 2),
+  );
+  const best = candidates.reduce((current, candidate) => candidate.cost < current.cost ? candidate : current);
+  target.style.setProperty('--works-tip-x', `${Math.round(best.x * 100) / 100}px`);
+  target.style.setProperty('--works-tip-y', `${Math.round(best.y * 100) / 100}px`);
+}
+function positionWorkspaceTooltip(event: Event) {
+  const target = workspaceTipTarget(event);
+  if (!target) return;
+  activeWorksTip = target;
+  placeWorkspaceTip(target);
+}
+function repositionWorkspaceTooltip() {
+  if (!activeWorksTip?.isConnected || !activeWorksTip.matches(':hover, :focus-visible')) return;
+  placeWorkspaceTip(activeWorksTip);
+}
+root.addEventListener('pointerover',positionWorkspaceTooltip);
+root.addEventListener('focusin',positionWorkspaceTooltip);
+window.addEventListener('resize', repositionWorkspaceTooltip);
+window.addEventListener('scroll', repositionWorkspaceTooltip, true);
 root.addEventListener('pointerover',positionMessageTooltip);
 root.addEventListener('focusin',positionMessageTooltip);
 root.addEventListener('submit', event => {
@@ -6825,7 +6903,7 @@ function syncWorkCommandMenus(admitted: boolean) {
     if (kind === 'work-header' && currentWorkReadFailure(work)) items.splice(2, 0, { action: 'work-read-alert', label: t('workReadAlert.review'), icon: icon('alert'), separatorBefore: false, danger: false });
     if (commands.length && workMenuTasks(work)) items.unshift({ action: 'work-current-tasks', label: t('history.currentTasks'), icon: icon('clock'), separatorBefore: false, danger: false });
     if (!workCommandMounts.has(node)) workCommandMounts.set(node, { key: `${adapter.identityEpoch}:${work.id}:${node.dataset.workCommand}`, menu: mountCommandMenu(node) });
-    workCommandMounts.get(node)!.menu.render({ label: kind === 'work-row' ? t('works.moreAria', { name: work.name }) : t('work.optionsAria'), icon: icon('more'), scope: { kind, epoch: String(adapter.identityEpoch), work: work.id }, items,
+    workCommandMounts.get(node)!.menu.render({ label: kind === 'work-row' ? t('works.moreAria', { name: work.name }) : t('work.optionsAria'), hint: kind === 'work-row' ? t('topbar.more') : undefined, icon: icon('more'), scope: { kind, epoch: String(adapter.identityEpoch), work: work.id }, items,
       onAction: element => { void dispatchAction(element).catch(error => {
         if (!(error instanceof ViewChanged) && ![...actions.records.values()].some(record => record.owner === element && !!record.error)) toast(() => describeError(error), 'error');
       }).finally(render); },
