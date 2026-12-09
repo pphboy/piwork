@@ -2,6 +2,41 @@
   "version": 1,
   "releases": [
     {
+      "version": "0.0.21",
+      "component": "core",
+      "title": "Piwork 0.0.21 Preview",
+      "sections": [
+        {
+          "title": "Private installation and setup",
+          "items": [
+            "Configure the first model and manage the runtime, model library, capabilities and new Work defaults from Desktop.",
+            "Use the single-owner Linux installation over loopback or an operator-authorized forward. Verify access restrictions before upgrading from the previous login-based setup."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "0.0.21",
+      "component": "desktop",
+      "title": "Piwork 0.0.21 Preview",
+      "sections": [
+        {
+          "title": "Workspace and Service navigation",
+          "items": [
+            "Browse Works in a compact Workspace directory and open Work information, operation history and export recovery from the Work menu.",
+            "Use the updated Service and Chat layout, file controls and the streamlined Work Settings. Fill in supported input forms directly in chat."
+          ]
+        },
+        {
+          "title": "Shared controls and feedback",
+          "items": [
+            "Use consistent controls, compact dialogs and system light and dark themes throughout Desktop and Core Settings.",
+            "See a focused alert when an explicit Work read fails and revisit the error through that Work's menu."
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.0.20",
       "component": "core",
       "title": "Piwork 0.0.20 Preview",
