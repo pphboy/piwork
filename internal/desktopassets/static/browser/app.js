@@ -22,7 +22,7 @@ import { actionNotice, confirmedReadRecovery, noticeMessage } from './feedback-n
 import { fileReadFeedback, FileReadNoticeOwners, fileReadContextCurrent } from './file-read-feedback.js';
 import { WorkReadFeedback, workReadMatches } from './work-read-feedback.js';
 import { SettingsReadFeedback, SettingsSaveReadback, configurationReadAllowsApply, settingsReadMatches, settingsStatus, settingsApplyFailureResolved } from './settings-read-feedback.js';
-import { ServiceReadFeedback, serviceReadMatches, serviceLogReadIdentity } from './service-read-feedback.js';
+import { ServiceReadFeedback, serviceReadMatches } from './service-read-feedback.js';
 import { acceptedChatSubmissionOwns } from './chat-submission-feedback.js';
 import { AboutReadFeedback } from './about-read-feedback.js';
 import { ReadFeedbackBindings } from './read-feedback.js';
@@ -127,6 +127,7 @@ const icon = (name, size = 18) => {
         terminal: '<path d="m4 7 5 5-5 5m8 0h8"/>',
         logout: '<path d="M9 3H3v18h6M10 12h11m-5-5 5 5-5 5"/>',
         globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>',
+        inspect: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
     };
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.grid}</svg>`;
 };
@@ -650,7 +651,7 @@ const actionLabels = {
     'retry-services': 'actions.readingServices', 'run-details': 'actions.readingRunDetails', 'active-run': 'actions.readingActiveRun', 'check-chat-submission': 'actions.checkingOriginalSubmission', 'check-session-creation': 'actions.checkingOriginalSubmission',
     'load-models': 'actions.readingModels', 'save-model': 'actions.savingSessionModel', 'check-session-model': 'actions.readingSessionModel', 'service-requests': 'actions.readingAgentRequests', 'check-active-run': 'actions.checkingActiveRun', 'pi-requests': 'actions.readingPiRequests', 'pi-request-detail': 'actions.readingPiRequest', 'cancel-pi-request': 'actions.cancellingPiRequest', 'retry-pi-request': 'actions.retryingPiRequest', 'next-pi-requests': 'actions.readingMorePiRequests', 'next-pi-evidence': 'actions.readingMoreEvidence',
     'load-earlier-history': 'actions.readingEarlierMessages', 'reload-history': 'actions.readingRecentMessages', 'retry-conversation': 'actions.readingConversation', 'sessions': 'actions.readingSessions', 'select-session': 'actions.readingSession', 'new-session': 'actions.creatingSession', 'send-message': 'actions.submittingMessage', 'cancel-run': 'actions.requestingCancellation', 'resume-run': 'actions.reconnectingRun',
-    'service-details': 'actions.readingLogs', 'service-action': 'actions.submittingServiceControl', 'confirm-service-control': 'actions.submittingServiceControl', 'refresh-logs': 'actions.readingLogs', 'refresh-temporary-cleanups': 'merge.refreshCleanup', 'select-service': 'actions.loadingServices', 'open-controlled-service': 'actions.loadingServices', 'check-service-operation': 'actions.checkingServiceProgress',
+    'service-action': 'actions.submittingServiceControl', 'confirm-service-control': 'actions.submittingServiceControl', 'refresh-temporary-cleanups': 'merge.refreshCleanup', 'select-service': 'actions.loadingServices', 'open-controlled-service': 'actions.loadingServices', 'check-service-operation': 'actions.checkingServiceProgress',
     'open-app': 'actions.openingApplication', 'open-window': 'actions.openingApplication', 'retry-service-entry': 'actions.preparingApplication', 'check-preview': 'actions.checkingPreview',
     'refresh-files': 'actions.readingWorkspace', 'file-path': 'actions.readingDirectory', 'open-file': 'actions.readingFile', 'open-source': 'actions.readingFile', 'retry-file-preview': 'actions.readingFile', 'save-file': 'actions.savingFile', 'dirty-save': 'actions.savingFile',
     'confirm-upload-overwrite': 'actions.uploadingFiles', 'confirm-folder': 'actions.creatingFolder', 'retry-selected-files': 'actions.retryingSelectedPaths', 'confirm-transfer': 'actions.transferringFiles', 'confirm-file-delete': 'actions.deletingFiles',
@@ -708,13 +709,14 @@ function actionIntent(el, action = el.dataset.action || '') {
             sourceContext: `requests:${serviceName}`,
         };
     }
-    const serviceAction = ['service-details', 'service-action', 'confirm-service-control', 'refresh-logs', 'open-app', 'open-window', 'retry-service-entry', 'check-preview', 'select-service', 'open-controlled-service'].includes(action);
+    // Service log entry points read the snapshot the bounded log area already owns,
+    // so they register no action record and cannot lock their own trigger.
+    const serviceAction = ['service-action', 'confirm-service-control', 'open-app', 'open-window', 'retry-service-entry', 'check-preview', 'select-service', 'open-controlled-service'].includes(action);
     const serviceId = el.dataset.serviceId || el.dataset.id || view.data.serviceId || view.service;
     const servicePort = action === 'select-service' ? w?.services.find(service => service.id === serviceId)?.ports[0] : Number(el.dataset.port) || view.port;
     const fallbackResource = ['save-session-name', 'confirm-delete-session', 'auto-name-session', 'check-session-operation'].includes(action) ? `session:${JSON.stringify(el.dataset.session || view.data.sessionId || '')}` : action === 'refresh-temporary-cleanups' ? `cleanup:${el.dataset.kind}:${el.dataset.ref}` : action === 'confirm-import' ? adapter.inspectionTransfer : ['retry-conversation', 'load-earlier-history', 'reload-history', 'check-active-run'].includes(action) ? el.dataset.session || view.session : action === 'refresh-files' ? view.file || view.path : action === 'create-work' ? view.createName.trim() : kind === 'lifecycle' || action === 'settings' ? w?.id : ['cancel-pi-request', 'retry-pi-request'].includes(action) ? `request:${el.dataset.id || view.data.requestId}` : serviceAction ? `service:${serviceId}${kind === 'service' ? '' : `:${servicePort}`}` : el.dataset.path || el.dataset.id || view.data.serviceId || view.data.paths || (action === 'confirm-folder' ? joinPath(view.path, view.formName) : view.file || view.path);
-    const logRead = serviceLogReadIdentity(action, w?.id, serviceId);
-    const resource = ['save-config', 'dirty-config-save', 'apply-config'].includes(action) ? 'configuration' : action === 'confirm-add-skill' ? `skill:${el.dataset.id || view.addSkillSelected.join(',') || view.addSkillDirectory?.name || ''}` : ['settings-skill', 'settings-file'].includes(action) ? `skill:${el.dataset.skill || view.settingsSkill}:${el.dataset.path || ''}` : logRead?.resource ?? fileActionResource(action, view.file, fallbackResource);
-    const key = logRead?.key ?? `${kind}:${w?.id || 'local'}:${resource}:${action}`;
+    const resource = ['save-config', 'dirty-config-save', 'apply-config'].includes(action) ? 'configuration' : action === 'confirm-add-skill' ? `skill:${el.dataset.id || view.addSkillSelected.join(',') || view.addSkillDirectory?.name || ''}` : ['settings-skill', 'settings-file'].includes(action) ? `skill:${el.dataset.skill || view.settingsSkill}:${el.dataset.path || ''}` : fileActionResource(action, view.file, fallbackResource);
+    const key = `${kind}:${w?.id || 'local'}:${resource}:${action}`;
     const chatAction = ['new-session', 'send-message', 'retry-chat-submission', 'cancel-run', 'resume-run', 'check-session-model', 'save-model', 'retry-conversation', 'load-earlier-history', 'reload-history'].includes(action);
     const anchor = `${el.closest('#modal') ? '#modal ' : ''}${focusKey(el)}`;
     return { key, kind, work: w?.id, resource, action, label, target: action === 'create-work' ? view.createName || t('target.newWork') : chatAction ? w?.name || t('target.chat') : `${w?.name || adapter.state.core.address || (adapter.hosted ? t('target.server') : t('target.localCli'))}${resource && resource !== w?.id ? ` · ${resource}` : ''}`,
@@ -1634,6 +1636,7 @@ function importNameFeedback(op) {
 let overlayAnchor = "";
 let overlayContext = "";
 let overlayOpening = false;
+let serviceListScroll = 0;
 let requestNavigation;
 function requestNavigationCurrent() { return requestNavigation?.epoch === adapter.identityEpoch && requestNavigation.workId === current()?.id; }
 /** A page observation may finish in the adapter after its inspector has moved on. */
@@ -1685,6 +1688,11 @@ function openModal(name, data = {}, launcher) {
     if (name === 'chat-response-settings')
         overlayAnchor = data.entry || '#response-settings-trigger';
     overlayContext = `${adapter.identityEpoch}:${location.hash}:${view.tab}:${view.path}`;
+    if (name === 'service-details' && data.fromPicker === 'true') {
+        const list = root.querySelector('#modal .service-picker-list');
+        if (list)
+            serviceListScroll = list.scrollTop;
+    }
     modalChoice++;
     sessionInitialFocus = undefined;
     lastFocus = sourceFocus;
@@ -1731,6 +1739,16 @@ function openModal(name, data = {}, launcher) {
     // focus on the page behind it; a name field that is already focused wins.
     else if (name === 'import' && panel && !panel.contains(document.activeElement))
         (panel.querySelector('#import-name') || panel.querySelector('[data-action=close-modal]'))?.focus({ preventScroll: true });
+    else if (name === 'service-details') {
+        if (data.fromPicker === 'true') {
+            const list = panel?.querySelector('.service-picker-list');
+            if (list?.getClientRects().length)
+                list.scrollTop = serviceListScroll;
+            panel?.querySelector('#modal-title')?.focus({ preventScroll: true });
+        }
+        else
+            panel?.querySelector('[data-action="service-action"]:not([disabled]), [data-action="refresh-logs"]')?.focus({ preventScroll: true });
+    }
     else if (anchoredOverlay(name))
         panel?.querySelector('[aria-selected=true],button:not([disabled]),input:not([disabled]),summary')?.focus({ preventScroll: true });
 }
@@ -3402,24 +3420,23 @@ function modalMarkup() {
         }
         case 'service-picker': {
             title = t('work.tabServices');
-            const selected = target && activeService(target);
-            body = `<div class="service-picker-list" role="listbox" aria-label="${esc(t('service.listAria'))}">${target?.services.filter(item => item.observed !== 'Removed').map(item => {
-                const selectable = item.ports.length > 0;
-                return `<div class="service-picker-row ${item.id === selected?.id ? 'selected' : ''}">
-          ${btn(`${icon(selectable ? 'grid' : 'terminal', 16)}<span class="service-choice-copy"><span title="${esc(item.name)}">${esc(item.name)}</span>${selectable ? '' : `<small>${t('service.noWebEntry')}</small>`}</span>${badge(item.enabled ? item.observed : 'Disabled')}<span class="choice-check">${item.id === selected?.id ? icon('check', 16) : ''}</span>`, 'select-service', 'quiet service-choice', `role="option" aria-selected="${item.id === selected?.id}" data-id="${esc(item.id)}" ${selectable ? '' : 'disabled'}`)}
-          ${btn(icon('more', 16), 'service-details', 'icon-button quiet service-manage', `data-id="${esc(item.id)}" aria-label="${esc(t('service.manageNamed', { name: item.name }))}"`)}
-        </div>`;
-            }).join('') || `<p>${t('service.noneDefined')}</p>`}</div>${target ? unassignedServiceTasks(target) : ''}`;
+            body = target
+                ? `<div class="service-inspector-grid service-inspector-grid-list"><div class="service-inspector-list">${servicePickerList(target, activeService(target))}${unassignedServiceTasks(target)}</div></div>`
+                : `<div class="service-picker-list" role="listbox" aria-label="${esc(t('service.listAria'))}"><p>${t('service.noneDefined')}</p></div>`;
             footer = '';
             break;
         }
         case "service-details": {
             const s = target?.services.find((s) => s.id === view.data.serviceId);
+            const fromPicker = view.data.fromPicker === 'true';
             title = s ? esc(s.name) : t('service.removed');
-            body = s
+            const detail = s
                 ? serviceDetails(s, target)
                 : `${target ? controlMarkup(serviceControl(target, view.data.serviceId)) + serviceTaskList(target, view.data.serviceId) : ""}<p>${t('service.removedBody')}</p>${target ? temporaryCleanupMarkup(target.id, 'service', view.data.serviceId) : ''}`;
-            footer = `${btn(`${icon('arrow', 16)} ${t('service.backToServices')}`, "manage-services", "quiet")}`;
+            body = fromPicker && target
+                ? `<div class="service-inspector-grid" data-mode="detail"><div class="service-inspector-list">${servicePickerHeading(target)}${servicePickerList(target, activeService(target), view.data.serviceId)}${unassignedServiceTasks(target)}</div><div class="service-inspector-detail">${detail}</div></div>`
+                : detail;
+            footer = fromPicker ? '' : `${btn(`${icon('arrow', 16)} ${t('service.backToServices')}`, "manage-services", "quiet")}`;
             break;
         }
         case "service-control": {
@@ -3699,7 +3716,8 @@ function modalMarkup() {
     // inspector keep their original role, mask and layout.
     const centeredDialog = role === 'modal' && !nonmodalDialog() && !isRequestInspector() && view.modal !== 'package-detail';
     const compact = (name) => centeredDialog ? ` desktop-dialog-${name}` : '';
-    return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role === 'popover' ? 'anchored-overlay selection-popover' : role === 'drawer' ? 'inspector-drawer' : ''} ${view.modal === 'work-info' ? 'work-info-popover' : ''} ${view.modal === 'operations' ? 'operation-list-inspector' : view.modal === 'operation' ? 'operation-detail-inspector' : view.modal === 'export-recovery' ? 'export-recovery-panel' : ''} ${isRequestInspector() ? 'request-inspector' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal === 'new-folder' || view.modal === 'file-transfer' && view.data.transfer === 'rename' ? 'modal-name' : ''} ${view.modal === "new-work" ? "modal-create" : ""} ${view.modal === 'chat-response-settings' ? 'chat-response-settings' : ''} ${view.modal === 'sessions' ? 'session-picker' : ''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${['chat-submission', 'chat-history-status'].includes(view.modal) ? 'chat-submission-popover' : ''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${view.modal === 'pi-request-detail' && requestNavigationCurrent() ? btn(`${icon('arrow', 16)} ${t('pi.back')}`, 'back-pi-requests', 'quiet inspector-back') : ''}<h2 id="modal-title" class="${compact('title').trim()}">${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", 14)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", 20), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError !== submissionError && view.modal !== "new-work" && !(view.modal === 'sessions' && view.modalError === target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal === "new-work" ? "create-action-status" : ""}" data-action-status-slot>${view.modal === "new-work" && view.modalError ? feedback(esc(view.modalError), "warning") : ""}</div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
+    const serviceFromPicker = view.modal === 'service-details' && view.data.fromPicker === 'true';
+    return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role === 'popover' ? 'anchored-overlay selection-popover' : role === 'drawer' ? 'inspector-drawer' : ''} ${view.modal === 'work-info' ? 'work-info-popover' : ''} ${view.modal === 'operations' ? 'operation-list-inspector' : view.modal === 'operation' ? 'operation-detail-inspector' : view.modal === 'export-recovery' ? 'export-recovery-panel' : ''} ${isRequestInspector() ? 'request-inspector' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal === 'new-folder' || view.modal === 'file-transfer' && view.data.transfer === 'rename' ? 'modal-name' : ''} ${view.modal === "new-work" ? "modal-create" : ""} ${view.modal === 'chat-response-settings' ? 'chat-response-settings' : ''} ${view.modal === 'sessions' ? 'session-picker' : ''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${serviceFromPicker ? 'service-inspector-split' : ''} ${['chat-submission', 'chat-history-status'].includes(view.modal) ? 'chat-submission-popover' : ''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${serviceFromPicker ? btn(`${icon('arrow', 16)}<span class="sr-only">${t('service.backToServices')}</span>`, 'back-service-list', 'quiet service-detail-back', `aria-label="${esc(t('service.backToServices'))}"`) : ''}${view.modal === 'pi-request-detail' && requestNavigationCurrent() ? btn(`${icon('arrow', 16)} ${t('pi.back')}`, 'back-pi-requests', 'quiet inspector-back') : ''}<h2 id="modal-title" class="${compact('title').trim()}" ${view.modal === 'service-details' ? 'tabindex="-1"' : ''}>${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", 14)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", 20), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError !== submissionError && view.modal !== "new-work" && !(view.modal === 'sessions' && view.modalError === target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal === "new-work" ? "create-action-status" : ""}" data-action-status-slot>${view.modal === "new-work" && view.modalError ? feedback(esc(view.modalError), "warning") : ""}</div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
 }
 function importExitButtons(op) {
     const work = adapter.getWork(op.workId), start = importStarts.get(op.id);
@@ -3751,17 +3769,48 @@ function temporaryCleanupMarkup(workId, kind, ref) {
     const items = state.items.map(item => `<article><p><strong>${esc(item.serviceId)}</strong> · ${esc(labels[item.state] || t('merge.statusNotConfirmed'))} · ${esc(stages[item.stage] || item.stage)}</p><p>${t('merge.triggeredBy', { event: esc(triggers[item.trigger] || t('merge.unconfirmedEvent')) })}</p>${item.errorCode ? `<p>${esc(reasons[item.errorCode] || t('merge.reasonUnconfirmed'))}</p>` : ''}${item.logState === 'unavailable' ? `<p>${t('merge.outputUnavailable')}</p>` : item.logState === 'partial' ? `<p>${t('merge.outputPartial')}</p>` : ''}${item.operationId ? btn(t('merge.viewOperation'), 'check-operation', 'text-button', `data-id="${esc(item.operationId)}"`) : ''}<details><summary>${t('merge.cleanupLog')}${item.truncated ? t('merge.olderEntries') : ''}</summary>${item.events.map(event => `<p>${esc(event.at)} · ${esc(stages[event.stage] || event.stage)} · ${esc(outcomes[event.outcome] || event.outcome)}${event.code ? ` · ${esc(event.code)}` : ''}</p>`).join('')}</details></article>`).join('');
     return `<section class="service-explanation"><h3>${t('merge.cleanupTitle')}</h3>${items}${warning}${state.truncated ? `<p>${t('merge.olderRecords')}</p>` : ''}${refresh}</section>`;
 }
+function servicePickerList(w, selected, inspectedId = '') {
+    return `<div class="service-picker-list" role="listbox" aria-label="${esc(t('service.listAria'))}">${w.services.filter(item => item.observed !== 'Removed').map(item => {
+        const selectable = item.ports.length > 0, current = item.id === selected?.id, inspected = item.id === inspectedId;
+        return `<div class="service-picker-row${current ? ' selected' : ''}" data-current="${current}" data-inspected="${inspected}">
+      ${btn(`${icon(selectable ? 'grid' : 'terminal', 16)}<span class="service-choice-copy"><span title="${esc(item.name)}">${esc(item.name)}</span>${selectable ? '' : `<small>${t('service.noWebEntry')}</small>`}</span>${badge(item.enabled ? item.observed : 'Disabled')}<span class="choice-check">${current ? `${icon('check', 16)}<span class="sr-only">${t('service.currentApp')}</span>` : ''}</span>`, 'select-service', 'quiet service-choice', `role="option" aria-selected="${current}" data-id="${esc(item.id)}" ${selectable ? '' : 'disabled'}`)}
+      ${btn(`${icon('inspect', 14)}<span class="service-details-text">${t('common.details')}</span>`, 'service-details', 'quiet service-manage service-details-action', `data-id="${esc(item.id)}" aria-label="${esc(t('service.inspectNamed', { name: item.name }))}" ${inspected ? 'aria-current="true"' : ''}`)}
+    </div>`;
+    }).join('') || `<p>${t('service.noneDefined')}</p>`}</div>`;
+}
+function servicePickerHeading(w) {
+    const count = w.services.filter(item => item.observed !== 'Removed').length;
+    return `<div class="service-list-heading">${icon('grid', 13)}<span>${t('work.tabServices')}</span><span class="service-list-count">${count}</span></div>`;
+}
+function serviceLogMarkup(s, w) {
+    const logs = adapter.serviceLogs(w.id, s.id), loading = !!logs?.loading, error = logs?.error || '';
+    const notice = error
+        ? `<div class="service-log-notice has-error" role="status" title="${esc(error)}">${icon('alert', 14)}<span class="service-log-notice-text">${esc(error)}</span>${btn(t('service.retryLogs'), 'refresh-logs', 'small service-log-retry')}</div>`
+        : loading
+            ? `<div class="service-log-notice is-loading" role="status" aria-busy="true">${pendingDots()}<span class="service-log-notice-text">${esc(t('service.readingLogs', { name: s.name }))}</span></div>`
+            : `<div class="service-log-notice is-empty" aria-hidden="true"></div>`;
+    const body = !logs?.checkedAt && !error
+        ? readPlaceholder(t('service.readingLogs', { name: s.name }), 'rows')
+        : `<pre class="logs" tabindex="0" aria-label="${esc(t('service.logTitle'))}">${esc(logs?.value?.text ?? logs?.value?.reason ?? t('service.noLogs'))}</pre>`;
+    const refresh = btn(`<span class="button-pending-content${loading ? ' is-pending' : ''}"><span>${icon("refresh", 14)} ${t('service.refreshLogs')}</span>${loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, "refresh-logs", "small", loading ? `aria-busy="true" data-pending-action="refresh-logs" data-pending-label="${esc(t('service.readingLogs', { name: s.name }))}" title="${esc(t('service.readingLogs', { name: s.name }))}"` : "");
+    return `<section class="service-logs" aria-label="${esc(t('service.logTitle'))}">
+    <div class="logs-heading"><h3>${icon('note', 14)} ${esc(t('service.logTitle'))}</h3>${refresh}</div>
+    ${notice}
+    <div class="service-log-body">${body}</div>
+    <p class="log-meta">${esc(logs?.value?.status ?? t('service.notRetrieved'))} · ${t('service.collected', { time: esc(logs?.value?.collectedAt ?? t('text.notProvided')) })} · ${logs?.value?.truncated ? t('service.truncated') : t('service.bounded')}. ${t('service.notLive')}</p>
+  </section>`;
+}
 function serviceDetails(s, w) {
-    const logs = adapter.serviceLogs(w.id, s.id), control = serviceControl(w, s.id);
+    const control = serviceControl(w, s.id);
     const blocked = serviceControlBlocked(w, s.id), blockReason = blocked ? `title="${esc(t('action.checkServiceControl'))}"` : '';
     const op = control?.operationId ? adapter.getOperation(control.operationId) : undefined, port = s.ports.includes(view.port) ? view.port : s.ports[0];
     const open = serviceCompletionReady(op, w.id, adapter.project(w).usable, s, port) ? btn(t('service.open'), 'open-controlled-service', 'primary', `data-service-id="${esc(s.id)}" data-port="${port}"`) : '';
     const currentService = route()[0] === 'app' ? w.services.find(item => item.id === route()[2]) : activeService(w);
     const entryChoice = s.ports.length > 1 && currentService?.id === s.id
-        ? `<label class="field">${t('service.webEntry')}<select id="port-select" data-service-id="${esc(s.id)}" ${!adapter.project(w).usable || !s.enabled || s.observed !== 'Ready' ? 'disabled' : ''}>${s.ports.map(item => `<option value="${item}" ${item === port ? 'selected' : ''}>${t('service.port', { port: item })}</option>`).join('')}</select></label>` : '';
+        ? `<label class="field service-entry-choice">${t('service.webEntry')}<select id="port-select" data-service-id="${esc(s.id)}" ${!adapter.project(w).usable || !s.enabled || s.observed !== 'Ready' ? 'disabled' : ''}>${s.ports.map(item => `<option value="${item}" ${item === port ? 'selected' : ''}>${t('service.port', { port: item })}</option>`).join('')}</select></label>` : '';
     const ordinaryControls = s.temporary ? '' : `${btn(t('service.start'), "service-action", "small", `data-control="start" data-id="${esc(s.id)}" ${!adapter.project(w).usable || s.observed === "Ready" || blocked ? "disabled" : ""} ${blockReason}`)}${btn(t('service.stop'), "service-action", "small", `data-control="stop" data-id="${esc(s.id)}" ${!adapter.project(w).usable || !s.enabled || blocked ? "disabled" : ""} ${blockReason}`)}${btn(t('service.restart'), "service-action", "small", `data-control="restart" data-id="${esc(s.id)}" ${!adapter.project(w).usable || !s.enabled || s.observed !== "Ready" || blocked ? "disabled" : ""} ${blockReason}`)}${btn(t('service.retryAction'), "service-action", "small", `data-control="retry" data-id="${esc(s.id)}" ${!adapter.project(w).usable || !s.enabled || s.observed !== "Failed" || blocked ? "disabled" : ""} ${blockReason}`)}`;
-    const temporaryFacts = s.temporary ? `<dt>${t('merge.lifetime')}</dt><dd>${t('merge.runTemporary')} · ${esc(s.temporary.mode)}</dd>${s.temporary.exitCode !== undefined ? `<dt>${t('diag.exitCode')}</dt><dd>${s.temporary.exitCode}</dd>` : ''}` : '';
-    return `${controlMarkup(control)}${serviceTaskList(w, s.id)}${open}${entryChoice}${serviceExplanation(s)}<dl class="property-list"><dt>${t('service.domain')}</dt><dd class="property-value-action"><code>${esc(s.domain)}</code>${btn(icon("copy", 15), "copy", "icon-button quiet", `data-copy="${esc(s.domain)}" aria-label="${esc(t('service.copyDomain'))}"`)}</dd><dt>${t('service.declaredPortsTitle')}</dt><dd>${s.ports.length ? s.ports.join(", ") : t('service.noPorts')}</dd><dt>${t('service.enabled')}</dt><dd>${s.enabled ? t('service.enabledPersists') : t('service.disabledPersists')}</dd><dt>${t('service.observed')}</dt><dd>${badge(s.observed)}</dd>${temporaryFacts}</dl>${serviceDiagnostics(s)}${s.temporary ? temporaryCleanupMarkup(w.id, 'service', s.id) : ''}<div class="service-controls">${ordinaryControls}${btn(t('service.remove'), "service-action", "small danger", `data-control="remove" data-id="${esc(s.id)}" ${!adapter.project(w).usable || blocked ? "disabled" : ""} ${blockReason}`)}</div><div class="logs-heading"><h3>${t('service.logTitle')}</h3>${btn(`<span class="button-pending-content${logs?.loading ? ' is-pending' : ''}"><span>${icon("refresh", 14)} ${t('service.refreshLogs')}</span>${logs?.loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, "refresh-logs", "small", logs?.loading ? `aria-busy="true" data-pending-action="refresh-logs" data-pending-label="${esc(t('service.readingLogs', { name: s.name }))}" title="${esc(t('service.readingLogs', { name: s.name }))}"` : "")}</div>${logs?.error ? feedback(esc(logs.error), "warning", btn(t('service.retryLogs'), "refresh-logs", "small")) : ""}${!logs?.checkedAt && !logs?.error ? readPlaceholder(t('service.readingLogs', { name: s.name }), 'service') : `<pre class="logs">${esc(logs?.value?.text ?? logs?.value?.reason ?? t('service.noLogs'))}</pre>`}<p class="muted small-text">${esc(logs?.value?.status ?? t('service.notRetrieved'))} · ${t('service.collected', { time: esc(logs?.value?.collectedAt ?? t('text.notProvided')) })} · ${logs?.value?.truncated ? t('service.truncated') : t('service.bounded')}. ${t('service.notLive')}</p>`;
+    const temporaryFacts = s.temporary ? `<dt>${icon('clock', 14)}<span>${t('merge.lifetime')}</span></dt><dd>${t('merge.runTemporary')} · ${esc(s.temporary.mode)}</dd>${s.temporary.exitCode !== undefined ? `<dt>${icon('terminal', 14)}<span>${t('diag.exitCode')}</span></dt><dd>${s.temporary.exitCode}</dd>` : ''}` : '';
+    return `<div class="service-inspection-detail" data-service-id="${esc(s.id)}">${controlMarkup(control)}${serviceTaskList(w, s.id)}<div class="service-detail-lead">${open}${entryChoice}</div>${serviceExplanation(s)}<dl class="property-list service-facts"><dt>${icon('globe', 14)}<span>${t('service.domain')}</span></dt><dd class="property-value-action"><code>${esc(s.domain)}</code>${btn(icon("copy", 15), "copy", "icon-button quiet", `data-copy="${esc(s.domain)}" aria-label="${esc(t('service.copyDomain'))}"`)}</dd><dt>${icon('server', 14)}<span>${t('service.declaredPortsTitle')}</span></dt><dd>${s.ports.length ? s.ports.join(", ") : t('service.noPorts')}</dd><dt>${icon('check', 14)}<span>${t('service.enabled')}</span></dt><dd>${s.enabled ? t('service.enabledPersists') : t('service.disabledPersists')}</dd><dt>${icon('info', 14)}<span>${t('service.observed')}</span></dt><dd>${badge(s.observed)}</dd>${temporaryFacts}</dl>${serviceDiagnostics(s)}${s.temporary ? temporaryCleanupMarkup(w.id, 'service', s.id) : ''}<div class="service-controls">${ordinaryControls}${btn(t('service.remove'), "service-action", "small danger", `data-control="remove" data-id="${esc(s.id)}" ${!adapter.project(w).usable || blocked ? "disabled" : ""} ${blockReason}`)}</div>${serviceLogMarkup(s, w)}</div>`;
 }
 let focusReturn = "";
 function focusKey(el) {
@@ -4161,6 +4210,18 @@ async function handleAction(action, el, record, requestEntry) {
     const ownedView = () => record?.kind === 'identity' ? location.hash : record && ['lifecycle', 'transfer'].includes(record.kind) ? `${location.hash}:${modalChoice}` : viewKey();
     const stay = async (pending) => { const key = ownedView(), modal = view.modal; const value = await pending; if (key !== ownedView() || record?.kind === 'identity' && !!view.modal && view.modal !== modal)
         throw new ViewChanged(); return value; };
+    // Every Service log entry point reads the snapshot the bounded log area owns;
+    // the adapter publishes failures there and keeps the previous snapshot. Only a
+    // view change still aborts the entry action.
+    const readServiceLogs = async (workId, serviceId) => {
+        try {
+            await stay(adapter.readLogs(workId, serviceId));
+        }
+        catch (error) {
+            if (error instanceof ViewChanged)
+                throw error;
+        }
+    };
     const accept = (op) => {
         if (record) {
             record.businessId = op.id;
@@ -4360,6 +4421,22 @@ async function handleAction(action, el, record, requestEntry) {
             }
             confirmPendingChatCommand();
             closeModal();
+            break;
+        }
+        case 'back-service-list': {
+            const inspected = view.data.serviceId || '';
+            const list = root.querySelector('#modal .service-picker-list');
+            if (list?.getClientRects().length)
+                serviceListScroll = list.scrollTop;
+            modalChoice++;
+            view.modal = 'service-picker';
+            view.data = {};
+            view.modalError = '';
+            render();
+            const next = root.querySelector('#modal .service-picker-list');
+            if (next)
+                next.scrollTop = serviceListScroll;
+            root.querySelector(`#modal [data-action="service-details"][data-id="${CSS.escape(inspected)}"]`)?.focus({ preventScroll: true });
             break;
         }
         case 'manage-services':
@@ -5507,20 +5584,22 @@ async function handleAction(action, el, record, requestEntry) {
             if (currentWork && s)
                 await stay(adapter.serviceFrameLoaded(currentWork.id, s.id, view.port));
             break;
-        case "service-details":
-            openModal("service-details", { serviceId: el.dataset.id });
+        case "service-details": {
+            const fromPicker = view.modal === 'service-picker' || (view.modal === 'service-details' && view.data.fromPicker === 'true');
+            openModal("service-details", { serviceId: el.dataset.id, ...(fromPicker ? { fromPicker: 'true' } : {}) });
             if (currentWork) {
                 void adapter.loadTemporaryCleanups(currentWork.id, 'service', el.dataset.id).catch(() => undefined);
-                await stay(adapter.readLogs(currentWork.id, el.dataset.id));
+                await readServiceLogs(currentWork.id, el.dataset.id);
             }
             break;
+        }
         case 'operation-service-logs': {
             const op = adapter.getOperation(el.dataset.id);
             const service = op && currentWork && op.workId === currentWork.id && operationRelatedService(op);
             if (!currentWork || !service)
                 break;
             openModal('service-details', { serviceId: service.id });
-            await stay(adapter.readLogs(currentWork.id, service.id));
+            await readServiceLogs(currentWork.id, service.id);
             break;
         }
         case "service-action": {
@@ -5537,7 +5616,7 @@ async function handleAction(action, el, record, requestEntry) {
             break;
         case "refresh-logs":
             if (currentWork)
-                await stay(adapter.readLogs(currentWork.id, view.data.serviceId));
+                await readServiceLogs(currentWork.id, view.data.serviceId);
             render();
             break;
         case "refresh-files":
@@ -7605,7 +7684,7 @@ root.addEventListener("keydown", (e) => {
             return;
         }
     }
-    if (dialog?.open && ['chat-response-settings', 'service-picker', 'sessions'].includes(view.modal) && e.target.getAttribute('role') === 'option' && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+    if (dialog?.open && (['chat-response-settings', 'service-picker', 'sessions'].includes(view.modal) || view.modal === 'service-details' && view.data.fromPicker === 'true') && e.target.getAttribute('role') === 'option' && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
         const options = [...dialog.querySelectorAll('[role=option]:not([disabled])')];
         if (options.length) {
             e.preventDefault();

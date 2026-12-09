@@ -409,7 +409,6 @@ export const appStrings = {
     'actions.submittingMessage': 'Submitting message',
     'actions.requestingCancellation': 'Requesting cancellation',
     'actions.reconnectingRun': 'Reconnecting Run',
-    'actions.readingLogs': 'Reading logs',
     'actions.submittingServiceControl': 'Submitting Service control',
     'actions.openingApplication': 'Opening application',
     'actions.preparingApplication': 'Preparing application',
@@ -1000,6 +999,8 @@ export const appStrings = {
     'runDetails.timeUnavailable': 'Time unavailable',
 
     'service.listAria': 'Services',
+    'service.currentApp': 'Current application',
+    'service.inspectNamed': 'Inspect {name}',
     'service.pickerDisabled': 'Disabled · use Manage services',
     'service.pickerStarting': 'Starting · waiting for readiness',
     'service.pickerFailed': 'Failed · check details and logs',
@@ -1963,7 +1964,6 @@ export const appStrings = {
     'actions.submittingMessage': '正在提交消息',
     'actions.requestingCancellation': '正在请求取消',
     'actions.reconnectingRun': '正在重新连接 Run',
-    'actions.readingLogs': '正在读取日志',
     'actions.submittingServiceControl': '正在提交 Service 控制',
     'actions.openingApplication': '正在打开应用',
     'actions.preparingApplication': '正在准备应用',
@@ -2554,6 +2554,8 @@ export const appStrings = {
     'runDetails.timeUnavailable': '时间不可用',
 
     'service.listAria': 'Services',
+    'service.currentApp': '当前应用',
+    'service.inspectNamed': '检查 {name}',
     'service.pickerDisabled': '已禁用 · 请使用“管理 Service”',
     'service.pickerStarting': '正在启动 · 等待就绪',
     'service.pickerFailed': '失败 · 请检查详情与日志',
