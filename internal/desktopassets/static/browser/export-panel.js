@@ -82,24 +82,31 @@ export function renderExportRecoveryPanel(input) {
     const row = (label, value) => `<dt>${esc(label)}</dt><dd>${value}</dd>`;
     const copyableID = (id) => `<code>${esc(id)}</code> <button class="button small" data-action="copy" data-copy="${esc(id)}">${esc(t('common.copy'))}</button>`;
     const operation = (id) => id ? button(id, 'operation', id, 'text-button') : '';
-    const facts = (flow?.stopOperationId ? row(t('export.stopLabel'), operation(flow.stopOperationId)) : '') +
-        (flow?.exportOperationId || snapshot?.operationId ? row(t('export.exportLabel'), operation(flow?.exportOperationId || snapshot?.operationId)) : '') +
-        (snapshot ? row(t('export.snapshotLabel'), copyableID(snapshot.id)) + row(t('export.statusLabel'), esc(stateText(snapshot.status))) + row(t('export.sizeLabel'), esc(snapshot.size || t('text.notProvided'))) + row(t('export.expiresLabel'), esc(snapshot.expiresAt || t('text.notProvided'))) : '');
+    const facts = (snapshot ? row(t('export.snapshotLabel'), copyableID(snapshot.id)) + row(t('export.statusLabel'), esc(stateText(snapshot.status))) + row(t('export.sizeLabel'), esc(snapshot.size || t('text.notProvided'))) + row(t('export.expiresLabel'), esc(snapshot.expiresAt || t('text.notProvided'))) : '') +
+        (flow?.stopOperationId ? row(t('export.stopLabel'), operation(flow.stopOperationId)) : '') +
+        (flow?.exportOperationId || snapshot?.operationId ? row(t('export.exportLabel'), operation(flow?.exportOperationId || snapshot?.operationId)) : '');
     const transferIdentity = model.transfer?.transferId || flow?.transferId;
     const transferFact = transferIdentity ? row(t('progress.transfer'), copyableID(transferIdentity)) : '';
     const known = (input.snapshots || []).filter(value => value.workId === model.workId && value.id !== snapshot?.id);
+    // The lookup comes before any recovered facts so the original snapshot ID is the first action in the panel.
     const lookup = model.workId ? `<label class="field">${esc(t('ops.findSnapshot'))}<div class="input-action"><input id="snapshot-query" class="${fieldClass}" value="${esc(input.snapshotQuery)}" placeholder="snapshot-…">${button(t('ops.findSnapshotButton'), 'lookup-snapshot', '', '', false, model.workId)}</div></label>` : '';
+    const snapshotFacts = facts || transferFact
+        ? `<section class="export-recovery-facts">${snapshot ? `<h3 class="export-recovery-heading">${esc(t('export.packageTitle'))}</h3>` : ''}<dl class="export-snapshot">${facts}${transferFact}</dl></section>`
+        : '';
+    const knownPackages = known.length
+        ? `<section class="export-recovery-known"><h3 class="export-recovery-heading">${esc(t('export.otherPackages'))}</h3><div class="menu-list">${known.map(value => button(`${value.id} · ${stateText(value.status)}`, 'view-snapshot', value.id, '', false, value.workId)).join('')}</div></section>`
+        : '';
     const body = [
         `<p class="export-work-name">${esc(model.workName)}</p>`,
-        `<p>${esc(t('recovery.previousExportBody'))}</p>`,
-        model.error ? `<p role="status">${esc(model.error)}</p>` : '',
-        `<p class="export-privacy">${esc(t('export.privacy'))}</p>`,
+        `<p class="export-recovery-intro">${esc(t('recovery.previousExportBody'))}</p>`,
+        model.error ? `<p class="export-error" role="status">${esc(model.error)}</p>` : '',
         '<section class="export-recovery export-details">',
-        (facts || transferFact) ? `<dl class="export-snapshot">${facts}${transferFact}</dl>` : '',
         lookup,
+        snapshotFacts,
         model.snapshot && model.transfer
             ? `<div class="actions">${button(t('progress.checkTransfer'), 'check-download', model.snapshot.id, 'small')}</div>` : '',
-        known.length ? `<h3>${esc(t('export.otherPackages'))}</h3><div class="menu-list">${known.map(value => button(`${value.id} · ${stateText(value.status)}`, 'view-snapshot', value.id, '', false, value.workId)).join('')}</div>` : '',
+        knownPackages,
+        `<p class="export-privacy">${esc(t('export.privacy'))}</p>`,
         '</section>',
     ].join('');
     const fresh = !flow && model.workId && ['expired', 'unavailable'].includes(snapshot?.status || '') ? button(t('export.exportCurrentWork'), 'prepare-export', model.workId, 'primary', model.busy) : '';

@@ -391,6 +391,9 @@
   .appearance-none {
     appearance: none;
   }
+  .flex-wrap {
+    flex-wrap: wrap;
+  }
   .items-center {
     align-items: center;
   }
@@ -2020,6 +2023,290 @@ dialog, dialog::backdrop {
   }
   .modal.export-panel {
     bottom: 8px;
+  }
+}
+.modal.inspector-drawer.operation-list-inspector, .modal.inspector-drawer.operation-detail-inspector, .modal.inspector-drawer.export-recovery-panel {
+  width: min(520px, 100vw);
+}
+.modal.operation-list-inspector .modal-head, .modal.operation-detail-inspector .modal-head, .modal.export-recovery-panel .modal-head {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.modal.operation-list-inspector .modal-head h2, .modal.operation-detail-inspector .modal-head h2, .modal.export-recovery-panel .modal-head h2 {
+  max-height: 2.8em;
+  font-size: 14px;
+  font-weight: 600;
+}
+.modal.operation-list-inspector .modal-body, .modal.operation-detail-inspector .modal-body, .modal.export-recovery-panel .modal-body {
+  padding: 12px 16px;
+}
+.modal.operation-list-inspector .modal-footer, .modal.operation-detail-inspector .modal-footer, .modal.export-recovery-panel .modal-footer {
+  gap: 6px;
+  padding: 8px 16px;
+}
+.modal.operation-list-inspector .modal-footer .button, .modal.operation-detail-inspector .modal-footer .button, .modal.export-recovery-panel .modal-footer .button {
+  min-height: 32px;
+}
+.modal.operation-list-inspector .modal-footer .button:not(.primary), .modal.operation-detail-inspector .modal-footer .button:not(.primary), .modal.export-recovery-panel .modal-footer .button:not(.primary) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.modal.operation-list-inspector .modal-footer .button:not(.primary):hover, .modal.operation-detail-inspector .modal-footer .button:not(.primary):hover, .modal.export-recovery-panel .modal-footer .button:not(.primary):hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+.modal.operation-list-inspector .operation-history-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modal.operation-list-inspector .operation-history-work {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.modal.operation-list-inspector .operation-history-filters {
+  gap: 2px;
+  margin: 0 0 6px;
+}
+.modal.operation-list-inspector .operation-history-filters .button {
+  min-height: 28px;
+  padding: 3px 8px;
+  border-color: transparent;
+  font-size: 12px;
+}
+.modal.operation-list-inspector .operation-history-filters .button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.modal.operation-list-inspector .operation-list {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  overflow: visible;
+}
+.modal.operation-list-inspector .operation-list > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-height: 0;
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+.modal.operation-list-inspector .operation-list > button:hover {
+  background: var(--surface-subtle);
+}
+.modal.operation-list-inspector .operation-list > button:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.modal.operation-list-inspector .operation-record-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.modal.operation-list-inspector .operation-record-title {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.modal.operation-list-inspector .operation-record-main .status {
+  flex: none;
+  font-size: 11px;
+}
+.modal.operation-list-inspector .history-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.modal.operation-list-inspector .history-record-meta code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.modal.operation-list-inspector .operation-list > .muted, .modal.operation-list-inspector .operation-list > .read-placeholder-list {
+  padding: 10px 4px;
+  font-size: 12px;
+}
+.modal.operation-detail-inspector .phase-track {
+  margin: 0 0 10px;
+  padding: 4px 0;
+}
+.modal.operation-detail-inspector .operation-history-summary {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modal.operation-detail-inspector .operation-work-status {
+  gap: 4px 8px;
+  margin: 0 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+.modal.operation-detail-inspector .operation-work-status .button {
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.modal.operation-detail-inspector .operation-failure {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--warning);
+  border-radius: 4px;
+  background: var(--warning-soft);
+}
+.modal.operation-detail-inspector .operation-failure p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modal.operation-detail-inspector .operation-failure p:last-child {
+  margin-bottom: 0;
+}
+.modal.operation-detail-inspector .modal-body > .feedback {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+.modal.operation-detail-inspector .operation-technical {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.modal.operation-detail-inspector .operation-technical > summary {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.modal.operation-detail-inspector .operation-technical .property-list {
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 8px 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.modal.operation-detail-inspector .operation-technical .property-list dt, .modal.operation-detail-inspector .operation-technical .property-list dd {
+  padding: 2px 0;
+}
+.modal.operation-detail-inspector .operation-technical h3 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+}
+.modal.operation-detail-inspector .operation-technical ol {
+  margin: 0;
+  padding-inline-start: 20px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modal.export-recovery-panel .modal-body > p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modal.export-recovery-panel .modal-body > .export-work-name {
+  margin-bottom: 3px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.modal.export-recovery-panel .export-privacy {
+  color: var(--muted);
+  font-size: 11px;
+}
+.modal.export-recovery-panel .export-recovery {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.modal.export-recovery-panel .export-recovery-facts {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.modal.export-recovery-panel .export-snapshot {
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.modal.export-recovery-panel .export-snapshot dt, .modal.export-recovery-panel .export-snapshot dd {
+  padding: 2px 0;
+}
+.modal.export-recovery-panel .export-snapshot code {
+  font-size: 11px;
+}
+.modal.export-recovery-panel .export-snapshot dd > .button.text-button {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+}
+.modal.export-recovery-panel .input-action {
+  gap: 6px;
+}
+.modal.export-recovery-panel .input-action input {
+  min-height: 34px;
+  font-size: 12px;
+}
+.modal.export-recovery-panel .input-action .button {
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.modal.export-recovery-panel .export-recovery h3, .modal.export-recovery-panel .export-recovery-heading {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.modal.export-recovery-panel .export-recovery-known {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.modal.export-recovery-panel .menu-list {
+  gap: 1px;
+  margin: 0;
+}
+.modal.export-recovery-panel .menu-list .button {
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 6px 4px;
+  border: 0;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.modal.export-recovery-panel .actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  .modal.operation-list-inspector .modal-head, .modal.operation-detail-inspector .modal-head, .modal.export-recovery-panel .modal-head {
+    padding-inline: 12px;
+  }
+  .modal.operation-list-inspector .modal-body, .modal.operation-detail-inspector .modal-body, .modal.export-recovery-panel .modal-body, .modal.operation-list-inspector .modal-footer, .modal.operation-detail-inspector .modal-footer, .modal.export-recovery-panel .modal-footer {
+    padding-inline: 12px;
+  }
+}
+@media (max-height: 450px) {
+  .modal.operation-list-inspector .modal-body, .modal.operation-detail-inspector .modal-body, .modal.export-recovery-panel .modal-body {
+    padding-block: 10px;
   }
 }
 html, body, #app {
@@ -6734,12 +7021,112 @@ dd > .button {
 .selection-popover .modal-footer {
   padding: 10px 14px;
 }
-.work-info-popover .property-list dd {
+.modal.work-info-popover .modal-body {
+  padding: 0;
+}
+.modal.work-info-popover .modal-body > .feedback {
+  margin: 10px 12px 0;
+}
+.modal.work-info-popover .work-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 10px 12px 6px;
+}
+.modal.work-info-popover .work-summary > div:first-child {
   min-width: 0;
+  max-width: 100%;
+}
+.modal.work-info-popover .work-info-name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.modal.work-info-popover .work-info-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.modal.work-info-popover .work-info-state small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.modal.work-info-popover .work-info-properties {
+  grid-template-columns: minmax(74px, max-content) minmax(0, 1fr);
+  gap: 0 8px;
+  margin: 0;
+  padding: 0 12px 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.modal.work-info-popover .work-info-properties dt, .modal.work-info-popover .work-info-properties dd {
+  padding: 3px 0;
+}
+.modal.work-info-popover .work-info-properties dd {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+}
+.modal.work-info-popover .work-info-properties code {
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.modal.work-info-popover .property-value-action .button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  margin-left: auto;
+}
+.modal.work-info-popover .work-info-recovery {
+  margin: 0 12px 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.modal.work-info-popover .work-info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-top: 1px solid var(--border);
+}
+.modal.work-info-popover .work-info-actions .button {
+  min-height: 30px;
+  padding: 4px 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.modal.work-info-popover .work-info-actions .button:hover {
+  color: var(--ink);
+}
+.modal.work-info-popover .work-info-actions .button svg {
+  width: 15px;
+  height: 15px;
+  color: currentColor;
+}
 .modal.work-info-popover .modal-footer {
-  padding: 10px 14px;
+  padding: 8px 14px;
+}
+.modal.work-info-popover .modal-footer .button {
+  min-height: 32px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.modal.work-info-popover .modal-footer .button:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
 }
 .modal.request-inspector .modal-head {
   min-height: 44px;
@@ -8478,15 +8865,6 @@ a.button.primary {
   width: 40px;
   height: 40px;
   flex: 0 0 40px;
-}
-.work-diagnostics {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.work-diagnostics > .actions {
-  margin-top: 12px;
-  flex-wrap: wrap;
 }
 .service-toolbar .service-trigger {
   border: 0;
