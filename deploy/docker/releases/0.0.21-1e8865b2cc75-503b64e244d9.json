@@ -1,0 +1,84 @@
+{
+  "manifestVersion": 2,
+  "application": "unified-linux",
+  "controlPlanePort": 17891,
+  "corePort": 17871,
+  "serviceEntryMode": "path",
+  "releaseVersion": "0.0.21",
+  "sourceCommit": "1e8865b2cc75e6fb50d6b5ad6eb58eb8c0f6bc44",
+  "sourceModified": false,
+  "sourceInputHash": "503b64e244d90ab3ac1f9750c9860ed2f54a497dcea204ba4df38682fc7fca14",
+  "desktopUIHash": "46d02cc68531945a60b399459b7689c0327225e9715f14ec829938101e767768",
+  "registry": "docker.io/pphboy",
+  "platform": "linux/amd64",
+  "runtimeImage": "alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8",
+  "core": {
+    "format": "piwork-go-core",
+    "schemaVersion": 2
+  },
+  "clientCredentialVersion": 1,
+  "releaseId": "0.0.21-1e8865b2cc75-503b64e244d9",
+  "images": {
+    "core": {
+      "reference": "docker.io/pphboy/piwork-core:0.0.21-1e8865b2cc75-503b64e244d9",
+      "imageId": "sha256:be268bf76bba81757cf31b497fb928fb557ef87ab94c8aac447d03b74881a9be",
+      "platform": "linux/amd64",
+      "protocolLabels": {},
+      "digest": "sha256:9aa325051caf4fcbc7e7283a9489112aa6898f682dc7e95158bbbb05bdf2c79e",
+      "digestReference": "docker.io/pphboy/piwork-core@sha256:9aa325051caf4fcbc7e7283a9489112aa6898f682dc7e95158bbbb05bdf2c79e"
+    },
+    "agent": {
+      "reference": "docker.io/pphboy/piwork-agentd:0.0.21-1e8865b2cc75-503b64e244d9",
+      "imageId": "sha256:023a5d14b3b8f505f078ab40b4f68dc66cee69c2128ce75a131f21f7a0beba69",
+      "platform": "linux/amd64",
+      "protocolLabels": {
+        "io.piwork.agent.protocol": "v2",
+        "io.piwork.package-helper.contract": "2",
+        "io.piwork.service-mcp.contract": "1",
+        "io.piwork.work-history.schema": "8",
+        "io.piwork.run-model.contract": "1",
+        "io.piwork.work-feedback.contract": "1"
+      },
+      "digest": "sha256:33ea62501a5b690240d44a21568982a15541c36e9a67db50815c635ed0d7c4bc",
+      "digestReference": "docker.io/pphboy/piwork-agentd@sha256:33ea62501a5b690240d44a21568982a15541c36e9a67db50815c635ed0d7c4bc"
+    },
+    "fileHelper": {
+      "reference": "docker.io/pphboy/piwork-file-helper:0.0.21-1e8865b2cc75-503b64e244d9",
+      "imageId": "sha256:3236652426a7e57a106ddec4b5693a6c04f3fa91a0dee57893f1a0b632748980",
+      "platform": "linux/amd64",
+      "protocolLabels": {
+        "piwork.file_protocol": "1"
+      },
+      "digest": "sha256:a256f5e17b4c2a486f584e2ad9f667f15ea96938d4ab532d6145f4f63ef252cd",
+      "digestReference": "docker.io/pphboy/piwork-file-helper@sha256:a256f5e17b4c2a486f584e2ad9f667f15ea96938d4ab532d6145f4f63ef252cd"
+    },
+    "snapshotHelper": {
+      "reference": "docker.io/pphboy/piwork-snapshot-helper:0.0.21-1e8865b2cc75-503b64e244d9",
+      "imageId": "sha256:a306b8bd82da204e8b54a331c9ba74af93c5aa0cd3d6dbb249d137c326d49642",
+      "platform": "linux/amd64",
+      "protocolLabels": {
+        "piwork.snapshot_protocol": "1"
+      },
+      "digest": "sha256:6583424c974c9dc498bc1a1f37a74564b2bac5cb1edf6a3acf36e4b708582eb0",
+      "digestReference": "docker.io/pphboy/piwork-snapshot-helper@sha256:6583424c974c9dc498bc1a1f37a74564b2bac5cb1edf6a3acf36e4b708582eb0"
+    },
+    "packageHelper": {
+      "reference": "docker.io/pphboy/piwork-agentd:0.0.21-1e8865b2cc75-503b64e244d9",
+      "imageId": "sha256:023a5d14b3b8f505f078ab40b4f68dc66cee69c2128ce75a131f21f7a0beba69",
+      "platform": "linux/amd64",
+      "protocolLabels": {
+        "io.piwork.agent.protocol": "v2",
+        "io.piwork.package-helper.contract": "2",
+        "io.piwork.service-mcp.contract": "1",
+        "io.piwork.work-history.schema": "8",
+        "io.piwork.run-model.contract": "1",
+        "io.piwork.work-feedback.contract": "1"
+      },
+      "digest": "sha256:33ea62501a5b690240d44a21568982a15541c36e9a67db50815c635ed0d7c4bc",
+      "digestReference": "docker.io/pphboy/piwork-agentd@sha256:33ea62501a5b690240d44a21568982a15541c36e9a67db50815c635ed0d7c4bc"
+    }
+  },
+  "state": "published",
+  "compatiblePreviousReleaseVersions": [],
+  "directlyRollbackablePreviousVersions": []
+}

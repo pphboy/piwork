@@ -12,9 +12,10 @@ import { singleHostReadme, nativeQuickStart, quickStart } from './docker-quickst
 
 test('published direct-entry releases describe shipped setup while older images retain their original instructions', () => {
   const release = { ...currentRelease(), state: 'published' };
+  const legacy = { ...release, core: { ...release.core, schemaVersion: 1 } };
   for (const language of ['en', 'zh']) {
-    const old = quickStart({ ...release, releaseVersion: '0.0.8', controlPlanePort: undefined, corePort: undefined }, language, {});
-    const shipped = quickStart({ ...release, releaseVersion: '0.0.9', controlPlanePort: 17891, corePort: 17871 }, language, {});
+    const old = quickStart({ ...legacy, releaseVersion: '0.0.8', controlPlanePort: undefined, corePort: undefined }, language, {});
+    const shipped = quickStart({ ...legacy, releaseVersion: '0.0.9', controlPlanePort: 17891, corePort: 17871 }, language, {});
     assert.match(old, /matching release manual|对应版本手册/);
     assert.doesNotMatch(shipped, /build the current source|构建当前源码/);
     assert.match(shipped, /pinned release image, which uses account sign-in|当前固定发行镜像.*账号登录/);
@@ -60,7 +61,11 @@ function replace(base, name, from, to) {
 }
 
 test('paired default commands are standalone, browser-first and parse as shell', () => {
-  for(const name of docs){const text=readFileSync(join(projectRoot,name),'utf8');assert(text.includes('Save and continue'));}
+  for (const [index, name] of docs.entries()) {
+    const text = readFileSync(join(projectRoot, name), 'utf8');
+    const label = index === 0 || currentRelease().core?.schemaVersion !== 2 ? 'Save and continue' : '保存并继续';
+    assert(text.includes(label), `${name} includes the setup action`);
+  }
   const baseline = codeBlocks(section(readFileSync(join(projectRoot, docs[0]), 'utf8'), 'docker-quickstart'));
   for (const name of docs) {
     const blocks = codeBlocks(section(readFileSync(join(projectRoot, name), 'utf8'), 'docker-quickstart'));

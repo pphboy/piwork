@@ -1,6 +1,6 @@
 {
-  "agent": "docker.io/pphboy/piwork-agentd:0.0.20-bc8bbae0701c-fa86f23cd606",
-  "packageHelper": "docker.io/pphboy/piwork-agentd:0.0.20-bc8bbae0701c-fa86f23cd606",
-  "fileHelper": "docker.io/pphboy/piwork-file-helper:0.0.20-bc8bbae0701c-fa86f23cd606",
-  "snapshotHelper": "docker.io/pphboy/piwork-snapshot-helper:0.0.20-bc8bbae0701c-fa86f23cd606"
+  "agent": "docker.io/pphboy/piwork-agentd:0.0.21-1e8865b2cc75-503b64e244d9",
+  "packageHelper": "docker.io/pphboy/piwork-agentd:0.0.21-1e8865b2cc75-503b64e244d9",
+  "fileHelper": "docker.io/pphboy/piwork-file-helper:0.0.21-1e8865b2cc75-503b64e244d9",
+  "snapshotHelper": "docker.io/pphboy/piwork-snapshot-helper:0.0.21-1e8865b2cc75-503b64e244d9"
 }

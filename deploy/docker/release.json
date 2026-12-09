@@ -4,27 +4,26 @@
   "controlPlanePort": 17891,
   "corePort": 17871,
   "serviceEntryMode": "path",
-  "releaseVersion": "0.0.20",
-  "sourceCommit": "bc8bbae0701c311856228999281d9b6523805ca2",
+  "releaseVersion": "0.0.21",
+  "sourceCommit": "1e8865b2cc75e6fb50d6b5ad6eb58eb8c0f6bc44",
   "sourceModified": false,
-  "sourceInputHash": "fa86f23cd6066407b5120f3f522f051c389f3d78ce5042b69ffd928c13ceec49",
-  "desktopUIHash": "f0c568d3c70ebf774cfab4359a445b5c779ea7548c2cb2396656181f254a9ca3",
-  "consoleUIHash": "edcef116a17df9187c68738ed045192ada25212efa7b4d78c4473089568f5df1",
+  "sourceInputHash": "503b64e244d90ab3ac1f9750c9860ed2f54a497dcea204ba4df38682fc7fca14",
+  "desktopUIHash": "46d02cc68531945a60b399459b7689c0327225e9715f14ec829938101e767768",
   "registry": "docker.io/pphboy",
   "platform": "linux/amd64",
   "runtimeImage": "alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8",
   "core": {
     "format": "piwork-go-core",
-    "schemaVersion": 1
+    "schemaVersion": 2
   },
   "clientCredentialVersion": 1,
-  "releaseId": "0.0.20-bc8bbae0701c-fa86f23cd606",
+  "releaseId": "0.0.21-1e8865b2cc75-503b64e244d9",
   "images": {
-    "core": "docker.io/pphboy/piwork-core:0.0.20-bc8bbae0701c-fa86f23cd606",
-    "agent": "docker.io/pphboy/piwork-agentd:0.0.20-bc8bbae0701c-fa86f23cd606",
-    "fileHelper": "docker.io/pphboy/piwork-file-helper:0.0.20-bc8bbae0701c-fa86f23cd606",
-    "snapshotHelper": "docker.io/pphboy/piwork-snapshot-helper:0.0.20-bc8bbae0701c-fa86f23cd606",
-    "packageHelper": "docker.io/pphboy/piwork-agentd:0.0.20-bc8bbae0701c-fa86f23cd606"
+    "core": "docker.io/pphboy/piwork-core:0.0.21-1e8865b2cc75-503b64e244d9",
+    "agent": "docker.io/pphboy/piwork-agentd:0.0.21-1e8865b2cc75-503b64e244d9",
+    "fileHelper": "docker.io/pphboy/piwork-file-helper:0.0.21-1e8865b2cc75-503b64e244d9",
+    "snapshotHelper": "docker.io/pphboy/piwork-snapshot-helper:0.0.21-1e8865b2cc75-503b64e244d9",
+    "packageHelper": "docker.io/pphboy/piwork-agentd:0.0.21-1e8865b2cc75-503b64e244d9"
   },
   "state": "published",
   "compatiblePreviousReleaseVersions": [],
