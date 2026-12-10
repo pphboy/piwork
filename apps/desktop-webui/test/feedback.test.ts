@@ -6263,3 +6263,206 @@ test('Packages exposes supported per-package edits without the obsolete selectio
   assert.deepEqual(JSON.parse(patches[0]!.body),{packageFlags:[{name:'pkg',enabled:false}]});
   assert.equal(await api(page,"return adapter.getWork('work-1').config.packages[0].enabled"),false);
 });
+
+test('DUL-013 B v2: inspecting B/C keeps A mounted and localizes slow, failed and retried log reads', async t => {
+  const appEntry = base + '/_desktop/focused-app-a/';
+  const appHtml = '<!doctype html><html><head><title>Focused Service A</title></head><body data-focused-app="A" style="margin:0;background:#dfe9e0;color:#20352c;min-height:100vh"><h1 style="padding:24px">Focused Service A</h1></body></html>';
+  const web = (id: string, port: number) => ({ hostname: `${id}.focused.test`, ports: [{ port, url: `http://${id}.focused.test:${port}/`, name: 'web' }] });
+  const services = [
+    { serviceId: 'a', name: 'Application A', enabled: true, observedState: 'ready', access: web('a', 80) },
+    { serviceId: 'b', name: 'Inspection B with a deliberately long name', enabled: true, observedState: 'ready', access: web('b', 81) },
+    { serviceId: 'c', name: 'Disabled worker without a Web entry', enabled: false, observedState: 'stopped', access: { hostname: 'c.focused.test', ports: [] } },
+    ...Array.from({ length: 14 }, (_, index) => ({ serviceId: `filler-${index}`, name: `Background service ${index}`, enabled: true, observedState: 'starting', access: web(`filler-${index}`, 9000 + index) })),
+  ];
+  let bReads = 0, failNext = false, rootRequests = 0, mainNavigations = 0;
+  const firstB = deferred(), narrowB = deferred();
+  t.after(() => { firstB.resolve(); narrowB.resolve(); });
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path.endsWith('/services')) return { json: { services } };
+    if (r.path === 'service-entries' && r.method === 'POST') {
+      const target = JSON.parse(r.body);
+      if (target.serviceId === 'a' && Number(target.port) === 80) return { json: { ...target, entryId: 'entry-a', origin: base, entryUrl: appEntry, embed: 'allowed' } };
+      return { status: 404, json: { message: 'No entry for this inspection target' } };
+    }
+    if (r.path === 'service-entries/entry-a') return { json: { embed: 'allowed' } };
+    if (r.path === '/_desktop/focused-app-a/') return { body: appHtml, headers: { 'Content-Type': 'text/html; charset=utf-8' } };
+    if (r.path === 'works/work-1/services/b/logs') {
+      bReads += 1;
+      if (bReads === 1) { await firstB.promise; return { json: { text: 'B snapshot one', status: 'collected', collectedAt: '2026-10-03T01:00:00Z' } }; }
+      if (failNext) { failNext = false; return { status: 503, json: { message: 'Synthetic log snapshot failure' } }; }
+      if (bReads === 5) { await narrowB.promise; }
+      return { json: { text: `B snapshot ${bReads}`, status: 'collected', collectedAt: `2026-10-03T01:0${Math.min(bReads, 9)}:00Z` } };
+    }
+    if (r.path === 'works/work-1/services/c/logs') return { json: { text: 'C snapshot', status: 'collected', collectedAt: '2026-10-03T02:00:00Z' } };
+  }, false, true, async probe => {
+    probe.on('request', request => { if (request.url() === appEntry) rootRequests += 1; });
+    probe.on('framenavigated', frame => { if (frame === probe.mainFrame()) mainNavigations += 1; });
+  });
+  const panel = page.locator('#modal');
+  const geometry = () => page.evaluate(() => {
+    const rect = (element: Element | null) => { if (!element) return null; const r = element.getBoundingClientRect(); return { x: +r.x.toFixed(2), y: +r.y.toFixed(2), width: +r.width.toFixed(2), height: +r.height.toFixed(2) }; };
+    const dialog = document.querySelector('#modal'), list = dialog ? dialog.querySelector('.service-picker-list') : null;
+    const query = (selector: string) => dialog ? dialog.querySelector(selector) : null;
+    const details = query('[data-action="service-details"][data-id="b"]');
+    return {
+      dialog: rect(dialog), list: rect(list), detail: rect(query('.service-inspector-detail')),
+      logBody: rect(query('.service-log-body')), notice: rect(query('.service-log-notice')),
+      meta: rect(query('.log-meta')), refresh: rect(query('.logs-heading [data-action="refresh-logs"]')),
+      detailsButton: rect(details),
+      detailsContent: details ? { text: details.textContent?.trim() || '', icons: details.querySelectorAll('svg').length, className: details.className } : null,
+      listVisible: !!list && list.getClientRects().length > 0,
+      listScroll: list ? (list as HTMLElement).scrollTop : null,
+      horizontalScroll: document.documentElement.scrollWidth > innerWidth,
+      modalFeedback: dialog ? dialog.querySelectorAll('.modal-body > .feedback, .modal-action-status .feedback').length : 0,
+    };
+  });
+  const sameGeometry = (before: any, after: any, label: string) => {
+    for (const key of ['dialog', 'list', 'detail', 'logBody', 'notice', 'meta', 'refresh', 'detailsButton'] as const) {
+      if (!before[key] || !after[key]) continue;
+      for (const field of ['x', 'y', 'width', 'height'] as const) assert.ok(Math.abs(before[key][field] - after[key][field]) <= 0.6, `${label}: ${key}.${field} moved ${before[key][field]} -> ${after[key][field]}`);
+    }
+    assert.deepEqual(after.detailsContent, before.detailsContent, `${label}: the list details action changed content`);
+  };
+  const appState = () => page.evaluate(() => {
+    const composer = document.querySelector('#composer') as HTMLTextAreaElement | null, messages = document.querySelector('#messages');
+    const trigger = document.querySelector('#service-select');
+    return { hash: location.hash, trigger: trigger?.getAttribute('data-service-id') || '', triggerName: trigger?.querySelector('.service-name')?.textContent?.trim() || '', draft: composer?.value, selection: composer ? [composer.selectionStart, composer.selectionEnd] : null, session: document.querySelector('.session-identity')?.textContent?.trim() || '', reading: messages?.scrollTop ?? null };
+  });
+  const frameState = () => page.evaluate(() => {
+    const frame = document.querySelector('iframe') as HTMLIFrameElement | null, doc = frame?.contentDocument;
+    return { count: document.querySelectorAll('iframe').length, sameNode: frame === (window as any).focusedFrame, sameWindow: frame?.contentWindow === (window as any).focusedWindow, sameDocument: doc === (window as any).focusedDocument, app: doc?.body?.getAttribute('data-focused-app') || '', marker: doc?.body?.getAttribute('data-focused-marker') || '' };
+  });
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  if (!(await page.locator('iframe').count())) await button(page, 'tab-Services').click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (document.querySelector('iframe') as HTMLIFrameElement | null)?.contentDocument?.body?.getAttribute('data-focused-app') || '')).toBe('A');
+  await page.locator('#composer').fill('Keep this unsaved draft');
+  await page.locator('#composer').evaluate((el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(5, 12); });
+  await page.evaluate(() => {
+    const frame = document.querySelector('iframe') as HTMLIFrameElement;
+    (window as any).focusedFrame = frame; (window as any).focusedWindow = frame.contentWindow; (window as any).focusedDocument = frame.contentDocument;
+    frame.contentDocument!.body.dataset.focusedMarker = 'original-a-document';
+  });
+  const opened = await appState(), openedFrame = await frameState();
+
+  await page.locator('#service-select').click();
+  await expect(panel.locator('.service-picker-list')).toBeVisible();
+  await panel.locator('.service-picker-list').evaluate((node: HTMLElement) => { node.scrollTop = 36; });
+  const listScrollWide = await panel.locator('.service-picker-list').evaluate((node: HTMLElement) => node.scrollTop);
+  assert.ok(listScrollWide > 0, 'the wide list must be scrollable for this check');
+  await panel.locator('[data-action="service-details"][data-id="b"]').click();
+  await expect(panel.locator('#modal-title')).toHaveText('Inspection B with a deliberately long name');
+  await expect(panel.locator('.service-log-notice.is-loading')).toBeVisible();
+  await expect(panel.locator('.service-inspection-detail')).toHaveAttribute('data-service-id', 'b');
+  await expect(panel.locator('[data-action="service-action"][data-control="stop"]')).toBeEnabled();
+  await expect(panel.locator('.service-picker-row[data-current="true"] [data-action="service-details"]')).toHaveAttribute('data-id', 'a');
+  await expect(panel.locator('.service-picker-row[data-inspected="true"] [data-action="service-details"]')).toHaveAttribute('data-id', 'b');
+  await expect(panel.locator('[data-action="service-details"][data-id="b"]')).toHaveAttribute('aria-current', 'true');
+  // The adapter deduplicates reads without locking the inspection trigger or
+  // changing its content or box.
+  await expect(panel.locator('[data-action="service-details"][data-id="b"] .pending-dots, [data-action="service-details"][data-id="b"] .action-pending-content')).toHaveCount(0);
+  const waitingB = await geometry();
+
+  await panel.locator('[data-action="service-details"][data-id="c"]').click();
+  await expect(panel.locator('#modal-title')).toHaveText('Disabled worker without a Web entry');
+  await expect(panel.locator('.service-inspection-detail')).toHaveAttribute('data-service-id', 'c');
+  await expect(panel.locator('pre.logs')).toContainText('C snapshot');
+  await expect(panel.locator('[data-control="stop"]')).toBeDisabled();
+  await expect(panel.locator('.service-picker-row[data-current="true"] [data-action="service-details"]')).toHaveAttribute('data-id', 'a');
+  assert.ok((await geometry()).listScroll! >= listScrollWide - 1, 'inspecting C keeps the list position');
+  const cBeforeLateB = await geometry();
+  firstB.resolve();
+  await expect.poll(() => api(page, "return adapter.serviceLogs('work-1', 'b')?.value?.text || ''")).toBe('B snapshot one');
+  await expect(panel.locator('#modal-title')).toHaveText('Disabled worker without a Web entry');
+  await expect(panel.locator('pre.logs')).toContainText('C snapshot');
+  await expect(panel.locator('.service-picker-row[data-inspected="true"] [data-action="service-details"]')).toHaveAttribute('data-id', 'c');
+  sameGeometry(cBeforeLateB, await geometry(), 'a late B log result must not move or reopen C');
+
+  await panel.locator('[data-action="service-details"][data-id="b"]').click();
+  await expect(panel.locator('#modal-title')).toHaveText('Inspection B with a deliberately long name');
+  await expect(panel.locator('pre.logs')).toContainText('B snapshot 2');
+  await expect(panel.locator('[data-action="service-details"][data-id="b"]')).not.toHaveAttribute('aria-busy', 'true');
+  await expect(panel.locator('[data-action="service-details"][data-id="b"]')).toBeEnabled();
+  sameGeometry(waitingB, await geometry(), 'B waits and then confirms its own log in one stable panel');
+  const metaBeforeFailure = (await panel.locator('.log-meta').textContent()) || '';
+  const beforeFailure = await geometry();
+  failNext = true;
+  await panel.locator('.logs-heading [data-action="refresh-logs"]').click();
+  await expect(panel.locator('.service-log-notice.has-error')).toContainText('Synthetic log snapshot failure');
+  await expect(panel.locator('.service-log-notice.has-error')).toHaveCount(1);
+  await expect(page.locator('.notice-host .notice').filter({ hasText: 'Synthetic log snapshot failure' })).toHaveCount(0);
+  await expect(page.locator('.notice-host')).not.toContainText('Synthetic log snapshot failure');
+  await expect(panel.locator('pre.logs')).toContainText('B snapshot 2');
+  assert.equal((await panel.locator('.log-meta').textContent()) || '', metaBeforeFailure, 'a refresh failure keeps the confirmed collection time');
+  const failed = await geometry();
+  sameGeometry(beforeFailure, failed, 'a refresh failure stays inside the log area');
+  assert.equal(failed.modalFeedback, 0, 'a log failure must not become modal-level feedback');
+  await expect(panel.locator('[data-action="service-details"][data-id="b"]')).not.toHaveAttribute('aria-busy', 'true');
+  await expect(panel.locator('[data-action="service-details"][data-id="b"]')).toBeEnabled();
+  const bGetsBeforeRetry = requests.filter(r => r.path === 'works/work-1/services/b/logs').length;
+  await panel.locator('.service-log-retry').click();
+  await expect(panel.locator('pre.logs')).toContainText('B snapshot 4');
+  await expect(panel.locator('.service-log-notice.has-error')).toHaveCount(0);
+  sameGeometry(beforeFailure, await geometry(), 'a successful in-place retry does not resize the panel');
+  assert.equal(requests.filter(r => r.path === 'works/work-1/services/b/logs').length, bGetsBeforeRetry + 1);
+  assert.equal(requests.filter(r => r.path === 'works/work-1/services/b/logs').every(r => r.method === 'GET'), true);
+
+  await panel.locator('[data-action="close-modal"]').click();
+  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(page.locator('#service-select')).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 420 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('#service-select').click();
+  await expect(panel.locator('.service-picker-list')).toBeVisible();
+  const narrowWidth = (await geometry()).dialog!.width;
+  await panel.locator('.service-picker-list').evaluate((node: HTMLElement) => { node.scrollTop = 36; });
+  const narrowScroll = (await geometry()).listScroll!;
+  assert.ok(narrowScroll > 0, 'the narrow list must retain its own scroll position');
+  await panel.locator('[data-action="service-details"][data-id="b"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(panel.locator('#modal-title')).toHaveText('Inspection B with a deliberately long name');
+  await expect(panel.locator('.service-inspector-detail')).toBeVisible();
+  // This inspection's log read is still in flight (narrowB): Back must return
+  // focus and the list position right away, without waiting for the read.
+  await expect(panel.locator('.service-log-notice.is-loading')).toBeVisible();
+  const narrowDetail = await geometry();
+  assert.equal(narrowDetail.listVisible, false, 'the narrow inspection uses the same pop instead of two squeezed columns');
+  assert.equal(narrowDetail.dialog!.width, narrowWidth, 'narrow inspection keeps the list width');
+  assert.equal(narrowDetail.horizontalScroll, false);
+  const bDetails = panel.locator('[data-action="service-details"][data-id="b"]');
+  await panel.locator('[data-action="back-service-list"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(panel.locator('#modal-title')).toHaveText('Services');
+  await expect(bDetails).toBeFocused();
+  assert.equal((await geometry()).listScroll, narrowScroll, 'keyboard back restores the original row and list scroll while the log read is pending');
+  narrowB.resolve();
+  await expect.poll(() => api(page, "return adapter.serviceLogs('work-1', 'b')?.value?.text || ''")).toBe('B snapshot 5');
+  await expect(panel.locator('#modal-title')).toHaveText('Services');
+  await expect(panel.locator('.service-inspector-detail')).toHaveCount(0);
+  assert.equal((await geometry()).listScroll, narrowScroll, 'a late log result does not move the restored list');
+  assert.equal((await geometry()).listVisible, true);
+  await expect(bDetails).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(panel.locator('#modal-title')).toHaveText('Inspection B with a deliberately long name');
+  await expect(panel.locator('pre.logs')).toContainText('B snapshot 6');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(page.locator('#service-select')).toBeFocused();
+
+  const closed = await appState(), closedFrame = await frameState();
+  assert.equal(closed.hash, opened.hash);
+  assert.equal(closed.trigger, 'a');
+  assert.equal(closed.draft, opened.draft);
+  assert.deepEqual(closed.selection, opened.selection);
+  assert.equal(closed.session, opened.session);
+  assert.equal(closed.reading, opened.reading);
+  assert.deepEqual(closedFrame, openedFrame, 'inspection, retry and viewport changes keep the same A iframe, window and document');
+  assert.equal(rootRequests, 1, 'the A application document is requested once');
+  assert.equal(mainNavigations, 0, 'the Desktop main frame never navigates or reloads');
+  assert.equal(bReads, 6, 'B reads are the slow initial, reopen, failed refresh, retry, pending narrow inspection and its late retry-less reopen');
+  assert.equal(requests.filter(r => r.path === 'works/work-1/services/b/logs').length, 6);
+  assert.equal(requests.filter(r => r.path === 'works/work-1/services/c/logs').length, 1);
+  assert.equal(requests.filter(r => r.path === 'service-entries' && r.method === 'POST').length, 1, 'only the initial A entry preparation writes');
+  assert.equal(requests.filter(r => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method) && /^works\/work-1\/services\/[^/]+\/(?:start|stop|restart|retry|remove)$/.test(r.path)).length, 0, 'read-only inspection never writes a Service control');
+});
