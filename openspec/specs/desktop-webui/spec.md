@@ -1085,7 +1085,7 @@ Modal footer SHALL 按DUL-007统一同类按钮几何与角色，正文按钮、
 
 #### Scenario: 合法多入口与Desktop图标
 - **WHEN** 用户切换服务、在详情选择多入口，或打开Desktop页面
-- **THEN** Service主Header与选择器不展示端口，详情保留技术信息和合法入口选择；iframe及独立窗口路由与所选真实端口一致，favicon使用既有Piwork PNG并通过嵌入资源交付
+- **THEN** Service主Header与选择器不展示端口，详情保留技术信息和合法入口选择；iframe及独立窗口路由与所选真实端口一致。Desktop 标签页显式使用从 UIL-010 同源图形导出的 32×32 透明 PNG favicon，文件不超过 2 KiB，以同源嵌入资源交付，不替换 Service 应用自身的图标
 
 #### Scenario: 首次骨架不显示普通加载文字
 - **WHEN** Works、Work、Services、Files 或 Chat 首次内容尚未确认且没有真实错误
