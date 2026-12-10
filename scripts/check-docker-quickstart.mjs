@@ -53,8 +53,8 @@ export function checkQuickStart(base = projectRoot, { websiteRoot } = {}) {
     const links = new Set([...text.matchAll(/\]\(([^\s)]+)\)/g)].map(match => match[1]));
     const navigation = [counterpart, manual, 'AGENTS.md', 'LICENSE', `https://pphboy.github.io/piwork/${prefix}`, `https://pphboy.github.io/piwork/${prefix}guide/quick-start.html`, ...['releases', 'issues', 'discussions'].map(path => `${repository}/${path}`)];
     check(navigation.every(link => links.has(link) && (/^https:/.test(link) || existsSync(join(base, link)))), `${name}: documentation navigation is missing or invalid`);
-    check(/^<p align="center">\s*<img[^>]*width="160"[^>]*height="160"[^>]*>\s*<\/p>/m.test(text) && text.includes('src="apps/ui-shared/assets/piwork-logo.png"'), `${name}: centered Logo dimensions`);
-    check(['apps/ui-shared/assets/piwork-logo.png', 'apps/ui-shared/assets/desktop-service-chat.png'].every(path => existsSync(join(base, path)))
+    check(/^<p align="center">\s*<img[^>]*width="160"[^>]*height="160"[^>]*>\s*<\/p>/m.test(text) && text.includes('src="apps/ui-shared/assets/piwork-logo.svg"') && existsSync(join(base, 'apps/ui-shared/assets/piwork-logo.svg')), `${name}: centered Logo dimensions`);
+    check(existsSync(join(base, 'apps/ui-shared/assets/desktop-service-chat.png'))
       && /!\[[^\]]+\]\(apps\/ui-shared\/assets\/desktop-service-chat\.png\)/.test(text)
       && links.has('https://www.youtube.com/watch?v=ll1MS091gPU'), `${name}: product demo resources are missing`);
     check(['Work', 'Service', 'Harness'].every(concept => text.includes(`**${concept}**`)), `${name}: core concepts are missing`);

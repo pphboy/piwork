@@ -24,7 +24,8 @@ function fixture(t) {
   writeFileSync(join(base,'package.json'),'{}');
   writeFileSync(join(base, 'package.json'), '{"version":"0.0.1"}');
   writeFileSync(join(base,'internal/releaseinfo/notes.json'),JSON.stringify({version:1,releases:[]}));
-  writeFileSync(join(base, 'apps/ui-shared/assets/piwork-logo.png'), 'synthetic-public-logo');
+  writeFileSync(join(base, 'apps/ui-shared/assets/piwork-logo.svg'), 'synthetic-public-logo');
+  writeFileSync(join(base, 'apps/ui-shared/assets/piwork-favicon.png'), 'synthetic-public-favicon');
   writeFileSync(join(base, 'internal/corestore/store.go'), 'const Format = "piwork-go-core"\nconst SchemaVersion = 1\nconst privateSchemaVersion = 2\n');
   copyFileSync(new URL('../examples/single-host/docker-compose.yml.template', import.meta.url), join(base, 'examples/single-host/docker-compose.yml.template'));
   copyFileSync(new URL('../config/docker-release.json', import.meta.url), join(base, 'config/docker-release.json'));
@@ -62,8 +63,13 @@ test('metadata requires real identity and detects changed build inputs', t => {
   assert.notEqual(updatedControls.desktopUIHash,first.desktopUIHash);
   assert.equal(updatedControls.consoleUIHash,undefined);
   assert.notEqual(updatedControls.sourceInputHash,first.sourceInputHash);
-  writeFileSync(join(base, 'apps/ui-shared/assets/piwork-logo.png'), 'changed-synthetic-public-logo');
-  assert.notEqual(identity(base, environment).sourceInputHash, first.sourceInputHash);
+  const changedLogo = (writeFileSync(join(base, 'apps/ui-shared/assets/piwork-logo.svg'), 'changed-synthetic-public-logo'), identity(base, environment));
+  assert.notEqual(changedLogo.sourceInputHash, updatedControls.sourceInputHash);
+  assert.notEqual(changedLogo.desktopUIHash, updatedControls.desktopUIHash);
+  writeFileSync(join(base, 'apps/ui-shared/assets/piwork-logo.svg'), 'synthetic-public-logo');
+  const changedFavicon = (writeFileSync(join(base, 'apps/ui-shared/assets/piwork-favicon.png'), 'changed-synthetic-public-favicon'), identity(base, environment));
+  assert.notEqual(changedFavicon.sourceInputHash, changedLogo.sourceInputHash);
+  assert.notEqual(changedFavicon.desktopUIHash, changedLogo.desktopUIHash);
   writeFileSync(join(base,'internal/releaseinfo/notes.json'),JSON.stringify({version:1,releases:[]},null,2));
   assert.notEqual(identity(base,environment).sourceInputHash,first.sourceInputHash);
   writeFileSync(join(base, 'cmd/new.go'), 'package main');

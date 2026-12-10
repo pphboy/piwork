@@ -12,9 +12,9 @@ let base = '';
 let nativeDownloadHandler: ((request: IncomingMessage, response: ServerResponse) => Promise<boolean>) | undefined;
 const server = createServer(async (request, response) => {
   if (nativeDownloadHandler && await nativeDownloadHandler(request, response)) return;
-  const path = request.url?.startsWith('/desktop/browser/') ? '../browser/' + request.url.slice('/desktop/browser/'.length) : '../public/' + (request.url?.match(/^\/[\w-]+\.css$/) ? request.url.slice(1) : request.url?.endsWith('/piwork-logo.png') ? 'piwork-logo.png' : 'index.html');
+  const path = request.url?.startsWith('/desktop/browser/') ? '../browser/' + request.url.slice('/desktop/browser/'.length) : '../public/' + (request.url?.match(/^\/[\w-]+\.css$/) ? request.url.slice(1) : request.url?.endsWith('/piwork-logo.svg') ? 'piwork-logo.svg' : request.url?.endsWith('/piwork-favicon.png') ? 'piwork-favicon.png' : 'index.html');
   try {
-    response.setHeader('Content-Type', path.endsWith('.js') ? 'application/javascript' : path.endsWith('.css') ? 'text/css' : path.endsWith('.png') ? 'image/png' : 'text/html');
+    response.setHeader('Content-Type', path.endsWith('.js') ? 'application/javascript' : path.endsWith('.css') ? 'text/css' : path.endsWith('.svg') ? 'image/svg+xml' : path.endsWith('.png') ? 'image/png' : 'text/html');
     response.end(await readFile(new URL(path, import.meta.url)));
   }
   catch { response.writeHead(404); response.end(); }

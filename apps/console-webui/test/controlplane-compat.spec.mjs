@@ -14,7 +14,7 @@ test.beforeAll(async()=>{
    try{res.setHeader('Content-Type','application/javascript');res.end(await readFile(new URL('../dist/browser/'+path.slice(9),import.meta.url)));}
    catch{res.writeHead(404);res.end();}return;
   }
-  if(path==='/setup/piwork-logo.png'){res.setHeader('Content-Type','image/png');res.end(await readFile(new URL('../../ui-shared/assets/piwork-logo.png',import.meta.url)));return;}
+  if(path==='/setup/piwork-logo.svg'){res.setHeader('Content-Type','image/svg+xml');res.end(await readFile(new URL('../../ui-shared/assets/piwork-logo.svg',import.meta.url)));return;}
   res.setHeader('Content-Type','text/html');res.end(['/login','/setup'].includes(path)?shell:'<!doctype html><title>Synthetic destination</title><p id="destination">Synthetic destination</p>');
  });await new Promise(done=>server.listen(0,'127.0.0.1',done));base=`http://127.0.0.1:${server.address().port}`;
 });

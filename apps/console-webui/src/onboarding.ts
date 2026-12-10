@@ -83,7 +83,7 @@ function credentialForm() {
 }
 function render(){
  if(stage==='loading'||stage==='error') {
-  root.innerHTML=startupShell({logoUrl:'/setup/piwork-logo.png',message:t('startup.opening'),
+  root.innerHTML=startupShell({logoUrl:'/setup/piwork-logo.svg',message:t('startup.opening'),
    pending:stage==='loading'||reading,error:stage==='error'?messageText(notice)||t('onboarding.error.body'):'',
    retry:{label:t('onboarding.readState'),action:'refresh'},home:{label:t('startup.home'),href:'/'}});
   applyDocumentTitle(t('onboarding.docTitle'));
@@ -94,7 +94,7 @@ function render(){
  let content='';
  if(stage==='administrator'||stage==='login')content=credentialForm();
  if(stage==='waiting')content=`<p>${snapshot.status?.ready?t('onboarding.waiting.ready'):t('onboarding.waiting.pending')}</p><div class="form-actions"><a class="btn primary" href="/">${t('onboarding.openWorkbench')}${icon('arrow',16)}</a>${button(t('onboarding.refreshState'),'refresh')}</div>`;
- root.innerHTML=`<header class="setup-topbar"><a href="/" class="setup-brand" aria-label="${esc(t('onboarding.brandAria'))}"><img src="/setup/piwork-logo.png" width="32" height="32" alt=""><span>Piwork</span></a><span class="product-label">CoreSetup</span><nav aria-label="${esc(t('onboarding.navAria'))}">${languageMenu()}<span data-session-navigation data-authenticated="${authenticated}">${sessionNavigation()}</span></nav></header><main class="setup-main setup-narrow"><div class="setup-heading"><p class="eyebrow">${stage==='login'?t('onboarding.eyebrow.welcome'):t('onboarding.eyebrow.setup')}</p><h1>${title}</h1></div><div id="setup-notice" aria-live="polite"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}</main>`;
+ root.innerHTML=`<header class="setup-topbar"><a href="/" class="setup-brand" aria-label="${esc(t('onboarding.brandAria'))}"><img src="/setup/piwork-logo.svg" width="32" height="32" alt=""><span>Piwork</span></a><span class="product-label">CoreSetup</span><nav aria-label="${esc(t('onboarding.navAria'))}">${languageMenu()}<span data-session-navigation data-authenticated="${authenticated}">${sessionNavigation()}</span></nav></header><main class="setup-main setup-narrow"><div class="setup-heading"><p class="eyebrow">${stage==='login'?t('onboarding.eyebrow.welcome'):t('onboarding.eyebrow.setup')}</p><h1>${title}</h1></div><div id="setup-notice" aria-live="polite"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}</main>`;
  applyDocumentTitle(t('onboarding.docTitle'));
  updateNotice();updateLocks();
 }

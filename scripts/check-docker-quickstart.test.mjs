@@ -32,7 +32,8 @@ function fixture(t) {
   for (const path of ['cmd', 'internal', 'proto', 'apps', 'packages', 'scripts', 'config', 'deploy', 'examples']) cpSync(join(projectRoot, path), join(base, path), { recursive: true, filter: path => !/(?:^|\/)(?:node_modules|dist)(?:\/|$)/.test(relative(projectRoot,path)) });
   for (const name of ['README.md', 'README.zh-CN.md', 'AGENTS.md', 'LICENSE', '.dockerignore', 'go.mod', 'go.sum', 'package.json', 'package-lock.json', 'tsconfig.base.json', 'Dockerfile.core', 'Dockerfile.core.dockerignore', 'Dockerfile.agentd', 'Dockerfile.file-helper.native', 'Dockerfile.snapshot-helper.native', 'Dockerfile.docker-release']) copyFileSync(join(projectRoot, name), join(base, name));
   mkdirSync(join(base, 'apps/ui-shared/assets'), { recursive: true });
-  copyFileSync(join(projectRoot, 'apps/ui-shared/assets/piwork-logo.png'), join(base, 'apps/ui-shared/assets/piwork-logo.png'));
+  copyFileSync(join(projectRoot, 'apps/ui-shared/assets/piwork-logo.svg'), join(base, 'apps/ui-shared/assets/piwork-logo.svg'));
+  copyFileSync(join(projectRoot, 'apps/ui-shared/assets/piwork-favicon.png'), join(base, 'apps/ui-shared/assets/piwork-favicon.png'));
   const candidate={...currentRelease(base),state:'candidate',controlPlanePort:17891,corePort:17871,serviceEntryMode:'path',sourceInputHash:sourceInputHash(base)};
   writeFileSync(join(base,'deploy/docker/candidate.json'),JSON.stringify(candidate,null,2)+'\n');
   for(const name of docs){

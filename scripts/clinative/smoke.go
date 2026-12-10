@@ -151,13 +151,21 @@ func Smoke(ctx context.Context, buildDirectory, root string) (Result, error) {
 	if err != nil || !bytes.Equal(adapter, expectedAdapter) {
 		return result, errors.New("candidate embedded adapter differs from synchronized Desktop")
 	}
-	status, logo, logoHeaders, err := request("GET", "/desktop/piwork-logo.png", nil, strings.TrimPrefix(origin, "http://"))
-	if err != nil || status != 200 || logoHeaders.Get("Content-Type") != "image/png" {
+	status, logo, logoHeaders, err := request("GET", "/desktop/piwork-logo.svg", nil, strings.TrimPrefix(origin, "http://"))
+	if err != nil || status != 200 || logoHeaders.Get("Content-Type") != "image/svg+xml" {
 		return result, errors.New("candidate embedded Logo unavailable")
 	}
-	expectedLogo, err := os.ReadFile(filepath.Join(root, "apps/ui-shared/assets/piwork-logo.png"))
+	expectedLogo, err := os.ReadFile(filepath.Join(root, "apps/ui-shared/assets/piwork-logo.svg"))
 	if err != nil || !bytes.Equal(logo, expectedLogo) {
-		return result, errors.New("candidate embedded Logo differs from project PNG")
+		return result, errors.New("candidate embedded Logo differs from project SVG")
+	}
+	status, favicon, faviconHeaders, err := request("GET", "/desktop/piwork-favicon.png", nil, strings.TrimPrefix(origin, "http://"))
+	if err != nil || status != 200 || faviconHeaders.Get("Content-Type") != "image/png" {
+		return result, errors.New("candidate embedded favicon unavailable")
+	}
+	expectedFavicon, err := os.ReadFile(filepath.Join(root, "apps/ui-shared/assets/piwork-favicon.png"))
+	if err != nil || !bytes.Equal(favicon, expectedFavicon) {
+		return result, errors.New("candidate embedded favicon differs from project PNG")
 	}
 	status, _, _, err = request("GET", "/_desktop/api/preferences", nil, strings.TrimPrefix(origin, "http://"))
 	if err != nil || status != 401 {
@@ -215,6 +223,7 @@ func Smoke(ctx context.Context, buildDirectory, root string) (Result, error) {
 	hash := sha256.Sum256(script)
 	adapterHash := sha256.Sum256(adapter)
 	logoHash := sha256.Sum256(logo)
-	result.Scenarios = append(result.Scenarios, clirelease.Scenario{ID: "standalone-runtime", Status: "pass", Commands: []string{"candidate --json --version; candidate --help; candidate --json; candidate desktop --no-open; candidate desktop open; native console interrupt"}, Diagnostic: fmt.Sprintf("native %s/%s, non-source cwd, PATH excludes development tools; embedded app.js sha256=%s; adapter.js sha256=%s; Logo PNG sha256=%s", runtime.GOOS, runtime.GOARCH, hex.EncodeToString(hash[:]), hex.EncodeToString(adapterHash[:]), hex.EncodeToString(logoHash[:]))})
+	faviconHash := sha256.Sum256(favicon)
+	result.Scenarios = append(result.Scenarios, clirelease.Scenario{ID: "standalone-runtime", Status: "pass", Commands: []string{"candidate --json --version; candidate --help; candidate --json; candidate desktop --no-open; candidate desktop open; native console interrupt"}, Diagnostic: fmt.Sprintf("native %s/%s, non-source cwd, PATH excludes development tools; embedded app.js sha256=%s; adapter.js sha256=%s; Logo SVG sha256=%s; favicon PNG sha256=%s", runtime.GOOS, runtime.GOARCH, hex.EncodeToString(hash[:]), hex.EncodeToString(adapterHash[:]), hex.EncodeToString(logoHash[:]), hex.EncodeToString(faviconHash[:]))})
 	return result, nil
 }

@@ -25,7 +25,8 @@ test('CLI build prepares fresh Desktop once and builds only the requested client
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'synthetic shared controls');
   writeFileSync(join(base,'apps/ui-shared/form-controls.css'),'synthetic shared form controls');
   writeFileSync(join(base,'package.json'),'{"version":"0.1.0"}');
-  writeFileSync(join(base,'apps/ui-shared/assets/piwork-logo.png'),'fixture logo');
+  writeFileSync(join(base,'apps/ui-shared/assets/piwork-logo.svg'),'fixture logo svg');
+  writeFileSync(join(base,'apps/ui-shared/assets/piwork-favicon.png'),'fixture favicon png');
   writeFileSync(join(base,'apps/desktop-webui/dist/stale.js'),'old UI');
   writeFileSync(join(base,'internal/releaseinfo/notes.json'),JSON.stringify({version:1,releases:[]}));
   const calls=[];
@@ -59,7 +60,11 @@ test('CLI build prepares fresh Desktop once and builds only the requested client
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'updated shared controls');
   assert.notEqual(desktopInputHash(base),metadata.desktopUIHash);
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'synthetic shared controls');
-  writeFileSync(join(base,'apps/ui-shared/assets/piwork-logo.png'),'updated fixture logo');
+  writeFileSync(join(base,'apps/ui-shared/assets/piwork-logo.svg'),'<svg/>');
+  assert.notEqual(desktopInputHash(base),metadata.desktopUIHash);
+  writeFileSync(join(base,'apps/ui-shared/assets/piwork-logo.svg'),'fixture logo svg');
+  assert.equal(desktopInputHash(base),metadata.desktopUIHash);
+  writeFileSync(join(base,'apps/ui-shared/assets/piwork-favicon.png'),'updated fixture favicon');
   assert.notEqual(desktopInputHash(base),metadata.desktopUIHash);
   assert.throws(()=>buildCLI([],{base,run,nodeVersion:'25.0.0'}),/Node 24/);
  } finally {rmSync(base,{recursive:true,force:true});}

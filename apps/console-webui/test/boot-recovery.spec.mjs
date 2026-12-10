@@ -33,9 +33,12 @@ test.beforeAll(async () => {
     } else if (path.endsWith('/style.css')) {
       res.writeHead(200, { 'content-type': 'text/css' });
       res.end(await readFile(consolePublic + 'style.css', 'utf8'));
-    } else if (path.endsWith('/piwork-logo.png')) {
+    } else if (path.endsWith('/piwork-logo.svg')) {
+      res.writeHead(200, { 'content-type': 'image/svg+xml' });
+      res.end(await readFile(consolePublic + 'piwork-logo.svg'));
+    } else if (path.endsWith('/piwork-favicon.png')) {
       res.writeHead(200, { 'content-type': 'image/png' });
-      res.end(await readFile(consolePublic + 'piwork-logo.png'));
+      res.end(await readFile(consolePublic + 'piwork-favicon.png'));
     } else { res.writeHead(404); res.end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -235,7 +238,7 @@ test('a blocked watchdog keeps native recovery reachable while a missing logo do
     await route.fulfill({ response, headers: { ...response.headers(),
       'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'" } });
   });
-  await page.route('**/piwork-logo.png', route => route.abort());
+  await page.route('**/piwork-logo.svg', route => route.abort());
   await page.goto(base + '/setup');
   await expect(page.locator('[data-boot-recovery]')).toBeVisible();
   await expect(page.locator('[data-boot-error]')).toBeVisible();
@@ -243,11 +246,29 @@ test('a blocked watchdog keeps native recovery reachable while a missing logo do
   await expect(page.locator('html')).not.toHaveAttribute('data-boot-state');
 });
 
+for (const path of ['/admin', '/setup']) {
+  test(`${path} declares and serves the shared favicon`, async ({ page }) => {
+    await page.goto(base + path);
+    const href = await page.locator('link[rel="icon"]').getAttribute('href');
+    expect(href).toBe(path === '/setup' ? '/setup/piwork-favicon.png' : '/piwork-favicon.png');
+    const response = await page.request.get(base + href);
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toContain('image/png');
+    expect((await response.body()).subarray(1, 4).toString()).toBe('PNG');
+    expect(await page.evaluate(async (url) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }, base + href)).toEqual([32, 32]);
+  });
+}
+
 for (const path of ['/desktop', '/admin', '/setup']) {
   test(`${path} missing logo does not trigger the active watchdog`, async ({ page }) => {
     let documents = 0;
     page.on('request', request => { if (request.isNavigationRequest()) documents++; });
-    await page.route('**/piwork-logo.png', route => route.abort('failed'));
+    await page.route('**/piwork-logo.svg', route => route.abort('failed'));
     await page.goto(base + path);
     await expect(page.locator('body')).toHaveAttribute('data-app-ready', 'yes');
     await expect(page.locator('html')).not.toHaveAttribute('data-boot-state', 'failed');

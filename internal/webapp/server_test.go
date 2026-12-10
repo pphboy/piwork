@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -351,7 +352,8 @@ func TestSetupSharedAssetsArePublicAndTyped(t *testing.T) {
 		"/setup/browser/i18n/setup.js":          "text/javascript",
 		"/setup/browser/i18n/app.js":            "text/javascript",
 		"/setup/browser/startup-shell.js":       "text/javascript",
-		"/setup/piwork-logo.png":                "image/png", "/setup/style.css": "text/css",
+		"/setup/piwork-logo.svg":                "image/svg+xml",
+		"/setup/piwork-favicon.png":             "image/png", "/setup/style.css": "text/css",
 	} {
 		response, err := client.Get(origin + path)
 		if err != nil {
@@ -363,14 +365,66 @@ func TestSetupSharedAssetsArePublicAndTyped(t *testing.T) {
 			t.Fatalf("setup asset %s unavailable or wrong type", path)
 		}
 	}
-	for _, path := range []string{"/setup/browser/adapter.js", "/setup/browser/app.js", "/setup/browser/model-port.js", "/setup/browser/feedback-unlisted.js"} {
+	logoSource, err := os.ReadFile(filepath.Join("..", "..", "apps", "ui-shared", "assets", "piwork-logo.svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	faviconSource, err := os.ReadFile(filepath.Join("..", "..", "apps", "ui-shared", "assets", "piwork-favicon.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logoSource) > 2048 || len(faviconSource) > 2048 {
+		t.Fatalf("brand assets exceed the 2 KiB budget: %d %d", len(logoSource), len(faviconSource))
+	}
+	for path, source := range map[string][]byte{"/setup/piwork-logo.svg": logoSource, "/setup/piwork-favicon.png": faviconSource} {
+		response, err := client.Get(origin + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		response.Body.Close()
+		if readErr != nil || response.StatusCode != 200 || !bytes.Equal(body, source) {
+			t.Fatalf("setup brand asset %s differs from its shared source", path)
+		}
+	}
+	image, err := png.Decode(bytes.NewReader(faviconSource))
+	if err != nil || image.Bounds().Dx() != 32 || image.Bounds().Dy() != 32 {
+		t.Fatalf("favicon is not a decodable 32x32 PNG: %v", err)
+	}
+	transparent := false
+	for y := image.Bounds().Min.Y; y < image.Bounds().Max.Y && !transparent; y++ {
+		for x := image.Bounds().Min.X; x < image.Bounds().Max.X; x++ {
+			if _, _, _, alpha := image.At(x, y).RGBA(); alpha < 0xffff {
+				transparent = true
+				break
+			}
+		}
+	}
+	if !transparent {
+		t.Fatal("favicon has no transparent pixels")
+	}
+	for path, marker := range map[string]string{
+		"/setup": `<link rel="icon" type="image/png" href="/setup/piwork-favicon.png">`,
+		"/login": `<link rel="icon" type="image/png" href="/setup/piwork-favicon.png">`,
+	} {
+		response, err := client.Get(origin + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		response.Body.Close()
+		if readErr != nil || response.StatusCode != 200 || !bytes.Contains(body, []byte(marker)) {
+			t.Fatalf("setup HTML %s does not declare the shared favicon", path)
+		}
+	}
+	for _, path := range []string{"/setup/piwork-logo.png", "/setup/browser/adapter.js", "/setup/browser/app.js", "/setup/browser/model-port.js", "/setup/browser/feedback-unlisted.js"} {
 		response, err := client.Get(origin + path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		response.Body.Close()
 		if response.StatusCode != 404 {
-			t.Fatalf("unexpected setup module %s was exposed", path)
+			t.Fatalf("old or unexpected setup asset %s was exposed", path)
 		}
 	}
 }
@@ -462,8 +516,20 @@ func TestEntryWatchdogHashesMatchRealHTMLResponses(t *testing.T) {
 			t.Fatal(err)
 		}
 		image.Body.Close()
-		if image.StatusCode != http.StatusOK || !strings.HasPrefix(image.Header.Get("Content-Type"), "image/png") {
+		if image.StatusCode != http.StatusOK || !strings.HasPrefix(image.Header.Get("Content-Type"), "image/svg+xml") {
 			t.Fatalf("%s: startup logo %q returned %d (%s)", path, logo[1], image.StatusCode, image.Header.Get("Content-Type"))
+		}
+		icon := regexp.MustCompile(`<link rel="icon" type="image/png" href="([^"]+)">`).FindSubmatch(html)
+		if len(icon) != 2 || !bytes.HasPrefix(icon[1], []byte("/")) {
+			t.Fatalf("%s: explicit favicon declaration missing or invalid", path)
+		}
+		favicon, err := client.Get(origin + string(icon[1]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		favicon.Body.Close()
+		if favicon.StatusCode != http.StatusOK || !strings.HasPrefix(favicon.Header.Get("Content-Type"), "image/png") {
+			t.Fatalf("%s: favicon %q returned %d (%s)", path, icon[1], favicon.StatusCode, favicon.Header.Get("Content-Type"))
 		}
 		copy := *client
 		copy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -482,18 +548,28 @@ func TestEntryWatchdogHashesMatchRealHTMLResponses(t *testing.T) {
 	if _, err := core.Identity.Bootstrap(context.Background(), "admin", "synthetic-password"); err != nil {
 		t.Fatal(err)
 	}
-	unauthorized, err := client.Get(origin + "/admin/piwork-logo.png")
+	unauthorized, err := client.Get(origin + "/admin/piwork-favicon.png")
 	if err != nil {
 		t.Fatal(err)
 	}
 	unauthorized.Body.Close()
 	if unauthorized.StatusCode != http.StatusSeeOther {
-		t.Fatalf("anonymous admin logo request bypassed authentication: %d", unauthorized.StatusCode)
+		t.Fatalf("anonymous admin favicon request bypassed authentication: %d", unauthorized.StatusCode)
 	}
 	signIn(t, client, origin, "admin")
 	check("/?view=one%20two&tag=a&tag=b")
 	check("/admin")
 	check("/admin/setup?step=prepare")
+	for _, path := range []string{"/setup/piwork-logo.png", "/admin/piwork-logo.png"} {
+		response, err := client.Get(origin + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusNotFound {
+			t.Fatalf("old logo path %s still returned brand bytes: %d", path, response.StatusCode)
+		}
+	}
 }
 
 func TestSetupModuleImportsArePublicAndTyped(t *testing.T) {

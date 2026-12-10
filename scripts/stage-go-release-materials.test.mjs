@@ -13,7 +13,7 @@ function fixture(t) {
   const git = args => execFileSync('git', ['-C', base, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
   for (const name of releaseMaterials) write(name, 'synthetic ' + name);
   write('deploy/fixture/spec.md', '# Rule\nOriginal contract.\n');
-  write('deploy/docker/README.md', '[中文](README.zh-CN.md)\n[spec](<../fixture/spec.md?view=1#rule> "Rule")\n<img src="../../apps/ui-shared/assets/piwork-logo.png">\n```sh\n[example](missing-command-argument)\n```\n[external](https://example.invalid/guide)\n');
+  write('deploy/docker/README.md', '[中文](README.zh-CN.md)\n[spec](<../fixture/spec.md?view=1#rule> "Rule")\n<img src="../../apps/ui-shared/assets/piwork-logo.svg">\n```sh\n[example](missing-command-argument)\n```\n[external](https://example.invalid/guide)\n');
   git(['init', '--quiet']); git(['add', '.']);
   git(['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'synthetic materials']);
   const commit = git(['rev-parse', 'HEAD']).toString().trim();
@@ -27,7 +27,7 @@ test('clean deep links pin an existing byte-identical Git object and explicit ma
   assert.ok(readme.includes('[中文](README.zh-CN.md)'));
   assert.ok(readme.includes(`blob/${commit}/deploy/fixture/spec.md?view=1#rule`));
   assert.deepEqual(git(['cat-file', 'blob', `${commit}:deploy/fixture/spec.md`]), readFileSync(join(base, 'deploy/fixture/spec.md')));
-  assert.ok(readme.includes('src="../../apps/ui-shared/assets/piwork-logo.png"'));
+  assert.ok(readme.includes('src="../../apps/ui-shared/assets/piwork-logo.svg"'));
   assert.ok(readme.includes('[example](missing-command-argument)'));
   assert.ok(readme.includes('[external](https://example.invalid/guide)'));
   assert.equal(existsSync(join(output, 'deploy/fixture/spec.md')), false);

@@ -321,7 +321,7 @@ try {
   await expect(page.locator('.work-header')).toContainText('Ready');
   // Exercise the real Work header on both native entry points, using the
   // already-created Work rather than a synthetic browser adapter.
-  const expectedLogo = await readFile(join(repositoryRoot, 'apps/ui-shared/assets/piwork-logo.png'));
+  const expectedLogo = await readFile(join(repositoryRoot, 'apps/ui-shared/assets/piwork-logo.svg'));
   const checkWorkBrand = async (surface, entry) => {
     for (const width of [1440, 360]) for (const colorScheme of ['light', 'dark']) {
       await surface.setViewportSize({ width, height: 780 });
@@ -329,9 +329,10 @@ try {
       const logo = surface.locator('.work-header .work-brand-logo');
       await expect(logo).toBeVisible();
       await expect(logo).toHaveAttribute('alt', '');
-      await expect.poll(() => logo.evaluate(img => img.complete && img.naturalWidth === 750)).toBe(true);
+      await expect.poll(() => logo.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
       const response = await surface.request.get(new URL(await logo.getAttribute('src'), surface.url()).href);
       assert.equal(response.status(), 200);
+      assert.match(response.headers()['content-type'] ?? '', /^image\/svg\+xml(?:;|$)/);
       assert.deepEqual(await response.body(), expectedLogo, `${entry} embedded Work logo`);
       const back = surface.getByRole('button', { name: 'Back to Works', exact: true });
       await expect(back).toBeVisible();

@@ -14,7 +14,7 @@ export function prepareBoot(publicDir, entries) {
     if (html.split(marker).length !== 2) throw new Error(`Missing unique boot marker in ${name}`);
     const shellMarker = '<!-- PIWORK_STARTUP_SHELL -->';
     if (html.split(shellMarker).length !== 2) throw new Error(`Missing unique startup shell marker in ${name}`);
-    const logoUrl = page === 'setup' ? '/setup/piwork-logo.png' : page === 'desktop' ? '/desktop/piwork-logo.png' : '/piwork-logo.png';
+    const logoUrl = page === 'setup' ? '/setup/piwork-logo.svg' : page === 'desktop' ? '/desktop/piwork-logo.svg' : '/piwork-logo.svg';
     const shell = startupShell({ logoUrl, message: 'Opening Piwork…', cold: true,
       retry: { label: '重新加载 / Reload', action: '' }, home: { label: '返回首页 / Home', href: '/' } });
     writeFileSync(path, html.replace(marker, `<script data-boot-watchdog data-page="${page}">${script}</script>`).replace(shellMarker, shell));
