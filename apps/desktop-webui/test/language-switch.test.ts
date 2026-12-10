@@ -41,7 +41,8 @@ const staticFiles: Record<string, string> = {
   '/': 'public/index.html',
   '/index.html': 'public/index.html',
   '/style.css': 'public/style.css',
-  '/desktop/piwork-logo.png': 'public/piwork-logo.png',
+  '/desktop/piwork-logo.svg': 'public/piwork-logo.svg',
+  '/desktop/piwork-favicon.png': 'public/piwork-favicon.png',
 };
 
 /** 一次测试服务器收到的请求；path 与 adapter 使用的一致（去掉 `/_desktop/api/` 前缀）。 */
@@ -162,7 +163,7 @@ async function startApp(mode: SessionMode, options: AppOptions = {}): Promise<{ 
       }
       const file = staticFiles[path];
       if (file) {
-        const type = file.endsWith('.html') ? 'text/html' : file.endsWith('.css') ? 'text/css' : 'image/png';
+        const type = file.endsWith('.html') ? 'text/html' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'image/png';
         response.setHeader('content-type', type);
         if (file.endsWith('.html')) {
           const hash = (await readFile(new URL('../public/boot-csp.txt', import.meta.url), 'utf8')).trim();

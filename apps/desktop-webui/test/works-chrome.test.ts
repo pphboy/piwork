@@ -10,9 +10,10 @@ const server = createServer(async (request, response) => {
   const url = request.url || '/';
   const relative = url.startsWith('/desktop/browser/') ? '../browser/' + url.slice('/desktop/browser/'.length)
     : '../public/' + (url === '/style.css' || url === '/workspace-directory.css' ? url.slice(1)
-      : url === '/piwork-logo.png' || url === '/desktop/piwork-logo.png' ? 'piwork-logo.png' : 'index.html');
+      : url === '/piwork-logo.svg' || url === '/desktop/piwork-logo.svg' ? 'piwork-logo.svg'
+      : url === '/desktop/piwork-favicon.png' ? 'piwork-favicon.png' : 'index.html');
   try {
-    response.setHeader('Content-Type', relative.endsWith('.js') ? 'application/javascript' : relative.endsWith('.css') ? 'text/css' : relative.endsWith('.png') ? 'image/png' : 'text/html');
+    response.setHeader('Content-Type', relative.endsWith('.js') ? 'application/javascript' : relative.endsWith('.css') ? 'text/css' : relative.endsWith('.svg') ? 'image/svg+xml' : relative.endsWith('.png') ? 'image/png' : 'text/html');
     response.end(await readFile(new URL(relative, import.meta.url)));
   } catch {
     response.writeHead(404);

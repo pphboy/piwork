@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startupShell } from './startup-shell.js';
 
-const base = { logoUrl: '/setup/piwork-logo.png', message: 'Opening Piwork…' };
+const base = { logoUrl: '/setup/piwork-logo.svg', message: 'Opening Piwork…' };
 
 test('normal startup has one labelled wait, reserved logo size and no recovery actions', () => {
   const html = startupShell({ ...base, retry: { label: 'Retry', action: 'refresh' } });
   assert.match(html, /role="status" aria-busy="true"/);
   assert.match(html, /alt="" width="48" height="48"/);
+  assert.match(html, /src="\/setup\/piwork-logo\.svg"/);
   assert.equal((html.match(/class="pending-dots"/g) || []).length, 1);
   assert.doesNotMatch(html, /<button|<a /);
 });

@@ -472,7 +472,7 @@ function shell(body: string) {
         ${content}
       </div>`
     : `<header class="topbar task-shell"><div class="topbar-inner">
-    <a class="brand" href="/#/works" data-workbench aria-label="${t('shell.desktopBrand')}"><img class="brand-logo" src="/desktop/piwork-logo.png" alt="" width="40" height="40"><span class="brand-divider"></span><span class="brand-sub">Desktop</span></a>
+    <a class="brand" href="/#/works" data-workbench aria-label="${t('shell.desktopBrand')}"><img class="brand-logo" src="/desktop/piwork-logo.svg" alt="" width="40" height="40"><span class="brand-divider"></span><span class="brand-sub">Desktop</span></a>
     <nav class="nav${navigationOpen ? ' open' : ''}" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
     <button class="btn ghost mobile-menu" data-action="menu" aria-label="${t('shell.openNavigation')}" aria-expanded="${navigationOpen}">${t('shell.coreSettings')} ${icon('down', 14)}</button>
     ${menu}
@@ -3636,7 +3636,7 @@ function consoleStartup(error = '') {
       ${Button(icon('close', 17), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
       <main class="main"><p role="status" class="settings-pending">${error ? esc(error) + Button(t('common.retry'), 'startup-retry', 'secondary') : pendingDots() + ' ' + esc(t('startup.opening'))}</p></main>`;
   }
-  return startupShell({ logoUrl: '/desktop/piwork-logo.png', message: t('startup.opening'),
+  return startupShell({ logoUrl: '/desktop/piwork-logo.svg', message: t('startup.opening'),
     error, pending: !error, retry: { label: t('common.retry'), action: 'startup-retry' },
     home: { label: t('startup.home'), href: '/#/works' } });
 }

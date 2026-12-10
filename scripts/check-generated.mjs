@@ -37,9 +37,18 @@ export const generatedChains = {
     outputs: ['internal/workpackage/schema', 'internal/contracts/schemas.json', 'internal/contracts/dto_generated.go', 'internal/contracts/dto_generated_test.go', 'internal/contracts/history_limits_generated.go', 'internal/contracts/testdata/ts-validation.json', 'internal/contracts/testdata/history-encoding.json', 'internal/coreapp/model-sdk-catalog.json'],
   },
   ui: {
-    command: ['make', 'webui-assets'],
-    sources: ['apps/ui-shared', 'apps/desktop-webui/src', 'apps/desktop-webui/public', 'apps/desktop-webui/scripts', 'apps/desktop-webui/package.json', 'apps/desktop-webui/tsconfig.json', 'apps/desktop-webui/eslint.config.mjs', 'tsconfig.base.json', 'package-lock.json', 'scripts/sync-desktop-assets.mjs'],
-    outputs: ['internal/desktopassets/static'],
+    command: ['make', 'check-ui-assets'],
+    sources: [
+      'apps/ui-shared',
+      'apps/desktop-webui/src', 'apps/desktop-webui/public', 'apps/desktop-webui/scripts',
+      'apps/desktop-webui/package.json', 'apps/desktop-webui/tsconfig.json', 'apps/desktop-webui/eslint.config.mjs',
+      'apps/console-webui/src', 'apps/console-webui/public', 'apps/console-webui/scripts',
+      'apps/console-webui/package.json', 'apps/console-webui/tsconfig.json',
+      'tsconfig.base.json', 'package-lock.json',
+      'scripts/sync-desktop-assets.mjs', 'scripts/sync-console-assets.mjs',
+    ],
+    // Both Go binaries embed their own freshly built tree; compare them together.
+    outputs: ['internal/desktopassets/static', 'internal/consoleassets/static'],
   },
 };
 

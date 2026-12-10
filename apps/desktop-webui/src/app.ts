@@ -1619,7 +1619,7 @@ function closeModal(restoreFocus = true) {
 const phase = (op: Operation) => `<div class="phase-track" role="status" aria-busy="${operationBusy(op)}"><div>${operationBusy(op) ? pendingStatus(t('phase.current', { phase: stateText(op.phase || op.state) })) : `<span>${op.state === 'succeeded' ? icon('check', 14) : icon('clock', 14)}</span>${t('phase.current', { phase: esc(stateText(op.phase || op.state)) })}`}</div></div>`;
 function scenarioBar() { return ""; }
 function brand(directory = false) {
-  return `<a href="#/works" class="brand" aria-label="${esc(t('brand.worksAria'))}"><img class="brand-logo" src="/desktop/piwork-logo.png" alt="" width="40" height="40">${directory ? '<strong class="works-brand-name">Piwork</strong>' : '<span class="brand-product">Desktop</span>'}</a>`;
+  return `<a href="#/works" class="brand" aria-label="${esc(t('brand.worksAria'))}"><img class="brand-logo" src="/desktop/piwork-logo.svg" alt="" width="40" height="40">${directory ? '<strong class="works-brand-name">Piwork</strong>' : '<span class="brand-product">Desktop</span>'}</a>`;
 }
 function canOpenCoreSettings() {
   return adapter.hosted && adapter.state.signedIn && adapter.state.core.role === 'admin';
@@ -1823,7 +1823,7 @@ function workHeader(w: Work, standalone = false, navigation = '') {
   });
   const status = presentation === 'control' ? controlMarkup(control, true)
     : badge(adapter.project(w).label);
-  return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", 19), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.png" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}<div class="actions header-actions">${quickAction(w)}<span id="work-command-header-${esc(w.id)}" data-ui-leaf data-work-command="header" data-work-id="${esc(w.id)}"></span></div></header>`;
+  return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", 19), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.svg" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}<div class="actions header-actions">${quickAction(w)}<span id="work-command-header-${esc(w.id)}" data-ui-leaf data-work-command="header" data-work-id="${esc(w.id)}"></span></div></header>`;
 }
 function workTabs(settings: boolean, pending = false) {
   return `<nav class="work-tabs" aria-label="${esc(t('work.areasAria'))}"><div>${([['Services', t('work.tabServices')], ['Files', t('work.tabFiles')], ['Chat', t('work.tabChat')]] as const).map(([value, label]) => btn(`${icon(`nav-${value.toLowerCase()}`, 18)}<span>${label}</span>`, `tab-${value}`, !settings && !pending && view.tab === value ? "tab active" : "tab")).join("")}</div></nav>`;
@@ -5516,7 +5516,7 @@ function render() {
   if (adapter.state.scenario === "cli-closed")
     html = `${topbar()}<main class="auth-main">${empty("terminal", adapter.hosted ? t('standalone.serverClosed') : t('standalone.desktopClosed'), adapter.hosted ? t('standalone.serverClosedBody') : t('standalone.desktopClosedBody'), "")}</main>`;
   else if (startupSessionVisible())
-    html = startupShell({ logoUrl: '/desktop/piwork-logo.png', message: t('startup.opening'),
+    html = startupShell({ logoUrl: '/desktop/piwork-logo.svg', message: t('startup.opening'),
       pending: adapter.state.sessionState === 'loading', error: adapter.state.sessionError,
       retry: { label: t('auth.retry'), action: 'retry-session' },
       home: { label: t('work.backToWorks'), href: '/' } });

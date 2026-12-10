@@ -79,8 +79,8 @@ func TestNativeDesktopEmbeddedBrowserAndLocalIdentity(t *testing.T) {
 			t.Fatal("embedded Desktop asset", path, response.Code)
 		}
 	}
-	if page := serve("GET", "/", nil, "", "", ""); !strings.Contains(page.Body.String(), `<link rel="icon" type="image/png" href="/desktop/piwork-logo.png">`) {
-		t.Fatal("Desktop favicon must use the embedded project Logo")
+	if page := serve("GET", "/", nil, "", "", ""); !strings.Contains(page.Body.String(), `<link rel="icon" type="image/png" href="/desktop/piwork-favicon.png">`) {
+		t.Fatal("Desktop favicon must use the embedded project icon")
 	}
 	page := serve("GET", "/", nil, "", "", "")
 	html := page.Body.Bytes()
@@ -108,18 +108,31 @@ func TestNativeDesktopEmbeddedBrowserAndLocalIdentity(t *testing.T) {
 	if retry.Code != http.StatusSeeOther || retry.Header().Get("Location") != target {
 		t.Fatal("Desktop recovery changed its target", retry.Code, retry.Header())
 	}
-	logoSource, err := os.ReadFile(filepath.Join("..", "..", "apps", "ui-shared", "assets", "piwork-logo.png"))
+	logoSource, err := os.ReadFile(filepath.Join("..", "..", "apps", "ui-shared", "assets", "piwork-logo.svg"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	logo := serve("GET", "/desktop/piwork-logo.png", nil, "", "", "")
-	if logo.Code != 200 || logo.Header().Get("Content-Type") != "image/png" || !bytes.Equal(logo.Body.Bytes(), logoSource) {
-		t.Fatal("anonymous embedded Logo differs from project PNG", logo.Code, logo.Header())
+	faviconSource, err := os.ReadFile(filepath.Join("..", "..", "apps", "ui-shared", "assets", "piwork-favicon.png"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if missing := serve("GET", "/desktop/unknown-logo.png", nil, "", "", ""); missing.Code != 404 {
-		t.Fatal("unknown PNG accepted", missing.Code)
+	if len(logoSource) > 2048 || len(faviconSource) > 2048 {
+		t.Fatal("embedded brand assets exceed the 2 KiB budget", len(logoSource), len(faviconSource))
 	}
-	badHost := httptest.NewRequest("GET", "http://desktop.localhost:17891/desktop/piwork-logo.png", nil)
+	logo := serve("GET", "/desktop/piwork-logo.svg", nil, "", "", "")
+	if logo.Code != 200 || logo.Header().Get("Content-Type") != "image/svg+xml" || !bytes.Equal(logo.Body.Bytes(), logoSource) {
+		t.Fatal("anonymous embedded Logo differs from project SVG", logo.Code, logo.Header())
+	}
+	favicon := serve("GET", "/desktop/piwork-favicon.png", nil, "", "", "")
+	if favicon.Code != 200 || favicon.Header().Get("Content-Type") != "image/png" || !bytes.Equal(favicon.Body.Bytes(), faviconSource) {
+		t.Fatal("embedded favicon differs from project PNG", favicon.Code, favicon.Header())
+	}
+	for _, path := range []string{"/desktop/piwork-logo.png", "/desktop/unknown-logo.png"} {
+		if missing := serve("GET", path, nil, "", "", ""); missing.Code != 404 {
+			t.Fatal("old or unknown logo path was served", path, missing.Code)
+		}
+	}
+	badHost := httptest.NewRequest("GET", "http://desktop.localhost:17891/desktop/piwork-logo.svg", nil)
 	badHost.Host = "evil.example"
 	denied := httptest.NewRecorder()
 	d.ServeHTTP(denied, badHost)

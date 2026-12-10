@@ -28,8 +28,12 @@ test.beforeAll(async () => {
     }
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
     try {
-      if (path.endsWith('/piwork-logo.png')) {
-        send(res, await readFile(join(distRoot, 'public', 'piwork-logo.png')), 'image/png');
+      if (path.endsWith('/piwork-logo.svg')) {
+        send(res, await readFile(join(distRoot, 'public', 'piwork-logo.svg')), 'image/svg+xml');
+        return;
+      }
+      if (path.endsWith('/piwork-favicon.png')) {
+        send(res, await readFile(join(distRoot, 'public', 'piwork-favicon.png')), 'image/png');
         return;
       }
       if (path === '/style.css' || path === '/setup/style.css') {

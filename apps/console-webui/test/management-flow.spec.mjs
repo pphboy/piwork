@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 let server, base;
 test.beforeAll(async () => {
   server = createServer(async (req, res) => {
-    const name = req.url.startsWith('/browser/') ? '../dist/browser/' + req.url.slice(9) : '../dist/public/' + (req.url.endsWith('/piwork-logo.png') ? 'piwork-logo.png' : req.url === '/style.css' ? 'style.css' : 'index.html');
+    const name = req.url.startsWith('/browser/') ? '../dist/browser/' + req.url.slice(9) : '../dist/public/' + (req.url.endsWith('/piwork-logo.svg') ? 'piwork-logo.svg' : req.url.endsWith('/piwork-favicon.png') ? 'piwork-favicon.png' : req.url === '/style.css' ? 'style.css' : 'index.html');
     try {
       let body = await readFile(new URL(name, import.meta.url));
       if (name.endsWith('index.html') && req.url.startsWith('/admin')) body = Buffer.from(body.toString().replace('<head>', '<head><meta name="piwork-mode" content="hosted">'));
-      res.setHeader('Content-Type', name.endsWith('.js') ? 'application/javascript' : name.endsWith('.css') ? 'text/css' : name.endsWith('.png') ? 'image/png' : 'text/html'); res.end(body);
+      res.setHeader('Content-Type', name.endsWith('.js') ? 'application/javascript' : name.endsWith('.css') ? 'text/css' : name.endsWith('.png') ? 'image/png' : name.endsWith('.svg') ? 'image/svg+xml' : 'text/html'); res.end(body);
     } catch { res.writeHead(404); res.end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); base = `http://127.0.0.1:${server.address().port}`;

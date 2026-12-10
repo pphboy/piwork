@@ -374,8 +374,10 @@ func (s *Server) serveSetupAsset(w http.ResponseWriter, r *http.Request) {
 		path, contentType = "static/browser/"+strings.TrimPrefix(r.URL.Path, "/setup/browser/"), "text/javascript; charset=utf-8"
 	case "/setup/style.css":
 		path, contentType = "static/public/style.css", "text/css; charset=utf-8"
-	case "/setup/piwork-logo.png":
-		path, contentType = "static/public/piwork-logo.png", "image/png"
+	case "/setup/piwork-logo.svg":
+		path, contentType = "static/public/piwork-logo.svg", "image/svg+xml"
+	case "/setup/piwork-favicon.png":
+		path, contentType = "static/public/piwork-favicon.png", "image/png"
 	default:
 		webError(w, 404, "NOT_FOUND")
 		return

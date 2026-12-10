@@ -3,13 +3,14 @@ export GOTOOLCHAIN := local
 export CGO_ENABLED := 0
 TEST_JOBS ?= auto
 
-.PHONY: help generate build build-go native-agent-images native-helper-images native-compatibility-images workstation-fixture test test-go test-integration test-integration-go test-native-host harness-fixtures webui-assets acceptance acceptance-index release
+.PHONY: help generate build build-go native-agent-images native-helper-images native-compatibility-images workstation-fixture test test-go test-integration test-integration-go test-native-host harness-fixtures webui-assets console-webui-assets acceptance acceptance-index release
 
 help:
 	@echo 'generate             Generate fixed Go/TS protocols and native HTTP DTOs'
 	@echo 'check-maintenance    Check native/UI boundaries, docs and UI language'
 	@echo 'check-generated      Re-run protocol generators and reject stale outputs'
-	@echo 'check-generated-ui   Rebuild WebUI and reject stale embedded outputs'
+	@echo 'check-generated-ui   Rebuild every embedded WebUI and reject stale outputs'
+	@echo 'check-ui-assets      Rebuild both embedded WebUI trees for drift checking'
 	@echo 'check-style          Check touched Go/TS/JS/CSS formatting only'
 	@echo 'build                Build retained Pi harness, browser UI and Go programs'
 	@echo 'test                 Run retained Pi harness and Go unit tests'
@@ -46,6 +47,13 @@ build-cli:
 webui-assets:
 	npm run clean -w @piwork/desktop-webui
 	npm run build -w @piwork/desktop-webui
+
+# The production build embeds only Desktop. Console is rebuilt with its own
+# clean step for the UI drift check, so `make build` and `make test` keep their
+# current scope while both embedded trees are still compared against sources.
+console-webui-assets:
+	npm run clean -w @piwork/console-webui
+	npm run build -w @piwork/console-webui
 
 .PHONY: legacy-webui-fixtures
 legacy-webui-fixtures:
@@ -125,7 +133,7 @@ release:
 
 # Select these by the affected owner; a documentation-only change does not
 # require real Docker/model integration or rebuilding protocol generators.
-.PHONY: check-maintenance check-generated check-generated-ui check-style
+.PHONY: check-maintenance check-generated check-generated-ui check-ui-assets check-style
 check-maintenance:
 	node scripts/check-native-boundary.mjs
 	node scripts/check-webui-boundaries.mjs
@@ -138,6 +146,9 @@ check-generated:
 
 check-generated-ui:
 	node scripts/check-generated.mjs ui
+
+# Same recipe used by check-generated-ui when the full UI drift comparison runs.
+check-ui-assets: webui-assets console-webui-assets
 
 check-style:
 	node scripts/check-source-style.mjs

@@ -80,8 +80,10 @@ func (c *nativeConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case r.URL.Path == "/style.css":
 		path, contentType = "static/public/style.css", "text/css; charset=utf-8"
-	case r.URL.Path == "/piwork-logo.png":
-		path, contentType = "static/public/piwork-logo.png", "image/png"
+	case r.URL.Path == "/piwork-logo.svg":
+		path, contentType = "static/public/piwork-logo.svg", "image/svg+xml"
+	case r.URL.Path == "/piwork-favicon.png":
+		path, contentType = "static/public/piwork-favicon.png", "image/png"
 	case strings.HasPrefix(r.URL.Path, "/browser/") && localweb.BrowserAsset.MatchString(strings.TrimPrefix(r.URL.Path, "/browser/")):
 		path, contentType = "static/browser/"+strings.TrimPrefix(r.URL.Path, "/browser/"), "text/javascript; charset=utf-8"
 	default:
@@ -105,7 +107,8 @@ func (c *nativeConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		html := strings.Replace(string(content), "<head>", `<head><meta name="piwork-mode" content="hosted">`, 1)
 		html = strings.ReplaceAll(html, `href="/style.css"`, `href="/admin/style.css"`)
 		html = strings.ReplaceAll(html, `src="/browser/`, `src="/admin/browser/`)
-		html = strings.ReplaceAll(html, `src="/piwork-logo.png"`, `src="/admin/piwork-logo.png"`)
+		html = strings.ReplaceAll(html, `src="/piwork-logo.svg"`, `src="/admin/piwork-logo.svg"`)
+		html = strings.ReplaceAll(html, `href="/piwork-favicon.png"`, `href="/admin/piwork-favicon.png"`)
 		content = bootrecovery.HTML([]byte(html), r)
 		w.Header().Set("Content-Security-Policy", bootcsp.Policy(w.Header().Get("Content-Security-Policy"), c.hosted.LegacyAssets))
 	}

@@ -7,7 +7,7 @@ import { resolveRepositoryFile } from './resolve-change-artifact.mjs';
 export const releaseMaterials = [
   'LICENSE',
   'deploy/docker/README.md', 'deploy/docker/README.zh-CN.md',
-  'apps/ui-shared/assets/piwork-logo.png',
+  'apps/ui-shared/assets/piwork-logo.svg',
   'examples/single-host/README.md', 'examples/single-host/README.zh-CN.md',
   'deploy/docker/docker-compose.yml', 'examples/single-host/docker-compose.yml',
 ];

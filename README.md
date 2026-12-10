@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/ui-shared/assets/piwork-logo.png" alt="Piwork logo" width="160" height="160">
+  <img src="apps/ui-shared/assets/piwork-logo.svg" alt="Piwork logo" width="160" height="160">
 </p>
 
 # Piwork

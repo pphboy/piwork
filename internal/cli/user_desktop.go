@@ -233,8 +233,10 @@ func serveDesktopStatic(w http.ResponseWriter, r *http.Request, hosted, private 
 		path, contentType = "static/public/style.css", "text/css; charset=utf-8"
 	case hosted && r.URL.Path == "/desktop/core-settings.css":
 		path, contentType = "static/public/core-settings.css", "text/css; charset=utf-8"
-	case r.URL.Path == "/desktop/piwork-logo.png":
-		path, contentType = "static/public/piwork-logo.png", "image/png"
+	case r.URL.Path == "/desktop/piwork-logo.svg":
+		path, contentType = "static/public/piwork-logo.svg", "image/svg+xml"
+	case r.URL.Path == "/desktop/piwork-favicon.png":
+		path, contentType = "static/public/piwork-favicon.png", "image/png"
 	case strings.HasPrefix(r.URL.Path, "/desktop/browser/") && nativeBrowserAsset.MatchString(strings.TrimPrefix(r.URL.Path, "/desktop/browser/")):
 		path, contentType = "static/browser/"+strings.TrimPrefix(r.URL.Path, "/desktop/browser/"), "text/javascript; charset=utf-8"
 	case r.URL.Path == "/" || desktopWorkRoute(r.URL.Path):

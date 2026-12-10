@@ -17,10 +17,11 @@ const root = process.env.PIWORK_DESKTOP_DIST
   ? pathToFileURL(resolve(process.env.PIWORK_DESKTOP_DIST) + '/')
   : new URL('../dist/', import.meta.url);
 const server = createServer(async (req, res) => {
-  const path = req.url?.startsWith('/desktop/browser/') ? `browser/${req.url.slice('/desktop/browser/'.length)}` : req.url === '/style.css' ? 'public/style.css' : req.url?.endsWith('/piwork-logo.png') ? 'public/piwork-logo.png' : 'public/index.html';
+  const asset = req.url?.endsWith('/piwork-logo.svg') ? 'piwork-logo.svg' : req.url?.endsWith('/piwork-favicon.png') ? 'piwork-favicon.png' : '';
+  const path = req.url?.startsWith('/desktop/browser/') ? `browser/${req.url.slice('/desktop/browser/'.length)}` : req.url === '/style.css' ? 'public/style.css' : asset ? `public/${asset}` : 'public/index.html';
   try {
     const data = await readFile(new URL(path, root));
-    res.setHeader('Content-Type', path.endsWith('.js') ? 'application/javascript' : path.endsWith('.css') ? 'text/css' : path.endsWith('.png') ? 'image/png' : 'text/html');
+    res.setHeader('Content-Type', path.endsWith('.js') ? 'application/javascript' : path.endsWith('.css') ? 'text/css' : path.endsWith('.svg') ? 'image/svg+xml' : path.endsWith('.png') ? 'image/png' : 'text/html');
     res.end(data);
   } catch { res.writeHead(404).end(); }
 });

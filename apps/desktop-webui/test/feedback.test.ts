@@ -12,8 +12,9 @@ let nativeDownloadHandler: ((request: IncomingMessage, response: ServerResponse)
 let nativeUploadHandler: ((request: IncomingMessage, response: ServerResponse) => Promise<void>) | undefined;
 const server = createServer(async (request, response) => {
   if (nativeUploadHandler && request.method === 'PUT' && request.url?.startsWith('/_desktop/files/')) { await nativeUploadHandler(request, response); return; }
-  if (request.method === 'GET' && request.url === '/desktop/piwork-logo.png') {
-    try { response.setHeader('Content-Type', 'image/png'); response.end(await readFile(new URL('../public/piwork-logo.png', import.meta.url))); }
+  if (request.method === 'GET' && (request.url === '/desktop/piwork-logo.svg' || request.url === '/desktop/piwork-favicon.png')) {
+    const name = request.url.endsWith('.svg') ? 'piwork-logo.svg' : 'piwork-favicon.png';
+    try { response.setHeader('Content-Type', name.endsWith('.svg') ? 'image/svg+xml' : 'image/png'); response.end(await readFile(new URL('../public/' + name, import.meta.url))); }
     catch { response.writeHead(404); response.end(); }
     return;
   }
@@ -5467,7 +5468,7 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
     const workLogo = page.locator('.work-brand-logo');
     await expect(workLogo).toBeVisible();
     await expect(workLogo).toHaveAttribute('alt', '');
-    await expect.poll(() => workLogo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(750);
+    await expect.poll(() => workLogo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
     assert.equal(header.height, width === 1440 ? 44 : 88);
     if (width === 360) assert.equal(tabs.height, 39);
     for (const area of ['Services', 'Files', 'Chat']) {

@@ -47,7 +47,8 @@ function fixture() {
     'apps/console-webui/public/index.html': '<!doctype html>\n',
     'apps/console-webui/scripts/copy-static.mjs': 'fixture copy\n',
     'scripts/sync-console-assets.mjs': 'fixture sync\n',
-    'apps/ui-shared/assets/piwork-logo.png': 'fixture logo\n',
+    'apps/ui-shared/assets/piwork-logo.svg': 'fixture logo\n',
+    'apps/ui-shared/assets/piwork-favicon.png': 'fixture favicon\n',
     'apps/ui-shared/browser-crypto.js': 'fixture crypto\n',
     'apps/ui-shared/i18n.js': SHARED_I18N,
     'apps/ui-shared/boot.js': 'fixture boot\n',
@@ -104,6 +105,21 @@ test('共享启动、读取和表单样式变化会影响两端构建身份', ()
       assert.notEqual(desktopInputHash(base), desktop);
       assert.notEqual(consoleInputHash(base), consoleHash);
     }
+  });
+});
+
+test('品牌资源变化会同时改变两端输入 hash', () => {
+  withFixture((base) => {
+    const desktop = desktopInputHash(base);
+    const consoleHash = consoleInputHash(base);
+    write(base, 'apps/ui-shared/assets/piwork-logo.svg', 'changed fixture logo\n');
+    assert.notEqual(desktopInputHash(base), desktop);
+    assert.notEqual(consoleInputHash(base), consoleHash);
+
+    write(base, 'apps/ui-shared/assets/piwork-logo.svg', 'fixture logo\n');
+    write(base, 'apps/ui-shared/assets/piwork-favicon.png', 'changed fixture favicon\n');
+    assert.notEqual(desktopInputHash(base), desktop);
+    assert.notEqual(consoleInputHash(base), consoleHash);
   });
 });
 
