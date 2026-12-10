@@ -1408,8 +1408,19 @@ dialog, dialog::backdrop {
   height: 44px;
   min-height: 44px;
   display: flex;
-  padding-inline: clamp(12px, 3vw, 24px);
+  padding-inline: 0;
   background: var(--surface);
+}
+#app .topbar-works .topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  height: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: 28px;
 }
 #app .topbar-works .brand {
   gap: 6px;
@@ -1422,7 +1433,7 @@ dialog, dialog::backdrop {
   font-size: 15px;
   font-weight: 650;
 }
-#app .topbar-works > .topbar-right {
+#app .topbar-works .topbar-right {
   gap: 3px;
   padding: 0;
   border: 0;
@@ -1609,35 +1620,48 @@ dialog, dialog::backdrop {
 }
 #app .works-page .directory-heading {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
+  flex: none;
   flex-wrap: nowrap;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 0;
 }
 #app .works-page .directory-heading h1 {
   margin: 0;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.35;
+  white-space: nowrap;
 }
-#app .works-page .directory-heading .actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+#app .works-page .directory-heading .work-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 #app .works-page .works-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   flex-wrap: nowrap;
   gap: 12px;
+  min-height: 40px;
   margin-bottom: 12px;
+}
+#app .works-page .works-band-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
 }
 #app .works-page .works-toolbar .search-box {
   height: 32px;
-  width: min(320px, 100%);
-  flex: 0 1 320px;
+  width: 320px;
+  max-width: 320px;
+  flex: 1 1 320px;
   min-width: 0;
   gap: 7px;
   padding: 0 3px 0 9px;
@@ -1666,32 +1690,42 @@ dialog, dialog::backdrop {
   gap: 6px;
   margin: 0;
 }
-#app .works-page :is(.directory-heading, .works-toolbar) .icon-button {
+#app .works-page .works-toolbar .icon-button {
   width: 32px;
   min-width: 32px;
   height: 32px;
   min-height: 32px;
   padding: 0;
 }
-#app .works-page :is(.directory-heading, .works-toolbar) .icon-button:not(.primary) {
+#app .works-page .works-toolbar .icon-button:not(.primary) {
   color: var(--muted);
 }
-#app .works-page :is(.directory-heading, .works-toolbar) .icon-button.primary {
+#app .works-page .works-toolbar .icon-button.primary {
   color: var(--accent-ink);
   background: var(--button-primary);
   border-color: var(--button-primary);
 }
-#app .works-page :is(.directory-heading, .works-toolbar) .icon-button:not(.primary):not([aria-pressed="true"]):hover:not(:disabled) {
+#app .works-page .works-toolbar .icon-button:not(.primary):not([aria-pressed="true"]):hover:not(:disabled) {
   background: var(--ink);
   @supports (color: color-mix(in lab, red, red)) {
     background: color-mix(in srgb, var(--ink) 5%, transparent);
   }
   color: var(--ink);
 }
-#app .works-page :is(.directory-heading, .works-toolbar) .icon-button.primary:hover:not(:disabled) {
+#app .works-page .works-toolbar .icon-button.primary:hover:not(:disabled) {
   background: var(--button-primary-hover);
   border-color: var(--button-primary-hover);
   color: var(--accent-ink);
+}
+#app .works-page .works-toolbar .works-new-work {
+  height: 32px;
+  min-height: 32px;
+  gap: 5px;
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  white-space: nowrap;
 }
 #app .works-page .works-task-entry {
   display: flex;
@@ -1979,10 +2013,10 @@ dialog, dialog::backdrop {
   pointer-events: none;
   visibility: hidden;
 }
-#app .works-page .work-row [data-ui-tip], #app .works-page .directory-heading [data-ui-tip], #app .works-page .works-toolbar [data-ui-tip] {
+#app .works-page .work-row [data-ui-tip], #app .works-page .works-toolbar [data-ui-tip] {
   position: relative;
 }
-#app .works-page :is(.directory-heading, .works-toolbar, .work-row, .works-empty) [data-ui-tip]:not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after, #app .topbar-works :is(.works-core-trigger, .works-more-trigger)[data-ui-tip]:not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after {
+#app .works-page :is(.works-toolbar, .work-row, .works-empty) [data-ui-tip]:not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after, #app .topbar-works :is(.works-core-trigger, .works-more-trigger)[data-ui-tip]:not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after {
   visibility: visible;
 }
 #app .work-header:has(> .work-tabs) {
@@ -2010,9 +2044,14 @@ dialog, dialog::backdrop {
     grid-row: 1;
     gap: 8px;
     padding: 0;
+    min-width: 0;
   }
-  #app .works-page .work-name small {
+  #app .works-page .work-name > span:last-child {
+    min-width: 0;
+  }
+  #app .works-page .work-name strong, #app .works-page .work-name small {
     display: block;
+    min-width: 0;
   }
   #app .works-page .work-icon {
     width: 30px;
@@ -2050,23 +2089,37 @@ dialog, dialog::backdrop {
     font-size: 11px;
   }
 }
-@media (max-width: 600px) {
-  #app .works-page {
-    padding: 20px 12px 28px;
-  }
+@media (max-width: 720px) {
   #app .works-page .works-toolbar {
-    gap: 8px;
+    flex-wrap: wrap;
+    row-gap: 8px;
+    column-gap: 12px;
   }
-  #app .works-page .works-toolbar .search-box {
-    flex: 1 1 160px;
-    max-width: 320px;
-    width: auto;
+  #app .works-page .directory-heading {
+    order: 1;
   }
   #app .works-page .works-toolbar .actions {
-    margin: 0;
+    order: 2;
+    margin-left: auto;
   }
-  #app .works-page .directory-heading .actions {
-    gap: 4px;
+  #app .works-page .works-band-tools {
+    order: 3;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  #app .works-page .works-toolbar .search-box {
+    flex: 1 1 auto;
+    width: auto;
+    max-width: none;
+    margin-left: 0;
+  }
+}
+@media (max-width: 600px) {
+  #app .topbar-works .topbar-inner {
+    padding-inline: 12px;
+  }
+  #app .works-page {
+    padding: 20px 12px 28px;
   }
   #app .works-page .works-empty {
     margin-top: 18px;
@@ -8545,7 +8598,7 @@ a.button.primary {
 .topbar-works {
   gap: 16px;
 }
-.topbar-works > .topbar-right {
+.topbar-works .topbar-right {
   flex: 0 0 auto;
   border-left: 1px solid var(--border);
   padding-left: 12px;

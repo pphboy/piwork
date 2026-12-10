@@ -25,7 +25,12 @@ function fixture(){
  c.fixtureIcon = icon;
  // Explicit app-local slot collaborator: state tests exercise Works delegation and
  // its already-tested controls, not the complete production toolbar geometry.
- c.worksToolbar=()=>`<div class="list-controls works-toolbar"><input id="search" value="${esc(c.view.search || '')}"><div class="actions">${c.orphanTasksEntry()}${c.worksRefreshButton?.() || ''}${btn(icon('upload'), 'import', 'icon-button quiet', `title="${c.t('works.import')}" aria-label="${c.t('works.import')}"`)}${btn(icon('plus'), 'new-work', 'icon-button primary', `title="${c.t('works.newWork')}" aria-label="${c.t('works.newWork')}"`)}</div></div>`;
+ c.worksToolbar=()=>{
+  const works=c.adapter.state.works||[];
+  const confirmed=!!c.adapter.worksChecked||works.length>0;
+  const count=confirmed?c.t('works.count',{count:works.length}):c.t('works.countUnread');
+  return `<div class="list-controls works-toolbar"><div class="directory-heading"><h1>${c.t('works.directoryTitle')}</h1><span class="work-count">${esc(count)}</span></div><div class="works-band-tools"><input id="search" value="${esc(c.view.search || '')}"><span id="works-layout-mount" data-ui-leaf></span>${c.orphanTasksEntry()}</div><div class="actions">${c.worksRefreshButton?.() || ''}${btn(icon('upload'), 'import', 'icon-button quiet', `title="${c.t('works.import')}" aria-label="${c.t('works.import')}"`)}${btn(`${icon('plus')}<span>${c.t('works.newWork')}</span>`, 'new-work', 'primary works-new-work', `aria-label="${c.t('works.newWork')}" data-ui-tip="${c.t('works.newWork')}"`)}</div></div>`;
+ };
  return{c,work};
 }
 test('Files refresh keeps a fixed icon with scoped busy feedback and no success text',()=>{
@@ -48,6 +53,11 @@ test('Works icon actions retain labels; Files add menu and Admin role keep expli
   assert.match(c.fixtureIcon(icon!),/<svg/);
   assert.match(c.fixtureIcon(icon!),/aria-hidden="true"/);
  }
+ const toolbar=c.worksToolbar();
+ assert.equal((toolbar.match(/data-action="new-work"/g)||[]).length,1);
+ assert.match(toolbar,/data-action="new-work"[^>]*aria-label="New Work" data-ui-tip="New Work"/);
+ assert.match(toolbar,/<span>New Work<\/span>/);
+ assert.doesNotMatch(toolbar,/data-action="new-work"[^>]*icon-button/);
  assert.match(works,/t\('works\.emptyTitle'\)/);
  const account=extract('syncAccountCommandMenu');
  assert.doesNotMatch(modal,/case "file-add"/);assert.doesNotMatch(modal,/case "file-options"/);assert.match(account,/t\('account\.roleLine'/);assert.match(account,/t\('account\.administrator'\)/);assert.match(account,/t\('account\.coreLine'/);assert.equal(catalog.en['account.roleLine'],'Role: {role}');assert.equal(catalog.en['account.coreLine'],'Core: {address}');

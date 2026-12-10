@@ -662,18 +662,27 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
     };
     const assertToolbarIconControls = async (layout: "list" | "grid", width: number) => {
       const controls = await page.evaluate(() =>
-        [".directory-heading .actions > [data-action]", ".works-toolbar [data-action=\"works-layout\"]", ".works-toolbar [data-action=\"retry-works\"]"]
+        [".works-toolbar .actions > [data-action=\"import\"]", ".works-toolbar [data-action=\"works-layout\"]", ".works-toolbar [data-action=\"retry-works\"]"]
           .flatMap(selector => [...document.querySelectorAll<HTMLElement>(selector)])
           .map(element => ({ action: element.getAttribute("data-action") ?? "",
             name: element.getAttribute("aria-label")?.replace(/\s+/g, " ").trim() ?? "",
             tip: element.getAttribute("data-ui-tip")?.replace(/\s+/g, " ").trim() ?? "",
             text: element.textContent?.replace(/\s+/g, " ").trim() ?? "" })));
-      assert.ok(controls.length >= 5, `${layout} ${width}: directory toolbar controls are missing`);
+      assert.ok(controls.length >= 4, `${layout} ${width}: directory toolbar controls are missing`);
       for (const control of controls) {
         assert.ok(control.name.length > 0, `${layout} ${width}: ${control.action} has no accessible name`);
         assert.equal(control.tip, control.name, `${layout} ${width}: ${control.action} hover/focus tip changed`);
         assert.equal(control.text, "", `${layout} ${width}: ${control.action} is not icon-only`);
       }
+      const newWork = page.locator('.works-toolbar [data-action="new-work"]');
+      await expect(newWork).toHaveCount(1);
+      const newWorkName = await newWork.getAttribute("aria-label");
+      assert.ok(newWorkName, `${layout} ${width}: new-work has no accessible name`);
+      assert.equal((await newWork.innerText()).replace(/\s+/g, " ").trim(), newWorkName, `${layout} ${width}: new-work visible text differs from its accessible name`);
+      assert.equal(await newWork.getAttribute("data-ui-tip"), newWorkName, `${layout} ${width}: new-work tip changed`);
+      assert.equal(await newWork.locator("svg").count(), 1, `${layout} ${width}: new-work lost its plus icon`);
+      assert.equal(await newWork.evaluate(node => node.classList.contains("icon-button")), false, `${layout} ${width}: new-work is still icon-only`);
+      assert.equal(await newWork.evaluate(node => node.classList.contains("primary")), true, `${layout} ${width}: new-work is not the primary action`);
     };
     const screenshot = async (layout: "list" | "grid", width: number, scheme: "light" | "dark") => {
       await page.screenshot({ path: join(screenshotDirectory, `works-${layout}-${width}-${scheme}.png`), fullPage: true });

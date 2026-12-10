@@ -231,6 +231,118 @@ for (const locale of ['en', 'zh-CN'] as const) test(`Works chrome keeps a 44px s
       assert.ok(await contrastRatio(page, '.works-brand-name', '.topbar-works') >= 4.5, 'brand text contrast');
       assert.ok(await contrastRatio(page, '#works-core-trigger', '.topbar-works') >= 3, 'icon contrast');
     }
+    const newWork = page.locator('.works-toolbar [data-action="new-work"]');
+    const newWorkLabel = await newWork.getAttribute('aria-label');
+    assert.ok(newWorkLabel, `new-work accessible name (${locale})`);
+    assert.equal((await newWork.innerText()).trim(), newWorkLabel, `new-work visible text (${locale})`);
+    assert.equal(await newWork.getAttribute('data-ui-tip'), newWorkLabel, `new-work tip (${locale})`);
+    assert.equal(await newWork.locator('svg').count(), 1, `new-work plus icon (${locale})`);
+    assert.equal(await newWork.evaluate(node => node.classList.contains('icon-button')), false, `new-work is not icon-only (${locale})`);
+  }
+});
+
+test('Works topbar keeps one 44px line on the directory column axis at 1440 and 2200', async t => {
+  const { page } = await openWorks(t, {});
+  for (const width of [1440, 2200]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator('.works-page')).toBeVisible();
+    const header = await page.locator('.topbar-works').boundingBox();
+    const brand = await page.locator('.topbar-works .brand').boundingBox();
+    const heading = await page.locator('.works-toolbar .directory-heading h1').boundingBox();
+    const topbarRight = await page.locator('.topbar-works .topbar-right').boundingBox();
+    const toolbar = await page.locator('.works-toolbar').boundingBox();
+    const table = await page.locator('.work-table').boundingBox();
+    assert(header && brand && heading && topbarRight && toolbar && table);
+    assert.ok(Math.abs(header.height - 44) <= 0.5, `44px topbar at ${width}`);
+    assert.equal((await page.locator('.topbar-works').innerText()).trim(), 'Piwork');
+    assert.ok(Math.abs(brand.x - heading.x) <= 1, `brand and directory title left edges differ at ${width}: ${brand.x} vs ${heading.x}`);
+    assert.ok(Math.abs((topbarRight.x + topbarRight.width) - (toolbar.x + toolbar.width)) <= 1,
+      `topbar actions and directory right edge differ at ${width}: ${topbarRight.x + topbarRight.width} vs ${toolbar.x + toolbar.width}`);
+    assert.ok(toolbar.height >= 36 && toolbar.height <= 44, `tool band height at ${width}: ${toolbar.height}`);
+    const bandGap = table.y - (toolbar.y + toolbar.height);
+    assert.ok(bandGap >= 10 && bandGap <= 16,
+      `directory list should follow the band with one normal gap at ${width}: ${bandGap}`);
+    assert.equal(await page.locator('.works-page > .directory-heading').count(), 0, 'title row escaped the tool band');
+    const coreBox = await trigger(page).boundingBox();
+    const moreBox = await moreTrigger(page).boundingBox();
+    assert(coreBox && moreBox);
+    assert.ok(Math.abs((brand.y + brand.height / 2) - (coreBox.y + coreBox.height / 2)) <= 2);
+    assert.ok(Math.abs((coreBox.y + coreBox.height / 2) - (moreBox.y + moreBox.height / 2)) <= 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `no overflow at ${width}`);
+  }
+});
+
+test('Narrow Works band folds into two rows and keeps row text clear of row actions at 390 and 360', async t => {
+  const { page } = await openWorks(t, { width: 390, works: [
+    { id: 'work-known', name: 'First Work with a deliberately overlong name for testing narrow directory layouts', description: 'A deliberately long Work identifier that must not cover the row actions', observedState: 'ready', desiredState: 'running' },
+    { id: 'work-other', name: 'Second Work', observedState: 'stopped', desiredState: 'stopped' },
+  ] });
+  const centerY = (box: { y: number; height: number }) => box.y + box.height / 2;
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.locator('.work-row')).toHaveCount(2);
+    await expect(page.locator('.works-layout-switch')).toBeVisible();
+    const heading = await page.locator('.works-toolbar .directory-heading').boundingBox();
+    const actions = await page.locator('.works-toolbar .actions').boundingBox();
+    const search = await page.locator('.works-band-tools .search-box').boundingBox();
+    const tools = await page.locator('.works-band-tools').boundingBox();
+    const layout = await page.locator('.works-layout-switch').boundingBox();
+    const refresh = await page.locator('.works-band-tools [data-action="retry-works"]').boundingBox();
+    const toolbar = await page.locator('.works-toolbar').boundingBox();
+    assert(heading && actions && search && tools && layout && refresh && toolbar);
+    assert.ok(search.y - heading.y > 4, `band did not fold into two rows at ${width}`);
+    assert.ok(Math.abs(centerY(actions) - centerY(heading)) <= 2, `actions left the heading row at ${width}`);
+    assert.ok(Math.abs((actions.x + actions.width) - (toolbar.x + toolbar.width)) <= 1, `actions are not right aligned at ${width}`);
+    assert.ok(Math.abs(search.x - tools.x) <= 1, `search does not start the tools row at ${width}`);
+    assert.ok(Math.abs((search.x + search.width) - (layout.x - 6)) <= 1, `search does not fill the tools row at ${width}`);
+    assert.ok(Math.abs((search.x + search.width) - (tools.x + tools.width - layout.width - refresh.width - 12)) <= 1.5,
+      `search does not take the remaining tools width at ${width}`);
+    for (const row of await page.locator('.work-row').all()) {
+      const name = await row.locator('.work-name').boundingBox();
+      const status = await row.locator('.work-status').boundingBox();
+      const quick = await row.locator('.work-quick-action, .work-open').first().boundingBox();
+      const menu = await row.locator('[data-action="work-menu"]').boundingBox();
+      assert(name && status && quick && menu);
+      assert.ok(status.y >= name.y + name.height - 1, `status is not stacked below the name at ${width}`);
+      assert.ok(name.x + name.width <= quick.x + 0.5, `row name overlaps the quick action at ${width}`);
+      assert.ok(status.x + status.width <= quick.x + 0.5, `row status overlaps the quick action at ${width}`);
+      assert.ok(name.x + name.width <= menu.x + 0.5, `row name overlaps the row menu at ${width}`);
+      assert.ok(quick.width >= 31.5 && quick.width <= 40.5, `quick action hit area at ${width}: ${quick.width}`);
+      assert.ok(menu.width >= 31.5 && menu.width <= 40.5, `row menu hit area at ${width}: ${menu.width}`);
+    }
+    const longRow = page.locator('.work-row').first();
+    assert.equal(await longRow.locator('.work-name strong').evaluate(node => node.scrollWidth > node.clientWidth), true, `long name is not ellipsized at ${width}`);
+    assert.equal(await longRow.locator('.work-name span:last-child').evaluate(node => getComputedStyle(node).minWidth), '0px');
+    const menu = longRow.locator('[data-action="work-menu"]');
+    await menu.click();
+    const popup = page.locator('[role="menu"][data-menu-scope="work-row"][data-menu-work="work-known"]');
+    await expect(popup).toBeVisible();
+    const popupBox = await popup.boundingBox();
+    assert(popupBox);
+    assert.ok(popupBox.x >= 0 && popupBox.x + popupBox.width <= width + 0.5, `row menu leaves the viewport at ${width}`);
+    await page.keyboard.press('Escape');
+    await expect(popup).toHaveCount(0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `no overflow at ${width}`);
+  }
+});
+
+test('Empty Works keeps its explanatory empty state with icon-only new/import and one band count', async t => {
+  const { page } = await openWorks(t, { works: [] });
+  await expect(page.locator('.works-empty')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start with your first Work' })).toBeVisible();
+  await expect(page.locator('.works-toolbar .work-count')).toHaveText('0 Works');
+  await expect(page.getByText('0 Works', { exact: true })).toHaveCount(1);
+  await expect(page.locator('.works-footer')).not.toContainText('0 Works');
+  await expect(page.locator('.works-footer')).toContainText('owner');
+  const toolbarNew = page.locator('.works-toolbar [data-action="new-work"]');
+  assert.equal((await toolbarNew.innerText()).trim(), 'New Work');
+  assert.equal(await toolbarNew.locator('svg').count(), 1);
+  for (const control of [page.locator('.works-empty .actions [data-action="new-work"]'), page.locator('.works-empty .actions [data-action="import"]')]) {
+    await expect(control).toBeVisible();
+    assert.equal((await control.innerText()).trim(), '', 'empty-state action stays icon-only');
+    assert.match(await control.getAttribute('class') ?? '', /icon-button/);
+    assert.ok((await control.getAttribute('aria-label'))?.length, 'empty-state action has an accessible name');
+    assert.equal(await control.locator('svg').count(), 1);
   }
 });
 

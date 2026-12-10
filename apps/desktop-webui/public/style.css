@@ -3964,7 +3964,7 @@ a.button.primary { color:var(--on-accent,#fff); }
 .topbar-works {
   gap: 16px;
 }
-.topbar-works > .topbar-right {
+.topbar-works .topbar-right {
   flex: 0 0 auto;
   border-left: 1px solid var(--border);
   padding-left: 12px;

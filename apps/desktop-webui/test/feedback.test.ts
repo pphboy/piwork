@@ -5422,12 +5422,17 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
     if (width === 1440) {
       const search = await page.locator('#search').boundingBox();
       const actions = await page.locator('.works-toolbar > .actions').boundingBox();
-      const heading = await page.locator('.directory-heading').boundingBox();
+      const heading = await page.locator('.works-toolbar .directory-heading').boundingBox();
+      const toolbar = await page.locator('.works-toolbar').boundingBox();
       const connection = await button(page, 'connection').boundingBox();
       const account = await button(page, 'account').boundingBox();
-      assert(search && actions && heading && connection && account);
+      assert(search && actions && heading && toolbar && connection && account);
       assert.ok(connection.x < account.x);
-      assert.ok(heading.y > header.y && search.y > heading.y && search.x < actions.x);
+      assert.ok(Math.abs((heading.y + heading.height / 2) - (search.y + search.height / 2)) <= 2,
+        'directory heading and search are not on one tool band row');
+      assert.ok(heading.x < search.x && search.x < actions.x, 'tool band order changed');
+      assert.ok(toolbar.y > header.y && row.y > toolbar.y + toolbar.height,
+        'the tool band is not between the header and the Work list');
       await expect(button(page, 'account')).toHaveAttribute('aria-label', 'More options');
       assert.equal((await button(page, 'account').innerText()).trim(), '');
       const headHeight = (await page.locator('.work-table-head').boundingBox())?.height;

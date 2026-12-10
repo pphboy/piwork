@@ -849,13 +849,15 @@ test('在途 Works 刷新完成后按当前语言呈现，且不重复请求或�
     const refresh = page.locator('[data-action="retry-works"]').first();
     await refresh.click();
     await expect.poll(() => worksReads).toBe(initialized + 1);
-    await expect(refresh).toHaveAttribute('title', text(en, 'works.reading'));
+    await expect(refresh).toHaveAttribute('aria-label', text(en, 'works.reading'));
+    await expect(refresh).toHaveAttribute('data-ui-tip', text(en, 'works.reading'));
 
     // 在途请求未完成时切换语言：呈现立即改用中文，但请求不重复。
     await switchLocale(page, 'zh-CN');
     await expect(page.locator('#search')).toHaveAttribute('placeholder', text(zh, 'works.searchPlaceholder'));
-    await expect(refresh).toHaveAttribute('title', text(zh, 'works.reading'));
-    await expect(page.locator('.works-footer')).toContainText(text(zh, 'works.count').replace('{count}', '1'));
+    await expect(refresh).toHaveAttribute('aria-label', text(zh, 'works.reading'));
+    await expect(refresh).toHaveAttribute('data-ui-tip', text(zh, 'works.reading'));
+    await expect(page.locator('.works-toolbar .work-count')).toContainText(text(zh, 'works.count').replace('{count}', '1'));
     assert.equal(worksReads, initialized + 1, '切换语言不得重复提交 Works 刷新');
     assert.equal(app.requests.filter(r => isWriteMethod(r.method)).length, 0,
       '读取期间切换语言不得产生业务写请求');
@@ -863,9 +865,12 @@ test('在途 Works 刷新完成后按当前语言呈现，且不重复请求或�
     // 放行后：结果按当前中文呈现，且原有身份/数据没有被清空。
     releaseGate!();
     gate = undefined;
-    await expect(refresh).toHaveAttribute('title', text(zh, 'works.refresh'));
-    await expect(page.locator('.works-footer')).toContainText(text(zh, 'works.count').replace('{count}', '2'));
+    await expect(refresh).toHaveAttribute('aria-label', text(zh, 'works.refresh'));
+    await expect(refresh).toHaveAttribute('data-ui-tip', text(zh, 'works.refresh'));
+    await expect(page.locator('.works-toolbar .work-count')).toContainText(text(zh, 'works.count').replace('{count}', '2'));
     await expect(page.locator('.works-footer')).toContainText('owner');
+    // The count lives only in the tool band; the footer keeps scope and account.
+    await expect(page.locator('.works-footer')).not.toContainText(text(zh, 'works.count').replace('{count}', '2'));
     await expect(page.locator('[data-action="open-work"]').filter({ hasText: 'Alpha Work' })).toBeVisible();
     await expect(page.locator('[data-action="open-work"]').filter({ hasText: 'Beta Work' })).toBeVisible();
     assert.equal(worksReads, initialized + 1, '一次在途 Works 刷新只应发送一次请求');
