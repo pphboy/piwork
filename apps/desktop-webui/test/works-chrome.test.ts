@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { before, after } from 'node:test';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { chromium, expect, type Page, type Route } from '@playwright/test';
+import { chromium, expect, type Locator, type Page, type Route } from '@playwright/test';
 
 let browser: Awaited<ReturnType<typeof chromium.launch>>;
 let base = '';
@@ -108,6 +108,113 @@ async function openWorks(t: { after: (fn: () => Promise<void>) => void }, option
   return { page, requests };
 }
 
+type HintBox = { left: number; top: number; right: number; bottom: number; width: number; height: number };
+type HintSide = 'top' | 'bottom' | 'left' | 'right';
+type HintGeometry = {
+  visible: boolean;
+  side: HintSide | 'overlap';
+  gaps: Record<HintSide, number>;
+  gap: number;
+  centreOffset: number;
+  clampedX: boolean;
+  clampedY: boolean;
+  withinViewport: boolean;
+  overlapsTrigger: boolean;
+  tip: HintBox;
+  trigger: HintBox;
+};
+
+/** Reads the ::after bubble box and relates it to the control that owns it. */
+async function hint(target: Locator): Promise<HintGeometry> {
+  return target.evaluate(node => {
+    const pseudo = getComputedStyle(node, '::after');
+    const width = parseFloat(pseudo.width), height = parseFloat(pseudo.height);
+    const left = parseFloat(pseudo.left), top = parseFloat(pseudo.top);
+    const box = node.getBoundingClientRect();
+    const tip = { left, top, right: left + width, bottom: top + height, width, height };
+    const trigger = { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+    const side = tip.bottom <= trigger.top + 0.5 ? 'top'
+      : tip.top >= trigger.bottom - 0.5 ? 'bottom'
+      : tip.right <= trigger.left + 0.5 ? 'left'
+      : tip.left >= trigger.right - 0.5 ? 'right' : 'overlap';
+    // Outward clearance on each edge: positive only on the side the tip sits on.
+    const gaps = {
+      top: trigger.top - tip.bottom,
+      right: tip.left - trigger.right,
+      bottom: tip.top - trigger.bottom,
+      left: trigger.left - tip.right,
+    };
+    const centreOffset = side === 'top' || side === 'bottom'
+      ? (tip.left + tip.width / 2) - (trigger.left + trigger.width / 2)
+      : (tip.top + tip.height / 2) - (trigger.top + trigger.height / 2);
+    const round = (value: number) => Math.round(value * 100) / 100;
+    return {
+      visible: pseudo.visibility === 'visible',
+      side,
+      gaps: { top: round(gaps.top), right: round(gaps.right), bottom: round(gaps.bottom), left: round(gaps.left) },
+      gap: round(Math.max(gaps.top, gaps.right, gaps.bottom, gaps.left, 0)),
+      centreOffset: round(centreOffset),
+      clampedX: Math.abs(tip.left - 8) <= 0.5 || Math.abs(tip.right - (innerWidth - 8)) <= 0.5,
+      clampedY: Math.abs(tip.top - 8) <= 0.5 || Math.abs(tip.bottom - (innerHeight - 8)) <= 0.5,
+      withinViewport: tip.left >= 8 - 0.05 && tip.top >= 8 - 0.05
+        && tip.right <= innerWidth - 8 + 0.05 && tip.bottom <= innerHeight - 8 + 0.05,
+      overlapsTrigger: Math.min(tip.right, trigger.right) - Math.max(tip.left, trigger.left) > 0.01
+        && Math.min(tip.bottom, trigger.bottom) - Math.max(tip.top, trigger.top) > 0.01,
+      tip: { left: round(tip.left), top: round(tip.top), right: round(tip.right), bottom: round(tip.bottom), width: round(tip.width), height: round(tip.height) },
+      trigger: { left: round(trigger.left), top: round(trigger.top), right: round(trigger.right), bottom: round(trigger.bottom), width: round(trigger.width), height: round(trigger.height) },
+    };
+  });
+}
+
+function assertHintAnchored(measured: HintGeometry, expectedSide: HintSide, label: string) {
+  const context = `${label}: ${JSON.stringify(measured)}`;
+  assert.equal(measured.visible, true, `hint is visible for ${context}`);
+  assert.equal(measured.side, expectedSide, `hint sits ${expectedSide} of its trigger for ${context}`);
+  assert.ok(measured.gap <= 7, `hint gap ${measured.gap}px stays within 7px for ${context}`);
+  assert.equal(measured.overlapsTrigger, false, `hint does not cover its own trigger for ${context}`);
+  assert.equal(measured.withinViewport, true, `hint stays inside the 8px viewport inset for ${context}`);
+  const clamped = expectedSide === 'top' || expectedSide === 'bottom' ? measured.clampedX : measured.clampedY;
+  assert.ok(Math.abs(measured.centreOffset) <= 1 || clamped,
+    `hint centre offset ${measured.centreOffset}px is within 1px or clamped on its centre axis for ${context}`);
+  return measured;
+}
+
+async function hoverHint(target: Locator, expectedSide: HintSide, label: string) {
+  await target.hover();
+  await expect.poll(() => target.evaluate(node => getComputedStyle(node, '::after').visibility), { timeout: 5000 }).toBe('visible');
+  return assertHintAnchored(await hint(target), expectedSide, `${label} (hover)`);
+}
+
+/** Tabs from the start of the document so the hint is exercised by real keyboard focus. */
+async function tabTo(page: Page, target: Locator) {
+  await page.evaluate(() => {
+    const id = 'works-tip-focus-start';
+    let sentinel = document.getElementById(id);
+    if (!sentinel) {
+      sentinel = document.createElement('div');
+      sentinel.id = id;
+      sentinel.setAttribute('tabindex', '-1');
+      sentinel.setAttribute('aria-hidden', 'true');
+      sentinel.setAttribute('style', 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none');
+      document.body.prepend(sentinel);
+    }
+    sentinel.focus();
+  });
+  for (let presses = 1; presses <= 60; presses += 1) {
+    await page.keyboard.press('Tab');
+    if (await target.evaluate(node => node === document.activeElement)) return presses;
+  }
+  assert.fail(`could not focus ${await target.getAttribute('aria-label') ?? 'target'} with Tab from the document start`);
+}
+
+async function focusHint(page: Page, target: Locator, expectedSide: HintSide, label: string) {
+  await page.mouse.move(1, 1);
+  const presses = await tabTo(page, target);
+  assert.equal(await target.evaluate(node => node.matches(':focus-visible')), true, `${label}: keyboard focus stays visible`);
+  await expect.poll(() => target.evaluate(node => getComputedStyle(node, '::after').visibility), { timeout: 5000 }).toBe('visible');
+  return assertHintAnchored(await hint(target), expectedSide, `${label} (Tab x${presses})`);
+}
+
 test('directory hints, row hover and metadata stay usable in List and Grid', async t => {
   for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
     const { page, requests } = await openWorks(t, { width, locale, colorScheme, works: [
@@ -133,29 +240,119 @@ test('directory hints, row hover and metadata stay usable in List and Grid', asy
       const box = await menu.boundingBox();
       await menu.hover();
       assert.deepEqual(await menu.boundingBox(), box);
-      const hint = () => menu.evaluate(node => {
-        const style = getComputedStyle(node, '::after');
-        const x = parseFloat(style.left), y = parseFloat(style.top);
-        const right = x + parseFloat(style.width), bottom = y + parseFloat(style.height);
-        const adjacent = [...document.querySelectorAll('button,input,a[href]')].some(element => {
-          if (element === node) return false;
-          const rect = element.getBoundingClientRect();
-          return rect.width > 0 && rect.height > 0 && Math.min(right, rect.right) > Math.max(x, rect.left)
-            && Math.min(bottom, rect.bottom) > Math.max(y, rect.top);
-        });
-        return { visible: style.visibility === 'visible', adjacent, withinViewport: x >= 0 && y >= 0 && right <= innerWidth && bottom <= innerHeight };
-      });
-      assert.deepEqual(await hint(), { visible: true, adjacent: false, withinViewport: true });
+      assertHintAnchored(await hint(menu), 'left', `${width}/${locale}/${colorScheme} ${layout} row menu (hover)`);
       await page.mouse.move(1, 1);
       await firstRow.locator('.work-open').focus();
       await page.keyboard.press('Tab');
       await expect(menu).toBeFocused();
       assert.equal(await menu.evaluate(node => node.matches(':focus-visible')), true);
-      assert.deepEqual(await hint(), { visible: true, adjacent: false, withinViewport: true });
+      await expect.poll(() => menu.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('visible');
+      assertHintAnchored(await hint(menu), 'left', `${width}/${locale}/${colorScheme} ${layout} row menu (Tab)`);
     }
     assert.equal(requests.filter(request => request.method !== 'GET').length, 0);
     await page.close();
   }
+});
+
+test('Works tool band, row and topbar hints stay anchored to the control that owns them at 1440 and 360', async t => {
+  for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
+    const scope = `${width}/${locale}/${colorScheme}`;
+    const { page } = await openWorks(t, { width, height: 900, locale, colorScheme });
+    await expect(page.locator('.work-row')).toHaveCount(2);
+    await page.locator('[data-layout="list"]').click();
+    await expect(page.locator('[data-layout="list"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#search').fill('Work');
+    await expect(page.locator('.works-toolbar [data-action="clear-search"]')).toBeVisible();
+    const targets = [
+      { name: 'layout list', side: 'bottom' as const, target: page.locator('[data-layout="list"]') },
+      { name: 'layout grid', side: 'bottom' as const, target: page.locator('[data-layout="grid"]') },
+      { name: 'refresh', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="retry-works"]') },
+      { name: 'import', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="import"]') },
+      { name: 'new work', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="new-work"]') },
+      { name: 'clear search', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="clear-search"]') },
+      { name: 'row open', side: 'left' as const, target: page.locator('.work-row .work-open').first() },
+      { name: 'row quick action', side: 'left' as const, target: page.locator('.work-row .work-quick-action').first() },
+      { name: 'row menu', side: 'left' as const, target: page.locator('#work-command-row-work-1 [data-action="work-menu"]') },
+      { name: 'Core', side: 'left' as const, target: page.locator('#works-core-trigger') },
+      { name: 'More', side: 'left' as const, target: page.locator('.works-more-trigger') },
+    ];
+    for (const { name, side, target } of targets) {
+      assert.ok((await target.getAttribute('data-ui-tip'))?.length, `${scope} ${name}: hint keeps its text`);
+      await hoverHint(target, side, `${scope} ${name}`);
+    }
+    await page.mouse.move(1, 1);
+    for (const { name, side, target } of targets) await focusHint(page, target, side, `${scope} ${name}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${scope} keeps the page free of horizontal overflow`);
+    await page.close();
+  }
+});
+
+test('Empty Works hints stay above their own actions at 1440 and 360', async t => {
+  for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
+    const scope = `${width}/${locale}/${colorScheme}`;
+    const { page } = await openWorks(t, { width, height: 900, locale, colorScheme, works: [] });
+    await expect(page.locator('.works-empty')).toBeVisible();
+    const targets = [
+      { name: 'tool band new work', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="new-work"]') },
+      { name: 'empty new work', side: 'top' as const, target: page.locator('.works-empty [data-action="new-work"]') },
+      { name: 'empty import', side: 'top' as const, target: page.locator('.works-empty [data-action="import"]') },
+    ];
+    for (const { name, side, target } of targets) {
+      assert.ok((await target.getAttribute('data-ui-tip'))?.length, `${scope} ${name}: hint keeps its text`);
+      await hoverHint(target, side, `${scope} ${name}`);
+    }
+    await page.mouse.move(1, 1);
+    for (const { name, side, target } of targets) await focusHint(page, target, side, `${scope} ${name}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${scope} keeps the empty directory free of horizontal overflow`);
+    await page.close();
+  }
+});
+
+test('Works hint lifecycle follows open menus, scrolling and resizing without stale coordinates', async t => {
+  const manyWorks = Array.from({ length: 16 }, (_, index) => ({
+    id: `work-${index + 1}`,
+    name: `Work ${index + 1}`,
+    description: 'Scroll fixture',
+    observedState: index === 0 ? 'ready' : 'stopped',
+    desiredState: index === 0 ? 'running' : 'stopped',
+  }));
+  const { page } = await openWorks(t, { width: 1440, height: 900, works: manyWorks });
+  const menu = page.locator('#work-command-row-work-6 [data-action="work-menu"]');
+  await hoverHint(menu, 'left', 'work menu');
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  // The pointer is still on the trigger, yet an expanded menu suppresses its hint.
+  await expect.poll(() => menu.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('hidden');
+  await page.mouse.move(1, 1);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeFocused();
+  assert.equal(await menu.evaluate(node => node.matches(':focus-visible')), true, 'Escape restores visible keyboard focus');
+  assertHintAnchored(await hint(menu), 'left', 'work menu after Escape');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect.poll(() => menu.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('hidden');
+
+  await focusHint(page, menu, 'left', 'work menu before scroll');
+  const before = await hint(menu);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), true, 'scroll fixture is tall enough to scroll');
+  await page.evaluate(() => window.scrollTo(0, 160));
+  await expect.poll(async () => {
+    const current = await hint(menu);
+    return current.trigger.top < before.trigger.top
+      && Math.abs((current.tip.top - before.tip.top) - (current.trigger.top - before.trigger.top)) <= 0.5;
+  }, { timeout: 3000 }).toBe(true);
+  assertHintAnchored(await hint(menu), 'left', 'work menu after scroll');
+
+  await page.setViewportSize({ width: 1100, height: 740 });
+  await expect.poll(() => page.evaluate(() => innerWidth), { timeout: 3000 }).toBe(1100);
+  await expect.poll(async () => {
+    const current = await hint(menu);
+    return current.side === 'left' && current.gap <= 7 && current.withinViewport && !current.overlapsTrigger;
+  }, { timeout: 3000 }).toBe(true);
+  const resizedHint = await hint(menu);
+  assertHintAnchored(resizedHint, 'left', 'work menu after resize');
+  assert.ok(Math.abs(resizedHint.tip.left - before.tip.left) > 1 || Math.abs(resizedHint.tip.top - before.tip.top) > 1,
+    'resize re-anchors the hint instead of keeping the old coordinates');
 });
 
 const trigger = (page: Page) => page.locator('#works-core-trigger');

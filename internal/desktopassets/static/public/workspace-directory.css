@@ -468,10 +468,10 @@
   font-size: 12px;
 }
 
-/* Tooltips reuse the Works Core data-ui-tip mechanism. The app sets a fixed
-   position from live trigger rects so the hint stays in the viewport and off
-   adjacent controls; CSS keeps visibility in sync with pointer, keyboard and
-   expanded-menu state. */
+/* Tooltips reuse the Works Core data-ui-tip mechanism. The app anchors a fixed
+   position to the live trigger rect with a 6px gap and an 8px viewport inset,
+   flipping only when the preferred side lacks room and then clamping; CSS keeps
+   visibility in sync with pointer, keyboard and expanded-menu state. */
 #app .works-page [data-ui-tip]::after,
 #app .topbar-works :is(.works-core-trigger, .works-more-trigger)[data-ui-tip]::after {
   content: attr(data-ui-tip) / '';
