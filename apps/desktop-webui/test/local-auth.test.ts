@@ -532,8 +532,10 @@ test('pending Core: initial and manual checks have one local indicator, end on f
   await api(page, 'void Promise.all([adapter.checkConnection(), adapter.checkConnection()]);');
   first.resolve();
   await expect(button(page, 'connection')).toHaveAttribute('aria-label', /Connected/);
-  await expect(page.locator('.works-footer')).toContainText('0 Works');
-  await expect(page.locator('.works-footer')).not.toContainText('Works not yet read');
+  await expect(page.locator('.works-toolbar .work-count')).toContainText('0 Works');
+  await expect(page.locator('.works-toolbar .work-count')).not.toContainText('Works not yet read');
+  await expect(page.locator('.works-footer')).toContainText('owner');
+  await expect(page.locator('.works-footer')).not.toContainText('0 Works');
   assert.equal(records.filter(r => r.path === 'status').length, 1);
   await button(page, 'connection').click(); fail = true; await button(page, 'check-connection').click();
   await expect(page.locator('#modal .works-connection-note')).toContainText('Checking');
@@ -570,8 +572,8 @@ test('Works first-read static skeleton stays visible without duplicate pending o
   await expect(skeleton).toBeVisible(); await expect(skeleton).toHaveAttribute('aria-label', 'Loading your Works');
   await expect(skeleton).toHaveAttribute('aria-busy', 'true'); await expect(skeleton).toHaveText('');
   await expect(skeleton.locator('.skeleton')).toHaveCount(3); await expect(page.locator('.pending-dots')).toHaveCount(0);
-  await expect(page.locator('.works-footer')).toContainText('Works not yet read');
-  await expect(page.locator('.works-footer')).not.toContainText('0 Works');
+  await expect(page.locator('.works-toolbar .work-count')).toContainText('Works not yet read');
+  await expect(page.locator('.works-toolbar .work-count')).not.toContainText('0 Works');
   await expect(page.getByRole('heading', { name: 'Start with your first Work' })).toHaveCount(0);
   for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await page.emulateMedia({ reducedMotion });
@@ -582,7 +584,7 @@ test('Works first-read static skeleton stays visible without duplicate pending o
   }
   first.resolve();
   await expect(page.getByRole('heading', { name: 'Start with your first Work' })).toBeVisible();
-  await expect(skeleton).toHaveCount(0); await expect(page.locator('.works-footer')).toContainText('0 Works');
+  await expect(skeleton).toHaveCount(0); await expect(page.locator('.works-toolbar .work-count')).toContainText('0 Works');
   assert.equal(records.filter(r => r.method !== 'GET').length, 0);
 });
 
@@ -603,7 +605,7 @@ test('Works initial error has one cause and retry; retries stay local and confir
   await expect(page.locator('.works-error-cause')).toContainText('Initial Works read unavailable');
   await expect(page.getByRole('button', { name: 'Retry loading', exact: true })).toHaveCount(1);
   await expect(page.locator('.works-page > .feedback')).toHaveCount(0); await expect(page.locator('.pending-dots')).toHaveCount(0);
-  await expect(page.locator('.works-footer')).toContainText('Works not yet read');
+  await expect(page.locator('.works-toolbar .work-count')).toContainText('Works not yet read');
   await captureWorksEvidence(page, 'works-initial-error');
   const initialReads = records.filter(r => r.path === 'works').length;
   mode = 'retry-failure'; await page.getByRole('button', { name: 'Retry loading', exact: true }).click();
@@ -625,7 +627,7 @@ test('Works initial error has one cause and retry; retries stay local and confir
   await expect(page.locator('.works-toolbar .pending-dots')).toHaveCount(1); successfulRetry.resolve();
   await expect(page.getByRole('heading', { name: 'Start with your first Work' })).toBeVisible();
   await expect(page.locator('.works-error-cause')).toHaveCount(0); await expect(page.locator('.pending-dots')).toHaveCount(0);
-  await expect(page.locator('.works-footer')).toContainText('0 Works');
+  await expect(page.locator('.works-toolbar .work-count')).toContainText('0 Works');
   mode = 'refresh-failure'; await page.getByRole('button', { name: 'Refresh Works', exact: true }).click();
   await expect(page.locator('.works-page > .feedback')).toContainText('Works could not be refreshed.');
   await expect(page.locator('.works-page > .feedback')).toContainText('Confirmed empty list refresh unavailable');
@@ -650,6 +652,7 @@ test('failed initial Core check keeps business gated and offers a read-only read
   if (process.env.PIWORK_UI_EVIDENCE === '1') { await mkdir('dist/server-ui-core-flow/desktop',{recursive:true}); await page.screenshot({path:'dist/server-ui-core-flow/desktop/core-unconfirmed.png',fullPage:true}); }
   fail = false; await button(page,'check-connection').click();
   await expect(page.getByRole('heading', { name: 'Start with your first Work' })).toBeVisible();
-  await expect(page.locator('.works-footer')).toContainText('0 Works');
+  await expect(page.locator('.works-toolbar .work-count')).toContainText('0 Works');
+  await expect(page.locator('.works-footer')).toContainText('owner');
   assert.equal(records.filter(r => r.method !== 'GET').length, 0);
 });
