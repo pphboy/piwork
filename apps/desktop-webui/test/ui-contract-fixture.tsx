@@ -1,6 +1,9 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, Dialog, DialogContent, DialogTitle, DialogTrigger, DialogHeader, DialogHeaderClose, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, Input, Sheet, SheetContent, SheetTitle, SheetTrigger, fieldClass } from '../src/ui/index.js';
+import { provideDialogIcons, Button, Dialog, DialogContent, DialogTitle, DialogTrigger, DialogHeader, DialogHeaderClose, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, Input, Sheet, SheetContent, SheetTitle, SheetTrigger, fieldClass } from '../src/ui/index.js';
+import { sharedIcon } from '../../ui-shared/feedback-primitives.js';
+
+provideDialogIcons(sharedIcon);
 
 function Fixture() {
   const [count, setCount] = React.useState(0);

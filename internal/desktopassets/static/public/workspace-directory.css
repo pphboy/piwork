@@ -51,27 +51,7 @@
 .works-core-trigger[data-state="degraded"] .works-core-mark { color: var(--warning); }
 .works-core-trigger[data-state="offline"] .works-core-mark { color: var(--danger); }
 .works-core-trigger[data-state="checking"] .works-core-mark { color: var(--accent); }
-.works-connection-check[data-ui-tip]::after {
-  content: attr(data-ui-tip) / '';
-  position: absolute;
-  z-index: 1;
-  inset: auto 0 calc(100% + 5px) auto;
-  width: max-content;
-  max-width: min(220px, calc(100vw - 60px));
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  box-shadow: var(--dialog-shadow);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 400;
-  white-space: normal;
-  text-align: start;
-  pointer-events: none;
-  visibility: hidden;
-}
-.works-connection-check[data-ui-tip]:not([aria-expanded="true"]):is(:hover, :focus-visible)::after { visibility: visible; }
+.works-connection-check[aria-disabled="true"] { cursor: wait; }
 @media (prefers-reduced-motion: no-preference) {
   .works-connection-check[aria-busy="true"] > svg,
   .works-core-trigger[data-state="checking"] .works-core-mark > svg { animation: core-starting-spin 1s linear infinite; }
@@ -169,10 +149,10 @@
   border-color: color-mix(in srgb, var(--border), var(--muted) 14%);
 }
 #app .works-page .works-toolbar .search-box .icon-button {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
   padding: 0;
   border-radius: 5px;
 }
@@ -201,13 +181,16 @@
   background: var(--button-primary);
   border-color: var(--button-primary);
 }
-#app .works-page .works-toolbar .icon-button:not(.primary):not([aria-pressed="true"]):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+#app .works-page .works-toolbar .icon-button:not(.primary):not([aria-pressed="true"]):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .works-page .works-toolbar .icon-button:not(.primary):not([aria-pressed="true"]):active:not(:disabled) {
+  background: var(--control-active);
   color: var(--ink);
 }
 #app .works-page .works-toolbar .icon-button.primary:hover:not(:disabled) {
   background: var(--button-primary-hover);
-  border-color: var(--button-primary-hover);
   color: var(--accent-ink);
 }
 /* The directory's single primary action keeps its text next to the plus glyph. */
@@ -248,8 +231,12 @@
   color: var(--accent);
   background: var(--accent-soft);
 }
-#app .works-page .works-layout-switch .button:not(.active):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+#app .works-page .works-layout-switch .button:not(.active):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .works-page .works-layout-switch .button:not(.active):active:not(:disabled) {
+  background: var(--control-active);
   color: var(--ink);
 }
 
@@ -287,7 +274,6 @@
   height: 34px;
   border-radius: 8px;
 }
-#app .works-page .work-icon > svg { width: 19px; height: 19px; }
 #app .works-page .work-status {
   min-width: 0;
   overflow: hidden;
@@ -314,8 +300,12 @@
   padding: 0;
   color: var(--muted);
 }
-#app .works-page .work-row :is(.work-open, .work-quick-action, [data-action="work-menu"]):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+#app .works-page .work-row :is(.work-open, .work-quick-action, [data-action="work-menu"]):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .works-page .work-row :is(.work-open, .work-quick-action, [data-action="work-menu"]):active:not(:disabled) {
+  background: var(--control-active);
   color: var(--ink);
 }
 #app .works-page .work-row [data-action="work-menu"]:is([aria-expanded="true"], [data-state="open"]),
@@ -454,13 +444,16 @@
 #app .works-page .works-empty .actions .icon-button:not(.primary) {
   color: var(--muted);
 }
-#app .works-page .works-empty .actions .icon-button:not(.primary):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+#app .works-page .works-empty .actions .icon-button:not(.primary):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .works-page .works-empty .actions .icon-button:not(.primary):active:not(:disabled) {
+  background: var(--control-active);
   color: var(--ink);
 }
 #app .works-page .works-empty .actions .icon-button.primary:hover:not(:disabled) {
   background: var(--button-primary-hover);
-  border-color: var(--button-primary-hover);
   color: var(--accent-ink);
 }
 #app .works-page .works-footer {
@@ -468,40 +461,7 @@
   font-size: 12px;
 }
 
-/* Tooltips reuse the Works Core data-ui-tip mechanism. The app sets a fixed
-   position from live trigger rects so the hint stays in the viewport and off
-   adjacent controls; CSS keeps visibility in sync with pointer, keyboard and
-   expanded-menu state. */
-#app .works-page [data-ui-tip]::after,
-#app .topbar-works :is(.works-core-trigger, .works-more-trigger)[data-ui-tip]::after {
-  content: attr(data-ui-tip) / '';
-  position: fixed;
-  z-index: 3;
-  left: var(--works-tip-x, 8px);
-  top: var(--works-tip-y, 8px);
-  width: max-content;
-  max-width: min(220px, calc(100vw - 16px));
-  padding: 4px 7px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  box-shadow: var(--dialog-shadow);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.35;
-  white-space: normal;
-  text-align: start;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-  visibility: hidden;
-}
-#app .works-page .work-row [data-ui-tip],
-#app .works-page .works-toolbar [data-ui-tip] { position: relative; }
-#app .works-page :is(.works-toolbar, .work-row, .works-empty) [data-ui-tip]:not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after,
-#app .topbar-works :is(.works-core-trigger, .works-more-trigger)[data-ui-tip]:not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after {
-  visibility: visible;
-}
+/* Tooltips reuse the shared data-ui-tip mechanism; app.ts owns placement. */
 #app .work-header:has(> .work-tabs) { height: 44px; }
 @media (max-width: 899px) {
   #app .work-header:has(> .work-tabs) { height: var(--chrome-narrow-height); }
@@ -531,7 +491,6 @@
     height: 30px;
     border-radius: 7px;
   }
-  #app .works-page .work-icon > svg { width: 17px; height: 17px; }
   #app .works-page .work-status {
     grid-column: 1;
     grid-row: 2;

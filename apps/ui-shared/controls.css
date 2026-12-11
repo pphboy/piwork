@@ -36,7 +36,7 @@
    .pending-slot (a labelled button's trailing glyph) already reserves 24x16;
    .pending-icon-slot mirrors a standalone 14-19px glyph so dots never widen it. */
 .pending-icon-slot {
-  --pending-icon-size: 18px;
+  --pending-icon-size: 16px;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -46,9 +46,9 @@
   flex: 0 0 var(--pending-icon-size);
   vertical-align: middle;
 }
-.pending-icon-slot.micro { --pending-icon-size: 13px; }
-.pending-icon-slot.small { --pending-icon-size: 14px; }
-.pending-icon-slot.large { --pending-icon-size: 19px; }
+.pending-icon-slot.micro { --pending-icon-size: 14px; }
+.pending-icon-slot.small { --pending-icon-size: 16px; }
+.pending-icon-slot.large { --pending-icon-size: 20px; }
 .pending-icon-slot > svg { flex: none; }
 .pending-icon-slot > .pending-dots {
   position: absolute;
@@ -222,7 +222,8 @@ dialog, dialog::backdrop { animation:none; transition:none; }
   width:100%; min-height:40px; padding:8px 10px; border:0; border-radius:5px;
   background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
 }
-.language-picker-option:hover { background:var(--surface-subtle); }
+.language-picker-option:hover:not(:active) { background:var(--control-hover); }
+.language-picker-option:active { background:var(--control-active); }
 .language-picker-option[aria-selected=true] { color:var(--accent); background:var(--accent-soft); }
 .language-picker-option:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .language-picker-option svg { flex:none; }
@@ -266,9 +267,7 @@ dialog, dialog::backdrop { animation:none; transition:none; }
 }
 .notice-actions button { min-height: 32px; }
 .button svg.shared-icon.icon-refresh, .btn svg.shared-icon.icon-refresh, svg.shared-icon.icon-refresh {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  flex: none;
 }
 @media (max-width: 480px) {
   .notice-host {
@@ -330,10 +329,13 @@ dialog, dialog::backdrop { animation:none; transition:none; }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn) > svg {
   width: 16px;
   height: 16px;
-  flex: 0 0 18px;
+  flex: 0 0 16px;
 }
-:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):hover:not(:disabled) {
-  background: var(--surface-subtle);
+:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+}
+:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):active:not(:disabled) {
+  background: var(--control-active);
 }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn).danger:hover:not(:disabled) {
   background: var(--danger-soft);
@@ -365,8 +367,7 @@ dialog, dialog::backdrop { animation:none; transition:none; }
   transform: rotate(180deg);
 }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn) > .icon-refresh {
-  width: 18px;
-  height: 18px;
+  flex: none;
 }
 
 .admin-account-dropdown.command-dropdown.compact-menu {

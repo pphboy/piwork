@@ -636,6 +636,10 @@
   --muted: #526477;
   --border: #dce7f2;
   --control-border: #bac9d8;
+  --control-hover: #f2f4f3;
+  --control-active: #e9ecea;
+  --control-transition-duration: 120ms;
+  --control-transition-ease: cubic-bezier(.22, 1, .36, 1);
   --accent-hover: #0759ba;
   --accent: #0969da;
   --accent-soft: #eaf3ff;
@@ -768,7 +772,7 @@ button {
   }
 }
 .pending-icon-slot {
-  --pending-icon-size: 18px;
+  --pending-icon-size: 16px;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -779,13 +783,13 @@ button {
   vertical-align: middle;
 }
 .pending-icon-slot.micro {
-  --pending-icon-size: 13px;
-}
-.pending-icon-slot.small {
   --pending-icon-size: 14px;
 }
+.pending-icon-slot.small {
+  --pending-icon-size: 16px;
+}
 .pending-icon-slot.large {
-  --pending-icon-size: 19px;
+  --pending-icon-size: 20px;
 }
 .pending-icon-slot > svg {
   flex: none;
@@ -1117,8 +1121,11 @@ dialog, dialog::backdrop {
   text-align: left;
   cursor: pointer;
 }
-.language-picker-option:hover {
-  background: var(--surface-subtle);
+.language-picker-option:hover:not(:active) {
+  background: var(--control-hover);
+}
+.language-picker-option:active {
+  background: var(--control-active);
 }
 .language-picker-option[aria-selected=true] {
   color: var(--accent);
@@ -1177,9 +1184,7 @@ dialog, dialog::backdrop {
   min-height: 32px;
 }
 .button svg.shared-icon.icon-refresh, .btn svg.shared-icon.icon-refresh, svg.shared-icon.icon-refresh {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  flex: none;
 }
 @media (max-width: 480px) {
   .notice-host {
@@ -1236,10 +1241,13 @@ dialog, dialog::backdrop {
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn) > svg {
   width: 16px;
   height: 16px;
-  flex: 0 0 18px;
+  flex: 0 0 16px;
 }
-:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):hover:not(:disabled) {
-  background: var(--surface-subtle);
+:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+}
+:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):active:not(:disabled) {
+  background: var(--control-active);
 }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn).danger:hover:not(:disabled) {
   background: var(--danger-soft);
@@ -1271,8 +1279,7 @@ dialog, dialog::backdrop {
   transform: rotate(180deg);
 }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn) > .icon-refresh {
-  width: 18px;
-  height: 18px;
+  flex: none;
 }
 .admin-account-dropdown.command-dropdown.compact-menu {
   width: min(248px, calc(100vw - 16px));
@@ -1295,33 +1302,29 @@ dialog, dialog::backdrop {
     text-decoration: none;
     vertical-align: middle;
     white-space: nowrap;
+    transition: background-color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1)), border-color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1)), color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1));
   }
   :is(.button, .btn) > svg {
     flex: none;
   }
-  :is(.button, .btn):hover:not(:disabled):not([aria-disabled="true"]) {
-    background: var(--surface-subtle);
-    border-color: var(--control-border);
+  :is(.button, .btn):hover:not(:disabled):not([aria-disabled="true"]):not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not([aria-pressed="true"]):not([aria-selected="true"]) {
+    background: var(--control-hover);
     text-decoration: none;
   }
-  :is(.button, .btn):active:not(:disabled) {
-    background: var(--accent-soft);
+  :is(.button, .btn):active:not(:disabled):not([aria-disabled="true"]):not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not([aria-pressed="true"]):not([aria-selected="true"]) {
+    background: var(--control-active);
   }
   :is(.button, .btn).primary {
     background: var(--accent);
     color: var(--accent-ink, #fff);
     border-color: var(--accent);
   }
-  :is(.button, .btn).primary:hover:not(:disabled), :is(.button, .btn).primary:active:not(:disabled) {
+  :is(.button, .btn).primary:hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]), :is(.button, .btn).primary:active:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) {
     background: var(--accent-hover);
-    border-color: var(--accent-hover);
   }
   :is(.button, .btn):is(.quiet, .ghost, .text-button) {
     background: transparent;
     border-color: transparent;
-  }
-  :is(.button, .btn):is(.quiet, .ghost, .text-button):hover:not(:disabled) {
-    background: var(--surface-subtle);
   }
   :is(.button, .btn).text-button {
     min-height: 32px;
@@ -1337,18 +1340,32 @@ dialog, dialog::backdrop {
   .icon-button {
     width: 40px;
     height: 40px;
+    min-width: 28px;
+    min-height: 28px;
     padding: 0;
   }
   :is(.button, .btn).icon-button {
     width: 40px;
+    min-width: 28px;
     min-height: 40px;
     padding: 0;
   }
   :is(.button, .btn).icon-button.small {
     width: 34px;
     height: 34px;
+    min-width: 28px;
     min-height: 34px;
     padding: 0;
+  }
+  :is(.button, .btn).icon-button:not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not(.ui-link):not([aria-pressed="true"]):not([aria-selected="true"]) {
+    background: transparent;
+    border-color: transparent;
+  }
+  :is(.button, .btn).icon-button:not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not(.ui-link):not([aria-pressed="true"]):not([aria-selected="true"]):hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--control-hover);
+  }
+  :is(.button, .btn).icon-button:not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not(.ui-link):not([aria-pressed="true"]):not([aria-selected="true"]):active:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--control-active);
   }
   :is(.button, .btn):is(.danger, .danger-text) {
     color: var(--danger);
@@ -1356,7 +1373,7 @@ dialog, dialog::backdrop {
   :is(.button, .btn).danger:not(.text-button):not(.quiet) {
     border-color: #dfaeb5;
   }
-  :is(.button, .btn):is(.danger, .danger-text):hover:not(:disabled) {
+  :is(.button, .btn):is(.danger, .danger-text):hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]), :is(.button, .btn):is(.danger, .danger-text):active:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) {
     background: var(--danger-soft);
   }
   :is(.button, .btn).danger-solid {
@@ -1364,7 +1381,7 @@ dialog, dialog::backdrop {
     border-color: var(--danger);
     color: var(--danger-ink, #fff);
   }
-  :is(.button, .btn).danger-solid:hover:not(:disabled) {
+  :is(.button, .btn).danger-solid:hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]), :is(.button, .btn).danger-solid:active:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) {
     background: var(--danger-hover, #951d2a);
   }
   :is(.button, .btn):is([aria-pressed="true"], [aria-selected="true"]) {
@@ -1402,6 +1419,33 @@ dialog, dialog::backdrop {
   }
   :is(.ui-field, .field :is(input, select, textarea))[aria-invalid="true"] {
     border-color: var(--danger);
+  }
+  [data-ui-tip]:not([data-status-label]):not([data-status-label] *)::after {
+    content: attr(data-ui-tip) / '';
+    position: fixed;
+    z-index: 20;
+    left: var(--ui-tip-x, 8px);
+    top: var(--ui-tip-y, 8px);
+    width: max-content;
+    max-width: min(220px, calc(100vw - 16px));
+    padding: 4px 7px;
+    border: 1px solid var(--border, #dce7f2);
+    border-radius: 5px;
+    background: var(--surface, #fff);
+    box-shadow: var(--dialog-shadow, 0 4px 16px #1b263422);
+    color: var(--ink, #1b2634);
+    font-family: var(--font, inherit);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.35;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  [data-ui-tip]:not([data-status-label]):not([data-status-label] *):not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after {
+    visibility: visible;
   }
 }
 #app .topbar-works {
@@ -1478,28 +1522,8 @@ dialog, dialog::backdrop {
 .works-core-trigger[data-state="checking"] .works-core-mark {
   color: var(--accent);
 }
-.works-connection-check[data-ui-tip]::after {
-  content: attr(data-ui-tip) / '';
-  position: absolute;
-  z-index: 1;
-  inset: auto 0 calc(100% + 5px) auto;
-  width: max-content;
-  max-width: min(220px, calc(100vw - 60px));
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  box-shadow: var(--dialog-shadow);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 400;
-  white-space: normal;
-  text-align: start;
-  pointer-events: none;
-  visibility: hidden;
-}
-.works-connection-check[data-ui-tip]:not([aria-expanded="true"]):is(:hover, :focus-visible)::after {
-  visibility: visible;
+.works-connection-check[aria-disabled="true"] {
+  cursor: wait;
 }
 @media (prefers-reduced-motion: no-preference) {
   .works-connection-check[aria-busy="true"] > svg, .works-core-trigger[data-state="checking"] .works-core-mark > svg {
@@ -1673,10 +1697,10 @@ dialog, dialog::backdrop {
   }
 }
 #app .works-page .works-toolbar .search-box .icon-button {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
   padding: 0;
   border-radius: 5px;
 }
@@ -1705,16 +1729,16 @@ dialog, dialog::backdrop {
   background: var(--button-primary);
   border-color: var(--button-primary);
 }
-#app .works-page .works-toolbar .icon-button:not(.primary):not([aria-pressed="true"]):hover:not(:disabled) {
-  background: var(--ink);
-  @supports (color: color-mix(in lab, red, red)) {
-    background: color-mix(in srgb, var(--ink) 5%, transparent);
-  }
+#app .works-page .works-toolbar .icon-button:not(.primary):not([aria-pressed="true"]):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .works-page .works-toolbar .icon-button:not(.primary):not([aria-pressed="true"]):active:not(:disabled) {
+  background: var(--control-active);
   color: var(--ink);
 }
 #app .works-page .works-toolbar .icon-button.primary:hover:not(:disabled) {
   background: var(--button-primary-hover);
-  border-color: var(--button-primary-hover);
   color: var(--accent-ink);
 }
 #app .works-page .works-toolbar .works-new-work {
@@ -1758,11 +1782,12 @@ dialog, dialog::backdrop {
   color: var(--accent);
   background: var(--accent-soft);
 }
-#app .works-page .works-layout-switch .button:not(.active):hover:not(:disabled) {
-  background: var(--ink);
-  @supports (color: color-mix(in lab, red, red)) {
-    background: color-mix(in srgb, var(--ink) 5%, transparent);
-  }
+#app .works-page .works-layout-switch .button:not(.active):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .works-page .works-layout-switch .button:not(.active):active:not(:disabled) {
+  background: var(--control-active);
   color: var(--ink);
 }
 #app .works-page .work-table:not(.work-grid) {
@@ -1799,10 +1824,6 @@ dialog, dialog::backdrop {
   height: 34px;
   border-radius: 8px;
 }
-#app .works-page .work-icon > svg {
-  width: 19px;
-  height: 19px;
-}
 #app .works-page .work-status {
   min-width: 0;
   overflow: hidden;
@@ -1829,11 +1850,12 @@ dialog, dialog::backdrop {
   padding: 0;
   color: var(--muted);
 }
-#app .works-page .work-row :is(.work-open, .work-quick-action, [data-action="work-menu"]):hover:not(:disabled) {
-  background: var(--ink);
-  @supports (color: color-mix(in lab, red, red)) {
-    background: color-mix(in srgb, var(--ink) 5%, transparent);
-  }
+#app .works-page .work-row :is(.work-open, .work-quick-action, [data-action="work-menu"]):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .works-page .work-row :is(.work-open, .work-quick-action, [data-action="work-menu"]):active:not(:disabled) {
+  background: var(--control-active);
   color: var(--ink);
 }
 #app .works-page .work-row [data-action="work-menu"]:is([aria-expanded="true"], [data-state="open"]), #app .works-page .work-row [data-action="work-menu"]:is([aria-expanded="true"], [data-state="open"]):hover {
@@ -1974,50 +1996,21 @@ dialog, dialog::backdrop {
 #app .works-page .works-empty .actions .icon-button:not(.primary) {
   color: var(--muted);
 }
-#app .works-page .works-empty .actions .icon-button:not(.primary):hover:not(:disabled) {
-  background: var(--ink);
-  @supports (color: color-mix(in lab, red, red)) {
-    background: color-mix(in srgb, var(--ink) 5%, transparent);
-  }
+#app .works-page .works-empty .actions .icon-button:not(.primary):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .works-page .works-empty .actions .icon-button:not(.primary):active:not(:disabled) {
+  background: var(--control-active);
   color: var(--ink);
 }
 #app .works-page .works-empty .actions .icon-button.primary:hover:not(:disabled) {
   background: var(--button-primary-hover);
-  border-color: var(--button-primary-hover);
   color: var(--accent-ink);
 }
 #app .works-page .works-footer {
   margin: 14px 2px 0;
   font-size: 12px;
-}
-#app .works-page [data-ui-tip]::after, #app .topbar-works :is(.works-core-trigger, .works-more-trigger)[data-ui-tip]::after {
-  content: attr(data-ui-tip) / '';
-  position: fixed;
-  z-index: 3;
-  left: var(--works-tip-x, 8px);
-  top: var(--works-tip-y, 8px);
-  width: max-content;
-  max-width: min(220px, calc(100vw - 16px));
-  padding: 4px 7px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--surface);
-  box-shadow: var(--dialog-shadow);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.35;
-  white-space: normal;
-  text-align: start;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-  visibility: hidden;
-}
-#app .works-page .work-row [data-ui-tip], #app .works-page .works-toolbar [data-ui-tip] {
-  position: relative;
-}
-#app .works-page :is(.works-toolbar, .work-row, .works-empty) [data-ui-tip]:not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after, #app .topbar-works :is(.works-core-trigger, .works-more-trigger)[data-ui-tip]:not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after {
-  visibility: visible;
 }
 #app .work-header:has(> .work-tabs) {
   height: 44px;
@@ -2057,10 +2050,6 @@ dialog, dialog::backdrop {
     width: 30px;
     height: 30px;
     border-radius: 7px;
-  }
-  #app .works-page .work-icon > svg {
-    width: 17px;
-    height: 17px;
   }
   #app .works-page .work-status {
     grid-column: 1;
@@ -2317,7 +2306,7 @@ dialog, dialog::backdrop {
   border-radius: var(--radius);
   color: var(--ink);
 }
-.settings-page .settings-layout > .settings-tabs .tab:hover {
+.settings-page .settings-layout > .settings-tabs .tab:hover:not(:active) {
   background: var(--control-hover);
 }
 .settings-page .settings-layout > .settings-tabs .tab.active {
@@ -2488,8 +2477,12 @@ dialog, dialog::backdrop {
   background: transparent;
   color: var(--muted);
 }
-.modal.operation-list-inspector .modal-footer .button:not(.primary):hover, .modal.operation-detail-inspector .modal-footer .button:not(.primary):hover, .modal.export-recovery-panel .modal-footer .button:not(.primary):hover {
-  background: var(--surface-subtle);
+.modal.operation-list-inspector .modal-footer .button:not(.primary):hover:not(:active), .modal.operation-detail-inspector .modal-footer .button:not(.primary):hover:not(:active), .modal.export-recovery-panel .modal-footer .button:not(.primary):hover:not(:active) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+.modal.operation-list-inspector .modal-footer .button:not(.primary):active, .modal.operation-detail-inspector .modal-footer .button:not(.primary):active, .modal.export-recovery-panel .modal-footer .button:not(.primary):active {
+  background: var(--control-active);
   color: var(--ink);
 }
 .modal.operation-list-inspector .operation-history-summary {
@@ -3335,6 +3328,9 @@ p {
   height: 2px;
   background: var(--ink);
 }
+.button.tab:active:not(.active) {
+  background: var(--control-active);
+}
 .work-layout {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(330px, 3fr);
@@ -3604,6 +3600,7 @@ p {
 }
 .agent-title svg {
   color: var(--muted);
+  flex: none;
 }
 .agent-header > div {
   display: flex;
@@ -4772,9 +4769,9 @@ dd {
 dd > .button {
   vertical-align: middle;
   margin-left: 5px;
-  width: 27px;
-  height: 27px;
-  min-height: 27px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
 }
 .status-grid {
   display: flex;
@@ -5878,8 +5875,6 @@ dd > .button {
     font-size: 11px;
   }
   .button.tab > svg {
-    width: 18px;
-    height: 18px;
     flex: none;
   }
   .work-header h1 {
@@ -5901,7 +5896,7 @@ dd > .button {
     width: 50px;
   }
   .service-toolbar .icon-button {
-    width: 27px;
+    width: 28px;
   }
   .service-identity .status {
     font-size: 8px;
@@ -6934,8 +6929,11 @@ dd > .button {
   color: var(--accent);
   cursor: pointer;
 }
-.reply-slot-action:hover {
-  background: var(--accent-soft);
+.reply-slot-action:hover:not(:active) {
+  background: var(--control-hover);
+}
+.reply-slot-action:active:not(.muted) {
+  background: var(--control-active);
 }
 .reply-slot-action.muted {
   color: var(--muted);
@@ -7422,9 +7420,9 @@ dd > .button {
 }
 .modal.work-info-popover .property-value-action .button {
   flex: none;
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
   margin-left: auto;
 }
 .modal.work-info-popover .work-info-recovery {
@@ -7449,11 +7447,6 @@ dd > .button {
 .modal.work-info-popover .work-info-actions .button:hover {
   color: var(--ink);
 }
-.modal.work-info-popover .work-info-actions .button svg {
-  width: 15px;
-  height: 15px;
-  color: currentColor;
-}
 .modal.work-info-popover .modal-footer {
   padding: 8px 14px;
 }
@@ -7463,8 +7456,12 @@ dd > .button {
   background: transparent;
   color: var(--muted);
 }
-.modal.work-info-popover .modal-footer .button:hover {
-  background: var(--surface-subtle);
+.modal.work-info-popover .modal-footer .button:hover:not(:active) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+.modal.work-info-popover .modal-footer .button:active {
+  background: var(--control-active);
   color: var(--ink);
 }
 .modal.request-inspector .modal-head {
@@ -8039,9 +8036,13 @@ a.button.primary {
   border-radius: 7px;
   background: var(--surface);
   cursor: pointer;
+  transition: background-color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1)), border-color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1)), color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1));
 }
-.chat-form-option:hover {
-  border-color: var(--control-border);
+.chat-form-option:hover:not(:active) {
+  background: var(--control-hover);
+}
+.chat-form-option:active:not(:has(input:checked)) {
+  background: var(--control-active);
 }
 .chat-form-option:has(input:checked) {
   border-color: var(--accent);
@@ -8369,8 +8370,8 @@ a.button.primary {
   position: absolute;
   right: calc(100% + 6px);
   top: 11px;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   min-height: 0;
   margin: 0;
   display: inline-flex;
@@ -8380,14 +8381,20 @@ a.button.primary {
   color: var(--muted);
 }
 .agent-panel .message-submission .icon-button {
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
-  min-width: 0;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 4px;
   border: 0;
   background: transparent;
   color: inherit;
+}
+.agent-panel .message-submission .icon-button:hover:not(:active):not([aria-expanded="true"]) {
+  background: var(--control-hover);
+}
+.agent-panel .message-submission .icon-button:active:not(:disabled) {
+  background: var(--control-active);
 }
 .agent-panel .message-submission.failed {
   color: var(--danger);
@@ -8396,9 +8403,10 @@ a.button.primary {
   color: var(--warning);
 }
 .agent-panel .message-history-status {
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 4px;
   color: var(--muted);
 }
@@ -8483,8 +8491,8 @@ a.button.primary {
   max-width: 100%;
 }
 .agent-panel .execution-summary > .icon-button {
-  width: 27px;
-  height: 27px;
+  width: 28px;
+  height: 28px;
   padding: 5px;
   color: var(--muted);
 }
@@ -8496,13 +8504,17 @@ a.button.primary {
   margin-top: 0;
 }
 .agent-panel .chat-stop {
-  width: 34px;
-  height: 34px;
+  width: 31px;
+  height: 31px;
+  min-height: 31px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
   flex: none;
+}
+.agent-panel .chat-stop:active:not(:disabled) {
+  background: var(--control-active);
 }
 .agent-panel .chat-stop[aria-busy=true] > svg {
   opacity: .5;
@@ -8673,9 +8685,7 @@ a.button.primary {
   background: var(--accent);
 }
 .work-header > .work-tabs .tab > svg {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  flex: none;
 }
 @media (max-width: 899px) {
   .work-header:has(> .work-tabs) {
@@ -8785,16 +8795,19 @@ a.button.primary {
   top: 0;
   right: 0;
   z-index: 1;
-  width: 27px;
-  height: 27px;
-  min-height: 27px;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
   padding: 0;
   border-radius: 6px;
   color: #889ab0;
 }
-.agent-panel .composer-expand:hover {
-  background: #eef3f9;
-  color: #314d72;
+.agent-panel .composer-expand:hover:not(:active) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+.agent-panel .composer-expand:active {
+  color: var(--ink);
 }
 .composer-expand-hint {
   display: flex;
@@ -8822,8 +8835,8 @@ a.button.primary {
 .composer-options .response-settings-trigger {
   max-width: calc((100% - 31px) / 2);
   flex: 0 1 auto;
-  height: 28px;
-  min-height: 28px;
+  height: 31px;
+  min-height: 31px;
   padding: 0 5px;
   gap: 4px;
   font-size: 11px;
@@ -8839,12 +8852,14 @@ a.button.primary {
   gap: 3px;
 }
 .agent-panel .composer-options > .icon-button, .agent-panel .composer-actions > .icon-button {
-  width: 27px;
-  height: 28px;
-  min-height: 28px;
   padding: 0;
   flex: none;
   color: #8691a0;
+}
+.agent-panel .composer-options > .icon-button {
+  width: 28px;
+  height: 31px;
+  min-height: 31px;
 }
 .agent-panel .composer-options > [data-action="add-chat-images"] {
   width: 28px;
@@ -8895,15 +8910,18 @@ a.button.primary {
   overflow-wrap: anywhere;
 }
 .agent-panel .send-button {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
+  width: 31px;
+  height: 31px;
+  min-height: 31px;
   border: 0;
   border-radius: 8px;
   background: #236be5;
   color: #fff;
 }
 .agent-panel .send-button:hover:not(:disabled) {
+  background: #175dcc;
+}
+.agent-panel .send-button:active:not(:disabled) {
   background: #175dcc;
 }
 .agent-panel .send-button:disabled {
@@ -8955,8 +8973,8 @@ a.button.primary {
   font-weight: 450;
   color: var(--muted);
 }
-.service-toolbar .service-trigger:hover {
-  background: var(--surface-subtle);
+.service-toolbar .service-trigger:active:not(:disabled) {
+  background: var(--control-active);
 }
 .service-toolbar .service-trigger .status {
   font-size: 11px;
@@ -9058,8 +9076,11 @@ a.button.primary {
   font-size: 12px;
   font-weight: 450;
 }
-.modal .service-picker-row .service-choice:hover:not(:disabled) {
+.modal .service-picker-row .service-choice:hover:not(:active):not(:disabled) {
   background: var(--surface-subtle);
+}
+.modal .service-picker-row .service-choice:active:not(:disabled):not([aria-checked="true"]) {
+  background: var(--control-active);
 }
 .modal .service-picker-row .service-choice:focus-visible {
   outline: 2px solid var(--accent);
@@ -9104,12 +9125,11 @@ a.button.primary {
   font-size: 11px;
   white-space: nowrap;
 }
-.modal .service-picker-row .service-manage .icon {
-  width: 14px;
-  height: 14px;
+.modal .service-picker-row .service-manage:hover:not(:active) {
+  background: var(--control-hover);
+  color: var(--ink);
 }
-.modal .service-picker-row .service-manage:hover {
-  background: var(--surface-subtle);
+.modal .service-picker-row .service-manage:active {
   color: var(--ink);
 }
 .modal .service-picker-row .service-manage[aria-current="true"] {
@@ -10024,20 +10044,25 @@ small, .help {
 }
 :is(.button, .btn).primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--button-primary-hover);
-  border-color: var(--button-primary-hover);
 }
-:is(.button, .btn):not(.primary):not(.danger-solid):not(.danger):not(.danger-text):hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) {
+:is(.button, .btn):not(.primary):not(.danger-solid):not(.danger):not(.danger-text):hover:not(:active):not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) {
   background: var(--control-hover);
 }
 :is(.button, .btn).ui-secondary {
   background: var(--surface);
   color: var(--ink);
 }
+:is(.button, .btn).ui-secondary:active:not(:disabled) {
+  background: var(--control-active);
+}
 :is(.button, .btn).ui-link {
   background: transparent;
   border-color: transparent;
   color: var(--accent);
   text-decoration: underline;
+}
+:is(.button, .btn).ui-link:active:not(:disabled) {
+  background: var(--control-active);
 }
 :is(.button, .btn):is([aria-pressed="true"], [aria-selected="true"]):not(.primary) {
   background: var(--accent-soft);
@@ -10143,6 +10168,7 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
   --button-primary-hover: #315345;
   --selected-ink: #243d33;
   --control-hover: #f2f4f3;
+  --control-active: #e9ecea;
   --control-disabled: #ededee;
   --positive: #3b6252;
   --positive-soft: #e3f0ea;
@@ -10239,7 +10265,9 @@ dialog.desktop-dialog-surface::backdrop {
 }
 .desktop-dialog-close:hover, .btn.desktop-dialog-close:hover {
   background: var(--control-hover);
-  border-color: transparent;
+}
+.desktop-dialog-close:active, .btn.desktop-dialog-close:active {
+  background: var(--control-active);
 }
 .desktop-dialog-close:focus-visible {
   outline: 2px solid var(--accent);
@@ -10289,6 +10317,7 @@ html:has([data-piwork-modal-overlay]) {
     --button-primary-hover: #c2e6d1;
     --selected-ink: #e1f3e9;
     --control-hover: #303b4a;
+    --control-active: #3b4757;
     --control-disabled: #282f3a;
     --positive: #a8d5bd;
     --positive-soft: #304b3d;
@@ -10318,8 +10347,8 @@ html:has([data-piwork-modal-overlay]) {
   .agent-panel .composer textarea::placeholder, .agent-panel .composer-expand, .composer-expand-hint, .composer-options .response-settings-trigger, .agent-panel .composer-options > .icon-button, .agent-panel .composer-actions > .icon-button {
     color: var(--muted);
   }
-  .agent-panel .composer-expand:hover {
-    background: var(--surface-subtle);
+  .agent-panel .composer-expand:hover:not(:active) {
+    background: var(--control-hover);
     color: var(--ink);
   }
   .composer-expand-hint {

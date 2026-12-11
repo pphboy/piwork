@@ -65,7 +65,11 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         for (const id of ['primary', 'secondary', 'selected', 'disabled', 'busy']) { const s = await styles(`#${id}`); assert.ok(ratio(s.color, s.bg) >= 4.5, `${scheme} ${id} contrast`); }
         const body = await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor);
         assert.ok(ratio((await styles('#text')).color, body) >= 4.5);
-        const normal = await styles('#secondary'); await page.locator('#secondary').hover(); const hover = await styles('#secondary');
+        const normal = await styles('#secondary');
+        await page.locator('#secondary').hover();
+        // The shared control transition is 120ms; measure the settled hover fill.
+        await page.waitForTimeout(180);
+        const hover = await styles('#secondary');
         assert.notEqual(normal.bg, hover.bg); assert.notEqual(hover.bg, (await styles('#selected')).bg);
         assert.equal((await styles('#busy')).cursor, 'progress'); assert.notEqual((await styles('#disabled')).cursor, 'progress');
         assert.ok((await styles('#icon')).height >= 40, 'existing icon hit area remains intact');

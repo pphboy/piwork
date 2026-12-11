@@ -1,6 +1,15 @@
 /** Decorative only: the feature supplies the accessible label and busy semantics. */
 export const pendingDots = () => '<span class="pending-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
 
+/** The only product icon sizes: control, inline text, and large illustration. */
+export const ICON_SIZE = Object.freeze({ inline: 14, control: 16, display: 20 });
+
+/**
+ * The SVG viewBox is 24, so the rendered stroke is strokeWidth * size / 24.
+ * Solving for a constant 1.45px rendered stroke keeps every tier equally light.
+ */
+export const iconStrokeWidth = size => 1.45 * 24 / size;
+
 const paths = {
   'admin-overview': '<rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/>',
   'admin-users': '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m0-15a3 3 0 0 1 3 5m0 4a5 5 0 0 1 3 5v1"/>',
@@ -17,12 +26,17 @@ const paths = {
   'composer-attachment': '<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
   'composer-expand': '<path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/>',
   'composer-collapse': '<path d="M3 8h5V3M16 3v5h5M21 16h-5v5M8 21v-5H3"/>',
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  'choice-check': '<path d="m5 12 4 4L19 6"/>',
 };
 
-/** Undefined means this feature owns the icon; shared semantics cannot drift. */
-export function sharedIcon(name, size = 18) {
-  if (!Object.hasOwn(paths, name)) return undefined;
-  const dimension = name === 'refresh' || name.startsWith('nav-') ? 18 : size;
-  const stroke = name.startsWith('nav-') || name.startsWith('composer-') || name.startsWith('admin-') ? '1.75' : '1.7';
-  return `<svg class="icon shared-icon icon-${name}" width="${dimension}" height="${dimension}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+/**
+ * Undefined means this feature owns the icon; shared semantics cannot drift.
+ * A supplied fallback path keeps a feature-local drawing on this geometry.
+ */
+export function sharedIcon(name, size = ICON_SIZE.control, fallbackPath, extraClass = '') {
+  const path = Object.hasOwn(paths, name) ? paths[name] : fallbackPath;
+  if (path === undefined) return undefined;
+  const className = `icon shared-icon icon-${name}${extraClass ? ` ${extraClass}` : ''}`;
+  return `<svg class="${className}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${iconStrokeWidth(size)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 }

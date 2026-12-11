@@ -2,6 +2,13 @@ import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cn } from '../cn.js';
 
+type SharedIconRenderer = (name: string, size?: number) => string | undefined;
+let renderSharedIcon: SharedIconRenderer | undefined;
+/** The host supplies the one shared icon renderer; UI modules never import feature code. */
+export function provideDialogIcons(renderer: SharedIconRenderer) {
+  renderSharedIcon = renderer;
+}
+
 const ModalContext = React.createContext(true);
 function ModalRoot({ modal = true, ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <ModalContext.Provider value={modal}><DialogPrimitive.Root modal={modal} {...props} /></ModalContext.Provider>;
@@ -16,7 +23,7 @@ export function DialogHeader({ className, ...props }: React.ComponentPropsWithou
   return <header className={cn('desktop-dialog-header', className)} {...props} />;
 }
 export function DialogHeaderClose({ label }: { label: string }) {
-  return <DialogPrimitive.Close className="desktop-dialog-close" aria-label={label} title={label}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></DialogPrimitive.Close>;
+  return <DialogPrimitive.Close className="desktop-dialog-close" aria-label={label} data-ui-tip={label} dangerouslySetInnerHTML={{ __html: renderSharedIcon?.('close') ?? '' }} />;
 }
 export const DialogDescription = DialogPrimitive.Description;
 export const DialogPortal = DialogPrimitive.Portal;

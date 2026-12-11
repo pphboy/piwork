@@ -5481,8 +5481,8 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
       await expect(tab).toBeVisible();
       const glyph = await tab.locator('svg').boundingBox();
       assert(glyph);
-      assert.equal(glyph.width, 18);
-      assert.equal(glyph.height, 18);
+      assert.equal(glyph.width, 16);
+      assert.equal(glyph.height, 16);
       assert.equal(await tab.evaluate(el => getComputedStyle(el).gap), '6px');
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -5496,6 +5496,9 @@ test('V13 composer preserves the draft while compact sizing and editor expansion
   await button(page, 'tab-Chat').click();
   const editor = page.locator('#composer');
   await editor.fill('Preserve this draft 草稿');
+  await expect(button(page, 'send-message')).toBeEnabled();
+  // The shared control transition is 120ms; read the settled send fill.
+  await page.waitForTimeout(180);
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 900 });
     for (const name of ['Services', 'Files', 'Chat']) {
@@ -5503,8 +5506,8 @@ test('V13 composer preserves the draft while compact sizing and editor expansion
       await expect(tab).toHaveText(name);
       await expect(tab.locator('svg')).toHaveAttribute('aria-hidden', 'true');
       const bounds = await tab.locator('svg').boundingBox();
-      assert.equal(bounds?.width, 18);
-      assert.equal(bounds?.height, 18);
+      assert.equal(bounds?.width, 16);
+      assert.equal(bounds?.height, 16);
     }
     const geometry = await page.locator('.composer').evaluate(box => {
       const input = box.querySelector('textarea')!;
@@ -5520,11 +5523,11 @@ test('V13 composer preserves the draft while compact sizing and editor expansion
     assert.equal(geometry.background, 'rgb(255, 255, 255)');
     assert.equal(geometry.resize, 'none');
     assert.equal(geometry.uploadWidth, 28);
-    assert.equal(geometry.expandWidth, 18);
+    assert.equal(geometry.expandWidth, 16);
     assert.ok(geometry.composerHeight >= 83);
     assert.equal(geometry.height, 42);
-    assert.equal(geometry.sendWidth, 28);
-    assert.equal(geometry.sendHeight, 28);
+    assert.equal(geometry.sendWidth, 31);
+    assert.equal(geometry.sendHeight, 31);
     assert.equal(geometry.sendColor, 'rgb(59, 98, 82)');
     assert.ok(geometry.uploadX < geometry.modelX);
     await button(page, 'toggle-composer-editor').click();
@@ -5696,7 +5699,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await expect(page.locator('#file-editor')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(button(page, 'save-file')).toBeDisabled();
   await expect(page.locator('.editor-toolbar')).toHaveCount(0);
-  await expect(page.locator('.file-refresh > svg')).toHaveAttribute('width', '18');
+  await expect(page.locator('.file-refresh > svg')).toHaveAttribute('width', '16');
   await page.screenshot({ path: 'dist/ui-apply/file-detail-wide.png' });
   await button(page, 'work-menu').click();
   await button(page, 'settings').click();

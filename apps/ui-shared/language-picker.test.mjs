@@ -8,7 +8,7 @@ test('language picker owns its child layer, reanchors explicitly and retains sta
   const server = createServer(async (request, response) => {
     if (request.url !== '/') {
       const name = request.url.slice(1);
-      if (!['i18n.js', 'controls.css', 'tokens.css'].includes(name)) { response.writeHead(404).end();
+      if (!['i18n.js', 'feedback-primitives.js', 'controls.css', 'tokens.css'].includes(name)) { response.writeHead(404).end();
       return;
       }
       response.setHeader('content-type', name.endsWith('.js') ? 'text/javascript' : 'text/css');

@@ -121,7 +121,9 @@ test('cached Chat reads are silent and failures have exactly one scoped retry wi
 });
 test('active Run initial checking is neutral and send stays locked; idle unknown and errors retain Check status',()=>{
  const {c,work}=rendererFixture();c.view.drafts['']='Valid draft';c.adapter.cancelAndSendCapabilities.set('a',1);c.adapter.activeRuns.set('a',{confirmed:false,loading:true,visibleLoading:true,error:''});let html=c.agent(work,false);
- assert.match(html,/aria-label="Checking conversation status" aria-busy="true"/);assert.match(html,/data-action="send-message"[^>]*disabled/);assert.doesNotMatch(html,/Checking the active Run|data-action="check-active-run"/);
+ assert.match(html,/aria-label="Checking conversation status"[^>]*aria-busy="true"/);
+ assert.match(html,/data-action="send-message"[^>]*disabled/);
+ assert.doesNotMatch(html,/Checking the active Run|data-action="check-active-run"/);
  c.adapter.activeRuns.set('a',{confirmed:false,loading:false,error:''});html=c.agent(work,false);assert.match(html,/Conversation status is not confirmed/);assert.match(html,/data-action="check-active-run"/);assert.doesNotMatch(html,/aria-label="Checking conversation status"/);
  c.adapter.activeRuns.set('a',{confirmed:false,loading:false,error:'Observation lost'});html=c.agent(work,false);assert.match(html,/Observation lost/);assert.match(html,/data-action="check-active-run"/);
  c.adapter.activeRuns.set('a',{confirmed:true,loading:true,visibleLoading:false,error:'',run:null});html=c.agent(work,false);assert.doesNotMatch(html,/Checking conversation status|Conversation status is not confirmed|data-action="check-active-run"/);assert.doesNotMatch(html,/data-action="send-message"[^>]*disabled/);

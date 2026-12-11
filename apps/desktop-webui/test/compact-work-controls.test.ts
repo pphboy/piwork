@@ -99,7 +99,8 @@ test('Input options launches a dialog while its checkbox owns the actual option 
  const agent=extract('agent');assert.match(agent,/aria-label="\$\{esc\(t\('chat\.inputOptions'\)\)\}" aria-haspopup="dialog" aria-expanded=/);assert.doesNotMatch(agent,/aria-label="\$\{esc\(t\('chat\.inputOptions'\)\)\}" aria-pressed=/);assert.equal(catalog.en['chat.inputOptions'],'Input options');assert.match(extract('modalMarkup'),/id="include-identity" type="checkbox"/);
 });
 test('Move selected files uses a dedicated folder move symbol instead of Back',()=>{
- assert.match(extract('files'),/icon\("move", 16\), "file-move"/);assert.doesNotMatch(extract('files'),/icon\("arrow", 16\), "file-move"/);
+ assert.match(extract('files'),/icon\("move", ICON\.control\), "file-move"/);
+ assert.doesNotMatch(extract('files'),/icon\("arrow", [^)]*\), "file-move"/);
 });
 
 test('Files first reads preserve toolbar and never mistake another cached directory for confirmed empty',()=>{

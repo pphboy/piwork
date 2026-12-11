@@ -1465,7 +1465,7 @@ progress {
     padding: 9px 7px;
   }
   .ordered-actions .btn {
-    width: 25px;
+    width: 28px;
     padding: 3px;
   }
   .ordered-item .item-name {
@@ -2500,7 +2500,6 @@ progress {
     line-height: 1.6;
   }
   .task-action > svg {
-    width: 15px;
     margin-left: 1px;
   }
   .core-diagnostics > summary {
@@ -2996,7 +2995,6 @@ progress {
   box-shadow:0 10px 32px #17345024;
 }
 .admin-account-dropdown[hidden] { display:none; }
-.admin-account-dropdown .menu-list .btn:hover { border-color:transparent; }
 @media(max-width:760px) {
  .quick-setup-section { padding:20px; }
  .task-shell .topbar-inner { column-gap:8px; }
@@ -3243,9 +3241,7 @@ progress {
   white-space: nowrap;
 }
 .task-shell .nav a > svg {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  flex: none;
 }
 .context-tabs {
   height: var(--service-toolbar-height);
@@ -3366,7 +3362,6 @@ progress {
   position: absolute;
   left: 10px;
   color: var(--muted);
-  width: 14px;
   pointer-events: none;
 }
 .search input {
@@ -3387,7 +3382,10 @@ progress {
   color: var(--muted);
   font-size: 10px;
 }
-.navigator-footer .btn { height: 25px; }
+.navigator-footer .btn {
+  height: 28px;
+  min-height: 28px;
+}
 .skill-row-wrap {
   display: flex;
   align-items: center;
