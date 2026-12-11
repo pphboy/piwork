@@ -20,68 +20,47 @@ function uiTipTarget(event: Event): HTMLElement | undefined {
   if (target.getAttribute('aria-expanded') === 'true' || target.dataset.state === 'open') return undefined;
   return target;
 }
+type UiTipSide = 'top' | 'bottom' | 'left' | 'right';
 function placeUiTip(target: HTMLElement) {
   const pseudo = getComputedStyle(target, '::after');
   const width = parseFloat(pseudo.width), height = parseFloat(pseudo.height);
   if (!(width > 0) || !(height > 0)) return;
   const trigger = target.getBoundingClientRect();
-  // A modal surface owns its own hint space; the page behind it must not push
-  // the placement away from the trigger. Menus and dialogs can live outside #app.
-  const scope = target.closest<HTMLElement>('dialog[open], [role="dialog"]') ?? document;
-  const controls = [...scope.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select')]
-    .filter(element => element.getClientRects().length > 0)
-    .map(element => element.getBoundingClientRect())
-    .filter(box => box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight);
-  // The hint must not cover its own trigger either. Buttons and links are
-  // already in the obstacle list; other tip owners are added explicitly.
-  if (!target.matches('button, a[href], input, textarea, select')) controls.push(trigger);
-  const clamp = (value: number, max: number) => Math.max(8, Math.min(Math.max(8, max), value));
-  const measure = (x: number, y: number) => {
-    const left = clamp(x, innerWidth - width - 8);
-    const top = clamp(y, innerHeight - height - 8);
-    let cost = Number(left !== x) + Number(top !== y);
-    for (const box of controls) {
-      const overlapX = Math.min(left + width, box.right) - Math.max(left, box.left);
-      const overlapY = Math.min(top + height, box.bottom) - Math.max(top, box.top);
-      if (overlapX > 0.5 && overlapY > 0.5) cost += 1 + overlapX * overlapY / (width * height);
-    }
-    return { x: left, y: top, cost };
+  const gap = 6, inset = 8;
+  // The hint belongs to its trigger: the Works groups keep their established
+  // preferred side, while every other surface uses the generic above/below
+  // placement. The hint only flips when the preferred side lacks room.
+  const preferred: UiTipSide = target.closest('.works-empty') ? 'top'
+    : target.closest('.works-toolbar') ? 'bottom'
+    : target.closest('.work-row') ? 'left'
+    : target.closest('.topbar-works') ? 'left' : 'top';
+  const opposite: Record<UiTipSide, UiTipSide> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+  const place = (side: UiTipSide) => {
+    const x = side === 'left' ? trigger.left - gap - width
+      : side === 'right' ? trigger.right + gap
+      : trigger.left + trigger.width / 2 - width / 2;
+    const y = side === 'top' ? trigger.top - gap - height
+      : side === 'bottom' ? trigger.bottom + gap
+      : trigger.top + trigger.height / 2 - height / 2;
+    const fits = side === 'top' ? y >= inset
+      : side === 'bottom' ? y + height <= innerHeight - inset
+      : side === 'left' ? x >= inset
+      : x + width <= innerWidth - inset;
+    return { side, x, y, fits };
   };
-  const candidates: { x: number; y: number; cost: number }[] = [];
-  const bandTools = target.closest('.works-band-tools')?.getBoundingClientRect();
-  const toolbar = target.closest('.works-toolbar')?.getBoundingClientRect();
-  const toolbarActions = target.closest('.works-toolbar .actions')?.getBoundingClientRect();
-  const row = target.closest('.work-row');
-  const topbar = target.closest('.topbar-works .topbar-right')?.getBoundingClientRect();
-  if (bandTools) {
-    candidates.push(measure(bandTools.left - 5 - width, trigger.top + trigger.height / 2 - height / 2));
-    // On narrow screens the tools group fills the second band row, so the
-    // left-of-group hint would cover the search field. Place it beside the
-    // first-row directory actions instead, where there is free space.
-    const directoryActions = toolbar && target.closest('.works-toolbar')?.querySelector<HTMLElement>('.actions')?.getBoundingClientRect();
-    if (directoryActions) candidates.push(measure(directoryActions.left - 5 - width, trigger.top - 9 - height));
-  }
-  if (toolbarActions) candidates.push(measure(toolbarActions.left - 5 - width, trigger.top - 9 - height));
-  if (row) {
-    const rowBox = row.getBoundingClientRect();
-    const anchor = row.querySelector<HTMLElement>('.work-open, .work-quick-action')?.getBoundingClientRect() ?? trigger;
-    candidates.push(measure(anchor.left - 5 - width, anchor.top + anchor.height / 2 - height / 2));
-    candidates.push(measure(anchor.left - 5 - width, rowBox.bottom - height));
-  }
-  if (topbar) candidates.push(measure(topbar.left - 5 - width, trigger.top + trigger.height / 2 - height / 2));
-  // Generic anchors keep every other surface on the same mechanism: above,
-  // below, left and right of the trigger, then clamped into the viewport.
-  candidates.push(
-    measure(trigger.left + trigger.width / 2 - width / 2, trigger.top - 5 - height),
-    measure(trigger.right - width, trigger.top - 5 - height),
-    measure(trigger.left + trigger.width / 2 - width / 2, trigger.bottom + 5),
-    measure(trigger.right - width, trigger.bottom + 5),
-    measure(trigger.left - 5 - width, trigger.top + trigger.height / 2 - height / 2),
-    measure(trigger.right + 5, trigger.top + trigger.height / 2 - height / 2),
-  );
-  const best = candidates.reduce((current, candidate) => candidate.cost < current.cost ? candidate : current);
-  target.style.setProperty('--ui-tip-x', `${Math.round(best.x * 100) / 100}px`);
-  target.style.setProperty('--ui-tip-y', `${Math.round(best.y * 100) / 100}px`);
+  const primary = place(preferred);
+  const flipped = place(opposite[preferred]);
+  const otherAxis: UiTipSide[] = preferred === 'top' || preferred === 'bottom' ? ['left', 'right'] : ['top', 'bottom'];
+  const placed = primary.fits ? primary
+    : flipped.fits ? flipped
+    : otherAxis.map(place).find(candidate => candidate.fits) ?? primary;
+  // Clamp only the centred axis to the viewport inset; never shift the hint
+  // along its placement axis to dodge unrelated controls.
+  const clamp = (value: number, max: number) => Math.max(inset, Math.min(Math.max(inset, max), value));
+  const x = clamp(placed.x, innerWidth - width - inset);
+  const y = clamp(placed.y, innerHeight - height - inset);
+  target.style.setProperty('--ui-tip-x', `${Math.round(x * 100) / 100}px`);
+  target.style.setProperty('--ui-tip-y', `${Math.round(y * 100) / 100}px`);
 }
 function positionUiTip(event: Event) {
   const target = uiTipTarget(event);

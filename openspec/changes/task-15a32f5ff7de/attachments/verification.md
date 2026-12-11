@@ -18,7 +18,7 @@ Works 列表与网格、Work 工作台（Service 工具栏）、Agent 面板、F
 - **图标几何**：采样 SVG 的 `viewBox=0 0 24 24`、`fill=none`、round linecap/linejoin、`aria-hidden=true` 全部符合；异常数为 0。
 - **笔画**：14/16 档 computed stroke-width 分别为 `2.48571px`/`2.175px`，换算渲染笔画均为 1.45px；20 档为 `1.74px`（同样 1.45px）。
 - **热区**：工作台所有 `button.icon-button` 实测均 ≥28×28，`smallHitAreas=0`；输入区三个控件 `#response-settings-trigger`、`chat-input-options`、`send-message` 均为 `31px` 高、中心同为 `826.625px`；Work tabs 图标/文字中心差为 0（1440）或 0.008px（360）。
-- **提示**：工作台纯图标按钮 `pureIconMissingTip=0`，同时带 `title` 的纯图标按钮为 0；共享 `[data-ui-tip]` 可定位。Works band tools 的较大偏移（约 293–400px）是改动前既有行为，按要求保留；消息提交失败按钮因已有 `data-status-label` 提示而保留 `title` 作为回退。
+- **提示**：工作台纯图标按钮 `pureIconMissingTip=0`，同时带 `title` 的纯图标按钮为 0；共享 `[data-ui-tip]` 可定位。合并当前主分支 `e506732` 后，共享提示器采用触发器锚定：6px 间距、8px 视口内边距、Works 组偏好（工具带下方、行/顶栏左侧、空状态上方），空间不足才翻转并夹取；原 Works 专用偏移已消失。消息提交失败按钮因已有 `data-status-label` 提示而保留 `title` 作为回退。
 - **状态色**：浅色 quiet rest/hover/active 边框均为透明，hover `#f2f4f3`、active `#e9ecea`；描边按钮边框三态不变；primary `#3b6252` 边框不变；danger-solid 边框不变；选中 `#e3f0ea` + 强调边框。深色 hover `#303b4a`、active `#3b4757`、选中 `#2d4541` + `#a8d5bd`。
 - **过渡**：`transition-property` 恰为 `background-color, border-color, color`，`0.12s`，`cubic-bezier(0.22, 1, 0.36, 1)`；reduced-motion 下 `none` / `0s`。
 - **键盘焦点/禁用/选中**：2px 可见轮廓、禁用可读、选中可辨，见 `state-board` 截图。
@@ -27,11 +27,12 @@ Works 列表与网格、Work 工作台（Service 工具栏）、Agent 面板、F
 
 - `make test`：通过（需 pinned Go 1.25.5 与 `TMPDIR=/tmp`；否则 `internal/dockerengine` 的 Unix socket 临时路径会超长，属环境限制）。
 - `npm run test:browser -w @piwork/desktop-webui`：`1825 pass / 0 fail / 2 skipped`（skip 为真实引擎/文件管理器环境要求）。
+- `works-chrome.test.ts`（合并 `e506732` 的锚定回归）：`22 pass / 0 fail`，覆盖 1440/360、en/zh-CN、light/dark 的悬停与键盘焦点、展开菜单抑制、滚动/缩放重锚定。
 - `node scripts/check-generated.mjs ui http`：通过；嵌入资源与非源生成物一致。
 - `node scripts/check-source-style.mjs`、`check-webui-boundaries.mjs`、`openspec validate --strict`：通过。
 
 ## 已知例外
 
 1. `CORE_STATUS_MARK_SIZE=10`：Works Core 触发器的状态角标需要覆盖 16px server 图形，保留 10px 角标并在源码注释；不属于 14/16/20 图形档。
-2. Works band tools 的提示位置沿用改动前组锚点（约 293–400px 偏移），任务要求 Works 行为保持不变。
+2. 提示锚定采用当前主分支 `e506732` 的行为（6px 间距、8px 视口内边距、按组偏好、空间不足翻转），已并入共享实现；原 Works 专用 `--works-tip-*` 规则与偏移例外已移除。
 3. 消息提交失败按钮保留 `title`，因为它已有独立的 `data-status-label` 伪元素提示，避免双提示；其余纯图标按钮已统一为 `aria-label + data-ui-tip`。
