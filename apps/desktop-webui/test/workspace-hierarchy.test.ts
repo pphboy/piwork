@@ -21,7 +21,8 @@ function fixture(){
  // runFacts also uses this existing production label helper; retain its real locale behavior.
  const thinkingStart=source.indexOf('function thinkingName(');
  vm.runInContext(source.slice(thinkingStart,source.indexOf('\nfunction chatSettings(',thinkingStart)),c);
- vm.runInContext(extract('activityBusy','fileReadPending','isRequestInspector','nonmodalDialog','requestStateLabel','modelDisplayName','runFacts','layoutButton','focusControls','agentLayoutControls','modelFailureHelp','executionMarkup','toolStatusText','replyStatusMarkup','messageSubmissionMarkup','messageHistoryMarkup','unmatchedExecutions','inlineReplyTail','messageMarkup','modalMarkup','focusKey'),c);return {c,work};
+ vm.runInContext(extract('activityBusy','fileReadPending','isRequestInspector','nonmodalDialog','requestStateLabel','modelDisplayName','runFacts','layoutButton','focusControls','agentLayoutControls','modelFailureHelp','executionMarkup','toolStatusText','replyStatusMarkup','messageSubmissionMarkup','messageHistoryMarkup','unmatchedExecutions','inlineReplyTail','messageMarkup','modalMarkup','focusKey','servicePickerList','servicePickerHeading'),c);
+ return {c,work};
 }
 test('message execution details bind each true Run once and never attach the Work active Run to legacy text',()=>{
  const {c,work}=fixture();work.run={id:'external',sessionId:'other',status:'running'};work.sessions[0].runs=[{id:'a',sessionId:'session-a',status:'failed',error:'Original failure'},{id:'b',sessionId:'session-a',status:'succeeded'}];

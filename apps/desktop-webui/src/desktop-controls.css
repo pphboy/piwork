@@ -30,10 +30,12 @@ small, .help { font-size: 12px; }
   padding: 0;
 }
 :is(.button, .btn).primary { background: var(--button-primary); color: var(--accent-ink); border-color: var(--button-primary); }
-:is(.button, .btn).primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--button-primary-hover); border-color: var(--button-primary-hover); }
-:is(.button, .btn):not(.primary):not(.danger-solid):not(.danger):not(.danger-text):hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) { background: var(--control-hover); }
+:is(.button, .btn).primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--button-primary-hover); }
+:is(.button, .btn):not(.primary):not(.danger-solid):not(.danger):not(.danger-text):hover:not(:active):not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) { background: var(--control-hover); }
 :is(.button, .btn).ui-secondary { background: var(--surface); color: var(--ink); }
+:is(.button, .btn).ui-secondary:active:not(:disabled) { background: var(--control-active); }
 :is(.button, .btn).ui-link { background: transparent; border-color: transparent; color: var(--accent); text-decoration: underline; }
+:is(.button, .btn).ui-link:active:not(:disabled) { background: var(--control-active); }
 :is(.button, .btn):is([aria-pressed="true"], [aria-selected="true"]):not(.primary) {
   background: var(--accent-soft);
   color: var(--selected-ink);

@@ -31,7 +31,7 @@ export function desktopInputHash(base = root) {
 }
 export function consoleInputHash(base = root) {
   const hash = createHash('sha256');
-  const files = ['apps/console-webui/package.json', 'apps/console-webui/tsconfig.json', 'scripts/sync-console-assets.mjs', 'package-lock.json', 'apps/ui-shared/assets/piwork-logo.svg', 'apps/ui-shared/assets/piwork-favicon.png', 'apps/ui-shared/browser-crypto.js', 'apps/ui-shared/i18n.js', 'apps/ui-shared/boot.js', 'apps/ui-shared/boot-watchdog.js', 'apps/ui-shared/prepare-boot.mjs', 'apps/ui-shared/startup-shell.js', 'apps/ui-shared/read-deadline.js', 'apps/ui-shared/tokens.css', 'apps/ui-shared/controls.css', 'apps/ui-shared/form-controls.css'];
+  const files = ['apps/console-webui/package.json', 'apps/console-webui/tsconfig.json', 'scripts/sync-console-assets.mjs', 'package-lock.json', 'apps/ui-shared/assets/piwork-logo.svg', 'apps/ui-shared/assets/piwork-favicon.png', 'apps/ui-shared/browser-crypto.js', 'apps/ui-shared/i18n.js', 'apps/ui-shared/feedback-primitives.js', 'apps/ui-shared/boot.js', 'apps/ui-shared/boot-watchdog.js', 'apps/ui-shared/prepare-boot.mjs', 'apps/ui-shared/startup-shell.js', 'apps/ui-shared/read-deadline.js', 'apps/ui-shared/tokens.css', 'apps/ui-shared/controls.css', 'apps/ui-shared/form-controls.css'];
   const visit = name => { for (const entry of readdirSync(join(base,name), {withFileTypes:true})) {
     const child = `${name}/${entry.name}`;
     if (entry.isDirectory()) visit(child); else if (entry.isFile()) files.push(child); else throw new Error(`unsupported build input: ${child}`);

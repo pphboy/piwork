@@ -25,6 +25,7 @@ function fixture() {
     view: { tab: 'Files', path: '/x/y', file: '', fileDraft: '', fileOriginal: '', configDirty: false, data: {}, modal: '' },
     location: { hash: '#/work/one' }, modalChoice: 0, fileChoice: 0, areaChoice: 0, serviceChoice: 0, sessionChoice: 0,
     selectionWorkId: 'one', routeLoad: 0, workspaceReturn: undefined, workSelections: new Map(), filesRestoreNotice: '',
+    settingsSectionChoice: 0, workReadNavigation: undefined,
     lastRoute: '#/work/one', serviceControls: new Map(), workControls: new Map(), importStarts: new Map(),
     adapter: { coreGate: {blocked:false}, identityEpoch: 1, state: { signedIn: true, operations: [] }, project: () => ({ usable: true, action: 'start' }), getWork: () => work, getOperation: () => undefined, defaultSession: async () => '', loadSession: async () => undefined, readFailureResource: () => undefined },
     actions: { records: new Map(), begin: () => undefined, current: () => true, review: (r: any) => { r.blocked = false; } },

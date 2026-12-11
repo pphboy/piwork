@@ -7,6 +7,10 @@
   --muted: #526477;
   --border: #dce7f2;
   --control-border: #bac9d8;
+  --control-hover: #f2f4f3;
+  --control-active: #e9ecea;
+  --control-transition-duration: 120ms;
+  --control-transition-ease: cubic-bezier(.22, 1, .36, 1);
   --accent-hover: #0759ba;
   --accent: #0969da;
   --accent-soft: #eaf3ff;

@@ -118,10 +118,16 @@
   background: transparent;
   color: var(--muted);
 }
-.modal.operation-list-inspector .modal-footer .button:not(.primary):hover,
-.modal.operation-detail-inspector .modal-footer .button:not(.primary):hover,
-.modal.export-recovery-panel .modal-footer .button:not(.primary):hover {
-  background: var(--surface-subtle);
+.modal.operation-list-inspector .modal-footer .button:not(.primary):hover:not(:active),
+.modal.operation-detail-inspector .modal-footer .button:not(.primary):hover:not(:active),
+.modal.export-recovery-panel .modal-footer .button:not(.primary):hover:not(:active) {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+.modal.operation-list-inspector .modal-footer .button:not(.primary):active,
+.modal.operation-detail-inspector .modal-footer .button:not(.primary):active,
+.modal.export-recovery-panel .modal-footer .button:not(.primary):active {
+  background: var(--control-active);
   color: var(--ink);
 }
 

@@ -7,6 +7,10 @@
   --muted: #526477;
   --border: #dce7f2;
   --control-border: #bac9d8;
+  --control-hover: #f2f4f3;
+  --control-active: #e9ecea;
+  --control-transition-duration: 120ms;
+  --control-transition-ease: cubic-bezier(.22, 1, .36, 1);
   --accent-hover: #0759ba;
   --accent: #0969da;
   --accent-soft: #eaf3ff;
@@ -129,29 +133,70 @@ button {
   text-decoration: none;
   vertical-align: middle;
   white-space: nowrap;
+  /* Control states only: overlays and dialogs stay immediate (DUL-007). */
+  transition:
+    background-color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1)),
+    border-color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1)),
+    color var(--control-transition-duration, 120ms) var(--control-transition-ease, cubic-bezier(.22, 1, .36, 1));
 }
 :is(.button, .btn) > svg { flex: none; }
-:is(.button, .btn):hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--surface-subtle);
-  border-color: var(--control-border);
+/* Hover only washes the fill; every role keeps its own border source. Selected
+   and pressed toggles keep their accent background. */
+:is(.button, .btn):hover:not(:disabled):not([aria-disabled="true"]):not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not([aria-pressed="true"]):not([aria-selected="true"]) {
+  background: var(--control-hover);
   text-decoration: none;
 }
-:is(.button, .btn):active:not(:disabled) { background: var(--accent-soft); }
+/* Pressed uses a neutral deepen for every role except primary, danger and
+   selected/pressed toggles, which keep their own semantic colors. */
+:is(.button, .btn):active:not(:disabled):not([aria-disabled="true"]):not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not([aria-pressed="true"]):not([aria-selected="true"]) {
+  background: var(--control-active);
+}
 :is(.button, .btn).primary { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); }
-:is(.button, .btn).primary:hover:not(:disabled),
-:is(.button, .btn).primary:active:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+:is(.button, .btn).primary:hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]),
+:is(.button, .btn).primary:active:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) { background: var(--accent-hover); }
 :is(.button, .btn):is(.quiet, .ghost, .text-button) { background: transparent; border-color: transparent; }
-:is(.button, .btn):is(.quiet, .ghost, .text-button):hover:not(:disabled) { background: var(--surface-subtle); }
 :is(.button, .btn).text-button { min-height: 32px; padding: 5px 7px; color: var(--accent); font-size: 12px; }
 :is(.button, .btn).small { min-height: 34px; padding: 7px 10px; font-size: 12px; }
-.icon-button { width: 40px; height: 40px; padding: 0; }
-:is(.button, .btn).icon-button { width: 40px; min-height: 40px; padding: 0; }
-:is(.button, .btn).icon-button.small { width: 34px; height: 34px; min-height: 34px; padding: 0; }
+/* The shared 40px role stays; 28x28 is the hit-area floor, never a shrink. */
+.icon-button {
+  width: 40px;
+  height: 40px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+}
+:is(.button, .btn).icon-button {
+  width: 40px;
+  min-width: 28px;
+  min-height: 40px;
+  padding: 0;
+}
+:is(.button, .btn).icon-button.small {
+  width: 34px;
+  height: 34px;
+  min-width: 28px;
+  min-height: 34px;
+  padding: 0;
+}
+/* Secondary icon actions share one borderless rest appearance. Primary,
+   danger, link, selected/pressed and grouped toggles keep their own borders. */
+:is(.button, .btn).icon-button:not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not(.ui-link):not([aria-pressed="true"]):not([aria-selected="true"]) {
+  background: transparent;
+  border-color: transparent;
+}
+:is(.button, .btn).icon-button:not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not(.ui-link):not([aria-pressed="true"]):not([aria-selected="true"]):hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--control-hover);
+}
+:is(.button, .btn).icon-button:not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not(.ui-link):not([aria-pressed="true"]):not([aria-selected="true"]):active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--control-active);
+}
 :is(.button, .btn):is(.danger, .danger-text) { color: var(--danger); }
 :is(.button, .btn).danger:not(.text-button):not(.quiet) { border-color: #dfaeb5; }
-:is(.button, .btn):is(.danger, .danger-text):hover:not(:disabled) { background: var(--danger-soft); }
+:is(.button, .btn):is(.danger, .danger-text):hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]),
+:is(.button, .btn):is(.danger, .danger-text):active:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) { background: var(--danger-soft); }
 :is(.button, .btn).danger-solid { background: var(--danger); border-color: var(--danger); color: var(--danger-ink, #fff); }
-:is(.button, .btn).danger-solid:hover:not(:disabled) { background: var(--danger-hover, #951d2a); }
+:is(.button, .btn).danger-solid:hover:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]),
+:is(.button, .btn).danger-solid:active:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) { background: var(--danger-hover, #951d2a); }
 :is(.button, .btn):is([aria-pressed="true"], [aria-selected="true"]) { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 :is(.button, .btn)[aria-busy="true"] { cursor: progress; }
 :is(.button, .btn)[aria-disabled="true"] { opacity: .48; cursor: not-allowed; }
@@ -169,6 +214,39 @@ button {
 :is(.ui-field, .field :is(input, select, textarea)):disabled { background: var(--surface-subtle); color: var(--muted); cursor: not-allowed; }
 :is(.ui-field, .field :is(input, textarea))::placeholder { color: #8291a2; }
 :is(.ui-field, .field :is(input, select, textarea))[aria-invalid="true"] { border-color: var(--danger); }
+
+/* One shared visible hint for icon-only controls. The app positions this fixed
+   pseudo from live trigger rects (--ui-tip-x / --ui-tip-y) so it stays close to
+   the trigger without covering it. Explanatory overlays stay immediate.
+   Existing status-label hints keep their own ::after, so opt those controls out
+   instead of stacking two hints on one trigger. */
+[data-ui-tip]:not([data-status-label]):not([data-status-label] *)::after {
+  content: attr(data-ui-tip) / '';
+  position: fixed;
+  z-index: 20;
+  left: var(--ui-tip-x, 8px);
+  top: var(--ui-tip-y, 8px);
+  width: max-content;
+  max-width: min(220px, calc(100vw - 16px));
+  padding: 4px 7px;
+  border: 1px solid var(--border, #dce7f2);
+  border-radius: 5px;
+  background: var(--surface, #fff);
+  box-shadow: var(--dialog-shadow, 0 4px 16px #1b263422);
+  color: var(--ink, #1b2634);
+  font-family: var(--font, inherit);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  visibility: hidden;
+}
+[data-ui-tip]:not([data-status-label]):not([data-status-label] *):not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after {
+  visibility: visible;
+}
 
 /* Shared control roles. Page styles own layout and explicit compact contexts. */
 /* Keep the slot and its neighbours still; only the decorative dots fade. */
@@ -208,7 +286,7 @@ button {
    .pending-slot (a labelled button's trailing glyph) already reserves 24x16;
    .pending-icon-slot mirrors a standalone 14-19px glyph so dots never widen it. */
 .pending-icon-slot {
-  --pending-icon-size: 18px;
+  --pending-icon-size: 16px;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -218,9 +296,9 @@ button {
   flex: 0 0 var(--pending-icon-size);
   vertical-align: middle;
 }
-.pending-icon-slot.micro { --pending-icon-size: 13px; }
-.pending-icon-slot.small { --pending-icon-size: 14px; }
-.pending-icon-slot.large { --pending-icon-size: 19px; }
+.pending-icon-slot.micro { --pending-icon-size: 14px; }
+.pending-icon-slot.small { --pending-icon-size: 16px; }
+.pending-icon-slot.large { --pending-icon-size: 20px; }
 .pending-icon-slot > svg { flex: none; }
 .pending-icon-slot > .pending-dots {
   position: absolute;
@@ -394,7 +472,8 @@ dialog, dialog::backdrop { animation:none; transition:none; }
   width:100%; min-height:40px; padding:8px 10px; border:0; border-radius:5px;
   background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
 }
-.language-picker-option:hover { background:var(--surface-subtle); }
+.language-picker-option:hover:not(:active) { background:var(--control-hover); }
+.language-picker-option:active { background:var(--control-active); }
 .language-picker-option[aria-selected=true] { color:var(--accent); background:var(--accent-soft); }
 .language-picker-option:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .language-picker-option svg { flex:none; }
@@ -438,9 +517,7 @@ dialog, dialog::backdrop { animation:none; transition:none; }
 }
 .notice-actions button { min-height: 32px; }
 .button svg.shared-icon.icon-refresh, .btn svg.shared-icon.icon-refresh, svg.shared-icon.icon-refresh {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  flex: none;
 }
 @media (max-width: 480px) {
   .notice-host {
@@ -502,10 +579,13 @@ dialog, dialog::backdrop { animation:none; transition:none; }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn) > svg {
   width: 16px;
   height: 16px;
-  flex: 0 0 18px;
+  flex: 0 0 16px;
 }
-:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):hover:not(:disabled) {
-  background: var(--surface-subtle);
+:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):hover:not(:active):not(:disabled) {
+  background: var(--control-hover);
+}
+:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):active:not(:disabled) {
+  background: var(--control-active);
 }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn).danger:hover:not(:disabled) {
   background: var(--danger-soft);
@@ -537,8 +617,7 @@ dialog, dialog::backdrop { animation:none; transition:none; }
   transform: rotate(180deg);
 }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn) > .icon-refresh {
-  width: 18px;
-  height: 18px;
+  flex: none;
 }
 
 .admin-account-dropdown.command-dropdown.compact-menu {

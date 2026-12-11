@@ -1489,7 +1489,7 @@ test('UX revision Focus icons use their toolbar roles and Escape closes exactly 
   assert.deepEqual(await shape('service-focus'),await shape('service-menu'));
   assert.deepEqual(await shape('service-focus'),await shape('open-app'));
   await expect(button(page,'service-focus')).toHaveClass(/icon-button quiet/);
-  await expect(button(page,'service-focus')).toHaveAttribute('title','Focus');
+  await expect(button(page,'service-focus')).toHaveAttribute('data-ui-tip','Focus');
   await expect(button(page,'service-focus')).toHaveAttribute('aria-label','Focus');
   await button(page,'service-focus').focus();await page.keyboard.press('Enter');
   await expect(button(page,'focus-toggle-chat')).toHaveAttribute('aria-pressed','true');
@@ -1498,7 +1498,8 @@ test('UX revision Focus icons use their toolbar roles and Escape closes exactly 
     assert.deepEqual(await shape(action),await shape('agent-menu'));
     await expect(button(page,action)).toHaveClass(/icon-button quiet/);
     await expect(button(page,action).locator('svg')).toHaveCount(1);
-    assert.equal(await button(page,action).getAttribute('title'),await button(page,action).getAttribute('aria-label'));
+    assert.equal(await button(page,action).getAttribute('data-ui-tip'),await button(page,action).getAttribute('aria-label'));
+    await expect(button(page,action)).not.toHaveAttribute('title', /.+/);
   }
   await expect(page.locator('.agent-header [data-action=service-fullscreen]')).toHaveCount(0);
   await openResponseSettings(page,'thinking');await page.keyboard.press('Escape');
@@ -1609,7 +1610,7 @@ test('UX revision composer geometry aligns all controls and long model names rem
   const boxes=await page.locator('#response-settings-trigger,[data-action=send-message],[data-action=chat-input-options]').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return{action:node.getAttribute("data-action"),top:r.top,height:r.height,center:r.top+r.height/2,width:r.width};}));
   assert.equal(boxes.length, 3);
   for (const rect of boxes) {
-    assert.equal(rect.height, 28, JSON.stringify(boxes));
+    assert.equal(rect.height, 31, JSON.stringify(boxes));
     assert.ok(Math.abs(rect.center - boxes[0]!.center) < 1);
   }
   assert.ok(boxes[0]!.width<=320);
@@ -2420,7 +2421,7 @@ test('Compact settings UIUX evidence covers content width, container roles, long
   }));
   const aligned = async () => {
     const boxes = await geometry(); assert.equal(boxes.length, 3);
-    for (const box of boxes) assert.equal(box.height, 28, JSON.stringify(boxes));
+    for (const box of boxes) assert.equal(box.height, 31, JSON.stringify(boxes));
     assert.ok(Math.abs(boxes[1]!.center - boxes[2]!.center) < 1, 'toolbar icons share a row');
     assert.ok(Math.abs(boxes[0]!.center - boxes[1]!.center) < 1 || boxes[0]!.bottom <= boxes[1]!.top, 'settings align with the toolbar or wrap above it');
     return boxes;
@@ -4140,7 +4141,7 @@ for (const width of [1440, 360]) test(`Chat linear stop acceptance at ${width}px
   const stop = button(page, 'cancel-run'), send = button(page, 'send-message'), composer = page.locator('#composer');
   await expect(stop).toBeVisible();
   await expect(stop).toHaveAccessibleName('Cancel run');
-  await expect(stop).toHaveAttribute('title', 'Cancel run');
+  await expect(stop).toHaveAttribute('data-ui-tip', 'Cancel run');
   await expect(stop).toHaveText('');
   await expect(stop).toHaveAttribute('data-run-id', 'run-original');
   await expect(stop.locator('svg rect[rx]')).toHaveCount(1);
@@ -4192,7 +4193,7 @@ test('Chat composer keeps a long model name and Stop and send reachable at 360px
   await page.locator('#composer').fill('A valid replacement');
   await expect(page.getByRole('button', { name: 'Stop and send', exact: true })).toBeEnabled();
   const stopSend = page.getByRole('button', { name: 'Stop and send', exact: true });
-  await expect(stopSend).toHaveAttribute('title', 'Stop and send');
+  await expect(stopSend).toHaveAttribute('data-ui-tip', 'Stop and send');
   await expect(stopSend.locator('svg rect[fill="currentColor"]')).toHaveCount(1);
   const alignment = await stopSend.evaluate(node => { const b=node.getBoundingClientRect(), i=node.querySelector('svg')!.getBoundingClientRect();return {x:i.left+i.width/2-b.left-b.width/2,y:i.top+i.height/2-b.top-b.height/2}; });
   assert.ok(Math.abs(alignment.x)<1 && Math.abs(alignment.y)<1);
@@ -4238,7 +4239,7 @@ test('Service startup placeholder fades only its four squares and ends on the fi
   assert.equal(await page.locator('.service-toolbar .status').evaluate(node => getComputedStyle(node).animationName), 'none');
   await uiuxEvidence(page, 'service-startup-placeholder');
   const geometry = await placeholder.locator(':scope > svg').boundingBox();
-  assert.deepEqual([geometry?.width, geometry?.height], [32, 32]);
+  assert.deepEqual([geometry?.width, geometry?.height], [20, 20]);
   const placeholderNode = await placeholder.elementHandle(), rectNode = await rects.first().elementHandle();
   await api(page, "await adapter.refreshVisibleWork('work-1');");
   await expect(placeholder).toHaveCount(1);

@@ -1,0 +1,494 @@
+[
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "works-list",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "works-grid",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "work-services",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "work-metrics",
+    "tiers": [
+      "14x14",
+      "16x16"
+    ],
+    "strokes": [
+      "2.175px",
+      "2.48571px"
+    ],
+    "svgCount": 25,
+    "badGeometry": 0,
+    "iconButtonCount": 13,
+    "smallHitAreas": [],
+    "iconOnlyWithTitle": [],
+    "pureIconMissingTip": [],
+    "composer": [
+      {
+        "sel": "#response-settings-trigger",
+        "h": 31,
+        "cy": 826.625,
+        "w": 83.328125
+      },
+      {
+        "sel": "[data-action=chat-input-options]",
+        "h": 31,
+        "cy": 826.625,
+        "w": 31
+      },
+      {
+        "sel": "[data-action=send-message]",
+        "h": 31,
+        "cy": 826.625,
+        "w": 31
+      }
+    ],
+    "tabs": [
+      {
+        "iconCy": 21.5,
+        "labelCy": 21.5,
+        "cy": 21.5
+      },
+      {
+        "iconCy": 21.5,
+        "labelCy": 21.5,
+        "cy": 21.5
+      },
+      {
+        "iconCy": 21.5,
+        "labelCy": 21.5,
+        "cy": 21.5
+      }
+    ],
+    "tooltip": null
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "agent-panel",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "files",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "work-settings",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "core-settings",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "quick-setup",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "dialog",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "command-menu",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 1440,
+    "view": "state-board",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "works-list",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "works-grid",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "work-services",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "work-metrics",
+    "tiers": [
+      "14x14",
+      "16x16"
+    ],
+    "strokes": [
+      "2.175px",
+      "2.48571px"
+    ],
+    "svgCount": 12,
+    "badGeometry": 0,
+    "iconButtonCount": 6,
+    "smallHitAreas": [],
+    "iconOnlyWithTitle": [],
+    "pureIconMissingTip": [],
+    "composer": [
+      {
+        "sel": "#response-settings-trigger",
+        "h": 0,
+        "cy": 0,
+        "w": 0
+      },
+      {
+        "sel": "[data-action=chat-input-options]",
+        "h": 0,
+        "cy": 0,
+        "w": 0
+      },
+      {
+        "sel": "[data-action=send-message]",
+        "h": 0,
+        "cy": 0,
+        "w": 0
+      }
+    ],
+    "tabs": [
+      {
+        "iconCy": 68,
+        "labelCy": 67.9921875,
+        "cy": 68
+      },
+      {
+        "iconCy": 68,
+        "labelCy": 67.9921875,
+        "cy": 68
+      },
+      {
+        "iconCy": 68,
+        "labelCy": 67.9921875,
+        "cy": 68
+      }
+    ],
+    "tooltip": null
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "agent-panel",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "files",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "work-settings",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "core-settings",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "quick-setup",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "dialog",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "command-menu",
+    "overflow": 0
+  },
+  {
+    "scheme": "light",
+    "width": 360,
+    "view": "state-board",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "works-list",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "works-grid",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "work-services",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "work-metrics",
+    "tiers": [
+      "14x14",
+      "16x16"
+    ],
+    "strokes": [
+      "2.175px",
+      "2.48571px"
+    ],
+    "svgCount": 25,
+    "badGeometry": 0,
+    "iconButtonCount": 13,
+    "smallHitAreas": [],
+    "iconOnlyWithTitle": [],
+    "pureIconMissingTip": [],
+    "composer": [
+      {
+        "sel": "#response-settings-trigger",
+        "h": 31,
+        "cy": 826.625,
+        "w": 83.328125
+      },
+      {
+        "sel": "[data-action=chat-input-options]",
+        "h": 31,
+        "cy": 826.625,
+        "w": 31
+      },
+      {
+        "sel": "[data-action=send-message]",
+        "h": 31,
+        "cy": 826.625,
+        "w": 31
+      }
+    ],
+    "tabs": [
+      {
+        "iconCy": 21.5,
+        "labelCy": 21.5,
+        "cy": 21.5
+      },
+      {
+        "iconCy": 21.5,
+        "labelCy": 21.5,
+        "cy": 21.5
+      },
+      {
+        "iconCy": 21.5,
+        "labelCy": 21.5,
+        "cy": 21.5
+      }
+    ],
+    "tooltip": null
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "agent-panel",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "files",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "work-settings",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "core-settings",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "quick-setup",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "dialog",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "command-menu",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 1440,
+    "view": "state-board",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "works-list",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "works-grid",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "work-services",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "work-metrics",
+    "tiers": [
+      "14x14",
+      "16x16"
+    ],
+    "strokes": [
+      "2.175px",
+      "2.48571px"
+    ],
+    "svgCount": 12,
+    "badGeometry": 0,
+    "iconButtonCount": 6,
+    "smallHitAreas": [],
+    "iconOnlyWithTitle": [],
+    "pureIconMissingTip": [],
+    "composer": [
+      {
+        "sel": "#response-settings-trigger",
+        "h": 0,
+        "cy": 0,
+        "w": 0
+      },
+      {
+        "sel": "[data-action=chat-input-options]",
+        "h": 0,
+        "cy": 0,
+        "w": 0
+      },
+      {
+        "sel": "[data-action=send-message]",
+        "h": 0,
+        "cy": 0,
+        "w": 0
+      }
+    ],
+    "tabs": [
+      {
+        "iconCy": 68,
+        "labelCy": 67.9921875,
+        "cy": 68
+      },
+      {
+        "iconCy": 68,
+        "labelCy": 67.9921875,
+        "cy": 68
+      },
+      {
+        "iconCy": 68,
+        "labelCy": 67.9921875,
+        "cy": 68
+      }
+    ],
+    "tooltip": null
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "agent-panel",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "files",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "work-settings",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "core-settings",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "quick-setup",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "dialog",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "command-menu",
+    "overflow": 0
+  },
+  {
+    "scheme": "dark",
+    "width": 360,
+    "view": "state-board",
+    "overflow": 0
+  }
+]

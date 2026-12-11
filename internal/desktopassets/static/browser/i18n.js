@@ -1,6 +1,7 @@
 // Shared browser language rules for the Desktop and Console/Serve UIs.
 // No external dependencies: both WebUI builds copy this module next to their
 // compiled browser entry points (see apps/*/scripts/copy-static.mjs).
+import { ICON_SIZE, sharedIcon } from './feedback-primitives.js';
 
 export const LOCALES = ['zh-CN', 'en'];
 export const DEFAULT_LOCALE = 'en';
@@ -314,7 +315,7 @@ export function createLanguagePicker(options) {
       const label = document.createElement('span');
       label.textContent = choice.label;
       row.append(label);
-      if (choice.selected) row.insertAdjacentHTML('beforeend', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>');
+      if (choice.selected) row.insertAdjacentHTML('beforeend', sharedIcon('choice-check', ICON_SIZE.inline));
       row.addEventListener('click', event => {
         event.stopPropagation();
         const focus = restore;

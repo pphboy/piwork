@@ -1,5 +1,5 @@
 import { settingsHref, settingsLocation } from '../settings-navigation.js';
-import { mountCommandMenu, fieldClass, checkboxClass } from '../ui/index.js';
+import { mountCommandMenu, fieldClass, checkboxClass, registerUiTips } from '../ui/index.js';
 import { PageReadState } from './page-read-state.js';
 import { createKnownDialogRecovery, safePackageRecoverySource } from './dialog-recovery.js';
 import { captureViewGuard } from './view-scope.js';
@@ -8,6 +8,7 @@ import { resultNotice, readFailureNotice, pageReadNoticeOwners } from './feedbac
 import { createLanguagePicker } from './i18n.js';
 import { readWithDeadline } from './read-deadline.js';
 import { pendingDots } from './pending.js';
+import { ICON_SIZE } from './feedback-primitives.js';
 import { startupShell } from './startup-shell.js';
 import { mountQuickSetup } from './quick-setup.js';
 import { randomUUID } from './browser-crypto.js';
@@ -19,6 +20,7 @@ import { SkillEditor } from './skill-editor.js';
 import { adapter, ConsoleError, inspectSkillFiles, inspectPackageFiles, } from "./adapter.js";
 import { t, onLocaleChange, chooseLocale, languageChoices, applyDocumentTitle, formatNumber, } from './locale.js';
 import { esc, icon, Button, NavLink, StatusLabel, Feedback, OwnedFeedback, PageHeader, Section, Field, Input, date, bytes, Disclosure, Copy, Empty, UploadProgress, } from "./components.js";
+registerUiTips();
 const surface = document.body.dataset.coreSetup === 'true' ? null : document.createElement('dialog');
 const scope = surface ?? document.body;
 const app = surface ? document.createElement('div') : document.querySelector('#app');
@@ -404,12 +406,12 @@ const languagePicker = createLanguagePicker({ choices: languageChoices, label: (
         chooseLocale(locale);
     } });
 function languageButtons() {
-    return `<button type="button" class="btn ghost small language-trigger" data-action="language" data-language-trigger="login" aria-haspopup="listbox" aria-expanded="${languagePicker.isOpen}">${icon('globe', 16)}<span>${t('lang.menu')}</span>${icon('down', 12)}</button>`;
+    return `<button type="button" class="btn ghost small language-trigger" data-action="language" data-language-trigger="login" aria-haspopup="listbox" aria-expanded="${languagePicker.isOpen}">${icon('globe', ICON_SIZE.control)}<span>${t('lang.menu')}</span>${icon('down', ICON_SIZE.inline)}</button>`;
 }
 function accountMenuContent() {
     const selected = languageChoices().find(choice => choice.selected)?.label || '';
-    const language = `<button class="btn quiet language-trigger" type="button" role="menuitem" data-action="language" data-language-trigger="account" data-language-submenu="true" tabindex="-1" aria-haspopup="listbox" aria-expanded="${languagePicker.isSubmenu}">${icon('globe', 18)}<span>${t('lang.menu')}</span><span class="language-current">${esc(selected)}</span>${icon('chevron', 14)}</button>`;
-    return `<div class="dropdown-title">${esc(adapter.account)}</div><div class="modal-body"><p class="account-context"><span title="${esc(adapter.coreUrl)}">${t('shell.coreWithValue', { value: esc(adapter.coreUrl || t('shell.unavailable')) })}</span></p><div class="menu-list"><a class="btn" href="/about" data-nav role="menuitem" tabindex="-1">${icon('info', 18)} ${t('shell.aboutPiwork')}</a><div class="menu-separator" role="separator"></div>${language}</div></div>`;
+    const language = `<button class="btn quiet language-trigger" type="button" role="menuitem" data-action="language" data-language-trigger="account" data-language-submenu="true" tabindex="-1" aria-haspopup="listbox" aria-expanded="${languagePicker.isSubmenu}">${icon('globe', ICON_SIZE.control)}<span>${t('lang.menu')}</span><span class="language-current">${esc(selected)}</span>${icon('chevron', ICON_SIZE.inline)}</button>`;
+    return `<div class="dropdown-title">${esc(adapter.account)}</div><div class="modal-body"><p class="account-context"><span title="${esc(adapter.coreUrl)}">${t('shell.coreWithValue', { value: esc(adapter.coreUrl || t('shell.unavailable')) })}</span></p><div class="menu-list"><a class="btn" href="/about" data-nav role="menuitem" tabindex="-1">${icon('info', ICON_SIZE.control)} ${t('shell.aboutPiwork')}</a><div class="menu-separator" role="separator"></div>${language}</div></div>`;
 }
 function shell(body) {
     const view = `${adapter.identityEpoch}:${loadId}:${path}`;
@@ -425,18 +427,18 @@ function shell(body) {
         [t('workSetup.libraryTab'), '/skills', /^\/(skills|packages|operations)(\/|$)/.test(path), 'grid'],
         [t(surface ? 'coreSettings.defaults' : 'workSetup.defaultsTab'), '/default-work', path === '/default-work', 'admin-setup'],
     ];
-    const navigation = nav.map(([name, url, active, glyph]) => `<a href="${url}" data-nav class="${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''}>${icon(glyph, 18)}<span>${name}</span></a>`).join('');
+    const navigation = nav.map(([name, url, active, glyph]) => `<a href="${url}" data-nav class="${active ? 'active' : ''}" ${active ? 'aria-current="page"' : ''}>${icon(glyph, ICON_SIZE.control)}<span>${name}</span></a>`).join('');
     const menu = `<div class="topbar-account">
     <a class="btn ghost small workbench-link" href="/#/works" data-workbench>${t('shell.workbench')}</a>
     <div class="account-menu">
-      <button type="button" id="account-trigger" class="btn ghost account-button" aria-label="${t('shell.menu')}" aria-haspopup="menu" aria-expanded="${accountOpen}" aria-controls="account-dropdown">${icon('settings', 18)}</button>
+      <button type="button" id="account-trigger" class="btn ghost account-button" aria-label="${t('shell.menu')}" data-ui-tip="${t('shell.menu')}" aria-haspopup="menu" aria-expanded="${accountOpen}" aria-controls="account-dropdown">${icon('settings', ICON_SIZE.control)}</button>
       <div id="account-dropdown" class="admin-account-dropdown command-dropdown compact-menu" role="menu" aria-label="${t('shell.menu')}" hidden>${accountMenuContent()}</div>
     </div>
   </div>`;
     const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div><div id="core-availability-slot"></div>${body}</main>`;
     const html = surface
         ? `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="core-settings-title">${t('shell.settings')}</h2>
-      ${Button(icon('close', 17), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
+      ${Button(icon('close', ICON_SIZE.control), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}" data-ui-tip="${esc(t('dialog.closeAria'))}"`)}</header>
       <div class="core-settings-layout">
         <nav class="core-settings-nav" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
         ${content}
@@ -444,7 +446,7 @@ function shell(body) {
         : `<header class="topbar task-shell"><div class="topbar-inner">
     <a class="brand" href="/#/works" data-workbench aria-label="${t('shell.desktopBrand')}"><img class="brand-logo" src="/desktop/piwork-logo.svg" alt="" width="40" height="40"><span class="brand-divider"></span><span class="brand-sub">Desktop</span></a>
     <nav class="nav${navigationOpen ? ' open' : ''}" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
-    <button class="btn ghost mobile-menu" data-action="menu" aria-label="${t('shell.openNavigation')}" aria-expanded="${navigationOpen}">${t('shell.coreSettings')} ${icon('down', 14)}</button>
+    <button class="btn ghost mobile-menu" data-action="menu" aria-label="${t('shell.openNavigation')}" aria-expanded="${navigationOpen}">${t('shell.coreSettings')} ${icon('down', ICON_SIZE.inline)}</button>
     ${menu}
   </div></header>
   ${content}`;
@@ -1402,7 +1404,7 @@ function renderLoadingPage() {
 }
 function renderUnavailablePage(error) {
     const connectionOwnsFailure = isConnectionReadFailure(error) && connectionOwnsReadFailure();
-    shell(PageHeader(moduleTitle(path, t('title.details')), t('read.manageCore'), connectionOwnsFailure ? '' : Button(`${icon('refresh', 15)} ${t('common.refresh')}`, 'refresh')) +
+    shell(PageHeader(moduleTitle(path, t('title.details')), t('read.manageCore'), connectionOwnsFailure ? '' : Button(`${icon('refresh', ICON_SIZE.inline)} ${t('common.refresh')}`, 'refresh')) +
         (connectionOwnsFailure ? '' : OwnedFeedback(err(error), 'error')) +
         Section(t('read.dataUnavailable'), '', Empty(t('read.couldNotLoad'), t('read.failedNotEmpty'), connectionOwnsFailure ? '' : Button(t('read.tryAgain'), 'refresh', 'primary'))));
 }
@@ -1453,19 +1455,19 @@ function renderPage() {
     renderConsoleActions();
 }
 function taskAction(iconName, title, description, meta, url) {
-    return `<a class="task-action" href="${url}" data-nav><span class="task-action-icon">${icon(iconName, 21)}</span><span class="task-action-copy"><strong>${esc(title)}</strong><span>${esc(description)}</span></span><span class="task-action-meta">${esc(meta)}</span>${icon("arrow", 17)}</a>`;
+    return `<a class="task-action" href="${url}" data-nav><span class="task-action-icon">${icon(iconName, ICON_SIZE.display)}</span><span class="task-action-copy"><strong>${esc(title)}</strong><span>${esc(description)}</span></span><span class="task-action-meta">${esc(meta)}</span>${icon("arrow", ICON_SIZE.inline)}</a>`;
 }
 function statusPage() {
     const stale = !!statusError, connectionOwnsFailure = stale && statusErrorSharesConnection && connectionOwnsReadFailure(), ready = !!health?.ready && !stale, hasRuntime = health?.checks.some(check => check.name === 'runtimeConfigured') ? health.checks.find(check => check.name === 'runtimeConfigured')?.state === true : !!runtime, components = Object.values(preparation?.components || {}), preparing = components.some(item => ['preparing', 'retrying'].includes(item.state)) && !components.some(item => ['failed', 'unconfigured'].includes(item.state)), known = rememberedOperation && rememberedOperation.state !== "succeeded"
         ? rememberedOperation
         : null;
-    let title = t('status.readyTitle'), description = t('status.readyDescription'), label = t('status.readyLabel'), tone = "ready", action = hosted ? `<a class="btn primary" href="/#/works" data-workbench>${t('status.openWorkbench')} ${icon('arrow', 15)}</a>` : NavLink(t('status.reviewRuntime'), "/runtime", "btn primary"), next = t('status.readyNext');
+    let title = t('status.readyTitle'), description = t('status.readyDescription'), label = t('status.readyLabel'), tone = "ready", action = hosted ? `<a class="btn primary" href="/#/works" data-workbench>${t('status.openWorkbench')} ${icon('arrow', ICON_SIZE.inline)}</a>` : NavLink(t('status.reviewRuntime'), "/runtime", "btn primary"), next = t('status.readyNext');
     if (stale || !health) {
         title = t('status.confirmConnectionTitle');
         description = t('status.confirmConnectionDescription');
         label = t('status.needsAttention');
         tone = "blocked";
-        action = connectionOwnsFailure ? '' : Button(`${icon("refresh", 15)} ${t('status.recheckCore')}`, "refresh-status", "primary");
+        action = connectionOwnsFailure ? '' : Button(`${icon("refresh", ICON_SIZE.inline)} ${t('status.recheckCore')}`, "refresh-status", "primary");
         next = t('status.existingTasks');
     }
     else if (!hasRuntime) {
@@ -1473,9 +1475,9 @@ function statusPage() {
         description = t('status.makeReadyDescription');
         label = t('status.startHere');
         tone = "setup";
-        action = NavLink(t('runtime.configure') + " " + icon("arrow", 15), "/runtime", "btn primary");
+        action = NavLink(t('runtime.configure') + " " + icon("arrow", ICON_SIZE.inline), "/runtime", "btn primary");
         if (hosted)
-            action = NavLink(t('module.quickSetup') + ' ' + icon('arrow', 15), '/setup', 'btn primary');
+            action = NavLink(t('module.quickSetup') + ' ' + icon('arrow', ICON_SIZE.inline), '/setup', 'btn primary');
         next = t('status.accountsLater');
     }
     else if (!ready) {
@@ -1483,13 +1485,13 @@ function statusPage() {
         description = preparing ? t('status.preparingDescription') : t('status.savedWithReason', { reason: health.reason || t('adapter.health.unknown') });
         label = preparing ? t('status.preparationInProgress') : t('status.needsAttention');
         tone = preparing ? 'setup' : 'blocked';
-        action = hosted && preparing ? NavLink(t('status.viewPreparation') + ' ' + icon('arrow', 15), '/setup?step=prepare', 'btn primary') : NavLink(t('status.reviewRuntime'), '/runtime', 'btn primary');
+        action = hosted && preparing ? NavLink(t('status.viewPreparation') + ' ' + icon('arrow', ICON_SIZE.inline), '/setup?step=prepare', 'btn primary') : NavLink(t('status.reviewRuntime'), '/runtime', 'btn primary');
         next = t('status.outcomesSeparate');
     }
     const primaryIsSetup = hosted && !stale && !!health && (!hasRuntime || !ready && preparing);
     const progress = stale || ready
         ? ""
-        : `<div class="setup-progress" aria-label="${t('status.setupProgress')}"><span class="${hasRuntime ? "done" : "active"}"><i>${hasRuntime ? icon("check", 12) : "1"}</i> ${hasRuntime ? t('status.runtimeSaved') : t('status.saveRuntime')}</span><span class="progress-connector"></span><span class="${ready ? "done" : hasRuntime ? "active" : ""}"><i>${ready ? icon("check", 12) : "2"}</i> ${ready ? t('status.readinessConfirmed') : t('status.confirmReadiness')}</span></div>`;
+        : `<div class="setup-progress" aria-label="${t('status.setupProgress')}"><span class="${hasRuntime ? "done" : "active"}"><i>${hasRuntime ? icon("check", ICON_SIZE.inline) : "1"}</i> ${hasRuntime ? t('status.runtimeSaved') : t('status.saveRuntime')}</span><span class="progress-connector"></span><span class="${ready ? "done" : hasRuntime ? "active" : ""}"><i>${ready ? icon("check", ICON_SIZE.inline) : "2"}</i> ${ready ? t('status.readinessConfirmed') : t('status.confirmReadiness')}</span></div>`;
     const modelLabel = runtime?.modelId || t(hasRuntime ? 'status.unknown' : 'runtime.notConfigured');
     const runtimeLabel = stale ? t('status.unconfirmed') : ready ? t('status.ready') : !hasRuntime ? t('runtime.notConfigured') : preparing ? t('status.preparationInProgress') : t('status.notReady');
     const secondarySetup = hosted && !primaryIsSetup ? NavLink(t('module.quickSetup'), '/setup', 'btn secondary') : '';
@@ -1499,7 +1501,7 @@ function statusPage() {
         taskAction('server', t('term.runtime'), t('status.maintainRuntimeDetail'), '', '/runtime'),
     ].join('');
     const retainedTask = known ? `<div class="overview-retained-task">${NavLink(t('status.continueOperation'), '/operations/' + encodeURIComponent(known.id))}<span>${esc(known.packageName)} · ${esc(known.packagePhase)}</span></div>` : '';
-    return `<div class="overview-heading"><div><h1>${t('shell.navOverview')}</h1><p>${t('status.overviewIntro')}</p></div><div class="overview-check">${connectionOwnsFailure ? '' : Button(icon('refresh', 18), 'refresh-status', 'icon-button', `aria-label="${t('status.refreshAria')}"`)}</div></div>${feedback}
+    return `<div class="overview-heading"><div><h1>${t('shell.navOverview')}</h1><p>${t('status.overviewIntro')}</p></div><div class="overview-check">${connectionOwnsFailure ? '' : Button(icon('refresh', ICON_SIZE.control), 'refresh-status', 'icon-button', `aria-label="${t('status.refreshAria')}" data-ui-tip="${t('status.refreshAria')}"`)}</div></div>${feedback}
     <section class="task-lead ${tone}" data-testid="overview-next-task">
       <div class="task-lead-content"><p class="eyebrow">${t('status.currentCore')}</p><div class="overview-lead-heading">${StatusLabel(label, stale || !ready ? 'warning' : 'success')}<h2>${esc(title)}</h2></div><p class="task-lead-description">${esc(description)}</p>${progress}<div class="task-lead-actions">${action}${secondarySetup}</div></div>
       <div class="task-lead-aside overview-facts"><dl>
@@ -1508,7 +1510,7 @@ function statusPage() {
         <div><dt>${t('runtime.aiModel')}</dt><dd>${esc(modelLabel)}</dd></div>
       </dl><small>${health ? t('status.checkedAt', { time: date(health.checkedAt) }) : t('status.noConfirmedCheck')}</small><p>${esc(next)}</p></div>
     </section>${retainedTask}
-    <div class="task-section-label"><h2>${t('status.manageCore')}</h2><span>${t('status.chooseObject')}</span></div><section class="task-actions overview-choices" aria-label="${t('status.adminTasks')}">${cards}</section><details class="core-diagnostics" id="core-checks"><summary><span>${icon("server", 16)} ${t('status.diagnostics')}</span><span>${StatusLabel(stale ? t('status.unconfirmed') : ready ? t('status.ready') : t('status.notReady'), stale || !ready ? "warning" : "success")}${icon("down", 14)}</span></summary><div class="diagnostics-body"><div class="diagnostic-facts"><div><span>${t('status.coreConnection')}</span><strong>${stale ? t('status.unreachable') : health ? t('status.reachable') : t('status.unknown')}</strong></div><div><span>${t('status.processHealth')}</span><strong>${health ? (stale ? t('status.lastKnownHealthy') : t('status.healthy')) : t('status.unknown')}</strong></div><div><span>${t('status.runtimeReadiness')}</span><strong>${health ? (stale ? t('status.lastKnown') : "") + (health.ready ? t('status.ready') : t('status.notReady')) : t('status.unknown')}</strong></div></div>${stale && !connectionOwnsFailure ? OwnedFeedback(statusError + " " + t('status.staleSuffix'), "warning") : ""}${health ? health.checks.map((c) => `<div class="check-row">${icon(c.state === true ? "check" : "warning", 15)}<span class="check-name">${esc(c.name)}</span><span class="check-note">${esc(c.detail)}</span>${StatusLabel(stale ? t('status.stale') : t(c.state === true ? 'adapter.health.ready' : c.state === false ? 'adapter.health.notReady' : 'adapter.health.unknown'), stale ? "neutral" : c.state === true ? "success" : "warning")}</div>`).join("") : Empty(t('status.noConfirmedChecks'), t('status.noConfirmedChecksDetail'))}<div class="section-footer"><span>${t('status.administratorValue', { account: esc(adapter.account) })}</span><span>${t('status.refreshInterval')}</span></div>${Disclosure(t('status.publicTechnicalFields'), `<pre>${esc(JSON.stringify({ core: "piwork-core", connection: "Console to Core loopback", health: health?.healthy ?? null, ready: health?.ready ?? null, reason: health?.reason ?? null, lastChecked: health?.checkedAt ?? null }, null, 2))}</pre>`)}</div></details>`;
+    <div class="task-section-label"><h2>${t('status.manageCore')}</h2><span>${t('status.chooseObject')}</span></div><section class="task-actions overview-choices" aria-label="${t('status.adminTasks')}">${cards}</section><details class="core-diagnostics" id="core-checks"><summary><span>${icon("server", ICON_SIZE.control)} ${t('status.diagnostics')}</span><span>${StatusLabel(stale ? t('status.unconfirmed') : ready ? t('status.ready') : t('status.notReady'), stale || !ready ? "warning" : "success")}${icon("down", ICON_SIZE.inline)}</span></summary><div class="diagnostics-body"><div class="diagnostic-facts"><div><span>${t('status.coreConnection')}</span><strong>${stale ? t('status.unreachable') : health ? t('status.reachable') : t('status.unknown')}</strong></div><div><span>${t('status.processHealth')}</span><strong>${health ? (stale ? t('status.lastKnownHealthy') : t('status.healthy')) : t('status.unknown')}</strong></div><div><span>${t('status.runtimeReadiness')}</span><strong>${health ? (stale ? t('status.lastKnown') : "") + (health.ready ? t('status.ready') : t('status.notReady')) : t('status.unknown')}</strong></div></div>${stale && !connectionOwnsFailure ? OwnedFeedback(statusError + " " + t('status.staleSuffix'), "warning") : ""}${health ? health.checks.map((c) => `<div class="check-row">${icon(c.state === true ? "check" : "warning", ICON_SIZE.inline)}<span class="check-name">${esc(c.name)}</span><span class="check-note">${esc(c.detail)}</span>${StatusLabel(stale ? t('status.stale') : t(c.state === true ? 'adapter.health.ready' : c.state === false ? 'adapter.health.notReady' : 'adapter.health.unknown'), stale ? "neutral" : c.state === true ? "success" : "warning")}</div>`).join("") : Empty(t('status.noConfirmedChecks'), t('status.noConfirmedChecksDetail'))}<div class="section-footer"><span>${t('status.administratorValue', { account: esc(adapter.account) })}</span><span>${t('status.refreshInterval')}</span></div>${Disclosure(t('status.publicTechnicalFields'), `<pre>${esc(JSON.stringify({ core: "piwork-core", connection: "Console to Core loopback", health: health?.healthy ?? null, ready: health?.ready ?? null, reason: health?.reason ?? null, lastChecked: health?.checkedAt ?? null }, null, 2))}</pre>`)}</div></details>`;
 }
 function confirmedDefaultModel(value = defaults) {
     const ref = value?.publicConfiguration?.modelRef;
@@ -1583,7 +1585,7 @@ function runtimePage() {
     <dt>${t('runtime.releaseAgentImage')}</dt><dd><code data-runtime-agent-image>${esc(releaseAgentImage || t('shell.unavailable'))}</code></dd>
     <dt>${t('runtime.savedAgentImage')}</dt><dd><code>${esc(runtime?.agentImage || t('runtime.notConfigured'))}</code></dd>
   </dl>`);
-    const heading = PageHeader(t(runtime ? 'coreSettings.runtime' : 'runtime.configure'), '', connectionOwnsFailure ? '' : Button(`${icon('refresh', 15)} ${t('common.refresh')}`, 'refresh', 'secondary'));
+    const heading = PageHeader(t(runtime ? 'coreSettings.runtime' : 'runtime.configure'), '', connectionOwnsFailure ? '' : Button(`${icon('refresh', ICON_SIZE.inline)} ${t('common.refresh')}`, 'refresh', 'secondary'));
     if (!runtime) {
         return heading + feedback + defaultModelRecovery() +
             Section(t('runtime.configurationTitle'), t('runtime.configureDetail'), `<div class="section-body">${runtimeModelForm()}</div>`) +
@@ -1622,7 +1624,7 @@ function defaultsSelection(kind, d) {
             ? d.skills
                 .map((name, i) => {
                 const item = skills.find((s) => s.name === name);
-                return `<div class="ordered-item"><span class="index">${i + 1}</span><span class="item-name">${esc(name)}${!item || !item.enabled ? `<span class="subtext text-danger"> · ${!item ? t('defaults.removedFromCatalog') : t('defaults.disabled')}</span>` : ""}</span><div class="ordered-actions">${Button(icon("up", 14), "move-skill", "icon-button", `data-name="${esc(name)}" data-direction="up" aria-label="${t('defaults.moveUp', { name: esc(name) })}" ${i === 0 ? "disabled" : ""}`)}${Button(icon("down", 14), "move-skill", "icon-button", `data-name="${esc(name)}" data-direction="down" aria-label="${t('defaults.moveDown', { name: esc(name) })}" ${i === d.skills.length - 1 ? "disabled" : ""}`)}${Button(icon("close", 13), "remove-default-skill", "icon-button", `data-name="${esc(name)}" aria-label="${t('defaults.remove', { name: esc(name) })}"`)}</div></div>`;
+                return `<div class="ordered-item"><span class="index">${i + 1}</span><span class="item-name">${esc(name)}${!item || !item.enabled ? `<span class="subtext text-danger"> · ${!item ? t('defaults.removedFromCatalog') : t('defaults.disabled')}</span>` : ""}</span><div class="ordered-actions">${Button(icon("up", ICON_SIZE.control), "move-skill", "icon-button", `data-name="${esc(name)}" data-direction="up" aria-label="${t('defaults.moveUp', { name: esc(name) })}" data-ui-tip="${t('defaults.moveUp', { name: esc(name) })}" ${i === 0 ? "disabled" : ""}`)}${Button(icon("down", ICON_SIZE.control), "move-skill", "icon-button", `data-name="${esc(name)}" data-direction="down" aria-label="${t('defaults.moveDown', { name: esc(name) })}" data-ui-tip="${t('defaults.moveDown', { name: esc(name) })}" ${i === d.skills.length - 1 ? "disabled" : ""}`)}${Button(icon("close", ICON_SIZE.control), "remove-default-skill", "icon-button", `data-name="${esc(name)}" aria-label="${t('defaults.remove', { name: esc(name) })}" data-ui-tip="${t('defaults.remove', { name: esc(name) })}"`)}</div></div>`;
             })
                 .join("")
             : `<p class="help">${t('defaults.noSkills')}</p>`}</div><p class="selection-caption">${t('defaults.availableSkills')}</p><div class="selection-menu" id="skill-picker">${skills
@@ -1632,7 +1634,7 @@ function defaultsSelection(kind, d) {
     return `<div class="selection-heading"><span>${t('defaults.selectionPackagesCount', { count: d.packages.length })}</span>${Button(t('defaults.clearAll'), "clear-packages", "ghost small", d.packages.length ? "" : "disabled")}</div><div class="ordered-list">${d.packages.length
         ? d.packages.map((name, i) => {
             const item = packages.find((p) => p.name === name);
-            return `<div class="ordered-item"><span class="index">${i + 1}</span><span class="item-name">${esc(name)}${!item ? `<span class="subtext text-danger"> · ${t('defaults.removedFromCatalog')}</span>` : !item.enabled ? `<span class="subtext text-danger"> · ${t('defaults.disabled')}</span>` : ""}</span><div class="ordered-actions">${Button(icon("up", 14), "move-package", "icon-button", `data-name="${esc(name)}" data-direction="up" aria-label="${t('defaults.moveUp', { name: esc(name) })}" ${i === 0 ? "disabled" : ""}`)}${Button(icon("down", 14), "move-package", "icon-button", `data-name="${esc(name)}" data-direction="down" aria-label="${t('defaults.moveDown', { name: esc(name) })}" ${i === d.packages.length - 1 ? "disabled" : ""}`)}${Button(icon("close", 13), "remove-default-package", "icon-button", `data-name="${esc(name)}" aria-label="${t('defaults.remove', { name: esc(name) })}"`)}</div></div>`;
+            return `<div class="ordered-item"><span class="index">${i + 1}</span><span class="item-name">${esc(name)}${!item ? `<span class="subtext text-danger"> · ${t('defaults.removedFromCatalog')}</span>` : !item.enabled ? `<span class="subtext text-danger"> · ${t('defaults.disabled')}</span>` : ""}</span><div class="ordered-actions">${Button(icon("up", ICON_SIZE.control), "move-package", "icon-button", `data-name="${esc(name)}" data-direction="up" aria-label="${t('defaults.moveUp', { name: esc(name) })}" data-ui-tip="${t('defaults.moveUp', { name: esc(name) })}" ${i === 0 ? "disabled" : ""}`)}${Button(icon("down", ICON_SIZE.control), "move-package", "icon-button", `data-name="${esc(name)}" data-direction="down" aria-label="${t('defaults.moveDown', { name: esc(name) })}" data-ui-tip="${t('defaults.moveDown', { name: esc(name) })}" ${i === d.packages.length - 1 ? "disabled" : ""}`)}${Button(icon("close", ICON_SIZE.control), "remove-default-package", "icon-button", `data-name="${esc(name)}" aria-label="${t('defaults.remove', { name: esc(name) })}" data-ui-tip="${t('defaults.remove', { name: esc(name) })}"`)}</div></div>`;
         }).join("")
         : `<p class="help">${t('defaults.noPackages')}</p>`}</div><p class="selection-caption">${t('defaults.availablePackages')}</p><div class="selection-menu" id="package-picker">${packages
         .filter((p) => p.enabled || d.packages.includes(p.name))
@@ -1647,7 +1649,7 @@ function defaultsEditor(section, d) {
         ? Field("skill-picker", t('defaults.orderedSkills'), defaultsSelection("skills", d), t('defaults.orderedSkillsHelp'))
         : section === "packages"
             ? Field("package-picker", t('module.packages'), defaultsSelection("packages", d), t('defaults.packagesHelp'))
-            : Field("agentsMd", "AGENTS.md", `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea><div class="count-row"><span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span><label class="btn small" for="agents-file">${icon("upload", 13)} ${t('defaults.importFile')}</label><input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`, t('defaults.agentsHelp'));
+            : Field("agentsMd", "AGENTS.md", `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea><div class="count-row"><span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span><label class="btn small" for="agents-file">${icon("upload", ICON_SIZE.inline)} ${t('defaults.importFile')}</label><input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`, t('defaults.agentsHelp'));
     let targetNotice = '';
     if (defaultTarget?.kind === section) {
         const { kind, name } = defaultTarget;
@@ -1674,7 +1676,7 @@ function referenceContext() {
         return "";
     const selected = defaults[referenceReturn.kind].includes(referenceReturn.name);
     const verb = referenceReturn.action === "enable" ? t('reference.verbEnable') : referenceReturn.action === "disable" ? t('reference.verbDisable') : t('reference.verbRemove');
-    return `<div class="journey-notice"><span>${icon(selected ? "warning" : "check", 17)}</span><div><strong>${selected ? t('reference.resolve') : t('reference.removed')}</strong><p>${selected ? t('reference.stillSelected', { name: esc(referenceReturn.name), action: referenceReturn.action === "remove" ? t('reference.actionRemoving') : t('reference.actionDisabling') }) : t('reference.notChanged', { action: verb })}</p></div>${selected ? Button(referenceReturn.kind === "skills" ? t('reference.editSkills') : t('reference.editPackages'), "edit-defaults", "secondary", `data-section="${referenceReturn.kind}"`) : NavLink(referenceReturn.kind === "skills" ? t('reference.returnSkill') : t('reference.returnPackage'), "/" + referenceReturn.kind + "/" + encodeURIComponent(referenceReturn.name), "btn primary")}</div>`;
+    return `<div class="journey-notice"><span>${icon(selected ? "warning" : "check", ICON_SIZE.inline)}</span><div><strong>${selected ? t('reference.resolve') : t('reference.removed')}</strong><p>${selected ? t('reference.stillSelected', { name: esc(referenceReturn.name), action: referenceReturn.action === "remove" ? t('reference.actionRemoving') : t('reference.actionDisabling') }) : t('reference.notChanged', { action: verb })}</p></div>${selected ? Button(referenceReturn.kind === "skills" ? t('reference.editSkills') : t('reference.editPackages'), "edit-defaults", "secondary", `data-section="${referenceReturn.kind}"`) : NavLink(referenceReturn.kind === "skills" ? t('reference.returnSkill') : t('reference.returnPackage'), "/" + referenceReturn.kind + "/" + encodeURIComponent(referenceReturn.name), "btn primary")}</div>`;
 }
 function defaultChangeSummary() {
     if (!defaultDraft || !defaults)
@@ -1698,7 +1700,7 @@ function defaultChangeSummary() {
     return parts.join(' / ');
 }
 function defaultsPage() {
-    const heading = PageHeader(t('coreSettings.defaults'), t('defaults.usedForNewWork'), Button(`${icon('refresh', 15)} ${t('common.refresh')}`, 'refresh'));
+    const heading = PageHeader(t('coreSettings.defaults'), t('defaults.usedForNewWork'), Button(`${icon('refresh', ICON_SIZE.inline)} ${t('common.refresh')}`, 'refresh'));
     if (!defaults || !defaultDraft) {
         return heading + feedback + Section(t('defaults.notAvailable'), t('defaults.notAvailableDetail'), Empty(t('defaults.configureFirst'), t('defaults.configureFirstDetail'), NavLink(t('runtime.configure'), '/runtime', 'btn primary')));
     }
@@ -1735,7 +1737,7 @@ function defaultsPage() {
 }
 function defaultConflictNotice() {
     return defaultConflicts.length
-        ? `<div class="journey-notice"><span>${icon("warning", 17)}</span><div><strong>${t('conflicts.editedTitle')}</strong><p>${t('conflicts.fields', { fields: defaultConflicts.map((k) => (k === "agentsMd" ? "AGENTS.md" : k === "skills" ? t('conflicts.fieldSkills') : t('conflicts.fieldPackages'))).join(", ") })}</p></div>${Button(t('conflicts.reviewFields'), "review-default-conflicts", "primary")}</div>`
+        ? `<div class="journey-notice"><span>${icon("warning", ICON_SIZE.inline)}</span><div><strong>${t('conflicts.editedTitle')}</strong><p>${t('conflicts.fields', { fields: defaultConflicts.map((k) => (k === "agentsMd" ? "AGENTS.md" : k === "skills" ? t('conflicts.fieldSkills') : t('conflicts.fieldPackages'))).join(", ") })}</p></div>${Button(t('conflicts.reviewFields'), "review-default-conflicts", "primary")}</div>`
         : "";
 }
 function reviewDefaultConflicts() {
@@ -1750,7 +1752,7 @@ function reviewDefaultConflicts() {
 }
 function setupJourneyBanner() {
     return setupJourney
-        ? `<div class="journey-notice settings-library-journey"><span>${icon("settings", 17)}</span><div><strong>${t('journey.title')}</strong><p>${t('journey.detail')}</p>${Button(setupJourney.section === "skills" ? t('journey.returnSkills') : t('journey.returnPackages'), "return-to-setup", "secondary")}</div></div>`
+        ? `<div class="journey-notice settings-library-journey"><span>${icon("settings", ICON_SIZE.inline)}</span><div><strong>${t('journey.title')}</strong><p>${t('journey.detail')}</p>${Button(setupJourney.section === "skills" ? t('journey.returnSkills') : t('journey.returnPackages'), "return-to-setup", "secondary")}</div></div>`
         : "";
 }
 function openCapabilityLibrary(kind) {
@@ -1818,8 +1820,8 @@ function libraryRow(kind, item) {
     const note = !item.enabled ? t('common.disabled') : isDefaultSelection(kind, item.name) ? t('coreSettings.libraryUsed') : "";
     return `<div class="skill-group"><div class="skill-row-wrap">
     <button type="button" class="navigator-item ${selected ? "selected" : ""} ${item.enabled ? "" : "item-disabled"}" data-action="library-select" data-kind="${kind}" data-name="${esc(item.name)}" ${isSkill ? `aria-expanded="${selected}"` : `aria-pressed="${selected}"`} title="${esc(item.name)}">
-      ${isSkill ? icon("chevron", 12, selected ? "folder-open" : "") : ""}
-      <span class="kind-icon">${icon(isSkill ? "folder" : "box", 17)}</span>
+      ${isSkill ? icon("chevron", ICON_SIZE.inline, selected ? "folder-open" : "") : ""}
+      <span class="kind-icon">${icon(isSkill ? "folder" : "box", ICON_SIZE.control)}</span>
       <span class="item-copy"><strong>${esc(item.name)}</strong></span>
       <span class="row-note">${note}</span>
     </button>
@@ -1828,9 +1830,9 @@ function libraryRow(kind, item) {
 }
 function libraryEmpty(kind) {
     const noun = kind === "skills" ? t('catalog.skill') : t('catalog.package');
-    return `<div class="library-empty">${icon(kind === "skills" ? "folder" : "box", 24)}<h3>${libraryQuery ? t('library.noMatches', { kind: noun }) : t('library.empty', { kind: noun })}</h3>${libraryQuery
+    return `<div class="library-empty">${icon(kind === "skills" ? "folder" : "box", ICON_SIZE.display)}<h3>${libraryQuery ? t('library.noMatches', { kind: noun }) : t('library.empty', { kind: noun })}</h3>${libraryQuery
         ? Button(t('library.clearSearch'), "library-clear-search", "secondary")
-        : Button(icon("plus", 14) + " " + (kind === "skills" ? t('library.addFirstSkill') : t('library.installFirstPackage')), kind === "skills" ? "add-skill-first" : "install-package-first", "primary")}</div>`;
+        : Button(icon("plus", ICON_SIZE.inline) + " " + (kind === "skills" ? t('library.addFirstSkill') : t('library.installFirstPackage')), kind === "skills" ? "add-skill-first" : "install-package-first", "primary")}</div>`;
 }
 function capabilityLibrary(kind) {
     libraryKind = kind;
@@ -1838,14 +1840,14 @@ function capabilityLibrary(kind) {
     if (routeName && !libraryItems(kind).some(item => item.name === routeName))
         return missingPage(kind === "skills" ? "skill" : "package", "/" + kind);
     const items = filteredLibraryItems(kind);
-    return `<div class="library-toolbar"><div class="library-heading"><h1>${t('workSetup.libraryTab')}</h1><p>${t('library.detail')}</p></div><div class="heading-actions">${Button(icon("refresh", 15) + " " + t('common.refresh'), "refresh")}${Button(icon("plus", 15) + " " + (kind === "skills" ? t('skills.add') : t('packages.install')), kind === "skills" ? "add-skill" : "install-package", "primary")}</div></div>
+    return `<div class="library-toolbar"><div class="library-heading"><h1>${t('workSetup.libraryTab')}</h1><p>${t('library.detail')}</p></div><div class="heading-actions">${Button(icon("refresh", ICON_SIZE.inline) + " " + t('common.refresh'), "refresh")}${Button(icon("plus", ICON_SIZE.inline) + " " + (kind === "skills" ? t('skills.add') : t('packages.install')), kind === "skills" ? "add-skill" : "install-package", "primary")}</div></div>
     ${feedback}
     <section class="inspector-layout ${mobileDetail ? "mobile-inspecting" : ""}" aria-label="${t('library.aria')}">
       <div class="navigator">
         <div class="type-tabs" role="tablist" aria-label="${t('library.kinds')}">${libraryTabButton("skills")}${libraryTabButton("packages")}</div>
-        <label class="search">${icon("search", 16)}<input class="${fieldClass}" id="catalog-search" type="search" aria-label="${t('library.searchAria')}" placeholder="${t('library.searchPlaceholder', { kind: kind === "skills" ? t('catalog.skill') : t('catalog.package') })}" value="${esc(libraryQuery)}"></label>
+        <label class="search">${icon("search", ICON_SIZE.inline)}<input class="${fieldClass}" id="catalog-search" type="search" aria-label="${t('library.searchAria')}" placeholder="${t('library.searchPlaceholder', { kind: kind === "skills" ? t('catalog.skill') : t('catalog.package') })}" value="${esc(libraryQuery)}"></label>
         <div class="navigator-list">${items.length ? items.map(item => libraryRow(kind, item)).join("") : libraryEmpty(kind)}</div>
-        <div class="navigator-footer"><span>${t('library.resultCount', { count: items.length })}</span>${Button(icon("refresh", 13), "refresh", "ghost icon-button", `aria-label="${t('library.refreshAria')}"`)}</div>
+        <div class="navigator-footer"><span>${t('library.resultCount', { count: items.length })}</span>${Button(icon("refresh", ICON_SIZE.control), "refresh", "ghost icon-button", `aria-label="${t('library.refreshAria')}" data-ui-tip="${t('library.refreshAria')}"`)}</div>
       </div>
       <div class="inspector-content ${kind === "skills" ? "editor-pane" : ""}">${kind === "skills" ? skillWorkspace(librarySelectedItem("skills")) : packageWorkspace(librarySelectedItem("packages"))}</div>
     </section>`;
@@ -1869,8 +1871,8 @@ function renderFileNodes(nodes, depth = 0) {
     const sorted = [...nodes.values()].sort((a, b) => a.name === "SKILL.md" ? -1 : b.name === "SKILL.md" ? 1 : Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name));
     const level = Math.min(depth, 7);
     return sorted.map(node => node.folder
-        ? `<li><button type="button" class="skill-folder-row depth-${level}" data-action="library-folder" data-path="${esc(node.path)}" aria-expanded="${openFolders.has(node.path)}">${icon("chevron", 12, openFolders.has(node.path) ? "folder-open" : "")}${icon("folder", 14)}<span>${esc(node.name)}</span></button>${openFolders.has(node.path) ? `<ul>${renderFileNodes(node.children, depth + 1)}</ul>` : ""}</li>`
-        : `<li><button type="button" class="skill-file-row depth-${level} ${skillEditor.path === node.path ? "active-file" : ""}" data-action="library-open-file" data-path="${esc(node.path)}" aria-current="${skillEditor.path === node.path ? "true" : "false"}" title="${esc(node.path)}">${icon("file", 14)}<span>${esc(node.name)}</span><span class="file-dirty" aria-label="${t('editor.unsaved')}" ${skillEditor.dirty && skillEditor.path === node.path ? "" : "hidden"}>•</span></button></li>`).join("");
+        ? `<li><button type="button" class="skill-folder-row depth-${level}" data-action="library-folder" data-path="${esc(node.path)}" aria-expanded="${openFolders.has(node.path)}">${icon("chevron", ICON_SIZE.inline, openFolders.has(node.path) ? "folder-open" : "")}${icon("folder", ICON_SIZE.control)}<span>${esc(node.name)}</span></button>${openFolders.has(node.path) ? `<ul>${renderFileNodes(node.children, depth + 1)}</ul>` : ""}</li>`
+        : `<li><button type="button" class="skill-file-row depth-${level} ${skillEditor.path === node.path ? "active-file" : ""}" data-action="library-open-file" data-path="${esc(node.path)}" aria-current="${skillEditor.path === node.path ? "true" : "false"}" title="${esc(node.path)}">${icon("file", ICON_SIZE.control)}<span>${esc(node.name)}</span><span class="file-dirty" aria-label="${t('editor.unsaved')}" ${skillEditor.dirty && skillEditor.path === node.path ? "" : "hidden"}>•</span></button></li>`).join("");
 }
 function skillFileRows() {
     const skill = librarySelectedItem("skills");
@@ -1908,24 +1910,24 @@ function editorStatusLabel() {
 }
 function skillWorkspace(skill) {
     if (!skill)
-        return `<div class="detail-empty">${icon("folder", 24)}<p>${t('library.selectItem', { kind: t('catalog.skill') })}</p></div>`;
+        return `<div class="detail-empty">${icon("folder", ICON_SIZE.display)}<p>${t('library.selectItem', { kind: t('catalog.skill') })}</p></div>`;
     const ready = skillEditor.status === "ready";
     const pathLabel = skillEditor.skill === skill.name ? skillEditor.path : "SKILL.md";
     const editable = ready && !skillEditor.unknown;
-    return `<button type="button" class="mobile-detail-back" data-action="back-to-list">${icon("left", 14)}${t('library.backToFiles')}</button>
-    <div class="file-heading"><h2 id="detail-title"><span class="file-owner">${esc(skill.name)}</span>${icon("chevron", 12)}<span class="file-path">${esc(pathLabel)}</span></h2><div class="inspector-actions">${Button(t('editor.save'), "save-file", "primary", `${editable && skillEditor.dirty ? "" : "disabled"}`)}</div></div>
+    return `<button type="button" class="mobile-detail-back" data-action="back-to-list">${icon("left", ICON_SIZE.inline)}${t('library.backToFiles')}</button>
+    <div class="file-heading"><h2 id="detail-title"><span class="file-owner">${esc(skill.name)}</span>${icon("chevron", ICON_SIZE.inline)}<span class="file-path">${esc(pathLabel)}</span></h2><div class="inspector-actions">${Button(t('editor.save'), "save-file", "primary", `${editable && skillEditor.dirty ? "" : "disabled"}`)}</div></div>
     <div class="settings-library-default">
       <span>${libraryDefaultStatus('skills', skill.name)}</span>${libraryDefaultShortcut('skills', skill)}
     </div>
-    ${skillEditor.unknown ? `<div class="inline-error editor-notice" role="alert">${icon("warning", 16)}<div><span>${t('editor.unknown')}</span><div class="feedback-actions">${Button(t('editor.verify'), "verify-skill-file", "secondary")}</div></div></div>` : ""}
-    ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", 25)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", 25)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${esc(skillEditor.draft)}</textarea></div>` : `<div class="detail-empty">${icon("file", 24)}<p>${t('library.selectFile')}</p></div>`}
+    ${skillEditor.unknown ? `<div class="inline-error editor-notice" role="alert">${icon("warning", ICON_SIZE.inline)}<div><span>${t('editor.unknown')}</span><div class="feedback-actions">${Button(t('editor.verify'), "verify-skill-file", "secondary")}</div></div></div>` : ""}
+    ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", ICON_SIZE.display)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", ICON_SIZE.display)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${esc(skillEditor.draft)}</textarea></div>` : `<div class="detail-empty">${icon("file", ICON_SIZE.display)}<p>${t('library.selectFile')}</p></div>`}
     <div class="editor-footer"><span>${skillEditor.status === "not-text" ? t('editor.binary') : fileTypeLabel(pathLabel)}${ready ? `<span class="editor-encoding">UTF-8</span>` : ""}</span><span><span id="editor-save-state" class="${skillEditor.dirty ? "dirty" : ""}">${editorStatusLabel()}</span>${ready ? `<span id="editor-cursor">${t('editor.cursor', { line: 1, column: 1 })}</span>` : ""}</span></div>`;
 }
 function packageWorkspace(item) {
     if (!item)
-        return `<div class="detail-empty">${icon("box", 24)}<p>${t('library.selectItem', { kind: t('catalog.package') })}</p></div>`;
+        return `<div class="detail-empty">${icon("box", ICON_SIZE.display)}<p>${t('library.selectItem', { kind: t('catalog.package') })}</p></div>`;
     const resources = item.resources ?? 0;
-    return `<button type="button" class="mobile-detail-back" data-action="back-to-list">${icon("left", 14)}${t('module.packages')}</button>
+    return `<button type="button" class="mobile-detail-back" data-action="back-to-list">${icon("left", ICON_SIZE.inline)}${t('module.packages')}</button>
     <div class="inspector-heading"><div><h2 id="detail-title">${esc(item.name)}</h2><p>${t('packages.piPackage')}</p></div></div>
     <dl class="inspector-properties"><dt>${t('field.status')}</dt><dd>${StatusLabel(item.enabled ? t('common.enabled') : t('common.disabled'), item.enabled ? "success" : "neutral")}</dd><dt>${t('term.defaultWork')}</dt><dd>${libraryDefaultStatus("packages", item.name)}</dd><dt>${t('field.version')}</dt><dd>${esc(item.version || t('packages.notDeclared'))}</dd><dt>${t('field.sourceKind')}</dt><dd>${esc(sourceLabel(item.sourceKind))}</dd><dt>${t('field.resolvedSource')}</dt><dd class="source-address">${esc(item.resolvedSource)}</dd><dt>${t('field.resources')}</dt><dd>${resources}</dd><dt>${t('field.updated')}</dt><dd>${date(item.updatedAt)}</dd></dl>
     <div class="settings-library-default">${libraryDefaultShortcut('packages', item)}</div>
@@ -1970,7 +1972,7 @@ function renderLibraryMenus() {
             libraryMenus.set(host, menu);
         }
         const noun = kind === 'skills' ? t('catalog.skill') : t('catalog.package');
-        menu.render({ label: t('library.itemActions', { name }), icon: icon('more', 15),
+        menu.render({ label: t('library.itemActions', { name }), icon: icon('more', ICON_SIZE.control),
             scope: { epoch: String(adapter.identityEpoch), work: '', kind: 'library', libraryKind: kind, name },
             container: host.closest('dialog:modal') ?? (scope instanceof HTMLElement ? scope : null),
             items: [
@@ -1997,7 +1999,7 @@ function requestSkillLeave(next, discardDefaultDraft = false) {
     dialogElement.setAttribute("aria-labelledby", "unsaved-title");
     dialogElement.innerHTML = `<div class="desktop-dialog-header">
     <h2 class="desktop-dialog-title" id="unsaved-title">${t('editor.unsavedTitle')}</h2>
-    ${Button(icon('close', 17), 'cancel-transition', 'desktop-dialog-close', `aria-label="${t('common.close')}"`)}
+    ${Button(icon('close', ICON_SIZE.control), 'cancel-transition', 'desktop-dialog-close', `aria-label="${t('common.close')}" data-ui-tip="${t('common.close')}"`)}
   </div><div class="dialog-body desktop-dialog-body">
     <p>${esc(skillEditor.path)}</p><p class="confirm-note">${t(unknown ? 'editor.unknownTransition' : 'editor.unsavedTransition')}</p>
     ${discardDefaultDraft ? `<p>${t('journey.discardOnClose')}</p>` : ''}
@@ -2204,9 +2206,9 @@ function operationPage() {
     const phases = packageSteps;
     const phase = packagePhaseView(o.packagePhase, o.state);
     const idx = phase.index;
-    return (PageHeader(t('operation.packageTitle'), t('operation.packageDetail'), Button(icon("refresh", 15) + " " + t('common.refresh'), "refresh-operation"), NavLink(t('module.packages'), "/packages") + " / " + t('common.details')) +
+    return (PageHeader(t('operation.packageTitle'), t('operation.packageDetail'), Button(icon("refresh", ICON_SIZE.inline) + " " + t('common.refresh'), "refresh-operation"), NavLink(t('module.packages'), "/packages") + " / " + t('common.details')) +
         feedback + (phase.cleanupPending ? Feedback(t('operation.cleanupPending'), "warning") : "") +
-        Section(t('operation.statusTitle'), "", `<div class="operation-state"><span class="system-icon ${o.state === "failed" || o.state === "superseded" ? "warning" : ""}">${running && !interrupted && !phase.cleanupPending ? pendingDots() : icon(o.state === "succeeded" ? "check" : "warning", 20)}</span><div><h3>${o.state === "succeeded" ? t('operation.published') : o.state === "failed" ? t('operation.failed') : o.state === "superseded" ? t('operation.superseded') : esc(phase.label)}</h3><p>${esc(o.packageName)}</p><div data-layout="layout-role-7">${StatusLabel(o.state, tone)}</div></div></div><div class="phase-list">${phases.map((p, i) => `<div class="phase-step ${i < idx ? "done" : i === idx ? "current" : ""}">${esc(p)}</div>`).join("")}</div><div class="section-footer"><span>${running ? (interrupted ? t('operation.observationPaused') : t('operation.checkingEvery')) : t('operation.finalState')}</span><span>${t('operation.lastConfirmed', { date: date(o.updatedAt) })}</span></div>`) +
+        Section(t('operation.statusTitle'), "", `<div class="operation-state"><span class="system-icon ${o.state === "failed" || o.state === "superseded" ? "warning" : ""}">${running && !interrupted && !phase.cleanupPending ? pendingDots() : icon(o.state === "succeeded" ? "check" : "warning", ICON_SIZE.display)}</span><div><h3>${o.state === "succeeded" ? t('operation.published') : o.state === "failed" ? t('operation.failed') : o.state === "superseded" ? t('operation.superseded') : esc(phase.label)}</h3><p>${esc(o.packageName)}</p><div data-layout="layout-role-7">${StatusLabel(o.state, tone)}</div></div></div><div class="phase-list">${phases.map((p, i) => `<div class="phase-step ${i < idx ? "done" : i === idx ? "current" : ""}">${esc(p)}</div>`).join("")}</div><div class="section-footer"><span>${running ? (interrupted ? t('operation.observationPaused') : t('operation.checkingEvery')) : t('operation.finalState')}</span><span>${t('operation.lastConfirmed', { date: date(o.updatedAt) })}</span></div>`) +
         Section(t('operation.detailsTitle'), t('operation.detailsDetail'), `<div class="section-body"><dl class="summary-list"><dt>${t('operation.id')}</dt><dd class="inline-id"><code>${esc(o.id)}</code>${Copy(o.id)}</dd><dt>${t('operation.package')}</dt><dd>${esc(o.packageName)}</dd><dt>${t('operation.packagePhase')}</dt><dd>${esc(o.packagePhase || t('operation.phaseNotReported'))}</dd><dt>${t('operation.created')}</dt><dd>${date(o.createdAt)}</dd><dt>${t('operation.updated')}</dt><dd>${date(o.updatedAt)}</dd><dt>${t('operation.result')}</dt><dd>${esc(o.result || t('operation.noResult'))}</dd></dl>${o.diagnostic ? `<div data-layout="layout-role-4">${Feedback(o.diagnostic.message, "error")}<p class="help mono">${esc(o.diagnostic.stage)} / ${esc(o.diagnostic.code)}</p></div>` : ""}</div><div class="section-footer"><span>${t('operation.continuesNote')}</span>${o.state === "succeeded" ? NavLink(t('operation.viewPackage'), "/packages/" + encodeURIComponent(o.packageName), "btn secondary") : !running ? Button(t('operation.startNew'), "retry-operation", "secondary", `data-id="${o.id}"`) : Button(t('operation.copyId'), "copy", "secondary", `data-value="${o.id}"`)}</div>`) +
         Section(t('operation.publicTitle'), t('operation.publicDetail'), Disclosure(t('operation.viewFields'), `<pre>${esc(JSON.stringify({ id: o.id, scope: "core", state: o.state, packagePhase: o.packagePhase, packageName: o.packageName, createdAt: o.createdAt, updatedAt: o.updatedAt, result: o.result, diagnostic: o.diagnostic ?? null }, null, 2))}</pre>`)));
 }
@@ -2230,7 +2232,7 @@ function openDialog(title, description, body, submitLabel, action, kind = "prima
     dialog = document.createElement("dialog");
     dialog.className = 'settings-child-dialog desktop-dialog-surface';
     dialog.setAttribute("aria-labelledby", "dialog-title");
-    dialog.innerHTML = `<form id="dialog-form" class="desktop-dialog-layout"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="dialog-title">${esc(currentModalTitle)}</h2>${Button(icon("close", 17), "close-dialog", "desktop-dialog-close", `aria-label="${esc(t('dialog.closeAria'))}"`)}</div><div class="dialog-body desktop-dialog-body"><p class="dialog-description">${esc(description)}</p><div id="dialog-feedback"></div>${body}</div><div class="dialog-footer desktop-dialog-footer">${readOnly ? Button(t('common.close'), "close-dialog", "secondary") : `${Button(t('common.cancel'), "close-dialog", "secondary")}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button>`}</div></form>`;
+    dialog.innerHTML = `<form id="dialog-form" class="desktop-dialog-layout"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="dialog-title">${esc(currentModalTitle)}</h2>${Button(icon("close", ICON_SIZE.control), "close-dialog", "desktop-dialog-close", `aria-label="${esc(t('dialog.closeAria'))}" data-ui-tip="${esc(t('dialog.closeAria'))}"`)}</div><div class="dialog-body desktop-dialog-body"><p class="dialog-description">${esc(description)}</p><div id="dialog-feedback"></div>${body}</div><div class="dialog-footer desktop-dialog-footer">${readOnly ? Button(t('common.close'), "close-dialog", "secondary") : `${Button(t('common.cancel'), "close-dialog", "secondary")}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button>`}</div></form>`;
     scope.append(dialog);
     dialog.addEventListener("cancel", (event) => {
         if (submissionPending) {
@@ -2445,7 +2447,7 @@ function uploadChooser(type, target, keep = false, recovery) {
     uploadTarget = target;
     const directorySupported = "webkitdirectory" in document.createElement("input");
     const selected = upload
-        ? `<div class="upload-summary">${icon("box", 19)}<div><strong>${esc(upload.name)}</strong><p class="help">${esc(upload.summary)} · ${bytes(upload.bytes)}</p></div></div>`
+        ? `<div class="upload-summary">${icon("box", ICON_SIZE.control)}<div><strong>${esc(upload.name)}</strong><p class="help">${esc(upload.summary)} · ${bytes(upload.bytes)}</p></div></div>`
         : unconfirmed && (unconfirmed.kind === 'ZIP' || unconfirmed.kind === 'Local directory')
             ? `<p class="help">${esc(unconfirmed.source)}</p>` : '';
     const title = type === "skill"
@@ -2460,8 +2462,8 @@ function uploadChooser(type, target, keep = false, recovery) {
         ? `<input type="file" id="upload-files" webkitdirectory directory multiple ${!directorySupported ? "disabled" : ""} aria-label="${esc(type === "skill" ? t('upload.chooseSkillDirAria') : t('upload.choosePackageDirAria'))}">`
         : `<input type="file" id="upload-files" accept=".zip,application/zip" aria-label="${esc(t('upload.chooseZipAria'))}">`;
     const body = type === "skill"
-        ? `${target ? `<p class="help" data-layout="layout-role-1">${t('upload.immutableSkillName')} <strong>${esc(target)}</strong></p>` : ""}<div class="upload-box">${icon("upload", 25)}<div><p>${t('upload.chooseCompleteSkillDir')}</p>${fileInput}<p class="help">${t('upload.skillDirHelp')}</p></div></div>${!directorySupported ? Feedback(t('upload.noDirectorySupport'), "warning") : ""}${selected}<ul class="file-limits"><li>${t('upload.skillLimitIdentity')}</li><li>${t('upload.skillLimitSize')}</li><li>${t('upload.skillLimitFiles')}</li></ul>`
-        : `${target ? `<p class="help" data-layout="layout-role-1">${t('upload.updateTargetNote', { name: `<strong>${esc(target)}</strong>` })}</p>` : ""}<div class="source-options" role="group" aria-label="${esc(t('upload.packageSourceAria'))}">${["npm", "Git", "Local directory", "ZIP"].map((kind) => Button(sourceLabel(kind), "package-source", "source-option" + (kind === uploadKind ? " active" : ""), `data-kind="${kind}" ${intentLocked ? "disabled" : ""}`)).join("")}</div><div id="source-confirm"></div>${local ? `<div class="upload-box">${icon("upload", 24)}<div><p>${uploadKind === "ZIP" ? t('upload.choosePackageZip') : t('upload.choosePackageDir')}</p>${fileInput}<p class="help">${uploadKind === "ZIP" ? t('upload.zipHelp') : t('upload.dirHelp')}</p></div></div>${selected}` : Field("package-source", t('upload.sourceSpec'), Input("package-source", packageSourceDraft, `required placeholder="${uploadKind === "npm" ? "@scope/package@version" : "https://github.com/owner/repository.git#ref"}" ${intentLocked ? "disabled" : ""}`), uploadKind === "npm" ? t('upload.npmHelp') : t('upload.gitHelp'))}${!target ? `<label class="check-label" data-layout="layout-role-4"><input class="${checkboxClass}" type="checkbox" id="add-default" ${addDefaultDraft ? "checked" : ""} ${intentLocked ? "disabled" : ""}><span>${t('upload.addDefault')}<br><span class="help">${t('upload.addDefaultHelp')}</span></span></label>` : ""}<ul class="file-limits"><li>${t('upload.packageLimitSize')}</li><li>${t('upload.packageLimitCount')}</li><li>${t('upload.packageLimitFiles')}</li><li>${t('upload.packageLimitMigration')}</li></ul>`;
+        ? `${target ? `<p class="help" data-layout="layout-role-1">${t('upload.immutableSkillName')} <strong>${esc(target)}</strong></p>` : ""}<div class="upload-box">${icon("upload", ICON_SIZE.display)}<div><p>${t('upload.chooseCompleteSkillDir')}</p>${fileInput}<p class="help">${t('upload.skillDirHelp')}</p></div></div>${!directorySupported ? Feedback(t('upload.noDirectorySupport'), "warning") : ""}${selected}<ul class="file-limits"><li>${t('upload.skillLimitIdentity')}</li><li>${t('upload.skillLimitSize')}</li><li>${t('upload.skillLimitFiles')}</li></ul>`
+        : `${target ? `<p class="help" data-layout="layout-role-1">${t('upload.updateTargetNote', { name: `<strong>${esc(target)}</strong>` })}</p>` : ""}<div class="source-options" role="group" aria-label="${esc(t('upload.packageSourceAria'))}">${["npm", "Git", "Local directory", "ZIP"].map((kind) => Button(sourceLabel(kind), "package-source", "source-option" + (kind === uploadKind ? " active" : ""), `data-kind="${kind}" ${intentLocked ? "disabled" : ""}`)).join("")}</div><div id="source-confirm"></div>${local ? `<div class="upload-box">${icon("upload", ICON_SIZE.display)}<div><p>${uploadKind === "ZIP" ? t('upload.choosePackageZip') : t('upload.choosePackageDir')}</p>${fileInput}<p class="help">${uploadKind === "ZIP" ? t('upload.zipHelp') : t('upload.dirHelp')}</p></div></div>${selected}` : Field("package-source", t('upload.sourceSpec'), Input("package-source", packageSourceDraft, `required placeholder="${uploadKind === "npm" ? "@scope/package@version" : "https://github.com/owner/repository.git#ref"}" ${intentLocked ? "disabled" : ""}`), uploadKind === "npm" ? t('upload.npmHelp') : t('upload.gitHelp'))}${!target ? `<label class="check-label" data-layout="layout-role-4"><input class="${checkboxClass}" type="checkbox" id="add-default" ${addDefaultDraft ? "checked" : ""} ${intentLocked ? "disabled" : ""}><span>${t('upload.addDefault')}<br><span class="help">${t('upload.addDefaultHelp')}</span></span></label>` : ""}<ul class="file-limits"><li>${t('upload.packageLimitSize')}</li><li>${t('upload.packageLimitCount')}</li><li>${t('upload.packageLimitFiles')}</li><li>${t('upload.packageLimitMigration')}</li></ul>`;
     openDialog(() => type === 'skill' ? t(target ? 'upload.updateSkillDirectory' : 'skills.add') : t(target ? 'packages.update' : 'packages.install'), type === "skill"
         ? t('upload.skillDetail')
         : t('upload.packageDetail'), (unconfirmed ? Feedback(t('adapter.error.acceptanceLost'), 'warning') : '') + body + `<div id="upload-stage"></div>`, type === "skill"
@@ -3692,7 +3694,7 @@ function loadSettingsStyles() {
 function consoleStartup(error = '') {
     if (surface) {
         return `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="core-settings-title">${t('shell.settings')}</h2>
-      ${Button(icon('close', 17), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}"`)}</header>
+      ${Button(icon('close', ICON_SIZE.control), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}" data-ui-tip="${esc(t('dialog.closeAria'))}"`)}</header>
       <main class="main"><p role="status" class="settings-pending">${error ? esc(error) + Button(t('common.retry'), 'startup-retry', 'secondary') : pendingDots() + ' ' + esc(t('startup.opening'))}</p></main>`;
     }
     return startupShell({ logoUrl: '/desktop/piwork-logo.svg', message: t('startup.opening'),
@@ -3897,7 +3899,7 @@ window.addEventListener('pagehide', () => {
 });
 function productInfoPage() {
     const info = productInfo, build = info?.build, notes = info?.releaseNotes;
-    const releases = `<a class="btn secondary small" href="https://github.com/pphboy/piwork/releases" target="_blank" rel="noopener noreferrer">${t('about.allReleases')}${icon('external', 15)}</a>`;
+    const releases = `<a class="btn secondary small" href="https://github.com/pphboy/piwork/releases" target="_blank" rel="noopener noreferrer">${t('about.allReleases')}${icon('external', ICON_SIZE.inline)}</a>`;
     const heading = PageHeader(t('module.about'), t('about.detail'), Button(t('common.refresh'), 'refresh', 'secondary') + releases);
     if (!build)
         return heading + feedback + Section(t('term.core'), '', Empty(t('about.versionUnavailable'), t('about.buildUnavailable')));

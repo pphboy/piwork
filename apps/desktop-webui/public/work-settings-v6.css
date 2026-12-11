@@ -12,7 +12,7 @@
   border-radius: var(--radius);
   color: var(--ink);
 }
-.settings-page .settings-layout > .settings-tabs .tab:hover { background: var(--control-hover); }
+.settings-page .settings-layout > .settings-tabs .tab:hover:not(:active) { background: var(--control-hover); }
 .settings-page .settings-layout > .settings-tabs .tab.active {
   color: var(--selected-ink);
   background: var(--accent-soft);

@@ -666,8 +666,15 @@ test('setup, Admin and hosted Desktop retain shared control states and wrap at 3
   const appearance=async(locator:any)=>locator.evaluate((el:HTMLElement)=>{const style=getComputedStyle(el),rect=el.getBoundingClientRect();return {height:rect.height,fontSize:style.fontSize,fontWeight:style.fontWeight,padding:style.padding,borderRadius:style.borderRadius,gap:style.gap,background:style.backgroundColor,color:style.color,outline:style.outlineStyle,opacity:style.opacity};});
   const create=page.getByRole('button',{name:'Create administrator',exact:true}),normal=await appearance(create);
   assert.equal(normal.height,40);assert.equal(normal.fontSize,'13px');assert.equal(normal.borderRadius,'7px');assert.equal(normal.gap,'8px');assert.equal(normal.fontWeight,'550');assert.equal(await create.locator('svg').count(),1);
-  await create.focus();assert.equal((await appearance(create)).outline,'solid');await create.hover();assert.notEqual((await appearance(create)).background,normal.background);
-  await page.mouse.down();assert.notEqual((await appearance(create)).background,normal.background);await page.mouse.up();
+  await create.focus();
+  assert.equal((await appearance(create)).outline,'solid');
+  await create.hover();
+  await page.waitForTimeout(180);
+  assert.notEqual((await appearance(create)).background,normal.background);
+  await page.mouse.down();
+  await page.waitForTimeout(180);
+  assert.notEqual((await appearance(create)).background,normal.background);
+  await page.mouse.up();
   for(const width of [1440,360]){
    await page.setViewportSize({width,height:1000});const nav=page.getByRole('navigation',{name:'Piwork navigation'}),language=nav.locator('[data-action="language"]'),signIn=nav.getByRole('link',{name:'Sign in',exact:true});
    await expect(language).toBeVisible();await expect(signIn).toBeVisible();await language.focus();await page.keyboard.press('Tab');await expect(signIn).toBeFocused();
@@ -689,7 +696,16 @@ test('setup, Admin and hosted Desktop retain shared control states and wrap at 3
   await page.goto(server.origin+'/admin/runtime');await page.getByRole('button',{name:'Edit runtime',exact:true}).click();const adminSave=page.getByRole('button',{name:'Save runtime',exact:true});const adminStyle=await appearance(adminSave);assert.equal(adminStyle.height,normal.height);assert.equal(adminStyle.fontSize,normal.fontSize);assert.equal(adminStyle.borderRadius,normal.borderRadius);assert.equal(adminStyle.padding,normal.padding);await expect(page.locator('[data-runtime-agent-image]')).toBeHidden();
   await page.getByText('Runtime diagnostics',{exact:true}).click();await expect(page.locator('[data-runtime-agent-image]')).not.toHaveText('Unavailable');
   for(const width of [1440,360]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:join(evidence,`admin-runtime-${width}.png`),fullPage:true});}
-  await page.goto(server.origin+'/admin/models');await page.getByRole('link',{name:'Long model name '.repeat(16).trim(),exact:true}).click();const danger=page.getByRole('button',{name:'Delete model',exact:true});await expect(danger).toBeVisible();assert.equal((await appearance(danger)).height,40);const dangerStyle=await appearance(danger);assert.equal(dangerStyle.color,'rgb(180, 35, 50)');await danger.hover();assert.notEqual((await appearance(danger)).background,dangerStyle.background);
+  await page.goto(server.origin+'/admin/models');
+  await page.getByRole('link',{name:'Long model name '.repeat(16).trim(),exact:true}).click();
+  const danger=page.getByRole('button',{name:'Delete model',exact:true});
+  await expect(danger).toBeVisible();
+  assert.equal((await appearance(danger)).height,40);
+  const dangerStyle=await appearance(danger);
+  assert.equal(dangerStyle.color,'rgb(180, 35, 50)');
+  await danger.hover();
+  await page.waitForTimeout(180);
+  assert.notEqual((await appearance(danger)).background,dangerStyle.background);
   await page.goto(server.origin+'/');await expect(page.locator('.core-startup-page')).toBeVisible();const desktop=page.getByRole('button',{name:'Check again',exact:true});const desktopStyle=await appearance(desktop);assert.equal(desktopStyle.height,28);await page.screenshot({path:join(evidence,'desktop-360.png'),fullPage:true});
   // An unconfirmed session has startup recovery; it cannot yet claim signed-out.
   await page.route('**/_desktop/api/session',route=>route.abort('failed'));
