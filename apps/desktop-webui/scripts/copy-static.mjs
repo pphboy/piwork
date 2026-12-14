@@ -11,7 +11,7 @@ for (const name of ["piwork-logo.svg", "piwork-favicon.png"]) {
 }
 const settingsStyles = readFileSync(new URL("../public/core-settings.css", import.meta.url), "utf8");
 writeFileSync(new URL('core-settings.css', target),
-  ':is(body[data-core-setup], #core-settings-dialog) {\n' + settingsStyles.replace(/^body \{/, '& {') + '\n}\n');
+  ':is(body[data-core-setup], .core-settings-page) {\n' + settingsStyles.replace(/^body \{/, '& {') + '\n}\n');
 // Keep the upstream standalone module flat for the existing embedded asset route.
 const markedModule = new URL(import.meta.resolve('marked'));
 const browser = new URL('../dist/browser/', import.meta.url);

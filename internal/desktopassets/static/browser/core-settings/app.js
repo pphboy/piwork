@@ -21,58 +21,39 @@ import { adapter, ConsoleError, inspectSkillFiles, inspectPackageFiles, } from "
 import { t, onLocaleChange, chooseLocale, languageChoices, applyDocumentTitle, formatNumber, } from './locale.js';
 import { esc, icon, Button, NavLink, StatusLabel, Feedback, OwnedFeedback, PageHeader, Section, Field, Input, date, bytes, Disclosure, Copy, Empty, UploadProgress, } from "./components.js";
 registerUiTips();
-const surface = document.body.dataset.coreSetup === 'true' ? null : document.createElement('dialog');
+const surface = document.body.dataset.coreSetup === 'true' ? null : document.createElement('div');
 const scope = surface ?? document.body;
 const app = surface ? document.createElement('div') : document.querySelector('#app');
+let mounted = false;
+let startupReady = false;
+let returnToDesktop;
+let navigationHost;
 if (surface) {
-    surface.id = 'core-settings-dialog';
-    surface.className = 'desktop-dialog-surface';
-    surface.setAttribute('aria-labelledby', 'core-settings-title');
+    surface.className = 'core-settings-page';
     app.className = 'core-settings-content';
     surface.append(app);
-    document.body.append(surface);
 }
-// The existing boot warning must share the native modal's top layer to remain actionable.
-function placeBootStyleWarning() {
-    if (!surface)
-        return;
+const activeSettings = () => !surface || mounted;
+function placeBootStyleWarning(parent = document.body) {
     const warning = document.getElementById('piwork-boot-style-warning');
-    const modal = [...surface.querySelectorAll('dialog[open]')].at(-1);
-    const parent = surface.open ? modal ?? surface : document.body;
     if (warning && warning.parentElement !== parent)
         parent.append(warning);
 }
-if (surface)
-    new MutationObserver(placeBootStyleWarning).observe(document.body, { childList: true });
-const activeSettings = () => !surface || surface.open;
 let noticeHost;
 const notices = new NoticeStore({ onChange: () => noticeHost?.render() });
 noticeHost = createNoticeHost(notices, { document, closeLabel: () => t('common.close') });
 scope.append(noticeHost.element);
 function syncNotices() {
-    placeBootStyleWarning();
     notices.setIdentity(String(adapter.identityEpoch));
-    const modal = [...scope.querySelectorAll('dialog[open]')].at(-1) ?? (surface?.open ? surface : null);
+    const modal = [...scope.querySelectorAll('dialog[open]')].at(-1);
+    placeBootStyleWarning(modal);
     const parent = modal || scope;
     if (noticeHost.element.parentElement !== parent)
         parent.append(noticeHost.element);
-    let headerBoundary = modal?.querySelector('.desktop-dialog-header, .dialog-heading') ?? null;
-    if (modal && modal === surface) {
-        const nav = modal.querySelector('.core-settings-nav');
-        const runtime = modal.querySelector('.settings-runtime-primary');
-        if (nav && getComputedStyle(nav).flexDirection === 'row')
-            headerBoundary = nav;
-        else if (runtime && !runtime.querySelector('#runtime-form'))
-            headerBoundary = runtime;
-        else {
-            headerBoundary = modal.querySelector('main .owned-feedback.unknown')
-                ?? modal.querySelector('.page-header, .library-toolbar') ?? headerBoundary;
-        }
-    }
-    noticeHost.setModalRegion(modal ? { container: modal,
-        header: headerBoundary, footer: modal.querySelector('.desktop-dialog-footer, .dialog-footer') } : null);
-    const header = scope.querySelector('.topbar');
-    noticeHost.setPageRegion(header ? { header } : null);
+    const header = modal?.querySelector('.desktop-dialog-header, .dialog-heading') ?? null;
+    noticeHost.setModalRegion(modal ? { container: modal, header, footer: modal.querySelector('.desktop-dialog-footer, .dialog-footer') } : null);
+    const pageHeader = scope.querySelector('.topbar');
+    noticeHost.setPageRegion(pageHeader ? { header: pageHeader } : null);
     noticeHost.render();
 }
 function publishNotice(notice) {
@@ -102,8 +83,8 @@ const moduleTitle = (value, fallback) => {
 onLocaleChange(() => {
     if (!activeSettings())
         return;
-    if (app.querySelector('.startup-screen')) {
-        startupStatus(app.querySelector('.startup-error') ? t('startup.unconfirmed') : '');
+    if (!startupReady) {
+        startupStatus(app.querySelector('.startup-error, [data-action="startup-retry"]') ? t('startup.unconfirmed') : '');
         return;
     }
     if (feedbackRenderer && feedback === renderedFeedback)
@@ -188,6 +169,12 @@ let currentModalTitleText = () => currentModalTitle;
 let dialog = null, dialogOrigin = null, dialogAction = null, dialogDirty = false, upload = null, uploadKind = "npm", uploadTarget, uploadType = "skill", packageIntent = null, packageSourceDraft = "", intentLocked = false, rateUntil = 0;
 const defaultFields = ['skills', 'packages', 'agentsMd'];
 let defaultConflicts = [];
+let defaultAutoTimer;
+const defaultAutoFields = new Set();
+let defaultComposing = false;
+let defaultAutoIdentity = -1;
+let defaultAgentsImported = false;
+let defaultAutoFailed = false;
 let setupJourney = null;
 let defaultTarget = null;
 let productInfo = null;
@@ -196,7 +183,7 @@ let pendingNavigation = null, modalError = "", currentModalTitle = "", submissio
 let preflightPending = false, selectionVersion = 0;
 const actions = new ActionState(() => renderConsoleActions());
 const modelManagement = new ModelManagement(() => { if (path === '/models' || path.startsWith('/models/'))
-    renderPage(); }, value => { dirty = value; }, (error, identity) => isCurrentSessionError(error, identity), openModelTestDialog, publishNotice, undefined, owner => notices.resolve(owner), scope, confirmModelAction);
+    renderPage(); }, value => { dirty = value; }, (error, identity) => isCurrentSessionError(error, identity), openModelTestDialog, publishNotice, undefined, owner => notices.resolve(owner), scope, confirmModelAction, action => confirmDiscard(action), id => navigate('/models/' + encodeURIComponent(id), true));
 let defaultModelReadFailed = false;
 let defaultModelReadSharesConnection = false;
 let modelCatalogError = '';
@@ -259,9 +246,6 @@ function reportReadFailure(error, identity, origin, view, retry = () => void loa
 function renderConsoleActions() {
     if (!activeSettings())
         return;
-    const closeSettings = app.querySelector('[data-action="close-settings"]');
-    if (closeSettings)
-        closeSettings.disabled = settingsWritePending();
     if (actionIdentity !== adapter.identityEpoch) {
         actionIdentity = adapter.identityEpoch;
         actions.clear();
@@ -436,13 +420,15 @@ function shell(body) {
     </div>
   </div>`;
     const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div><div id="core-availability-slot"></div>${body}</main>`;
+    if (navigationHost && surface) {
+        const template = document.createElement('template');
+        template.innerHTML = `<a href="/#/works" data-settings-return>${t('shell.workbench')}</a>` + navigation;
+        template.content.querySelectorAll('a[data-nav]').forEach(link => { link.href = publicPath(link.getAttribute('href')); });
+        if (navigationHost.innerHTML !== template.innerHTML)
+            navigationHost.replaceChildren(template.content);
+    }
     const html = surface
-        ? `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="core-settings-title">${t('shell.settings')}</h2>
-      ${Button(icon('close', ICON_SIZE.control), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}" data-ui-tip="${esc(t('dialog.closeAria'))}"`)}</header>
-      <div class="core-settings-layout">
-        <nav class="core-settings-nav" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
-        ${content}
-      </div>`
+        ? content
         : `<header class="topbar task-shell"><div class="topbar-inner">
     <a class="brand" href="/#/works" data-workbench aria-label="${t('shell.desktopBrand')}"><img class="brand-logo" src="/desktop/piwork-logo.svg" alt="" width="40" height="40"><span class="brand-divider"></span><span class="brand-sub">Desktop</span></a>
     <nav class="nav${navigationOpen ? ' open' : ''}" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
@@ -450,6 +436,11 @@ function shell(body) {
     ${menu}
   </div></header>
   ${content}`;
+    // Add Model is rendered inside the page. Do not let reconciliation delete
+    // the independently owned recovery control when replacing that dialog.
+    const warning = document.getElementById('piwork-boot-style-warning');
+    if (warning && app.contains(warning))
+        placeBootStyleWarning();
     if (preserve)
         reconcileConsoleHTML(app, html);
     else
@@ -464,9 +455,6 @@ function shell(body) {
     if (!surface)
         applyDocumentTitle(t('title.format', { page: moduleTitle(path, t('shell.coreSettings')) }));
     startStatusTimer();
-    if (surface && surface.matches(':modal') && (!scope.contains(document.activeElement) || document.activeElement === surface)) {
-        (app.querySelector('.core-settings-nav [aria-current]') ?? app.querySelector('[data-action="close-settings"]'))?.focus({ preventScroll: true });
-    }
 }
 /** Same-view rendering borrows Desktop's small DOM reconciler; navigation still creates a fresh view. */
 function reconcileConsoleHTML(parent, html) {
@@ -630,19 +618,17 @@ function hasDefaultDraftInLibrary() {
     const journey = setupJourney;
     return journey !== null && defaultFields.some(field => JSON.stringify(journey.draft[field]) !== JSON.stringify(journey.baseline[field]));
 }
-function leaveForWorkbench(href = '/#/works') {
+function leaveForWorkbench(href) {
     const leave = () => {
         dirty = false;
         disposeQuickSetup();
         if (surface) {
-            const destination = new URL(href, location.origin);
-            history.replaceState(null, '', destination);
+            const callback = returnToDesktop;
             endCoreSettings();
-            if (settingsLocation(destination)?.pathname === '/setup')
-                location.reload();
+            callback?.(href);
         }
         else {
-            location.assign(href);
+            location.assign(href ?? '/#/works');
         }
     };
     if (settingsWritePending())
@@ -709,7 +695,7 @@ scope.addEventListener('pointercancel', () => { accountPointerOutside = false; }
 window.addEventListener('resize', () => {
     if (scope.querySelector('#account-dropdown')?.hidden === false)
         closeAccountMenu(true);
-    if (surface?.open)
+    if (surface && mounted)
         syncNotices();
 });
 scope.addEventListener('keydown', event => {
@@ -796,6 +782,7 @@ function isSessionError(e) {
         disposeQuickSetup();
         closeAccountMenu();
         clearPolling();
+        resetDefaultAutosave();
         upload = null;
         packageIntent = null;
         intentLocked = false;
@@ -894,7 +881,12 @@ function navigate(next, force = false, fromHistory = false, focusDefault) {
             location.reload();
             return;
         }
-        void loadPage();
+        if (startupReady)
+            void loadPage();
+        else {
+            app.innerHTML = consoleStartup();
+            void startConsole();
+        }
         if (surface)
             app.querySelector('main')?.scrollTo(0, 0);
         else
@@ -1043,8 +1035,11 @@ function followSettingsHistory() {
     if (!target) {
         if (protect)
             leaveForWorkbench(destination);
-        else if (surface)
+        else if (surface) {
+            const callback = returnToDesktop;
             endCoreSettings();
+            callback?.(destination, true);
+        }
         return;
     }
     navigate(destination, !protect, !protect);
@@ -1068,7 +1063,7 @@ window.addEventListener("focus", () => {
     }
 });
 async function loadPage(preserve = false, automatic = false) {
-    if (!activeSettings())
+    if (!activeSettings() || !startupReady)
         return;
     if (!automatic) {
         pageRetryCycle++;
@@ -1083,6 +1078,7 @@ async function loadPage(preserve = false, automatic = false) {
     }
     const ticket = preserve ? loadId : ++loadId;
     if (!preserve) {
+        resetDefaultAutosave(readbackRequired);
         resetAvailability();
         modelManagement.leave();
     }
@@ -1280,6 +1276,7 @@ async function readPage(preserve, ticket) {
                     }
                 }
                 defaultEditSection = kept.section;
+                defaultAgentsImported = kept.agentsImported && defaultDraft.agentsMd !== defaults.agentsMd;
                 dirty = changedDefaults();
                 setupJourney = null;
             }
@@ -1409,7 +1406,7 @@ function renderUnavailablePage(error) {
         Section(t('read.dataUnavailable'), '', Empty(t('read.couldNotLoad'), t('read.failedNotEmpty'), connectionOwnsFailure ? '' : Button(t('read.tryAgain'), 'refresh', 'primary'))));
 }
 function renderPage() {
-    if (!activeSettings())
+    if (!activeSettings() || !startupReady)
         return;
     if (hosted && path === '/setup' && adapter.session) {
         renderQuickSetup();
@@ -1762,6 +1759,7 @@ function openCapabilityLibrary(kind) {
         setupJourney = {
             draft: structuredClone(defaultDraft),
             baseline: structuredClone(defaults),
+            agentsImported: defaultAgentsImported,
             section: kind,
         };
     navigate("/" + kind, true);
@@ -2793,7 +2791,7 @@ function updateDirty() {
         discard.disabled = saving || !dirty || readbackRequired;
     const label = scope.querySelector('#dirty-label');
     if (label)
-        label.textContent = dirty ? defaultChangeSummary() : t('defaults.noUnsavedChanges');
+        label.textContent = saving ? t('common.saving') : dirty ? defaultChangeSummary() : t('defaults.savedOutcome');
     const agents = scope.querySelector('[data-default-summary="agentsMd"]');
     if (agents)
         agents.textContent = defaultDraft?.agentsMd.trim().split('\n').find(line => line.trim()) || t('defaults.noInstructions');
@@ -2839,9 +2837,20 @@ async function readback() {
         }
     }
     else if (path === "/default-work") {
-        const draft = defaultDraft ? structuredClone(defaultDraft) : null;
+        const baseline = defaults;
         try {
-            defaults = await awaitCurrent(adapter.defaults());
+            const confirmed = await awaitCurrent(adapter.defaults());
+            if (!confirmed)
+                throw new ConsoleError('INVALID_RESPONSE', t('defaults.notAvailable'));
+            if (baseline && defaultDraft) {
+                for (const field of defaultFields) {
+                    if (JSON.stringify(defaultDraft[field]) === JSON.stringify(baseline[field])) {
+                        Object.assign(defaultDraft, { [field]: structuredClone(confirmed[field]) });
+                    }
+                }
+            }
+            defaults = confirmed;
+            resetDefaultAutosave(true);
             retireConfigurationWrite('save-defaults');
             readbackRequired = false;
             dirty = changedDefaults();
@@ -3012,45 +3021,55 @@ async function saveRuntime(form) {
         }
     }
 }
-async function saveDefaults() {
-    if (!defaults ||
+async function saveDefaults(fields) {
+    if (saving ||
+        !defaults ||
         !defaultDraft ||
         !dirty ||
         readbackRequired ||
         defaultConflicts.length > 0)
         return;
+    defaultAutoFailed = false;
     const submitted = structuredClone(defaultDraft), valid = currentView();
-    if (new TextEncoder().encode(submitted.agentsMd).length > 262144) {
+    const changed = defaultChangedFields().filter(field => !fields || fields.includes(field));
+    if (!changed.length)
+        return;
+    if (changed.includes('agentsMd') && new TextEncoder().encode(submitted.agentsMd).length > 262144) {
         defaultEditSection = "agentsMd";
         renderPage();
         setFieldError("agentsMd", t('defaults.agentsTooLarge'));
         return;
     }
-    const patch = Object.fromEntries(defaultChangedFields().map(field => [field, submitted[field]]));
+    const patch = Object.fromEntries(changed.map(field => [field, submitted[field]]));
     saving = true;
-    renderPage();
+    if (fields)
+        updateDirty();
+    else
+        renderPage();
     try {
         const confirmed = await awaitCurrent(adapter.saveDefaults(patch));
-        if (!confirmed || !defaultDraft)
-            throw new ConsoleError('RESULT_UNKNOWN', t('defaults.notAvailable'));
+        if (!confirmed || !defaultDraft || changed.some(field => JSON.stringify(confirmed[field]) !== JSON.stringify(submitted[field]))) {
+            throw new ConsoleError('RESULT_UNKNOWN', t('read.note'));
+        }
         const rebased = structuredClone(confirmed);
         for (const field of defaultFields) {
-            if (JSON.stringify(defaultDraft[field]) !== JSON.stringify(submitted[field])) {
+            if (!changed.includes(field) || JSON.stringify(defaultDraft[field]) !== JSON.stringify(submitted[field])) {
                 Object.assign(rebased, { [field]: defaultDraft[field] });
             }
         }
         defaults = confirmed;
         defaultDraft = rebased;
+        if (changed.includes('agentsMd') && rebased.agentsMd === confirmed.agentsMd)
+            defaultAgentsImported = false;
         confirmedMutation(t('defaults.savedOutcome'));
         dirty = changedDefaults();
         readbackRequired = false;
         feedback = localizedFeedback(() => resultFeedback(t('defaults.savedOutcome'), "success"));
     }
     catch (e) {
-        if (e instanceof ConsoleViewChanged)
+        if (e instanceof ConsoleViewChanged || isSessionError(e))
             return;
-        if (isSessionError(e))
-            return;
+        defaultAutoFailed = true;
         for (const record of actions.records.values())
             if (record.pending && record.kind === 'configuration' && record.view === path)
                 actions.fail(record, e);
@@ -3062,8 +3081,57 @@ async function saveDefaults() {
         if (valid())
             saving = false;
     }
-    if (valid())
-        renderPage();
+    if (valid()) {
+        if (fields && !defaultAutoFailed)
+            updateDirty();
+        else
+            renderPage();
+    }
+}
+function resetDefaultAutosave(keepDraft = false) {
+    clearTimeout(defaultAutoTimer);
+    defaultAutoTimer = undefined;
+    defaultAutoFields.clear();
+    defaultComposing = false;
+    defaultAutoIdentity = adapter.identityEpoch;
+    defaultAutoFailed = false;
+    if (!keepDraft)
+        defaultAgentsImported = false;
+}
+function armDefaultSave() {
+    clearTimeout(defaultAutoTimer);
+    if (!defaultAutoFields.size || defaultComposing || defaultAutoFailed || readbackRequired)
+        return;
+    defaultAutoTimer = setTimeout(() => void flushDefaultSave(), 500);
+}
+function scheduleDefaultSave(field) {
+    if (defaultAutoIdentity !== adapter.identityEpoch)
+        resetDefaultAutosave();
+    if (field === 'agentsMd' && defaultAgentsImported)
+        return;
+    defaultAutoFields.add(field);
+    armDefaultSave();
+}
+async function flushDefaultSave() {
+    if (!activeSettings() || path !== '/default-work' || defaultAutoIdentity !== adapter.identityEpoch) {
+        resetDefaultAutosave();
+        return;
+    }
+    if (saving || readbackRequired || defaultConflicts.length || defaultComposing || defaultAutoFailed || !defaultAutoFields.size)
+        return;
+    const intent = { key: 'save-defaults', kind: 'configuration', resource: 'defaults', label: t('intent.savingDefaults'), target: t('term.defaultWork'), anchor: '[data-action="save-defaults"]', view: path };
+    if (actions.conflict(intent))
+        return;
+    const fields = [...defaultAutoFields];
+    defaultAutoFields.clear();
+    const valid = currentView(false);
+    await tracked(intent, async () => {
+        await guardIdentity();
+        if (valid())
+            await saveDefaults(fields);
+    });
+    if (valid() && !defaultConflicts.length)
+        armDefaultSave();
 }
 async function importAgents(file, stillCurrent = () => true) {
     if (!defaultDraft)
@@ -3087,8 +3155,10 @@ async function importAgents(file, stillCurrent = () => true) {
     if (!stillCurrent())
         return;
     const apply = () => {
-        if (!stillCurrent() || !defaultDraft)
+        if (!stillCurrent() || !defaultDraft || settingsWritePending() || readbackRequired)
             return;
+        defaultAutoFields.delete('agentsMd');
+        defaultAgentsImported = true;
         defaultDraft.agentsMd = text;
         const field = scope.querySelector('#agentsMd');
         if (field)
@@ -3135,6 +3205,7 @@ scope.addEventListener("input", (event) => {
         if (el.id === "agentsMd") {
             defaultDraft.agentsMd = el.value;
             updateDirty();
+            scheduleDefaultSave('agentsMd');
             const size = new TextEncoder().encode(el.value).length;
             const count = scope.querySelector("#agents-count");
             if (count) {
@@ -3142,6 +3213,21 @@ scope.addEventListener("input", (event) => {
                 count.classList.toggle("text-danger", size > 262144);
             }
         }
+    }
+});
+scope.addEventListener('compositionstart', event => {
+    if (event.target?.id === 'agentsMd') {
+        defaultComposing = true;
+        clearTimeout(defaultAutoTimer);
+    }
+});
+scope.addEventListener('compositionend', event => {
+    if (event.target?.id === 'agentsMd') {
+        defaultComposing = false;
+        if (defaultAgentsImported)
+            armDefaultSave();
+        else
+            scheduleDefaultSave('agentsMd');
     }
 });
 scope.addEventListener("keydown", (event) => {
@@ -3175,6 +3261,7 @@ scope.addEventListener("change", async (event) => {
             : defaultDraft.skills.filter((s) => s !== name);
         dirty = changedDefaults();
         renderPage();
+        scheduleDefaultSave('skills');
     }
     if (el.dataset.defaultPackage && defaultDraft) {
         const name = el.dataset.defaultPackage;
@@ -3188,6 +3275,7 @@ scope.addEventListener("change", async (event) => {
             : defaultDraft.packages.filter((x) => x !== name);
         dirty = changedDefaults();
         renderPage();
+        scheduleDefaultSave('packages');
     }
     if ((el.id === 'agents-file' || el.id === 'upload-files') && el.files?.length) {
         const version = ++selectionVersion, previous = upload, previousDialog = dialog, previousPath = path;
@@ -3319,10 +3407,7 @@ async function handleConsoleAction(button) {
     const action = button.dataset.action;
     const name = button.dataset.name || "";
     const kind = button.dataset.kind;
-    if (action === 'close-settings') {
-        leaveForWorkbench();
-    }
-    else if (action === "library-kind" && kind) {
+    if (action === "library-kind" && kind) {
         if (kind !== libraryKind)
             requestSkillLeave(() => navigate("/" + kind));
     }
@@ -3417,6 +3502,8 @@ async function handleConsoleAction(button) {
             for (const key of defaultConflicts)
                 Object.assign(defaultDraft, { [key]: structuredClone(defaults[key]) });
         defaultConflicts = [];
+        if (defaultDraft?.agentsMd === defaults?.agentsMd)
+            defaultAgentsImported = false;
         dirty = changedDefaults();
         closeDialog(true);
         feedback = localizedFeedback(() => resultFeedback(t('defaults.conflictsKept'), "info"));
@@ -3484,7 +3571,14 @@ async function handleConsoleAction(button) {
             scope.querySelector(`#default-editor-${section} input, #default-editor-${section} textarea`)?.focus();
     }
     else if (action === "save-defaults") {
-        await saveDefaults();
+        clearTimeout(defaultAutoTimer);
+        defaultAutoFields.clear();
+        const valid = currentView(false);
+        await guardIdentity();
+        if (valid())
+            await saveDefaults();
+        if (valid())
+            armDefaultSave();
     }
     else if (action === "menu") {
         const nav = scope.querySelector(".nav");
@@ -3542,11 +3636,13 @@ async function handleConsoleAction(button) {
         defaultDraft.skills = [];
         dirty = changedDefaults();
         renderPage();
+        scheduleDefaultSave('skills');
     }
     else if (action === "clear-packages" && defaultDraft) {
         defaultDraft.packages = [];
         dirty = changedDefaults();
         renderPage();
+        scheduleDefaultSave('packages');
     }
     else if (action === "move-skill" && defaultDraft) {
         const i = defaultDraft.skills.indexOf(name), j = i + (button.dataset.direction === "up" ? -1 : 1);
@@ -3557,6 +3653,7 @@ async function handleConsoleAction(button) {
             ];
             dirty = changedDefaults();
             renderPage();
+            scheduleDefaultSave('skills');
             document
                 .querySelector(`[data-action="move-skill"][data-name="${CSS.escape(name)}"][data-direction="${button.dataset.direction}"]`)
                 ?.focus();
@@ -3566,6 +3663,7 @@ async function handleConsoleAction(button) {
         defaultDraft.skills = defaultDraft.skills.filter((s) => s !== name);
         dirty = changedDefaults();
         renderPage();
+        scheduleDefaultSave('skills');
     }
     else if (action === "move-package" && defaultDraft) {
         const i = defaultDraft.packages.indexOf(name), j = i + (button.dataset.direction === "up" ? -1 : 1);
@@ -3573,6 +3671,7 @@ async function handleConsoleAction(button) {
             [defaultDraft.packages[i], defaultDraft.packages[j]] = [defaultDraft.packages[j], defaultDraft.packages[i]];
             dirty = changedDefaults();
             renderPage();
+            scheduleDefaultSave('packages');
             scope.querySelector(`[data-action="move-package"][data-name="${CSS.escape(name)}"][data-direction="${button.dataset.direction}"]`)?.focus();
         }
     }
@@ -3580,6 +3679,7 @@ async function handleConsoleAction(button) {
         defaultDraft.packages = defaultDraft.packages.filter((p) => p !== name);
         dirty = changedDefaults();
         renderPage();
+        scheduleDefaultSave('packages');
     }
     else if (action === "add-skill" || action === "add-skill-first")
         uploadChooser("skill");
@@ -3693,9 +3793,7 @@ function loadSettingsStyles() {
 }
 function consoleStartup(error = '') {
     if (surface) {
-        return `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="core-settings-title">${t('shell.settings')}</h2>
-      ${Button(icon('close', ICON_SIZE.control), 'close-settings', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}" data-ui-tip="${esc(t('dialog.closeAria'))}"`)}</header>
-      <main class="main"><p role="status" class="settings-pending">${error ? esc(error) + Button(t('common.retry'), 'startup-retry', 'secondary') : pendingDots() + ' ' + esc(t('startup.opening'))}</p></main>`;
+        return `<main class="main"><p role="status" class="settings-pending">${error ? esc(error) + Button(t('common.retry'), 'startup-retry', 'secondary') : pendingDots() + ' ' + esc(t('startup.opening'))}</p></main>`;
     }
     return startupShell({ logoUrl: '/desktop/piwork-logo.svg', message: t('startup.opening'),
         error, pending: !error, retry: { label: t('common.retry'), action: 'startup-retry' },
@@ -3712,7 +3810,11 @@ function syncAvailability() {
     const node = slot.firstElementChild;
     if (!availabilityFailure || availabilityFailure.identity !== adapter.identityEpoch) {
         if (node?.contains(document.activeElement)) {
-            (app.querySelector('.core-settings-nav [aria-current]') ?? slot.closest('main'))?.focus({ preventScroll: true });
+            const selected = navigationHost?.querySelector('a[aria-current]')
+                ?? app.querySelector('.nav a[aria-current]');
+            const target = selected?.isConnected && !selected.closest('[inert]') && selected.getClientRects().length
+                ? selected : slot.closest('main');
+            target?.focus({ preventScroll: true });
         }
         node?.remove();
         return;
@@ -3774,6 +3876,7 @@ async function startConsole(automatic = false, attempt = 0) {
     if (!activeSettings())
         return;
     if (!automatic) {
+        startupReady = false;
         startupSequence++;
         clearTimeout(startupTimer);
         adapter.cancelReads(['session']);
@@ -3785,6 +3888,7 @@ async function startConsole(automatic = false, attempt = 0) {
         await Promise.all([loadSettingsStyles(), adapter.initialize()]);
         if (!valid())
             return;
+        startupReady = true;
         await loadPage();
     }
     catch {
@@ -3801,24 +3905,64 @@ app.addEventListener('click', event => {
         void startConsole();
 });
 export function isCoreSettingsOpen() {
-    return surface?.open === true;
+    return !!surface && mounted;
 }
-export function openCoreSettings(locale) {
-    const target = currentSettings();
-    if (!surface || surface.open || !target || target.pathname === '/setup')
+/** Desktop owns the slot and must only mount it after authorization. */
+export function mountCoreSettings(host, options) {
+    if (!surface || !host.isConnected)
         return;
-    if (locale)
-        chooseLocale(locale);
+    const target = currentSettings();
+    if (!target || target.pathname === '/setup')
+        return;
+    returnToDesktop = options.onReturn;
+    if (options.locale)
+        chooseLocale(options.locale);
+    if (mounted) {
+        if (surface.parentElement !== host)
+            host.append(surface);
+        return;
+    }
+    mounted = true;
+    host.append(surface);
     path = target.pathname;
     pageURL = currentURL();
     app.innerHTML = consoleStartup();
-    surface.showModal();
-    placeBootStyleWarning();
     void startConsole();
 }
-function endCoreSettings() {
-    if (!surface?.open)
+/** Optional external sidebar slot; navigation retains all existing leave guards. */
+export function mountCoreSettingsNavigation(host) {
+    if (navigationHost === host)
         return;
+    if (navigationHost) {
+        navigationHost.replaceChildren();
+        navigationHost.onclick = null;
+    }
+    navigationHost = host;
+    host.setAttribute('aria-label', t('shell.coreSettings'));
+    host.onclick = event => {
+        if (event.target.closest('a[data-settings-return]')) {
+            event.preventDefault();
+            requestCoreSettingsExit();
+            return;
+        }
+        const link = event.target.closest('a[data-nav]');
+        if (!link || !host.contains(link) || !activeSettings())
+            return;
+        event.preventDefault();
+        navigate(link.href);
+    };
+    if (mounted && startupReady)
+        renderPage();
+}
+export function requestCoreSettingsExit(href) {
+    if (mounted)
+        leaveForWorkbench(href);
+}
+function endCoreSettings() {
+    if (!surface || !mounted)
+        return;
+    mounted = false;
+    startupReady = false;
     startupSequence++;
     availabilitySequence++;
     resetAvailability();
@@ -3838,6 +3982,7 @@ function endCoreSettings() {
     cancelTransition();
     closeDialog(true);
     skillEditor.leave();
+    resetDefaultAutosave();
     setupJourney = null;
     defaultTarget = null;
     dirty = false;
@@ -3849,13 +3994,17 @@ function endCoreSettings() {
     intentLocked = false;
     interruptedOperation = null;
     shellView = '';
-    surface.close();
     placeBootStyleWarning();
     app.replaceChildren();
-    document.dispatchEvent(new Event('piwork:core-settings-closed'));
+    navigationHost?.replaceChildren();
+    if (navigationHost)
+        navigationHost.onclick = null;
+    navigationHost = undefined;
+    surface.remove();
+    returnToDesktop = undefined;
 }
 export function revokeCoreSettings() {
-    if (!surface || (!surface.open && !adapter.session))
+    if (!surface || (!mounted && !adapter.session))
         return;
     adapter.forgetSession();
     skillEditor.reset();
@@ -3863,13 +4012,6 @@ export function revokeCoreSettings() {
     actions.clear();
     endCoreSettings();
 }
-if (surface)
-    trapDialogFocus(surface);
-surface?.addEventListener('cancel', event => {
-    event.preventDefault();
-    if (event.target === surface)
-        leaveForWorkbench();
-});
 if (!surface) {
     app.innerHTML = consoleStartup();
     document.dispatchEvent(new Event('piwork:boot-ready'));
@@ -3882,6 +4024,7 @@ window.addEventListener('pagehide', () => {
     clearTimeout(startupTimer);
     clearTimeout(availabilityTimer);
     clearTimeout(pageRetryTimer);
+    resetDefaultAutosave();
     adapter.cancelReads(['session', 'availability']);
     languagePicker.close();
     modelConfirmation?.cancel();

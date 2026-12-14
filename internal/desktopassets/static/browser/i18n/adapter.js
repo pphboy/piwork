@@ -247,11 +247,6 @@ export const adapterStrings = {
     'd.images.invalidDimensions': 'Invalid image dimensions',
 
     // Work navigation (work-navigation.ts)
-    'd.nav.noServices': 'This Work has no Services. You can ask the Agent to build an application.',
-    'd.nav.noWebService': 'No Web Service is ready. ',
-    'd.nav.serviceState': '{name}: {state}{entry}{error}',
-    'd.nav.disabled': 'disabled',
-    'd.nav.noEntry': ' · no declared Web entry',
 
     // Chat and history projections
     'd.chat.memoryFailed': 'Memory: operation failed; no effective update confirmed.',
@@ -631,11 +626,6 @@ export const adapterStrings = {
     'd.images.pasted': '粘贴的图片',
     'd.images.invalidDimensions': '图片尺寸无效',
 
-    'd.nav.noServices': '此 Work 没有 Service。你可以让 Agent 构建一个应用。',
-    'd.nav.noWebService': '没有 Web Service 就绪。',
-    'd.nav.serviceState': '{name}：{state}{entry}{error}',
-    'd.nav.disabled': '已禁用',
-    'd.nav.noEntry': ' · 未声明 Web 入口',
 
     'd.chat.memoryFailed': 'Memory：操作失败；未确认有效更新。',
     'd.chat.memoryEffective': 'Memory：已生效 v{version}。',

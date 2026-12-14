@@ -189,7 +189,7 @@ test('Files has no empty selection strip and keeps checkbox/bulk controls in the
 });
 
 test('request entries are scoped icon actions and the duplicate footer creation action is absent', () => {
-  const agent = extract('agent'), works = extract('works');
+  const agent = extract('agent'), works = extract('works'), toolbar = extract('worksToolbar');
   const context = { scope: 'service', identity: 1, currentIdentity: 1, targetWorkId: 'work-a', openedWorkId: 'work-a', targetServiceId: 'service-a' };
   const commands = menuCommands(context);
   assert.equal(commands.length, 1);
@@ -203,7 +203,8 @@ test('request entries are scoped icon actions and the duplicate footer creation 
   assert.equal(catalog.en['work.piRequestsAria'], 'Pi requests for this Work');
   assert.doesNotMatch(works, /Create a Work", "new-work"/);
   assert.match(works, /t\('works\.emptyTitle'\)/);
-  assert.match(works, /t\('works\.newWork'\)/);
+  assert.match(works, /worksToolbar\(/);
+  assert.equal(toolbar.match(/t\('works\.newWork'\)/g)?.length, 1);
   assert.equal(catalog.en['works.emptyTitle'],'Start with your first Work');
 
 });
@@ -308,6 +309,6 @@ test('Work header keeps one allocated status slot and preserves observed status 
   } finally { i18n.setLocale('en'); }
   const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
   assert.ok(css.includes('flex: 0 0 18ch;'));
-  assert.ok(css.includes('flex-basis: 10ch;'));
+  assert.match(css, /\.work-header-status\s*\{\s*flex-basis:\s*8ch;\s*inline-size:\s*8ch;/, 'compact toolbar retains a fixed observed-state slot');
   assert.ok(css.includes('.work-header .work-header-status > .object-control-state'));
 });

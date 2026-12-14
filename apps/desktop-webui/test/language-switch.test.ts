@@ -438,14 +438,11 @@ test('在 Works 页切换语言不导航、不丢搜索输入', async () => {
     const search = page.locator('#search');
     await search.fill('alpha draft note');
     await expect(search).toHaveValue('alpha draft note');
-    const grid = page.locator('[data-action=works-layout][data-id=grid]');
-    const list = page.locator('[data-action=works-layout][data-id=list]');
-    await grid.click();
-    await expect(grid).toHaveAttribute('aria-pressed', 'true');
-    await expect(search).toHaveValue('alpha draft note');
-    await list.focus();
+    const all = page.locator('[data-action=filter-works][data-filter=all]');
+    await all.focus();
     await page.keyboard.press('Enter');
-    await expect(list).toHaveAttribute('aria-pressed', 'true');
+    await expect(all).toHaveAttribute('aria-pressed', 'true');
+    await expect(search).toHaveValue('alpha draft note');
 
     const beforeURL = page.url();
     const beforeHistory = await page.evaluate(() => history.length);
@@ -738,10 +735,12 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
     await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('unsaved service input');
     await expect(page.locator('.chat-image-draft')).toContainText('draft.png');
     await expect(page.locator('.work-header .status')).toHaveText('就绪');
-    await expect(page.locator('.service-toolbar .status')).toHaveText('运行中');
+    await page.locator('.work-header [data-action=service-picker]').click();
+    await expect(page.locator('#modal .status.ready').first()).toHaveText('就绪');
+    await page.keyboard.press('Escape');
 
     // 呈现切到目标语言，包括 Chat 输入框的占位符。
-    await expect(page.locator('[data-action="tab-Services"]')).toContainText(text(zh, 'work.tabServices'));
+    await expect(page.locator('#desktop-sidebar [data-action="tab-Services"]')).toContainText(text(zh, 'work.tabServices'));
     await expect(page.locator('#composer')).toHaveAttribute('placeholder', text(zh, 'chat.composerPlaceholder'));
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     // The mounted document stays, but its accessible name follows the language.

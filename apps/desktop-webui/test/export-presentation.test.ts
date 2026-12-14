@@ -157,14 +157,19 @@ test('locale is read at render time and unavailable bytes never invent a percent
 
 // Browser coverage uses the directly imported production renderer, not app source extraction.
 function shell(panel: { title: string; body: string; footer: string }, kind = 'export-panel') {
-  return `<button id="background">Background action</button><dialog id="modal" aria-modal="false" aria-labelledby="modal-title" class="modal ${kind}"><div class="modal-head"><h2 id="modal-title">${panel.title}</h2></div><div class="modal-body">${panel.body}</div><div class="modal-footer">${panel.footer}</div></dialog>`;
+  return `<main id="app"><button id="background">Background action</button><dialog id="modal" aria-modal="false" aria-labelledby="modal-title" class="modal ${kind}"><div class="modal-head"><h2 id="modal-title">${panel.title}</h2><button class="icon-button quiet" data-action="close-modal" aria-label="Close dialog">×</button></div><div class="modal-body">${panel.body}</div><div class="modal-action-status" data-action-status-slot></div><div class="modal-footer">${panel.footer}</div></dialog></main>`;
 }
 
+const openBrowser = () => chromium.launch(process.env.PIWORK_TEST_BROWSER_BIN
+  ? { executablePath: process.env.PIWORK_TEST_BROWSER_BIN } : { channel: 'chromium' });
+
 test('nonmodal progress stays keyboard-accessible at 360px/wide and in both languages', async t => {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || '/usr/bin/chromium' });
+  const browser = await openBrowser();
   t.after(() => browser.close());
   const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8') + await readFile(new URL('../public/operation-panels-v6.css', import.meta.url), 'utf8');
   const page = await browser.newPage();
+  let requests = 0;
+  page.on('request', () => { requests++; });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const locale of ['en', 'zh-CN']) for (const { width, height } of [{ width: 1440, height: 900 }, { width: 360, height: 900 }, { width: 390, height: 450 }]) {
     chooseLocale(locale);
@@ -177,7 +182,7 @@ test('nonmodal progress stays keyboard-accessible at 360px/wide and in both lang
     await page.locator('#background').click();
     await expect(page.locator('#background')).toBeFocused();
     await expect(page.locator('.export-privacy')).toBeVisible();
-    await expect(page.locator('[data-action="close-modal"]')).toBeInViewport();
+    await expect(page.locator('.modal-head [data-action="close-modal"]')).toBeInViewport();
     await page.locator('.export-details summary').click();
     const check = page.locator('[data-action="check-export-flow"]');
     await check.focus();
@@ -193,13 +198,14 @@ test('nonmodal progress stays keyboard-accessible at 360px/wide and in both lang
     await page.locator('dialog').evaluate(dialog => (dialog as HTMLDialogElement).close());
     await page.locator('dialog').evaluate(dialog => (dialog as HTMLDialogElement).show());
     await expect(page.locator('[data-action="pause-export-flow"]')).toHaveAttribute('data-id', input.flow.id);
+    assert.equal(requests, 0, 'hiding and reopening the same task issues no requests');
   }
   chooseLocale('en');
 });
 
 
 test('independent recovery keeps long original identities readable and controls reachable', async t => {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || '/usr/bin/chromium' });
+  const browser = await openBrowser();
   t.after(() => browser.close());
   const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8') + await readFile(new URL('../public/operation-panels-v6.css', import.meta.url), 'utf8');
   const page = await browser.newPage();
@@ -216,7 +222,7 @@ test('independent recovery keeps long original identities readable and controls 
     input.flow.transferId = input.transfer.transferId;
     const panel = renderExportRecoveryPanel(input);
     await page.setViewportSize({ width, height: 900 });
-    await page.setContent(`<style>${css}</style>${shell(panel, 'inspector-drawer')}`);
+    await page.setContent(`<style>${css}</style>${shell(panel, 'inspector-drawer export-recovery-panel')}`);
     await page.locator('dialog').evaluate(dialog => (dialog as HTMLDialogElement).show());
     const rows = await page.locator('.export-snapshot dd').evaluateAll(elements => elements.map(element => {
       const box = element.getBoundingClientRect();

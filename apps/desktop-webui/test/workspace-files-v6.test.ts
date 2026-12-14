@@ -84,6 +84,26 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
 }
 const api = (page: Page, code: string): Promise<any> => page.evaluate(`(async () => { const { adapter } = await import('/desktop/browser/adapter.js'); ${code} })()`);
 const button = (page: Page, action: string) => page.locator(`[data-action="${action}"]:visible`).first();
+async function openFiles(page: Page) {
+  const sidebar = page.locator('#desktop-sidebar');
+  if (await sidebar.getAttribute('inert') !== null) await page.locator('.desktop-shell-open [data-shell-toggle]').click();
+  await sidebar.locator('[data-action=tab-Files]').click();
+  if ((page.viewportSize()?.width ?? 1440) <= 760 && await sidebar.getAttribute('inert') === null) {
+    await sidebar.locator('[data-shell-toggle]').click();
+  }
+}
+
+// Viewport resizing resolves before Chromium dispatches the media-query change.
+async function setNarrowViewport(page: Page, width: number, height: number) {
+  await page.evaluate(() => {
+    const media = matchMedia('(max-width: 760px)');
+    document.documentElement.dataset.testNarrowReady = String(media.matches);
+    media.addEventListener('change', event => { document.documentElement.dataset.testNarrowReady = String(event.matches); }, { once: true });
+  });
+  await page.setViewportSize({ width, height });
+  await expect(page.locator('html')).toHaveAttribute('data-test-narrow-ready', 'true');
+  await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+}
 
 const davRoot = '/_desktop/files/works/work-1/files/';
 const longDirectory = '很长的中文目录名称用于验证局部滚动long-english-directory-name';
@@ -95,8 +115,8 @@ for (const [width, height] of [[390, 450], [360, 640]] as const) for (const colo
     if (r.method === 'PROPFIND') return { status: 207, body: listing(r.path === davRoot ? [longDirectory + '/'] : [longDirectory + '/long-很长的文件名称.txt']) };
     if (r.method === 'GET') return { body: 'original content', headers: { 'Last-Modified': mtime1 } };
   });
-  await page.setViewportSize({ width, height }); await page.emulateMedia({ colorScheme });
-  await button(page, 'tab-Files').click();
+  await setNarrowViewport(page, width, height); await page.emulateMedia({ colorScheme });
+  await openFiles(page);
   await expect(page.locator('[data-file-select="/"]')).toHaveCount(0);
   await expect(page.locator('[data-action="file-delete"]')).toHaveCount(0);
   const hit = page.locator('.file-select-hit').first(); await expect(hit).toBeVisible();
@@ -119,8 +139,8 @@ test('Files editor return retains the actual list reading offset', async t => {
     if (r.method === 'PROPFIND') return { status: 207, body: listing(names) };
     if (r.method === 'GET') return { body: 'original content', headers: { 'Last-Modified': mtime1 } };
   });
-  await page.setViewportSize({ width: 390, height: 450 });
-  await button(page, 'tab-Files').click();
+  await setNarrowViewport(page, 390, 450);
+  await openFiles(page);
   await expect(page.locator('.file-row')).toHaveCount(80);
   const panel = page.locator('#workspace-main');
   const target = page.locator('[data-action="open-file"][data-path="/entry-30.txt"]');
@@ -147,8 +167,8 @@ test('Files preview return restores its list but not a different directory', asy
     if (r.method === 'PROPFIND') return { status: 207, body: listing(r.path.startsWith(davRoot + 'sub') ? ['sub/', ...names.map(name => `sub/${name}`)] : [...names, 'sub/']) };
     if (r.method === 'GET') return { body: '%PDF-1.4', headers: { 'Content-Type': 'application/pdf', 'Last-Modified': mtime1 } };
   });
-  await page.setViewportSize({ width: 390, height: 450 });
-  await button(page, 'tab-Files').click();
+  await setNarrowViewport(page, 390, 450);
+  await openFiles(page);
   const panel = page.locator('#workspace-main');
   const target = page.locator('[data-action="open-file"][data-path="/entry-30.pdf"]');
   await target.scrollIntoViewIfNeeded();
@@ -180,8 +200,8 @@ test('Files partial result overlay does not shift the list', async t => {
       return { status: 204 };
     }
   });
-  await page.setViewportSize({ width: 390, height: 450 });
-  await button(page, 'tab-Files').click();
+  await setNarrowViewport(page, 390, 450);
+  await openFiles(page);
   for (const name of names) await page.locator(`[data-file-select="/${name}"]`).check();
   const top = () => page.locator('.file-table').evaluate(el => el.getBoundingClientRect().top);
   const before = await top();
@@ -206,7 +226,7 @@ test('partial delete keeps the failed result and does not retry it implicitly', 
     if (r.method === 'PROPFIND') return { status: 207, body: listing(names) };
     if (r.method === 'DELETE') { if (r.path.endsWith('blocked.txt')) return { status: 403 }; names = ['blocked.txt']; return { status: 204 }; }
   });
-  await page.setViewportSize({width:390,height:450}); await button(page,'tab-Files').click();
+  await setNarrowViewport(page, 390, 450); await openFiles(page);
   for (const name of names) await page.locator(`[data-file-select="/${name}"]`).check();
   await button(page,'file-delete').click(); await button(page,'confirm-file-delete').click();
   await expect(page.locator('#modal .transfer-results')).toContainText('/blocked.txt');

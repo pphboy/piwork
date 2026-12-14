@@ -94,6 +94,11 @@ try {
   let releaseScoped;
   const scopedGate = new Promise(resolve => { releaseScoped = resolve; });
   let scopedRequests = 0;
+  const startupWrites = [];
+  scoped.on('request', request => { if (request.method() !== 'GET') startupWrites.push(request.method() + ' ' + new URL(request.url()).pathname); });
+  const scopedEntry = await scoped.goto(origin + '/');
+  assert.match(scopedEntry.headers()['content-security-policy'], /style-src\s+'self'/);
+  await scoped.locator('.workbench-link').click();
   await scoped.route(origin + '/desktop/core-settings.css', async route => {
     scopedRequests++;
     if (scopedRequests === 1) {
@@ -102,23 +107,36 @@ try {
     }
     return route.continue();
   });
-  const scopedEntry = await scoped.goto(origin + '/#/core/models');
-  assert.match(scopedEntry.headers()['content-security-policy'], /style-src\s+'self'/);
-  await scoped.waitForFunction(() => !!document.querySelector('.settings-pending'));
+  // Navigate in the workbench so the gate applies only to hosted Settings.
+  await scoped.evaluate(() => { location.hash = '#/core/models'; });
+  try {
+    await scoped.waitForFunction(() => !!document.querySelector('.core-settings-page .settings-pending'), null, {timeout: 5000});
+  } catch (error) {
+    console.error('Scoped settings startup:', await scoped.evaluate(() => ({url: location.href, body: document.body.innerText.slice(0, 2000)})), {scopedRequests});
+    throw error;
+  }
   assert.equal(new URL(scoped.url()).hash, '#/core/models');
   assert.equal(await scoped.locator('[data-action=startup-retry]').count(), 0, 'delayed CSS remains pending');
+  await scoped.evaluate(() => { location.hash = '#/core/runtime'; });
+  await scoped.waitForURL(url => url.hash === '#/core/runtime');
+  await scoped.locator('.core-settings-page .settings-pending').waitFor();
+  assert.equal(await scoped.getByRole('heading', {name:'Configure runtime', exact:true}).count(), 0);
+  await scoped.evaluate(() => { location.hash = '#/core/models'; });
+  await scoped.waitForURL(url => url.hash === '#/core/models');
+  await scoped.locator('.core-settings-page .settings-pending').waitFor();
+  assert.equal(await scoped.getByRole('heading', {name:'Model library', exact:true}).count(), 0);
   releaseScoped();
   const scopedRetry = scoped.locator('[data-action=startup-retry]');
   await scopedRetry.waitFor();
   assert.equal(new URL(scoped.url()).hash, '#/core/models');
-  await scoped.locator('[data-action=close-settings]').focus();
-  await scoped.keyboard.press('Tab');
-  assert.equal(await scopedRetry.evaluate(el => document.activeElement === el), true, 'Retry is reachable by Tab');
+  await scopedRetry.focus();
+  assert.equal(await scopedRetry.evaluate(el => document.activeElement === el), true, 'Retry is keyboard focusable');
   await scoped.keyboard.press('Enter');
   await scoped.getByRole('heading', {name:'Model library', exact:true}).waitFor();
   assert.equal(new URL(scoped.url()).hash, '#/core/models');
   assert.equal(await scopedRetry.count(), 0);
   assert.equal(scopedRequests, 2);
+  assert.deepEqual(startupWrites, [], 'startup and Retry are read-only');
   console.log(JSON.stringify({scopedStylesheet:'delayed, failed, keyboard retry, recovered', requests:scopedRequests, route:new URL(scoped.url()).hash}));
   await scoped.close();
   const page=await browser.newPage({locale:'en',viewport:{width:1200,height:780}});
@@ -159,9 +177,9 @@ try {
   assert(!('administrator' in payload.checks));
   assert.equal((await page.request.get(origin+'/login')).status(),404);
   await page.locator('.workbench-link').click();
-  const workMenu = page.locator('.topbar [data-action="account"]');
-  const settings = page.locator('#core-settings-dialog');
-  const settingsNav = settings.getByRole('navigation', { name: 'Core settings' });
+  const workMenu = page.locator('[data-action="account"]:visible');
+  const settings = page.locator('.core-settings-page');
+  const settingsNav = page.locator('#desktop-sidebar-slot');
   assert.equal(await page.getByRole('link', {name: 'Core settings', exact: true}).count(), 0);
   await workMenu.click();
   await page.locator('[data-menu-scope="global-account"] [data-action="export-logs"]').waitFor();
@@ -177,15 +195,8 @@ try {
     assert.notEqual(dark, light, 'scoped Core settings follows system appearance');
     for (const colorScheme of ['light', 'dark']) {
       await page.emulateMedia({colorScheme});
-      const title = settings.locator('.desktop-dialog-title');
-      const original = await title.textContent();
-      await title.evaluate((element, value) => { element.textContent = value; }, 'Long 设置标题 '.repeat(24));
-      const header = await settings.locator('.desktop-dialog-header').boundingBox();
-      const close = await settings.locator('.desktop-dialog-close').boundingBox();
-      if (width === 360) assert.ok(close.width >= 44 && close.height >= 44);
-      assert.ok(header.height > 44, 'long heading increases the header height');
-      assert.equal(await settings.evaluate(element => element.scrollWidth <= element.clientWidth), true);
-      await title.evaluate((element, value) => { element.textContent = value; }, original);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      assert.equal(await page.locator('#core-settings-dialog').count(), 0, 'Settings is a page, not a dialog');
     }
     console.log(JSON.stringify({settingsWidth:width, light, dark}));
   }
@@ -203,25 +214,32 @@ try {
         await localized.emulateMedia({colorScheme});
         await localized.locator('.topbar [data-action="account"]').click();
         await localized.getByRole('menuitem', {name:labels.menu, exact:true}).click();
-        const dialog = localized.getByRole('dialog', {name:labels.title, exact:true});
-        await dialog.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
-        const close = dialog.getByRole('button', {name:labels.close, exact:true});
-        const headerBox = await dialog.locator('.desktop-dialog-header').boundingBox();
-        const closeBox = await close.boundingBox();
-        if (width === 1440) assert.equal(headerBox.height, 44);
-        if (width === 360) assert.ok(closeBox.width >= 44 && closeBox.height >= 44);
-        assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+        const settingsPage = localized.locator('.core-settings-page');
+        await settingsPage.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
+        assert.equal(await localized.locator('#core-settings-dialog').count(), 0);
         assert.equal(await localized.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        const nav = dialog.getByRole('navigation', {name:labels.nav, exact:true});
+        const nav = localized.locator('#desktop-sidebar-slot');
+        const openNavigation = async () => {
+          if (await localized.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert'))) {
+            await localized.locator('#desktop-canvas [data-shell-toggle]').click();
+          }
+        };
+        await openNavigation();
         await nav.getByRole('link', {name:labels.models, exact:true}).click();
-        await dialog.getByRole('heading', {name:labels.models, exact:true}).waitFor();
+        await settingsPage.getByRole('heading', {name:labels.models, exact:true}).waitFor();
+        await openNavigation();
         await nav.getByRole('link', {name:labels.runtime, exact:true}).click();
-        await dialog.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
-        await dialog.getByRole('button', {name:labels.refresh, exact:true}).click();
-        await dialog.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
-        assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
-        await close.click();
-        assert.equal(await dialog.isVisible(), false);
+        await settingsPage.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
+        // On narrow viewports the navigation overlays the page. Close it explicitly
+        // before operating the content, as a user can do with the shell control.
+        if (width <= 760 && !(await localized.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert')))) {
+          await localized.locator('#desktop-sidebar [data-shell-toggle]').click();
+        }
+        await settingsPage.getByRole('button', {name:labels.refresh, exact:true}).click();
+        await settingsPage.getByRole('heading', {name:labels.configure, exact:true}).waitFor();
+        await openNavigation();
+        await nav.locator('[data-settings-return]').click();
+        assert.equal(await settingsPage.isVisible(), false);
       }
     }
     await localized.close();
@@ -271,7 +289,7 @@ try {
   const settingsWarning = page.locator('#piwork-boot-style-warning');
   await settingsWarning.waitFor();
   assert.equal(await settings.isVisible(), true);
-  assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.id), 'core-settings-dialog');
+  assert.equal(await settingsWarning.evaluate(element => element.parentElement === document.body), true, 'warning remains on the page');
   const settingsRoute = new URL(page.url()).hash;
   const warningSkill = await page.evaluate(async () => {
     const session = await (await fetch('/_desktop/api/core/session')).json();
@@ -289,9 +307,18 @@ try {
   await page.getByRole('menuitem', {name: 'Skill information'}).click();
   const information = page.locator('.settings-child-dialog[open]');
   await information.waitFor();
+  console.log('settings-warning-dialog-state', JSON.stringify(await page.evaluate(() => {
+    const warning = document.getElementById('piwork-boot-style-warning');
+    return {
+      warningParent: warning?.parentElement?.outerHTML.slice(0, 300),
+      warningDialog: warning?.closest('dialog')?.className ?? null,
+      dialogs: [...document.querySelectorAll('dialog[open]')].map(dialog => ({className: dialog.className, text: dialog.textContent?.slice(0, 160)})),
+      stylesheets: [...document.querySelectorAll('link[rel=stylesheet]')].map(link => ({href: link.href, loaded: !!link.sheet})),
+    };
+  })), {settingsStylesheetRequests});
   assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.classList.contains('settings-child-dialog')), true);
   await information.locator('.dialog-footer [data-action="close-dialog"]').click();
-  assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.id), 'core-settings-dialog');
+  assert.equal(await settingsWarning.evaluate(element => element.parentElement === document.body), true, 'warning returns to the page');
   await actions.locator('button').click();
   await page.getByRole('menuitem', {name: 'Skill information'}).click();
   await information.waitFor();
@@ -311,18 +338,12 @@ try {
   await page.emulateMedia({colorScheme:'light'});
   await page.setViewportSize({width:1200,height:780});
   assert.equal(await page.locator('#modal').count(), 0);
-  assert.equal(await settings.locator('.core-settings-nav').evaluate(nav => getComputedStyle(nav).flexDirection), 'column');
-  assert.deepEqual(await settings.locator('.core-settings-nav a').allTextContents(), ['Runtime', 'Model library', 'Library', 'New Work defaults']);
-  assert.equal(await settings.locator('.core-settings-nav [aria-current=page]').innerText(), 'Runtime');
+  assert.deepEqual(await settingsNav.locator('a[data-nav]').allTextContents(), ['Runtime', 'Model library', 'Library', 'New Work defaults']);
+  assert.equal(await settingsNav.locator('[aria-current=page]').innerText(), 'Runtime');
   await page.keyboard.press('Escape');
+  assert.equal(await settings.isVisible(), true, 'Escape does not close a settings page');
+  await settingsNav.locator('[data-settings-return]').click();
   await settings.waitFor({state:'hidden'});
-  await page.waitForFunction(() => document.activeElement?.matches('.topbar [data-action="account"]'));
-  await workMenu.click();
-  await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
-  await heading('Configure runtime');
-  await settings.locator('.desktop-dialog-close').click();
-  await settings.waitFor({state:'hidden'});
-  await page.waitForFunction(() => document.activeElement?.matches('.topbar [data-action="account"]'));
   await workMenu.click();
   await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   await heading('Configure runtime');
@@ -332,17 +353,18 @@ try {
   await page.goBack();
   await heading('Configure runtime');
   await page.setViewportSize({width:360,height:720});
-  const library = settings.getByRole('link',{name:'Library',exact:true});
-  assert.equal(await settings.locator('.core-settings-nav').evaluate(nav => getComputedStyle(nav).flexDirection), 'row');
-  await settings.getByRole('link', {name: 'New Work defaults', exact: true}).focus();
-  assert.equal(await settings.getByRole('link', {name: 'New Work defaults', exact: true}).evaluate(link => {
-    const rect = link.getBoundingClientRect();
-    const nav = link.parentElement.getBoundingClientRect();
-    return rect.left >= nav.left && rect.right <= nav.right;
-  }), true);
+  await page.waitForFunction(() => matchMedia('(max-width: 760px)').matches && document.querySelector('#desktop-sidebar')?.hasAttribute('inert'));
+  const library = settingsNav.getByRole('link',{name:'Library',exact:true});
+  if (await page.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert'))) {
+    await page.locator('#desktop-canvas [data-shell-toggle]').click();
+  }
+  await settingsNav.getByRole('link', {name: 'New Work defaults', exact: true}).focus();
   await library.focus();
   await page.keyboard.press('Enter');
   await heading('Library');
+  if (!(await page.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert')))) {
+    await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+  }
   const catalogSearch = settings.locator('#catalog-search');
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({colorScheme:scheme});
@@ -370,7 +392,7 @@ try {
   await settings.locator('[data-kind=packages][aria-selected=true]').waitFor();
   await page.goto(origin+'/admin/default-work');
   await page.waitForURL(url=>url.hash==='#/core/defaults');
-  await settings.locator('.core-settings-nav [aria-current=page][href$="/defaults"]').waitFor();
+  await settingsNav.locator('[aria-current=page][href$="/defaults"]').waitFor({state:'attached'});
   assert.equal(new URL(page.url()).hash,'#/core/defaults');
   await page.setViewportSize({width:1200,height:780});
   const seeded = await page.evaluate(async () => {
@@ -390,7 +412,7 @@ try {
   await editor.waitFor();
   const updated = (await editor.inputValue()).replace('Original skill.', 'Edited skill.');
   await editor.fill(updated);
-  await settings.locator('[data-action=close-settings]').click();
+  await settingsNav.locator('[data-settings-return]').click();
   await page.locator('.unsaved-dialog [data-action=cancel-transition]').first().click();
   assert.equal(await editor.inputValue(), updated);
   let writes = 0;
@@ -404,7 +426,7 @@ try {
   await page.locator('[data-action="save-file"]').click();
   const verify = page.locator('.editor-notice [data-action="verify-skill-file"]');
   await verify.waitFor();
-  await settings.locator('[data-action=close-settings]').click();
+  await settingsNav.locator('[data-settings-return]').click();
   await page.locator('.unsaved-dialog [data-action=discard-transition]').click();
   await settings.waitFor({state: 'hidden'});
   await page.evaluate(() => { location.hash = '#/core/skills/private-entry-skill'; });
@@ -429,7 +451,9 @@ try {
   const keptWorksFeedback = await settings.getByRole('button', {name: 'Refresh', exact: true}).evaluate(refresh => {
     const receipt = document.createElement('span');
     receipt.dataset.actionStatus = 'fixture-works-feedback';
-    document.querySelector('#app main').append(receipt);
+    // The settings page now owns the only main element; mount unrelated
+    // Desktop feedback outside its independently rendered surface.
+    document.querySelector('#desktop-sidebar').append(receipt);
     refresh.click();
     const kept = receipt.isConnected;
     receipt.remove();
@@ -453,7 +477,7 @@ try {
   await resume.waitFor();
   await page.keyboard.press('Escape');
   await settings.locator('#dialog-form').waitFor({state: 'hidden'});
-  await settings.locator('[data-action=close-settings]').click();
+  await settingsNav.locator('[data-settings-return]').click();
   await settings.waitFor({state: 'hidden'});
 
   await page.evaluate(() => { location.hash = '#/core/packages'; });
@@ -477,7 +501,7 @@ try {
   await page.waitForURL(url => url.hash === '#/core/operations/' + taskId);
   await packageOperation.waitFor();
   await page.unroute('**/_desktop/api/core/admin/packages');
-  await settings.locator('[data-action=close-settings]').click();
+  await settingsNav.locator('[data-settings-return]').click();
   await page.waitForURL(url => url.hash === '#/works');
   await settings.waitFor({state: 'hidden'});
   await page.goto(origin+'/#/core/setup');
@@ -530,11 +554,16 @@ try {
   await settings.getByRole('button', {name: 'Edit runtime', exact: true}).click();
   const runtimeSelect = settings.locator('#modelRef');
   await runtimeSelect.evaluate(node => { node.dataset.keepDuringWorksRead = 'yes'; });
-  const worksRead = page.waitForResponse(response => new URL(response.url()).pathname === '/_desktop/api/works');
+  // The A1 shell only refreshes Works on visibility when the directory is
+  // active; Settings must retain the editor without fetching hidden Works.
+  let hiddenWorksReads = 0;
+  const countHiddenWorks = request => { if (new URL(request.url()).pathname === '/_desktop/api/works') hiddenWorksReads++; };
+  page.on('request', countHiddenWorks);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await worksRead;
-  await page.waitForFunction(() => document.querySelector('#modelRef')?.dataset.keepDuringWorksRead === 'yes');
-  assert.equal(await search.inputValue(), 'keep-work-filter');
+  await page.waitForTimeout(500);
+  page.off('request', countHiddenWorks);
+  assert.equal(hiddenWorksReads, 0);
+  assert.equal(await runtimeSelect.getAttribute('data-keep-during-works-read'), 'yes');
 
   let runtimeWrites = 0;
   await page.route('**/_desktop/api/core/admin/runtime', async route => {
@@ -545,16 +574,16 @@ try {
   await settings.locator('#runtime-form button[type=submit]').click();
   const readRuntime = settings.getByRole('button', {name: 'Read current runtime', exact: true});
   await readRuntime.first().waitFor();
-  await settings.locator('[data-action=close-settings]').click();
+  await settingsNav.locator('[data-settings-return]').click();
   const discard = page.locator('dialog[aria-labelledby=discard-title]');
   if (await discard.isVisible()) await discard.locator('[data-discard-choice=discard]').click();
   await settings.waitFor({state: 'hidden'});
+  assert.equal(await search.inputValue(), 'keep-work-filter');
   await workMenu.click();
   await page.getByRole('menuitem', {name: 'Settings', exact: true}).click();
   await readRuntime.first().click();
   await readRuntime.first().waitFor({state: 'hidden'});
   assert.equal(runtimeWrites, 1);
-  assert.equal(await search.inputValue(), 'keep-work-filter');
   await page.unroute('**/_desktop/api/core/admin/runtime');
   const apiRead = endpoint => page.evaluate(async endpoint => {
     const response = await fetch('/_desktop/api/core/admin/' + endpoint);
@@ -569,6 +598,7 @@ try {
   const libraryNav = settingsNav.getByRole('link', { name: 'Library', exact: true });
   const waitForModel = label => settings.locator('[data-setting-default-model]').filter({hasText: label}).waitFor();
   await modelLibrary.click();
+  await settings.locator('[data-model-action="open-add"]').click();
   for (const width of [1440, 360]) {
     await page.setViewportSize({width, height:780});
     const fields = {};
@@ -593,7 +623,10 @@ try {
   await settings.locator('#model-base-url').fill('https://settings-fixture.invalid/v1');
   await settings.locator('#model-key').fill('fixture-only-second-key');
   const addedModel = settings.getByRole('link', { name: 'Settings mock model', exact: true });
-  await settings.getByRole('button', { name: 'Add model', exact: true }).click();
+  await settings.locator('[data-model-form] button[type=submit]').click();
+  await page.waitForURL(url => /^#\/core\/models\/.+/.test(url.hash));
+  await settings.getByRole('heading', {name: 'Settings mock model', exact: true}).waitFor();
+  await modelLibrary.click();
   await addedModel.waitFor();
   assert.equal((await apiRead('default-work')).configuration.modelRef, initialModel.modelRef);
   assert.equal(await addedModel.locator('xpath=ancestor::div[contains(@class,"catalog-row")]').getByText('Default model for new Work', {exact: true}).count(), 0);
@@ -670,21 +703,23 @@ try {
   await waitForModel(secondModel.name);
   await settings.locator('.notice-host').getByText('Default model saved for new Work.', {exact: true}).waitFor();
   await page.waitForFunction(() => ['edit-default-model', 'verify-runtime', 'refresh'].every(action => {
-    const control = document.querySelector('#core-settings-dialog [data-action="' + action + '"]');
+    const control = document.querySelector('.core-settings-page [data-action="' + action + '"]');
     const rect = control?.getBoundingClientRect();
     return rect && control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
   }));
   await page.setViewportSize({width: 360, height: 720});
+  await page.waitForFunction(() => matchMedia('(max-width: 760px)').matches && document.querySelector('#desktop-sidebar')?.hasAttribute('inert'));
   await settings.locator('.notice-host').getByText('Default model saved for new Work.', {exact: true}).waitFor();
+  await page.locator('.desktop-shell-open [data-shell-toggle]').click();
   await page.waitForFunction(() => {
-    const notices = document.querySelector('#core-settings-dialog > .notice-host[data-modal-region]');
-    if (!notices || parseFloat(getComputedStyle(notices).maxHeight) > innerHeight * .28 + 1) return false;
-    const links = [...document.querySelectorAll('#core-settings-dialog .core-settings-nav a')];
+    const links = [...document.querySelectorAll('#desktop-sidebar-slot a[data-nav]')];
     return links.length === 4 && links.every(link => {
       const rect = link.getBoundingClientRect();
       return link.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
     });
   });
+  await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+  await page.waitForFunction(() => document.querySelector('#desktop-sidebar')?.hasAttribute('inert'));
   await page.setViewportSize({width: 1200, height: 780});
   assert.deepEqual(modelPatches, [{modelRef: secondModel.modelRef}]);
   assert.equal(runtimePuts.length, 0);
@@ -735,7 +770,7 @@ try {
   await settings.getByRole('button', {name: 'Go to Library to add', exact: true}).click();
   const returnToSkills = settings.getByRole('button', {name: 'Return to Skills selection', exact: true});
   await returnToSkills.waitFor();
-  await settings.locator('[data-action=close-settings]').click();
+  await settingsNav.locator('[data-settings-return]').click();
   const journeyDiscardDetail = 'Closing Settings will discard the New Work defaults draft.';
   await discard.getByText(journeyDiscardDetail, {exact: true}).waitFor();
   await discard.locator('[data-discard-choice=cancel]').click();
@@ -753,12 +788,14 @@ try {
 
   await editor.fill('Unsaved library file and default draft');
   await page.keyboard.press('Escape');
+  assert.equal(await settings.isVisible(), true, 'Escape does not leave the settings page');
   const closeBoth = page.locator('.unsaved-dialog');
+  await settingsNav.locator('[data-settings-return]').click();
   await closeBoth.getByText(journeyDiscardDetail, {exact: true}).waitFor();
   await closeBoth.getByRole('button', {name: 'Continue editing', exact: true}).click();
   assert.equal(await editor.inputValue(), 'Unsaved library file and default draft');
   await returnToSkills.waitFor();
-  await settings.locator('[data-action=close-settings]').click();
+  await settingsNav.locator('[data-settings-return]').click();
   await closeBoth.locator('[data-action=discard-transition]').click();
   await settings.waitFor({state: 'hidden'});
   await page.evaluate(() => { location.hash = '#/core/defaults'; });
@@ -804,9 +841,9 @@ try {
   await defaultsNav.click();
   await settings.getByRole('button', {name: 'Edit Skills', exact: true}).click();
   await settings.getByRole('button', {name: 'Clear all', exact: true}).click();
-  await saveDefaults.click();
-  await settings.locator('#dirty-label').filter({hasText: 'No unsaved changes'}).waitFor();
+  await settings.locator('#dirty-label').filter({hasText: 'Defaults saved. Only future Work is affected.'}).waitFor();
   assert.deepEqual(modelPatches[3], {skills: []});
+  assert.deepEqual((await apiRead('default-work')).configuration.skills, []);
 
   await libraryNav.click();
   await selectFromLibrary.waitFor();
@@ -840,7 +877,7 @@ try {
   await page.evaluate(hash => { location.hash = hash; }, modelHash);
   const modelName = settings.locator('#model-name');
   await modelName.fill('Unsaved settings verification draft');
-  await settings.locator('[data-action=close-settings]').click();
+  await settingsNav.locator('[data-settings-return]').click();
   await discard.waitFor();
   await page.goBack();
   await page.waitForURL(url => url.hash === modelHash);

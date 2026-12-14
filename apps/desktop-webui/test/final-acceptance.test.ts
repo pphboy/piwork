@@ -74,7 +74,8 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
   });
   await beforeNavigation?.(page);
   await page.goto(base + (anonymous ? '/' : '/#/work/work-1'));
-  await expect(page.getByRole('heading', { name: anonymous ? 'Connect to your Core' : 'Recovery Work', exact: true })).toBeVisible();
+  if (anonymous) await expect(page.getByRole('heading', { name: 'Connect to your Core', exact: true })).toBeVisible();
+  else await expect(page.locator('[data-work-command="header"]')).toBeAttached();
   if (!anonymous && waitForInitialRead) {
     await expect.poll(()=>api(page, "const w=adapter.getWork('work-1');return !!(w?.resourceChecked?.services || w?.resourceErrors?.services);")).toBe(true);
     await expect(page.locator('.work-read-feedback')).toHaveCount(0);
@@ -84,8 +85,8 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
 }
 const api = (page: Page, code: string): Promise<any> => page.evaluate(`(async () => { const { adapter } = await import('/desktop/browser/adapter.js'); ${code} })()`);
 const button = (page: Page, action: string) => page.locator(`[data-action="${action}"]:visible`).first();
-async function hostedFrames(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 900 });
+async function hostedFrames(page: Page, width: number, height = 900) {
+  await page.setViewportSize({ width, height });
   await page.route(base + '/', async route => {
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()).replace('<head>', '<head><meta name="piwork-mode" content="hosted">') });
@@ -93,22 +94,36 @@ async function hostedFrames(page: Page, width: number) {
   await page.addInitScript(() => {
     const frames: any[] = []; (window as any).__workFrames = frames;
     const sample = () => {
-      const header = document.querySelector('.work-header');
+      const header = document.querySelector('[data-work-command="header"]');
       if (header) {
         const rect = (selector: string) => {
           const node = document.querySelector(selector); if (!node) return null;
           const r = node.getBoundingClientRect();
           return { x: r.x, y: r.y, width: r.width, height: r.height };
         };
-        frames.push({ header: rect('.work-header'), tabs: rect('.work-tabs'), active: document.querySelector('.work-tabs .active')?.getAttribute('data-action') || '', layout: document.querySelector('.work-layout')?.className || '', composer: rect('#composer'), loading: !!document.querySelector('main.work-loading') });
+        frames.push({ header: rect('[data-work-command="header"]'), tabs: rect('.work-tabs'), active: document.querySelector('.work-layout.chat-main') ? 'chat' : document.querySelector('.work-layout') ? document.querySelector('.work-sidebar-action.active')?.getAttribute('data-action') || '' : '', layout: document.querySelector('.work-layout')?.className || '', composer: rect('#composer'), loading: !!document.querySelector('main.work-loading') });
       }
       requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
   });
 }
+async function openSidebar(page: Page) {
+  if (!await page.locator('.desktop-shell').evaluate(node => node.classList.contains('is-expanded'))) await page.locator('.desktop-shell-open [data-shell-toggle]').click();
+}
+async function backToWorks(page: Page) {
+  await openSidebar(page);
+  await page.locator('.desktop-sidebar a[href="#/works"]').click();
+}
+async function openFiles(page: Page) {
+  await openSidebar(page);
+  await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
+  if ((page.viewportSize()?.width ?? 1440) <= 760 && await page.locator('#desktop-shell.is-expanded').count()) {
+    await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+  }
+}
 async function openWorkSettings(page: Page) {
-  await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
+  await page.locator('[data-work-command="header"] [data-action="work-menu"][data-menu-scope="work-header"]').click();
   await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
 }
 
@@ -119,29 +134,29 @@ for (const width of [1440, 390]) for (const reload of [false, true]) test(`hoste
   }, false, false, page => hostedFrames(page, width));
   if (reload) {
     block = false; gate.release();
-    await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Chat');
+    await expect(page.locator('.work-layout.chat-main')).toBeVisible();
     gate = deferred(t); block = true;
     await page.reload();
   }
-  await expect(page.locator('.work-header')).toBeVisible();
+  await expect(page.locator('[data-work-command="header"]')).toBeVisible();
   await expect(page.locator('main.work-loading')).toBeVisible();
   await expect(page.locator('.work-tabs .active')).toHaveCount(0);
   await page.waitForTimeout(150);
   block = false; gate.release();
-  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Chat');
+  await expect(page.locator('.work-layout.chat-main')).toBeVisible();
   await expect(page.locator('#composer')).toBeVisible();
   await page.waitForTimeout(150);
   const frames = await page.evaluate(() => (window as any).__workFrames as Array<any>);
   assert(frames.length > 3);
   assert(frames.some(f => f.loading));
-  assert(frames.some(f => f.active === 'tab-Chat'));
+  assert(frames.some(f => f.active === 'chat'));
   for (const frame of frames) {
-    assert(!frame.active || frame.active === 'tab-Chat', JSON.stringify(frame));
+    assert(!frame.active || frame.active === 'chat', JSON.stringify(frame));
     assert(!frame.layout || frame.layout.includes('chat-main'), JSON.stringify(frame));
     if (frame.loading) assert(!frame.composer && !frame.layout, JSON.stringify(frame));
   }
   const coords = (key: string) => frames.map(f => f[key]).filter(Boolean);
-  for (const key of ['header', 'tabs']) {
+  for (const key of ['header']) {
     const rects = coords(key), first = rects[0];
     assert(rects.every(r => Math.abs(r.x-first.x)<1 && Math.abs(r.y-first.y)<1 && Math.abs(r.width-first.width)<1 && Math.abs(r.height-first.height)<1), `${key}: ${JSON.stringify(rects)}`);
   }
@@ -150,20 +165,47 @@ for (const width of [1440, 390]) for (const reload of [false, true]) test(`hoste
   console.log(JSON.stringify({ scenario: 'hosted-first-work', width, reload, frames: frames.length, loadingFrames: frames.filter(f => f.loading).length, header: frames[0].header, tabs: frames[0].tabs, composer: first }));
 });
 
+for (const {width, height} of [{width:390,height:844},{width:390,height:450},{width:360,height:640}]) test(`narrow Work menu is anchored and clickable during and after loading ${width}x${height}`, async t => {
+  const gate = deferred(t);
+  const { page } = await fixture(t, async r => {
+    if (r.path === 'works/work-1/services') await gate.promise;
+    return appFixture(r);
+  }, false, false, page => hostedFrames(page, width, height));
+  const menu = page.locator('[data-work-command="header"] [data-action="work-menu"]');
+  const check = async (phase: string) => {
+    const box = await menu.boundingBox(); assert(box);
+    assert(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height, JSON.stringify(box));
+    await menu.click({timeout: 3000});
+    await expect(page.locator('[role="menu"][data-menu-scope="work-header"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    console.log(JSON.stringify({scenario:'work-menu-anchor', phase, viewport:{width,height}, box, clickable:true}));
+    return box;
+  };
+  const before = await check('loading');
+  gate.release();
+  await expect(page.locator('.service-header-controls')).toBeVisible();
+  const after = await check('loaded');
+  assert.deepEqual(after, before);
+  for (const action of ['service-picker','toggle-workspace-chat','open-app']) {
+    const control = button(page, action), box = await control.boundingBox(); assert(box && box.x >= 0 && box.x + box.width <= width, `${action}: ${JSON.stringify(box)}`);
+    await control.click({trial:true, timeout:3000});
+  }
+});
+
 test('hosted available Service appears before delayed session reads and is restored on same-page reentry', async t => {
   const gate = deferred(t);
   const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/sessions') await gate.promise;
     return appFixture(r);
   }, false, false, page => hostedFrames(page, 1440));
-  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Services');
+  await expect(page.locator('.work-sidebar-action.active')).toHaveAttribute('data-action', 'tab-Services');
   await expect(page.locator('.service-workspace')).toBeVisible();
   await expect(page.locator('main.work-loading')).toHaveCount(0);
   gate.release();
-  await page.locator('.work-header [data-action="back-works"]').click();
+  await backToWorks(page);
   await expect(page.locator('.works-page')).toBeVisible();
   await page.locator('.work-name[data-id="work-1"]').click();
-  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Services');
+  await expect(page.locator('.work-sidebar-action.active')).toHaveAttribute('data-action', 'tab-Services');
 });
 
 test('hosted explicit Files choice wins while automatic Service read is blocked', async t => {
@@ -173,11 +215,11 @@ test('hosted explicit Files choice wins while automatic Service read is blocked'
     return filesFixture(r);
   }, false, false, page => hostedFrames(page, 390));
   await expect(page.locator('main.work-loading')).toBeVisible();
-  await page.locator('.work-tabs [data-action="tab-Files"]').click();
-  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Files');
+  await openFiles(page);
+  await expect(button(page, 'tab-Files')).toHaveClass(/active/);
   gate.release();
   await expect.poll(() => api(page, "return !!adapter.getWork('work-1')?.resourceChecked?.agent")).toBe(true);
-  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Files');
+  await expect(button(page, 'tab-Files')).toHaveClass(/active/);
   const frames = await page.evaluate(() => (window as any).__workFrames as Array<any>);
   const chosen = frames.findIndex(f => f.active === 'tab-Files');
   assert(chosen >= 0 && frames.slice(chosen).every(f => f.active === 'tab-Files'));
@@ -188,15 +230,15 @@ test('hosted Chat remains selected while conversation detail is delayed', async 
   const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/sessions/session-1') await gate.promise;
   }, false, false, page => hostedFrames(page, 390));
-  await expect(page.locator('.work-tabs .active')).toHaveAttribute('data-action', 'tab-Chat');
+  await expect(page.locator('.work-layout.chat-main')).toBeVisible();
   await expect(page.locator('#composer')).toBeVisible();
   await expect(page.locator('main.work-loading')).toHaveCount(0);
   await page.waitForTimeout(150);
   gate.release();
   await expect(page.locator('#messages').getByText('original prompt')).toBeVisible();
   const frames = await page.evaluate(() => (window as any).__workFrames as Array<any>);
-  const chosen = frames.findIndex(f => f.active === 'tab-Chat');
-  assert(chosen >= 0 && frames.slice(chosen).every(f => f.active === 'tab-Chat' && !f.loading));
+  const chosen = frames.findIndex(f => f.active === 'chat');
+  assert(chosen >= 0 && frames.slice(chosen).every(f => f.active === 'chat' && !f.loading));
 });
 
 test('hosted Service read failure exposes retry instead of a false empty state', async t => {
@@ -262,11 +304,12 @@ async function visible(page: Page, state: 'visible' | 'hidden') {
     document.dispatchEvent(new Event('visibilitychange'));
   }, state);
 }
-async function signInAgain(page: Page) {
+async function signInAgain(page: Page, workId = 'work-1') {
   await page.evaluate(() => { location.hash = '/works'; });
   await api(page, "await adapter.signIn('http://core.test','owner','synthetic-password');");
-  await expect(page.locator('.work-name[data-id="work-1"]')).toBeVisible();
-  await page.locator('.work-name[data-id="work-1"]').click();
+  const work = page.locator(`.work-name[data-id="${workId}"]`);
+  await expect(work).toBeVisible();
+  await work.click();
   await expect(page.locator('.work-read-feedback')).toHaveCount(0);
 }
 
@@ -284,7 +327,7 @@ test('Final 5.1 no-Operation Works refresh discovers external membership, retain
   assert.deepEqual(await api(page, 'return adapter.state.operations;'), []);
   rows = [work(), work('work-2')];
   const beforeReturn = requests.filter(r => r.path === 'works').length;
-  await button(page, 'back-works').click();
+  await backToWorks(page);
   await expect(page.locator('.work-row')).toHaveCount(2);
   assert.equal(requests.filter(r => r.path === 'works').length, beforeReturn + 1);
   await page.getByLabel('Search Works', { exact: true }).fill('Recovery');
@@ -317,20 +360,24 @@ test('Final 7.1 Work-specific area and path restore independently and identity c
     if (r.path === 'works/work-2') return { json: work('work-2') };
     return filesFixture(r) ?? appFixture(r);
   });
-  await button(page, 'tab-Files').click();
+  await openFiles(page);
   await page.locator('[data-action="open-file"][data-path="/tree"]').click();
   await expect(page.locator('.breadcrumbs')).toContainText('tree');
-  await button(page, 'back-works').click(); await page.locator('.work-name[data-id="work-2"]').click();
-  await button(page, 'tab-Chat').click(); await expect(button(page, 'tab-Chat')).toHaveClass(/active/);
-  await button(page, 'back-works').click(); await page.locator('.work-name[data-id="work-1"]').click();
+  await backToWorks(page); await page.locator('.work-name[data-id="work-2"]').click();
+  await page.locator('#service-select').click();
+  await page.getByRole('dialog').getByText('Tool B', { exact: true }).first().click();
+  await expect(page.locator('iframe')).toHaveAttribute('src', /work-2-service-b-80/);
+  await backToWorks(page); await page.locator('.work-name[data-id="work-1"]').click();
   await expect(button(page, 'tab-Files')).toHaveClass(/active/);
   await expect(page.locator('.breadcrumbs')).toContainText('tree');
-  await button(page, 'back-works').click(); await page.locator('.work-name[data-id="work-2"]').click();
-  await expect(button(page, 'tab-Chat')).toHaveClass(/active/);
+  await backToWorks(page); await page.locator('.work-name[data-id="work-2"]').click();
+  await expect(page.locator('iframe')).toHaveAttribute('src', /work-2-service-b-80/);
   await api(page, 'await adapter.signOut();');
-  await signInAgain(page);
+  await signInAgain(page, 'work-2');
   await expect(button(page, 'tab-Services')).toHaveClass(/active/);
-  await button(page, 'tab-Files').click();
+  await expect(page.locator('iframe')).toHaveAttribute('src', /work-2-service-a-80/);
+  await backToWorks(page); await page.locator('.work-name[data-id="work-1"]').click();
+  await openFiles(page);
   await expect(page.locator('.breadcrumbs [data-path="/tree"]')).toHaveCount(0);
   assert.equal(businessWrites(requests).length, 0);
 });
@@ -358,10 +405,11 @@ for (const width of [1920, 360]) for (const area of ['Service', 'Files', 'Chat',
     const gate = deferred(t);
     const { page, requests } = await fixture(t, async r => {
       if (r.path.endsWith('/configuration')) await gate.promise;
+      if (area === 'Chat' && r.path.endsWith('/services')) return { json: { services: [] } };
       return filesFixture(r) ?? appFixture(r);
-    }, false, false);
-    await page.setViewportSize({ width, height: 900 });
-    if (area === 'Files' || area === 'Chat') await button(page, `tab-${area}`).click();
+    }, false, false, page => page.setViewportSize({ width, height: 900 }));
+    if (area === 'Files') await openFiles(page);
+    if (area === 'Chat') await expect(page.locator('.work-layout.chat-main #composer')).toBeVisible();
     if (area === 'Settings') await openWorkSettings(page);
     const status = page.locator('.work-read-feedback');
     await expect(status).toHaveCount(1);
@@ -370,7 +418,9 @@ for (const width of [1920, 360]) for (const area of ['Service', 'Files', 'Chat',
     await expect(status.locator('.pending-dots')).toHaveCount(0);
     const header = page.locator('.work-header');
     await expect(header.locator('.pending-dots:visible')).toHaveCount(0);
-    const selectors = ['h1', '.work-header-status', '[data-action="work-menu"]'];
+    const selectors = ['h1', '[data-action="work-menu"]'];
+    if (width > 760) selectors.push('.work-header-status');
+    else await expect(header.locator('.work-header-status')).toBeHidden();
     const before = await Promise.all(selectors.map(selector => header.locator(selector).boundingBox()));
     assert(before.every(Boolean));
     if (area === 'Service') {
@@ -439,7 +489,7 @@ test('Final 12.3 ordinary Hide/Show preserves iframe, split, Session, text and i
   });
   for (let i = 0; i < 2; i++) {
     await button(page, 'toggle-workspace-chat').click();
-    await expect(page.locator('#composer')).toBeHidden(); await expect(page.locator('.work-tabs')).toBeVisible();
+    await expect(page.locator('#composer')).toBeHidden(); await expect(page.locator('.work-header')).toBeVisible();
     await expect(button(page, 'toggle-workspace-chat')).toHaveAttribute('aria-expanded', 'false');
     await button(page, 'toggle-workspace-chat').click();
     await expect(page.locator('#composer')).toHaveValue('ordinary Chat draft');
@@ -451,7 +501,7 @@ test('Final 12.3 ordinary Hide/Show preserves iframe, split, Session, text and i
   }
   await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('same document');
   assert.equal(requests.filter(r => r.path === 'service-entries').length, entries);
-  await button(page, 'back-works').click(); await page.locator('.work-name[data-id="work-1"]').click();
+  await backToWorks(page); await page.locator('.work-name[data-id="work-1"]').click();
   await expect(page.locator('#composer')).toHaveValue('ordinary Chat draft');
   await expect(page.locator('.chat-image-draft')).toHaveCount(1);
   await expect(page.locator('#workspace-splitter')).toHaveAttribute('aria-valuenow', split!);
@@ -527,7 +577,9 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, hei
     return appFixture(r);
   });
   await page.setViewportSize({ width, height });
-  await expect(page.locator('.service-toolbar')).toBeVisible();
+  if (width <= 760) await expect(page.locator('.desktop-shell')).not.toHaveClass(/is-expanded/);
+  await expect(page.locator('.work-header .service-header-controls')).toBeVisible();
+  await expect(page.locator('.service-toolbar')).toHaveCount(0);
   await expect(button(page, 'toggle-workspace-chat')).toHaveCount(1);
   if (!await page.locator('#composer').isVisible()) {
     await button(page, 'toggle-workspace-chat').focus();
@@ -550,8 +602,9 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, hei
 for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 450 }]) test(`Service density and composer geometry ${width}x${height}`, async t => {
   const { page, requests } = await fixture(t, appFixture);
   await page.setViewportSize({ width, height });
+  if (width <= 760) await expect(page.locator('.desktop-shell')).not.toHaveClass(/is-expanded/);
   await expect(page.locator('iframe')).toBeVisible();
-  const toolbar = page.locator('.service-toolbar');
+  const toolbar = page.locator('.work-header');
   const toolbarBox = await toolbar.boundingBox();
   assert(toolbarBox && toolbarBox.height <= 56, JSON.stringify(toolbarBox));
   if (!await page.locator('#composer').isVisible()) await button(page, 'toggle-workspace-chat').click();
@@ -653,7 +706,9 @@ test('Final 12.5 Service picker reports all real states and multi-port late prep
 
 for (const change of ['path', 'identity'] as const) test(`Final 13.2/17.2 Files menu keyboard and stale ${change} context never execute old commands`, async t => {
   const { page, requests } = await fixture(t, filesFixture);
-  await page.setViewportSize({ width: 360, height: 800 }); await button(page, 'tab-Files').click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(page.locator('.desktop-shell')).not.toHaveClass(/is-expanded/);
+  await openFiles(page);
   const trigger = page.locator('#file-add-trigger'), menu = page.getByRole('menu', { name: 'File actions' });
   await trigger.focus(); await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Upload files' })).toBeFocused();
@@ -666,7 +721,7 @@ for (const change of ['path', 'identity'] as const) test(`Final 13.2/17.2 Files 
   await trigger.click(); await page.keyboard.press('Tab');
   await expect(menu).toHaveCount(0);
   assert.equal(await page.evaluate(() => !!document.activeElement?.closest('#file-actions')), false);
-  await trigger.click(); await page.getByRole('heading', { name: 'Recovery Work', exact: true }).click();
+  await trigger.click(); await page.locator('.breadcrumbs').click();
   await expect(menu).toHaveCount(0);
   await trigger.click();
   const chooserEvent = page.waitForEvent('filechooser'); await page.getByRole('menuitem', { name: 'Upload files' }).click();
@@ -692,15 +747,16 @@ for (const change of ['path', 'identity'] as const) test(`Final 13.2/17.2 Files 
 });
 
 for (const source of ['Services', 'Files', 'Chat'] as const) test(`Final 13.3 Settings returns to ${source} and dirty refresh/Keep editing retain the draft without Save or Apply`, async t => {
-  const { page, requests } = await fixture(t, r => filesFixture(r) ?? appFixture(r));
-  await button(page, `tab-${source}`).click();
+  const { page, requests } = await fixture(t, r => source === 'Chat' && r.path.endsWith('/services') ? { json: { services: [] } } : filesFixture(r) ?? appFixture(r));
+  const restoredSource = () => source === 'Chat' ? page.locator('.work-layout.chat-main #composer') : page.locator(`#desktop-sidebar [data-action="tab-${source}"].active`);
   if (source === 'Files') {
+    await openFiles(page);
     await page.locator('[data-action="open-file"][data-path="/tree"]').click();
     await expect(page.locator('.breadcrumbs')).toContainText('tree');
   }
   await openWorkSettings(page);
   await button(page, 'back-work').click();
-  await expect(button(page, `tab-${source}`)).toHaveClass(/active/);
+  await expect(restoredSource()).toBeVisible();
   if (source === 'Files') await expect(page.locator('.breadcrumbs')).toContainText('tree');
   await openWorkSettings(page);
   await page.locator('[data-tab="AGENTS.md"]').click();
@@ -714,7 +770,7 @@ for (const source of ['Services', 'Files', 'Chat'] as const) test(`Final 13.3 Se
   await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
   await expect(page.locator('#agents-editor')).toHaveValue(draft);
   await button(page, 'back-work').click(); await button(page, 'dirty-config-discard').click();
-  await expect(button(page, `tab-${source}`)).toHaveClass(/active/);
+  await expect(restoredSource()).toBeVisible();
   if (source === 'Files') await expect(page.locator('.breadcrumbs')).toContainText('tree');
   assert.equal(businessWrites(requests).length, 0);
 });
@@ -746,10 +802,10 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) test(`Final 15
   const motion = await page.locator('#modal').evaluate(node => ({ animation: getComputedStyle(node).animationName, transition: getComputedStyle(node).transitionDuration }));
   assert.equal(motion.animation, 'none'); assert.match(motion.transition, /^0s(?:, 0s)*$/);
   await page.keyboard.press('Escape'); await expect(page.locator('#file-add-trigger')).toBeFocused();
-  await expect(page.locator('dialog[open], [inert], .modal-exit-layer, .modal-exit-backdrop')).toHaveCount(0);
+  await expect(page.locator('dialog[open], [inert]:not([hidden]), .modal-exit-layer, .modal-exit-backdrop')).toHaveCount(0);
   await button(page, 'file-add').click(); await page.getByRole('menuitem', { name: 'New folder' }).click();
   await api(page, 'await adapter.signOut();');
-  await expect(page.locator('dialog[open], [inert], .modal-exit-layer, .modal-exit-backdrop')).toHaveCount(0);
+  await expect(page.locator('dialog[open], [inert]:not([hidden]), .modal-exit-layer, .modal-exit-backdrop')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Connect to your Core' })).toBeVisible();
   assert.equal(requests.filter(r => r.path === 'works/work-1/services/service-a/logs').length, 1);
   assert.equal(businessWrites(requests).length, 0);

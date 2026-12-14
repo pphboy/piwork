@@ -33,7 +33,7 @@ test('compact response picker placement retains positive bounds at narrow and sh
 const source=readFileSync(new URL('../browser/app.js',import.meta.url),'utf8');
 const extract=(name:string)=>{const value=source.match(new RegExp('^function '+name+'\\([\\s\\S]*?^}', 'm'));assert.ok(value,name);return value[0];};
 test('commands, value choices and sustained Service tools have explicit bounded roles',()=>{
- for(const name of ['service-picker','sessions','chat-response-settings','chat-input-options','connection','work-info','skill-detail','chat-submission','chat-history-status','service-details'])assert.equal(overlayRole(name),'popover');
+ for(const name of ['service-picker','sessions','chat-response-settings','chat-input-options','connection','skill-detail','chat-submission','chat-history-status','service-details'])assert.equal(overlayRole(name),'popover');
  for(const name of ['operations','operation','run-details','package-detail'])assert.equal(overlayRole(name),'drawer');
  for(const name of ['delete-work','stop-work','service-control','import','new-work','dirty-file','upload-overwrite','unrecognized']){assert.equal(overlayRole(name),'modal');assert.equal(anchoredOverlay(name),false);}
 });
@@ -56,8 +56,13 @@ test('value choices are listboxes and options, not command menu items',()=>{
 });
 test('narrow chat preserves the same Service header and its original iframe ancestor',()=>{
  const css=readFileSync(new URL('../public/style.css',import.meta.url),'utf8'),work=extract('workPage'),services=extract('services');
- assert.doesNotMatch(work,/workspaceChatToggle\(w\)/);assert.match(services,/workspaceChatToggle\(w\)/);assert.doesNotMatch(work,/narrowChat \|\| view.layout === "chat-only" \? "inert"/);
- assert.match(css,/narrow-chat > \.main-panel > :not\(\.service-toolbar\) \{\s*display:\s*none/);assert.doesNotMatch(css,/modal-in|modal-out|modal-exit-/);
+ const header=extract('workHeader'),controls=extract('serviceHeaderControls'),fallback=extract('serviceFallbackHeader');
+ assert.match(work,/workHeader\(w, false, workTabs\(settings\)\)/);assert.match(header,/serviceHeaderControls\(w\)/);assert.match(controls,/workspaceChatToggle\(w\)/);
+ assert.match(work,/<section id="workspace-main" class="main-panel"[\s\S]*services\(w\)[\s\S]*<\/section>/);
+ assert.match(extract('serviceViewport'),/<div class="service-viewport"><iframe/);
+ assert.match(fallback,/route\(\)\[0\] === 'app'[^\n]*class="service-toolbar"/);assert.match(services,/serviceFallbackHeader\(w\)/);
+ assert.doesNotMatch(work,/narrowChat \|\| view.layout === "chat-only" \? "inert"/);
+ assert.match(css,/\.work-layout\.service-workspace\.narrow-chat > \.main-panel > :not\(\.service-toolbar\) \{\s*display:\s*none/);assert.doesNotMatch(css,/modal-in|modal-out|modal-exit-/);
 });
 const {uploadReview}=await import(new URL('../browser/file-results.js',import.meta.url).href);
 function rendererFixture(){
@@ -80,10 +85,19 @@ test('upload review separates proven overwrites, failed checks and unknown write
 test('file deletion states irreversible UI consequences with exact selected paths',()=>{
  const {c}=rendererFixture();c.view.modal='file-delete';c.view.data.paths=JSON.stringify(['/a','/folder']);const html=c.modalMarkup();assert.match(html,/cannot be restored from this UI/);assert.match(html,/<code>\/a<\/code>/);assert.match(html,/<code>\/folder<\/code>/);
 });
-test('empty, pending and failed Services always retain the local header while failure is not presented as empty',()=>{
- const {c,work}=rendererFixture();assert.match(c.services(work),/No Web Service is ready/);assert.match(c.services(work),/Show chat/);
- work.resourceErrors.services='503 Unavailable';let html=c.services(work);assert.match(html,/503 Unavailable/);assert.match(html,/Retry Services/);assert.doesNotMatch(html,/No Web Service is ready|Ask the Agent to build/);assert.match(html,/Show chat/);
- delete work.resourceErrors.services;delete work.resourceChecked.services;html=c.services(work);assert.match(html,/Loading Services/);assert.match(html,/read-placeholder-service/);assert.match(html,/aria-hidden="true"/);assert.match(html,/Show chat/);
+test('empty, pending and failed Services retain the appropriate header while failure is not presented as empty',()=>{
+ const {c,work}=rendererFixture();c.adapter.requestPresence=new Map();vm.runInContext(extract('serviceHeaderControls'),c);
+ for (const route of [['work','a'],['app','a','s','80']]) {
+  c.route=()=>route;
+  const checkHeader=(html:string)=>{
+   if(route[0]==='app') assert.match(html,/<div class="service-toolbar">[\s\S]*Show chat/);
+   else { assert.doesNotMatch(html,/service-toolbar|Show chat/); assert.match(c.serviceHeaderControls(work),/Show chat/); }
+  };
+  let html=c.services(work);assert.match(html,/No Web Service is ready/);checkHeader(html);
+  work.resourceErrors.services='503 Unavailable';html=c.services(work);assert.match(html,/503 Unavailable/);assert.match(html,/Retry Services/);assert.doesNotMatch(html,/No Web Service is ready|Ask the Agent to build/);checkHeader(html);
+  delete work.resourceErrors.services;delete work.resourceChecked.services;html=c.services(work);assert.match(html,/Loading Services/);assert.match(html,/read-placeholder-service/);assert.match(html,/aria-hidden="true"/);checkHeader(html);
+  work.resourceChecked.services='now';
+ }
 });
 test('failed first conversation reads do not show starter welcome while model-only failure keeps confirmed empty state',()=>{
  const {c,work}=rendererFixture();work.sessions=[{id:'s',messages:[],error:'History failed'}];let html=c.agent(work,false);assert.doesNotMatch(html,/chat-welcome/);assert.match(html,/History failed|Retry conversation/);
@@ -336,6 +350,8 @@ test('independent cold bootstrap errors are scoped to the original identity and 
 for(const width of [1440,360])test(`default Chat keeps its own area without a Service Alert at ${width}px`,()=>{
  const {c,work}=rendererFixture();
  c.innerWidth=width;
+ c.workspaceIsNarrow=()=>width<900;
+ c.inspector=undefined;
  c.view.tab='Chat';
  c.workspacePanels=new Map([['a',{collapsed:false}]]);
  c.workControls=new Map();

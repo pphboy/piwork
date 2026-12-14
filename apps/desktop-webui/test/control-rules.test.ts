@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const moduleURL = new URL('../browser/control-rules.js', import.meta.url).href;
-const { renameField, validLocalName, canSubmitName, canDismissLightModal, pointOutsideDialog, canCancelPiRequest, modalActionRelevant } = await import(moduleURL);
+const { renameField, validLocalName, canSubmitName, canDismissLightModal, pointOutsideDialog, canCancelPiRequest } = await import(moduleURL);
 
 const renameCases: Array<[string, boolean, string, string]> = [
   ['/notes/report.txt', false, 'report.txt', 'report'],
@@ -100,19 +100,12 @@ test('Rename independently rejects every IME, disabled, busy, blocked and overwr
     assert.equal(canSubmitName({ ...context, ...patch }), false, JSON.stringify(patch));
 });
 
-const lightContext = { modal: 'work-info', busy: false, dirty: false, unknown: false };
-for (const modal of ['work-info']) {
-  test(`${modal} is dismissible only when clean, idle and confirmed`, () => {
-    assert.equal(canDismissLightModal({ ...lightContext, modal }), true);
-    for (const patch of [{ busy: true }, { dirty: true }, { unknown: true }])
-      assert.equal(canDismissLightModal({ ...lightContext, modal, ...patch }), false, JSON.stringify(patch));
-  });
-}
-test('all other modal names stay excluded even when idle and clean', () => {
-  for (const modal of ['', 'work-menu', 'service-menu', 'new-folder', 'file-transfer', 'file-delete', 'upload-overwrite', 'file-menu', 'new-work',
+test('backdrop dismissal is reserved for the account menu, not Work information or other dialogs', () => {
+  assert.equal(canDismissLightModal('account'), true);
+  for (const modal of ['', 'work-info', 'work-menu', 'service-menu', 'new-folder', 'file-transfer', 'file-delete', 'upload-overwrite', 'file-menu', 'new-work',
     'stop-work', 'delete-work', 'confirm-service-control', 'service-details', 'manage-services', 'dirty-file',
     'dirty-settings', 'inspect', 'import', 'export', 'operation', 'operations', 'chat-response-settings', 'future-menu'])
-    assert.equal(canDismissLightModal({ ...lightContext, modal }), false, modal);
+    assert.equal(canDismissLightModal(modal), false, modal);
 });
 
 const rect = { left: 100, top: 200, right: 300, bottom: 400 };
@@ -155,16 +148,4 @@ test('accepted cancellation remains one action while authoritative state is canc
   const request = { disposition: 'live', state: 'running' };
   const click = () => { if (canCancelPiRequest(request, true)) { posts++; request.state = 'cancelling'; } };
   click(); click(); click(); assert.equal(posts, 1);
-});
-test('light modal eligibility retains original target unknown actions across routes', () => {
-  const record = { work: 'work-a', view: '#/works' };
-  assert.equal(modalActionRelevant(record, '#/work/work-a', 'work-a'), true);
-  assert.equal(modalActionRelevant(record, '#/work/work-b', 'work-b'), false);
-  assert.equal(modalActionRelevant(record, '#/works', 'work-b'), true);
-  assert.equal(modalActionRelevant({ view: '#/works' }, '#/work/work-a', 'work-a'), false);
-});
-
-test('account menu can close without discarding or waiting for background drafts and tasks', () => {
-  for (const busy of [false, true]) for (const dirty of [false, true]) for (const unknown of [false, true])
-    assert.equal(canDismissLightModal({ modal: 'account', busy, dirty, unknown }), true);
 });

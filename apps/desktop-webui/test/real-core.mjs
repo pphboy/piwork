@@ -169,7 +169,7 @@ try {
     await chatFormsAcceptance({ page, coreUrl, token, api, waitFor });
   } else if (process.env.PIWORK_TEST_SERVICE_VIEW === 'only') {
     const { serviceViewAcceptance } = await import('./service-view-real-core.mjs');
-    await serviceViewAcceptance({ page, coreUrl, uiUrl: `http://127.0.0.1:${uiPort}`, token, api, waitFor, image });
+    await serviceViewAcceptance({ page, coreUrl, uiUrl: `http://127.0.0.1:${uiPort}`, token, api, waitFor, image, screenshotDir });
   } else if (process.env.PIWORK_TEST_CHAT_LEGACY_RECOVERY === 'only') {
     const { chatLegacyRecoveryAcceptance } = await import('./chat-recovery-real-core.mjs');
     await chatLegacyRecoveryAcceptance({ page, coreUrl, token, api, waitFor, dataDir });

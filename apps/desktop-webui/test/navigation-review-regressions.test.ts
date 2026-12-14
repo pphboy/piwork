@@ -31,7 +31,7 @@ function fixture() {
     actions: { records: new Map(), begin: () => undefined, current: () => true, review: (r: any) => { r.blocked = false; } },
     render: () => {}, toast: () => {}, openModal: () => {}, activeService: () => work.services[0], current: () => work, targetWork: () => work,
     ViewChanged: class extends Error {}, URLSearchParams,
-    restoreSelection: navigation.restoreSelection, initialWorkArea: navigation.initialWorkArea, exitWorkspaceFocus: async () => true,
+    restoreSelection: navigation.restoreSelection, chooseWorkEntry: navigation.chooseWorkEntry, exitWorkspaceFocus: async () => true,
     parentDirectory: navigation.parentDirectory, operationKind, isFilesRoute: fileReference.isFilesRoute, filesRouteTarget: fileReference.filesRouteTarget,
     fileSourceReturn: undefined, clearFileTarget: () => { c.view.file = ''; c.view.fileStatus = 'idle'; }, openFile: async () => undefined,
     workReadErrors: new Map(), configurationReadAllowsApply,
@@ -142,6 +142,7 @@ for (const abandon of ['', 'close', 'new selection']) test(`C review: Import Sta
 
 for(const boundary of ['route','modal','identity'])test(`Apply receipt keeps exact operation before ${boundary} presentation invalidation`,async()=>{
  const {c,work}=fixture();let resolve!:(op:any)=>void;const pending=new Promise<any>(done=>{resolve=done;});let opened=0,confirmed=0;
+ work.resourceChecked={configuration:'now'};work.config={pendingApply:true};
  const retained:any[]=[];
  c.retainOperationFeedback=(owner:any,op:any)=>retained.push({owner,op});
  c.adapter.applyConfiguration=()=>pending;c.adapter.loadWork=async()=>work;c.actions.confirm=()=>confirmed++;c.actions.refresh=async()=>{};c.runAndShow=()=>opened++;
@@ -161,7 +162,7 @@ for(const entry of ['search toolbar','no matching Works'])test(`Clear search fro
  await c.handleAction('clear-search',{dataset:{origin:entry}});assert.equal(c.view.search,'');assert.equal(focused,1);
 });
 
-for(const action of ['tab-Services','tab-Files','tab-Chat'])test(`${action} keeps its own keyboard focus when no Focus layout is active`,async()=>{
+for(const action of ['tab-Services','tab-Files'])test(`${action} keeps its own keyboard focus when no Focus layout is active`,async()=>{
  const {c,work}=fixture();c.view.layout='workspace';work.services=[];work.config={};c.root={};c.document={fullscreenElement:null};c.structuredClone=structuredClone;c.consumeWebSelection=()=>{};
  let focused=action;c.restoreLayoutFocus=()=>{focused='tab-Services';};c.adapter.loadServices=async()=>{};c.adapter.loadDirectory=async()=>{};c.adapter.loadConfiguration=async()=>{};
  vm.runInContext(extract(['resetWorkspaceFocus','exitWorkspaceFocus','handleAction']),c);
@@ -176,16 +177,26 @@ test('leaving a real Focus layout still restores its saved layout and focus targ
 
 for(const scenario of ['tab-Files','settings','tab-Services','new focus','new tab','new Work','new identity','new record','read failure'])test(`navigation read unlock focus ownership: ${scenario}`,async()=>{
  const {c}=fixture(),pending=deferred();const action=scenario.startsWith('tab-')||scenario==='settings'?scenario:'tab-Files';let focusCount=0,currentRecord=true,selected=true;
- const body={},otherInput={},button:any={disabled:false,focus:()=>{focusCount++;c.document.activeElement=button;}};
+ const body={},otherInput={};
+ const button:any={disabled:false,closest:()=>null,getClientRects:()=>[{}],focus:()=>{focusCount++;c.document.activeElement=button;}};
+ let sidebarInert = false;
+ const sidebar:any={disabled:false,closest:()=>sidebarInert?{}:null,getClientRects:()=>[{}],focus:()=>{focusCount++;c.document.activeElement=sidebar;}};
  const el:any={dataset:{action},closest:()=>null,cloneNode:()=>({dataset:{action}})};
  c.document={activeElement:el,body};
- c.root={querySelector:()=>selected?button:null};
+ c.root={querySelectorAll:(selector:string)=>{
+   assert.match(selector, /#desktop-sidebar/);
+   return selected ? [sidebar, button] : [];
+ }};
+ sidebarInert = action === 'tab-Services';
  const intent:any={kind:'read',work:'one',action,key:action};const record:any={...intent,pending:true};
  c.actions.conflict=()=>undefined;c.actions.begin=()=>{button.disabled=true;c.document.activeElement=body;return record;};c.actions.current=()=>currentRecord;c.actions.finish=()=>{record.pending=false;button.disabled=false;};c.actions.fail=c.actions.finish;
  vm.runInContext(extract(['reviewReadyImport','dispatchAction']),c);const request=c.dispatchAction(el,async()=>{await pending.promise;if(scenario==='read failure')throw new Error('Read failed');},intent);
  if(scenario==='new focus')c.document.activeElement=otherInput;if(scenario==='new tab')selected=false;if(scenario==='new Work')c.current=()=>({id:'two'});if(scenario==='new identity')c.adapter.identityEpoch++;if(scenario==='new record')currentRecord=false;
  pending.resolve();if(scenario==='read failure')await assert.rejects(request,/Read failed/);else await request;
- assert.equal(focusCount,['new focus','new tab','new Work','new identity','new record'].includes(scenario)?0:1);if(scenario==='new focus')assert.equal(c.document.activeElement,otherInput);
+ const restores = !['new focus','new tab','new Work','new identity','new record'].includes(scenario);
+ assert.equal(focusCount, restores ? 1 : 0);
+ if (restores) assert.equal(c.document.activeElement, sidebarInert ? button : sidebar);
+ if (scenario === 'new focus') assert.equal(c.document.activeElement, otherInput);
 });
 
 

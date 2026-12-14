@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn,execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 import test, { after } from 'node:test';
 import { chromium, expect, type Locator, type Page } from '@playwright/test';
 
-const root=fileURLToPath(new URL('../../../../',import.meta.url));
+const sourceRoot = new URL('../../../', import.meta.url);
+const repositoryRoot = existsSync(new URL('scripts/native-test-server.mjs', sourceRoot)) ? sourceRoot : new URL('../', sourceRoot);
+const root = fileURLToPath(repositoryRoot);
 
 // All browser fixtures use the same development entry as Go process tests.
 function fixtureBinary():string {
@@ -17,7 +19,7 @@ function fixtureBinary():string {
   const directory=mkdtempSync(join(tmpdir(),'piwork-browser-core-'));
   try {
     const output=join(directory,'piwork-core');
-    const builder=new URL('scripts/native-test-server.mjs',new URL('file://'+root)).href;
+    const builder=new URL('scripts/native-test-server.mjs',repositoryRoot).href;
     const program=`import {buildNativeTestServer} from ${JSON.stringify(builder)}; import {readFileSync} from 'node:fs'; buildNativeTestServer(${JSON.stringify(directory)},JSON.parse(readFileSync(${JSON.stringify(join(root,'internal/distribution/images.json'))},'utf8')));`;
     execFileSync(process.execPath,['--input-type=module','-e',program],{cwd:root,env:process.env,stdio:'inherit'});
     after(()=>rmSync(directory,{recursive:true,force:true}));
@@ -364,8 +366,8 @@ async function openHostedCoreSettings(page:Page,server:BrowserServer,beforeSetti
  beforeSettings?.();
  await page.locator('[data-action=account]').click();
  await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
- await expect(page.locator('#core-settings-dialog')).toBeVisible();
- await expect(page.locator('#core-settings-dialog main')).toBeVisible();
+ await expect(page.locator('#core-settings-slot')).toBeVisible();
+ await expect(page.locator('#desktop-sidebar-slot')).toBeVisible();
 }
 async function centeredFrame(dialog: Locator) {
  await expect(dialog).toBeVisible();
@@ -406,10 +408,9 @@ test('hosted Workbench, Settings and Quick Setup share the computed Dialog frame
     await expect(workbench).toHaveCount(0);
     await account.click();
     await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
-    const settings=page.locator('#core-settings-dialog:modal');
-    const settingsFrame=await centeredFrame(settings);
-    await page.keyboard.press('Escape');
-    await expect(settings).toHaveCount(0);
+    const settings=page.locator('#core-settings-slot');
+    await expect(settings).toBeVisible();
+    await expect(page.locator('#desktop-sidebar-slot')).toBeVisible();
     await page.goto(server.origin+'/#/core/setup');
     await page.getByRole('button',{name:'Add model',exact:true}).click();
     await page.getByLabel('API Key',{exact:true}).fill('synthetic-key');
@@ -420,7 +421,6 @@ test('hosted Workbench, Settings and Quick Setup share the computed Dialog frame
     const label=`${viewport.width}x${viewport.height} ${colorScheme}`;
     assert.equal(frame.radius,'12px',label);
     assert.deepEqual(setupFrame,frame,`${label} Quick Setup / Workbench`);
-    assert.deepEqual(settingsFrame,frame,`${label} Settings / Workbench`);
     const body=confirmation.locator('.desktop-dialog-body');
     const title=confirmation.getByRole('heading');
     if(viewport.width===1440) assert.equal((await title.locator('..').boundingBox())?.height,44);
@@ -928,7 +928,17 @@ test('hosted management opens Settings from the Works menu with the keyboard',as
   await settings.focus();
   await page.keyboard.press('Enter');
   await expect.poll(()=>new URL(page.url()).hash).toBe('#/core/runtime');
-  await expect(page.locator('#core-settings-dialog').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
+  await expect(page.locator('#core-settings-slot').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
+  await page.locator('#desktop-sidebar-slot a[href="/#/core/models"]').first().click();
+  await expect(page).toHaveURL(/#\/core\/models$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/core\/runtime$/);
+  await expect(page.locator('#core-settings-slot').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/core\/models$/);
+  await page.reload();
+  await expect(page).toHaveURL(/#\/core\/models$/);
+  await expect(page.locator('#core-settings-slot')).toBeVisible();
  }finally{await browser.close();await server.stop();}
 });
 
@@ -956,8 +966,10 @@ test('hosted Settings model confirmations keep their original target and cancel 
    await page.locator('.workbench-link').click();
    await page.locator('[data-action=account]').click();
    await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
-   const settings=page.locator('#core-settings-dialog');
-   await settings.locator('a[href="/#/core/models"]').first().click();
+   const settings=page.locator('#core-settings-slot');
+   if (viewport.width < 900) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+   await page.locator('#desktop-sidebar-slot a[href="/#/core/models"]').first().click();
+   if (viewport.width < 900) await page.locator('#desktop-sidebar [data-shell-toggle]').click();
    await settings.locator('a[href="/#/core/models/fixture-model"]').click();
    const trigger=settings.locator('[data-model-action=delete]');
    await trigger.click();
@@ -1044,7 +1056,7 @@ test('Core Settings projects one reachable failure in place, retries with GET an
     reads=0;
     methods.length=0;
    });
-   const settings=page.locator('#core-settings-dialog'),notice=settings.locator('#console-availability-notice');
+   const settings=page.locator('#core-settings-slot'),notice=settings.locator('#console-availability-notice');
    const message='Core could not be reached. Check the connection and try again.';
    await expect(settings.getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
    await expect(notice).toBeVisible();
@@ -1082,7 +1094,8 @@ test('Core Settings projects one reachable failure in place, retries with GET an
    await expect(notice).toHaveCount(0);
    await expect(settings.getByText(message,{exact:false})).toHaveCount(0);
    await expect(settings.locator('.notice-host .notice')).toHaveCount(0);
-   await expect(settings.locator('.core-settings-nav [aria-current]')).toBeFocused();
+   const focusTarget = viewport.width < 900 ? settings.locator('main') : page.locator('#desktop-sidebar-slot a[aria-current]');
+   await expect(focusTarget).toBeFocused();
    assert.deepEqual([...new Set(methods)],['GET']);
    assert.deepEqual(missing,[]);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -1118,7 +1131,7 @@ test('Core Settings routes concurrent availability and runtime transport failure
      }
     });
     await openHostedCoreSettings(page, server, () => { reads.length = 0; });
-    const settings = page.locator('#core-settings-dialog');
+    const settings = page.locator('#core-settings-slot');
     const notice = settings.locator('#console-availability-notice[role=status]');
     const message = 'Core could not be reached. Check the connection and try again.';
     const unavailable = settings.getByRole('heading', { name: 'Data unavailable', exact: true });
@@ -1138,7 +1151,8 @@ test('Core Settings routes concurrent availability and runtime transport failure
     await page.keyboard.press('Enter');
     await expect(notice).toHaveCount(0);
     await expect(settings.getByRole('heading', { name: 'Configure runtime', exact: true, level: 1 })).toBeVisible();
-    await expect(settings.locator('.core-settings-nav [aria-current]')).toBeFocused();
+    const focusTarget = runtimeFirst ? settings.locator('main') : page.locator('#desktop-sidebar-slot a[aria-current]');
+    await expect(focusTarget).toBeFocused();
     assert.deepEqual(reads, ['GET', 'GET', 'GET']);
    } finally {
     releaseSecond();
@@ -1182,11 +1196,11 @@ test('Core Settings keeps independent read errors and unknown writes while stale
    }
   });
   await openHostedCoreSettings(page,server,()=>{reads=0;});
-  const settings=page.locator('#core-settings-dialog'),notice=settings.locator('#console-availability-notice');
+  const settings=page.locator('#core-settings-slot'),notice=settings.locator('#console-availability-notice');
   const independent=settings.locator('main').getByText('The request failed (SYNTHETIC_READ)',{exact:false});
-  const models=settings.locator('.core-settings-nav a[href="/#/core/models"]');
+  const models=page.locator('#desktop-sidebar-slot a[href="/#/core/models"]');
   const modelLink=settings.locator('a[href="/#/core/models/fixture-model"]');
-  const library=settings.locator('.core-settings-nav a[href="/#/core/skills"]');
+  const library=page.locator('#desktop-sidebar-slot a[href="/#/core/skills"]');
   const retry=notice.getByRole('button',{name:'Retry',exact:true});
   await expect(notice).toHaveCount(1);
   await expect(independent).toBeVisible();
@@ -1263,10 +1277,12 @@ test('Core Settings keeps independent read errors and unknown writes while stale
  }
 });
 
-test('hosted Library command menu stays in native modal and selects once',async()=>{
+test('hosted Library command menu opens one native child dialog and selects once',async()=>{
  const server=await start({PIWORK_TEST_PRIVATE_INSTALLATION:'1'}),browser=await chromium.launch(browserOptions);
  try {
-  const page=await browser.newPage();
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}]) {
+  const page=await browser.newPage({viewport});
+  let skillReads=0;
   await page.addInitScript(() => {
     const show = HTMLDialogElement.prototype.showModal;
     HTMLDialogElement.prototype.showModal = function () {
@@ -1274,29 +1290,37 @@ test('hosted Library command menu stays in native modal and selects once',async(
       return show.call(this);
     };
   });
-  await page.route('**/admin/skills',async route=>{ if(route.request().method()==='GET') await route.fulfill({json:{skills:[{name:'example',enabled:true,files:1,bytes:10}]}}); else await route.continue(); });
+  await page.route('**/admin/skills',async route=>{ if(route.request().method()==='GET') { skillReads++; await route.fulfill({json:{skills:[{name:'example',enabled:true,files:1,bytes:10}]}}); } else await route.continue(); });
   const response=await page.goto(server.origin+'/');
   assert.match(response?.headers()['content-security-policy'] || '', /style-src 'self'/);
   await page.locator('.workbench-link').click();
   await page.locator('[data-action=account]').click();
   await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
-  const modal=page.locator('#core-settings-dialog');
-  await modal.getByRole('link',{name:'Library',exact:true}).click();
-  const trigger=modal.locator('[data-action=catalog-more][data-name=example]');
+  const settings = page.locator('#core-settings-slot');
+  if (viewport.width < 760) await page.locator('.desktop-shell-open [data-shell-toggle]').click();
+  await page.locator('#desktop-sidebar-slot a[href="/#/core/skills"]').click();
+  if (viewport.width < 760 && await page.locator('#desktop-sidebar').evaluate(sidebar => !sidebar.hasAttribute('inert'))) {
+    await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+  }
+  await expect(page).toHaveURL(/#\/core\/skills$/);
+  await expect.poll(() => skillReads).toBeGreaterThan(0);
+  const trigger=settings.locator('[data-action=catalog-more][data-name=example]');
   await expect(trigger).toBeVisible();
   await trigger.focus(); await page.keyboard.press('Enter');
-  const menu=modal.locator('[role=menu][data-menu-scope=library]');
+  const menu=settings.locator('[role=menu][data-menu-scope=library]');
   await expect(menu).toBeVisible();
   await expect(menu.locator('[role=menuitem]').first()).toBeFocused();
   await page.keyboard.press('End'); await expect(menu.locator('[role=menuitem]').last()).toBeFocused();
   await page.keyboard.press('Escape'); await expect(trigger).toBeFocused();
   await trigger.click();
   await menu.locator('[data-action=library-info]').click();
-  await expect(page.locator('dialog:modal').filter({hasText:'example'})).toHaveCount(2);
+  await expect(page.locator('dialog:modal').filter({hasText:'example'})).toHaveCount(1);
   await expect(page.locator('#dialog-title')).toBeVisible();
   await expect(page.locator('#dialog-title')).toContainText('example');
   await expect(page.locator('html')).toHaveAttribute('data-library-dialog-count','1');
   await expect.poll(() => page.evaluate(() => document.querySelector('#dialog-title')?.closest('dialog')?.contains(document.activeElement))).toBe(true);
+  await page.close();
+  }
  }finally{await browser.close();await server.stop();}
 });
 

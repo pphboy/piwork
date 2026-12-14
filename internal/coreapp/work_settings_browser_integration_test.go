@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,6 +18,14 @@ import (
 )
 
 func TestNativeWorkSettingsBrowserEditorRoundTrip(t *testing.T) {
+	testNativeWorkSettingsBrowser(t, false)
+}
+
+func TestNativeWorkSettingsBrowserSingleWorkApply(t *testing.T) {
+	testNativeWorkSettingsBrowser(t, true)
+}
+
+func testNativeWorkSettingsBrowser(t *testing.T, singleWork bool) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Fatal("Node is required for the Work Settings browser driver", err)
@@ -61,9 +70,13 @@ func TestNativeWorkSettingsBrowserEditorRoundTrip(t *testing.T) {
 		return receipt["workId"].(string)
 	}
 	publish("POST", manifest+"Core copy one\n", "CORE_ONE\n")
-	otherID := create("Editor comparison Work")
-	currentManifest, currentSupport := manifest+"Core copy two\n", "CORE_TWO\n"
-	publish("PUT", currentManifest, currentSupport)
+	currentManifest, currentSupport := manifest+"Core copy one\n", "CORE_ONE\n"
+	var otherID string
+	if !singleWork {
+		otherID = create("Editor comparison Work")
+		currentManifest, currentSupport = manifest+"Core copy two\n", "CORE_TWO\n"
+		publish("PUT", currentManifest, currentSupport)
+	}
 
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
@@ -82,7 +95,7 @@ func TestNativeWorkSettingsBrowserEditorRoundTrip(t *testing.T) {
 		"origin": origin, "coreURL": base, "workID": workID, "skillName": name,
 		"originalManifest": currentManifest, "originalSupport": currentSupport,
 		"editedManifest": manifest + "Work-only editor instructions\n", "editedSupport": "EDITOR_ONLY\n",
-		"output": t.TempDir(),
+		"output": t.TempDir(), "singleWork": strconv.FormatBool(singleWork),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +107,11 @@ func TestNativeWorkSettingsBrowserEditorRoundTrip(t *testing.T) {
 		t.Fatalf("real Work Settings browser: %v\n%s", err, output)
 	}
 	t.Log(strings.TrimSpace(string(output)))
+
+	if singleWork {
+		t.Log("browser autosave, explicit Apply, SDK file reads, and stopped/restarted persistence verified")
+		return
+	}
 
 	// A different Work keeps its first copy; a newly created Work still gets
 	// Core's second copy, rather than bytes edited through the browser.

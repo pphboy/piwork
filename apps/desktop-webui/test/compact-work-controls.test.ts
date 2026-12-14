@@ -7,6 +7,8 @@ const { catalog } = await import(new URL('../browser/i18n/catalog.js', import.me
 const { localeSandbox } = await import(new URL('./locale-sandbox.js', import.meta.url).href);
 const { pendingDots } = await import(new URL('../browser/pending.js', import.meta.url).href);
 const { operationKind } = await import(new URL('../browser/operation-recovery.js', import.meta.url).href);
+const { projectWorks, createRecentWorks } = await import(new URL('../browser/works-directory.js', import.meta.url).href);
+const { directoryRow, recentWorkLinks } = await import(new URL('../browser/works-directory-view.js', import.meta.url).href);
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -17,6 +19,8 @@ function extract(...names:string[]){return names.map(name=>{const value=source.m
 function fixture(){
  const work:any={id:'work-a',name:'A',config:{pendingApply:false,skills:[],packages:[]},resourceChecked:{configuration:'now'},resourceErrors:{}};
  const c:any={...localeSandbox,cn,buttonVariants,fieldClass,checkboxClass,pendingDots,sharedIcon,confirmedDirectorySelection,operationKind,operationAction:(op:any)=>op.kind,orphanTasksEntry:()=>'',orphanTasks:()=>'',workControl:()=>undefined,current:()=>work,structuredClone,location:{hash:'#/work/work-a'},Date,view:{file:'',path:'/',modal:'',data:{},settingsTab:'Skills',config:null,configDirty:false},actions:{records:new Map(),visible:()=>true},adapter:{operationRecords:{reading:false,error:'',receipt:{}},operationPaused:()=>false,connectionCheck:{checking:false,error:''},directories:new Map(),state:{operations:[]},project:()=>({usable:true})},skillsSettings:()=>'<p>Skills</p>'};
+ Object.assign(c, { projectWorks, directoryRow, recentWorkLinks, recentWorks: createRecentWorks(), inspector: undefined, worksConnectionTrigger: () => '' });
+ c.view.worksFilter='all'; c.root={querySelector:()=>null};
  c.fileActionsContext="";
  vm.createContext(c);
  vm.runInContext(source.slice(source.indexOf('const esc ='),source.indexOf('let view =')),c);
@@ -25,10 +29,10 @@ function fixture(){
  c.fixtureIcon = icon;
  // Explicit app-local slot collaborator: state tests exercise Works delegation and
  // its already-tested controls, not the complete production toolbar geometry.
- c.worksToolbar=()=>{
+ c.worksToolbar=(count:string)=>{
   const works=c.adapter.state.works||[];
   const confirmed=!!c.adapter.worksChecked||works.length>0;
-  const count=confirmed?c.t('works.count',{count:works.length}):c.t('works.countUnread');
+  count ||= confirmed?c.t('works.count',{count:works.length}):c.t('works.countUnread');
   return `<div class="list-controls works-toolbar"><div class="directory-heading"><h1>${c.t('works.directoryTitle')}</h1><span class="work-count">${esc(count)}</span></div><div class="works-band-tools"><input id="search" value="${esc(c.view.search || '')}"><span id="works-layout-mount" data-ui-leaf></span>${c.orphanTasksEntry()}</div><div class="actions">${c.worksRefreshButton?.() || ''}${btn(icon('upload'), 'import', 'icon-button quiet', `title="${c.t('works.import')}" aria-label="${c.t('works.import')}"`)}${btn(`${icon('plus')}<span>${c.t('works.newWork')}</span>`, 'new-work', 'primary works-new-work', `aria-label="${c.t('works.newWork')}" data-ui-tip="${c.t('works.newWork')}"`)}</div></div>`;
  };
  return{c,work};
@@ -45,7 +49,7 @@ test('Works icon actions retain labels; Files add menu and Admin role keep expli
  const works=extract('works'),modal=extract('modalMarkup');
  const {c}=fixture();
  // Intentional A v3 change: directory controls live below the global topbar.
- assert.match(works,/topbar\(true\).*works-page.*worksToolbar\(\)/);
+ assert.match(works,/works-page.*worksToolbar\(/);
  assert.match(extract('worksRefreshButton'),/t\('works\.refresh'\)/);
  assert.equal(catalog.en['works.refresh'],'Refresh Works');
  for(const [icon,key,label] of [['upload','works.import','Import Work'],['plus','works.newWork','New Work']]) {
@@ -90,10 +94,10 @@ for(const open of [false,true])test(`Files add is a nonmodal command menu: open=
 });
 for(const width of [500,1440])for(const visible of [false,true])test(`Chat toggle is the same panel button at ${width}px visible=${visible}`,()=>{
  const {c,work}=fixture();c.view.tab='Services';c.view.layout='workspace';c.route=()=>['work'];c.innerWidth=width;c.workspacePanels={get:()=>({narrowChat:visible,collapsed:!visible})};
- vm.runInContext(extract('layoutButton','workspaceChatToggle'),c);const html=c.workspaceChatToggle(work);assert.match(html,/class="[^"]*\bbutton\b[^\"]*\bicon-button\b[^\"]*\bquiet\b[^\"]*"/);assert.match(html,new RegExp('aria-label="'+(visible?'Hide':'Show')+' chat"'));assert.match(html,new RegExp('aria-expanded="'+visible+'"'));assert.match(html,/aria-controls="workspace-chat"/);assert.doesNotMatch(html,/m10 5-7 7 7 7/);
+ vm.runInContext(extract('layoutButton','workspaceIsNarrow','workspaceChatToggle'),c);const html=c.workspaceChatToggle(work);assert.match(html,/class="[^"]*\bbutton\b[^\"]*\bicon-button\b[^\"]*\bquiet\b[^\"]*"/);assert.match(html,new RegExp('aria-label="'+(visible?'Hide':'Show')+' chat"'));assert.match(html,new RegExp('aria-expanded="'+visible+'"'));assert.match(html,/aria-controls="workspace-chat"/);assert.doesNotMatch(html,/m10 5-7 7 7 7/);
 });
 test('Chat toggle has one stable Service header slot and no Work navigation or Agent duplicate',()=>{
- assert.equal((extract('services').match(/workspaceChatToggle\(w\)/g)||[]).length,1);assert.doesNotMatch(extract('workPage','agentLayoutControls'),/workspaceChatToggle|toggle-workspace-chat/);
+ assert.equal((extract('serviceHeaderControls').match(/workspaceChatToggle\(w\)/g)||[]).length,1);assert.match(extract('workHeader'),/workspaceChatToggle\(w\)/);assert.doesNotMatch(extract('services','agentLayoutControls'),/workspaceChatToggle|toggle-workspace-chat/);
 });
 test('Input options launches a dialog while its checkbox owns the actual option state',()=>{
  const agent=extract('agent');assert.match(agent,/aria-label="\$\{esc\(t\('chat\.inputOptions'\)\)\}" aria-haspopup="dialog" aria-expanded=/);assert.doesNotMatch(agent,/aria-label="\$\{esc\(t\('chat\.inputOptions'\)\)\}" aria-pressed=/);assert.equal(catalog.en['chat.inputOptions'],'Input options');assert.match(extract('modalMarkup'),/id="include-identity" type="checkbox"/);
@@ -339,7 +343,7 @@ test('directory renderer keeps row commands separate from navigation at 360px', 
   const page=await browser.newPage({viewport:{width:360,height:844}});
   await page.setContent(c.works());
   await page.addStyleTag({content:readFileSync(new URL('../public/style.css',import.meta.url),'utf8')});
-  await page.addStyleTag({content:readFileSync(new URL('../public/workspace-directory.css',import.meta.url),'utf8')});
+
   assert.equal(await page.locator('[data-role="workspace-directory"]').count(),1);
   assert.equal(await page.locator('.work-row a[data-action="open-work"]').count(),1);
   await page.locator('.work-row button[data-action="check-work"]').click();
