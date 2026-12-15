@@ -10,7 +10,7 @@
 
 **Identifier:** SUI-004
 
-托管 Desktop SHALL 在 Works 首页的全局菜单提供 Settings 命令，进入共用外壳内的整页 Core 设置；获准用户也可用侧栏或全局命令进入，非托管或无权上下文不增加入口或访问资格。从菜单打开时 SHALL 直接进入「运行环境」，其余分类为「模型库」「能力库」「新 Work 默认配置」，按此顺序与运行环境并列。宽屏 SHALL 使用左侧分类导航，窄屏 SHALL 保持四个分类可达。能力库内保留 Skills 和 Pi Packages 分类。旧管理深链接直接打开对应分类或对象，包括可刷新并返回 Packages 的已知 Operation 详情。Quick setup 继续使用独立首设步骤。单个 Work Settings 仍归 Work，Core 默认仅用于新 Work。
+托管 Desktop SHALL 在 Works 首页的全局菜单提供 Settings 命令，进入共用外壳内的整页 Core 设置；获准用户也可用侧栏或全局命令进入，非托管或无权上下文不增加入口或访问资格。从菜单打开时 SHALL 直接进入「运行环境」，其余分类为「模型库」「能力库」「新 Work 默认配置」，按此顺序与运行环境并列。宽屏 SHALL 使用左侧分类导航，窄屏 SHALL 保持四个分类可达。能力库内保留 Skills 和 Pi Packages 分类。当前 `/#/core/` 深链接直接打开对应分类或对象，包括可刷新并返回 Packages 的已知 Operation 详情。Quick setup 继续使用独立首设步骤。单个 Work Settings 仍归 Work，Core 默认仅用于新 Work。
 
 UI 自有文字 SHALL 在简体中文和英文间随用户选择显示；用户内容、资源名称、技术标识和错误码保持原样。管理页面 SHALL 仅显示当前功能所需的公开数据，所有服务器返回文本 SHALL 按纯文本显示。列表 SHALL 区分加载、空集合、成功和失败；错误 SHALL 提供所选界面语言的可执行提示及可复制 correlationId（如有）。表单 SHALL 在提交中禁用重复提交，验证失败保留非敏感草稿并定位字段；成功后显示 Core 确认结果并刷新相关数据。
 
@@ -55,7 +55,7 @@ UI 自有文字 SHALL 在简体中文和英文间随用户选择显示；用户�
 - **THEN** 分别恢复原筛选、搜索、滚动与触发点，或仍有效的 Work 画布、会话、非敏感草稿和合法焦点，不跨身份恢复，不因浏览设置写配置或创建 Work
 
 #### Scenario: 移除查找页面但保留任务详情
-- **WHEN** 管理员在桌面或窄屏查看导航、打开旧查找页或已保存的 Operation 详情 URL
+- **WHEN** 管理员在桌面或窄屏查看导航、打开旧查找页或当前 `/#/core/operations/<id>` 详情 URL
 - **THEN** 导航不含 Find operation，旧查找页不再展示查询表单；详情 URL 仍执行原授权与状态读取，返回 Packages 的链接可用
 
 #### Scenario: 在能力库和默认配置间切换
@@ -63,7 +63,7 @@ UI 自有文字 SHALL 在简体中文和英文间随用户选择显示；用户�
 - **THEN** 能力库负责浏览、编辑内容和管理库条目，新 Work 默认负责原默认配置；原 AGENTS.md 编辑入口继续可用，未提交草稿遵守原离开确认，文件保存不提交默认选择
 
 #### Scenario: 从既有对象链接进入双栏
-- **WHEN** 打开 `/admin/skills/<name>`、`/admin/packages/<name>` 或由已知 Package Operation 返回 Packages
+- **WHEN** 打开 `/#/core/skills/<name>`、`/#/core/packages/<name>` 或由已知 Package Operation 返回 Packages
 - **THEN** 在能力库中选中对应分类和有效条目；对象不存在按原不可用规则处理，原 Operation 详情和浏览器历史仍可使用，不跳入默认配置或恢复已移除的任务查找页
 
 #### Scenario: 关闭弹窗时仍有编辑或待确认写入
@@ -248,7 +248,7 @@ Core 设置 SHALL 提供同源 `GET /_desktop/api/core/availability` 只读可�
 
 **Identifier:** SUI-001
 
-统一 Go Core SHALL 内嵌同一 Desktop 资源提供工作台、首次配置和 Core 设置。浏览器只连接私有 UI 端口，后端依固定 Core 回环地址操作。旧管理深链接按导航契约转入 Desktop；独立 ServeUI 运行入口退役。Runtime/Docker 不可用时，健康与合法管理导航仍可使用。
+统一 Go Core SHALL 内嵌同一 Desktop 资源提供工作台、首次配置和 Core 设置。浏览器只连接私有 UI 端口，后端依固定 Core 回环地址操作。浏览器管理导航 SHALL 只使用 Desktop 的 `/#/core/` 路由。旧 Console 页面、独立 ServeUI 与管理书签转发退出；当前授权管理 API 保持原有作用域。Runtime/Docker 不可用时，健康与合法管理导航仍可使用。
 
 #### Scenario: 单进程内嵌管理 UI
 - **WHEN** 用户从授权本机或受保护转发访问 Core 的普通 UI 入口
@@ -273,6 +273,14 @@ Core 设置 SHALL 提供同源 `GET /_desktop/api/core/availability` 只读可�
 #### Scenario: 浏览器请求只走控制面
 - **WHEN** 完成首次模型配置、文件和事件观察以及同源 Service 访问
 - **THEN** 浏览器始终通过同一受控 Desktop UI，Core 的实际 HTTP 调用只由后端发起
+
+#### Scenario: 已退出管理书签不再转发
+- **WHEN** 在合法 UI 地址以 GET 或 HEAD 请求原管理页面 `/admin`、`/admin/…`、`/setup`、`/runtime`、`/default-work` 或原裸对象页面地址
+- **THEN** 返回 404，不重定向、不提供旧页面资源，不读写业务对象；普通根入口、当前 Work 路由及受保护管理 API 继续按各自契约响应
+
+#### Scenario: 对象链接仍核验身份与路径
+- **WHEN** 用户通过当前设置页链接打开带作用域的包或提交非法对象路径
+- **THEN** 合法编码名称只定位所属对象，非法路径不触发管理请求；当前浏览器上下文无权时不返回受保护内容
 
 ### Requirement: 从受控入口自动建立普通管理上下文
 

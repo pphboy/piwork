@@ -114,7 +114,7 @@
 
 #### Scenario: 从独立程序读取 Logo
 - **WHEN** 用户从无源码、无相邻图片文件的目录启动构建后的 piwork-core 或 piwork-cli
-- **THEN** 原登录页、深链接和静态资源入口仍取得相同 Logo，不依赖根 `docs/` 或外部图片网站
+- **THEN** 当前工作台、首设、设置深链接和静态资源入口仍取得相同 Logo，不依赖根 `docs/` 或外部图片网站
 
 #### Scenario: 生成新的本地候选
 - **WHEN** Logo 源路径变更后生成本地构建或候选摘要
@@ -180,18 +180,18 @@
 
 **Identifier:** RDOC-008
 
-仓库 SHALL 保留 npm ci / make build / make test 的无真实秘密基础流程，以及 generate、integration、acceptance、release 和独立 CLI/browser 入口；构建依赖与用户运行依赖分开。Docker 测试 SHALL 使用唯一 installation/fixture 标签并只清理自身资源，确定性 SDK 测试不默认调用付费模型；真实提供商/跨平台浏览器/SELinux 环境证据与合成夹具分别记录。生成报告默认 dist，超时/跳过不算通过，970 项历史索引不替代实际执行。浏览器、镜像及旧 history4 夹具须明确预备，不靠降低生产限额或删除场景通过。
+仓库 SHALL 保留 npm ci / make build / make test 的无真实秘密基础流程，以及 generate、integration、acceptance、release 和独立 CLI/browser 入口；构建依赖与用户运行依赖分开。Docker 测试 SHALL 使用唯一 installation/fixture 标签并只清理自身资源，确定性 SDK 测试不默认调用付费模型；真实提供商/跨平台浏览器/SELinux 环境证据与合成夹具分别记录。生成报告默认 dist，超时/跳过不算通过，970 项历史索引不替代实际执行。按所选入口预备相应浏览器、镜像及数据格式夹具，不靠降低生产限额或删除仍有效场景通过。Desktop 验证 SHALL 按 PM-008 提供可发现的功能范围、构建前提与完整性说明。
 
 #### Scenario: 选择专项验证入口
 - **WHEN** 维护者选择修改范围内的验证并具备该项所需 Go/Node、浏览器或镜像依赖
-- **THEN** 可通过以下已有入口执行，输出归属 dist 或已授权变更，未运行/未通过范围如实记录，不将命令示例当作执行结果
+- **THEN** 可通过以下对应入口执行，输出归属 dist 或已授权变更，未运行/未通过范围如实记录，不将命令示例当作执行结果
 
-以下命令来自已有验证入口，必须先按对应测试条件预备 Agent/helper/base 与浏览器，不能直接用于真实用户安装。
+下列命令按影响选用。按入口准备对应依赖，真实运行验证只使用隔离安装。
 
 ```sh
 make generate          # 固定 proto 生成及 Go HTTP 契约
 make build             # harness、浏览器资源和两个 Linux 宿主程序
-make test              # Go 单元/契约、保留 harness 单元、浏览器类型检查
+make test              # Go 单元/契约、保留 harness 单元、Desktop 单元及类型检查、私有入口
 make test-integration  # 真实 Engine、确定性 Pi SDK、Go Desktop/Core 管理 UI 浏览器
 make acceptance        # 集成测试及 970 项场景证据完整性门槛
 make release           # 两个 Linux 宿主入口和生产镜像清单、校验和、发布包
@@ -199,9 +199,11 @@ make test-native-host  # 发布包 + scratch 宿主 + 独立 Engine 的完整运
 ```
 
 ```sh
+make webui-assets      # 按当前源码刷新 Desktop 和嵌入资源
+npm run test:unit -w @piwork/desktop-webui
 npx playwright install chromium
-npm run test:browser -w @piwork/console-webui
-npm run test:browser -w @piwork/desktop-webui
+npm run test:browser -w @piwork/desktop-webui -- settings  # 设置范围示例
+npm run test:browser -w @piwork/desktop-webui             # 所有 Desktop 浏览器用例
 ```
 
 ```sh

@@ -142,11 +142,11 @@
 
 **Identifier:** ONBOARD-004
 
-Core 已配置时普通地址 SHALL 进入 Works。模型和 Runtime 可从 Works 进入整页 Settings 维护，原 Quick setup 从设置内的适用入口可达。旧 `/setup` 与 `/admin/setup` 继续进入模型首设。真实就绪是首次配置完成出口的条件。配置缺失或依赖问题时仍可访问已获准的管理和诊断。全局配置只作为以后创建 Work 的默认值，页面导航或打开现有配置不写业务数据。
+Core 已配置时普通地址 SHALL 进入 Works。模型和 Runtime 可从 Works 进入整页 Settings 维护，Quick setup 从设置内的适用入口可达。首设链接 SHALL 使用 `/#/core/setup`，旧地址按 SUI-001 退出。真实就绪是首次配置完成出口的条件。配置缺失或依赖问题时仍可访问已获准的管理和诊断。全局配置只作为以后创建 Work 的默认值，页面导航或打开现有配置不写业务数据。
 
 #### Scenario: 重启进入已有安装
 - **WHEN** 已获准浏览器刷新正常地址或升级已配置安装
-- **THEN** 进入 Works 并读回原模型与 Runtime。旧模型管理链接直接定位设置页中的对应内容，首设链接仍定位模型首设，浏览行为不触发 Test、保存或创建 Work
+- **THEN** 进入 Works 并读回原模型与 Runtime。当前模型管理链接直接定位设置页中的对应内容，首设链接仍定位模型首设，浏览行为不触发 Test、保存或创建 Work
 
 #### Scenario: 修改默认不改变已有 Work
 - **WHEN** 在 Core 设置保存不同 Runtime 或默认选项
@@ -161,8 +161,8 @@ Core 已配置时普通地址 SHALL 进入 Works。模型和 Runtime 可从 Work
 - **THEN** 显示模型配置，模型保存后沿同一路径继续准备，无中途身份步骤
 
 #### Scenario: 旧入口和直接管理深链接
-- **WHEN** 用户打开旧 /setup、/admin/setup 或模型管理链接
-- **THEN** 旧首设链接显示原首设，模型管理链接显示 Settings 中的对应对象，两者均支持前进、后退与刷新
+- **WHEN** 获准用户打开 `/#/core/setup` 或 `/#/core/models` 下的有效模型链接
+- **THEN** 首设链接显示实际配置阶段，模型管理链接显示 Settings 中的对应对象，两者均支持前进、后退与刷新。旧 `/setup` 与 `/admin/setup` 均返回 404
 
 #### Scenario: 普通用户访问快速配置
 - **WHEN** 浏览器尚未通过私有接入边界即请求设置
@@ -207,7 +207,7 @@ Desktop 的首次引导与常规入口遵守 UIL-BOOT-001 的统一启动外壳�
 网络恢复只更新未确认事实，写入未知先读回原模型与 Runtime。返回结果依据当前持久状态，Key 不进入持久草稿。
 
 #### Scenario: 状态或会话首读悬挂
-- **WHEN** `/login` 或 `/setup` 的首次状态／会话读取十秒内没有结束
+- **WHEN** 普通地址 `/` 或 `/#/core/setup` 的首次状态／会话读取十秒内没有结束
 - **THEN** 页面停止无限等待并提供立即可用的重试与合法导航；读取锁不会阻止新的显式重试。
 
 #### Scenario: 自动只读恢复成功

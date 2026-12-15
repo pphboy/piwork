@@ -10,21 +10,25 @@
 
 **Identifier:** DUL-001
 
-仓库 SHALL 以中文 `desktop-ui-language` Spec 作为 Desktop 产品、交互和 UI 硬规则的唯一规范来源，集中规定目标用户、场景、对象、容器、视觉、状态与验收行为。变更期间规则由本 change 的 delta spec 表达，同步后由 `openspec/specs/desktop-ui-language/spec.md` 承接。规范 SHALL 自足，不以额外的三份 Desktop docs 作为必须查阅或同步维护的规则来源；重复 Desktop 语言文档 SHALL 在迁移完成后移除。
+中文 `desktop-ui-language` SHALL 作为 Desktop 产品、交互与 UI 规则的唯一规范来源。功能变更引用适用的需求编号，以用户任务、对象、入口、结果、异常与返回说明差异。未改变的状态、键盘、窄屏与主题规则直接继承。已选原型只解释所属变更的设计，历史原型和矩阵不产生新交付要求。
 
-后续 Desktop 功能变更 SHALL 引用本规范的需求编号，说明所属对象、在 Service/聊天/文件/详情容器中的位置、入口与返回、空/加载/停止/失败/未知状态、键盘和窄屏行为；偏离时 SHALL 记录理由与替代方式。原型与能力矩阵 SHALL 作为规则的图示和覆盖证据，设计理由由 change 的 design 记录。原型 SHALL 区分未来目标与现有 CLI 能力；本变更完成 SHALL 只表示规范与静态原型完成。
+新增功能 SHALL 默认沿用当前工作台、相同角色的控件及既有页面模式。已有模式能表达时直接采用，不要求独立原型、全站改版或所有者逐项选样式。只有任务、作用域、风险或交互语义确有差异或已明确授权改变视觉语言时，才在所属变更说明新的规则及适用范围。
 
 #### Scenario: 设计后续功能
 - **WHEN** 设计者为 Desktop 增加一个 Work 能力
-- **THEN** 可从本 Spec 的需求和场景判定容器、文案、状态、视线顺序及视觉约束，原型用于核对画面，偏离理由记录到对应变更
+- **THEN** 可从本 Spec 的需求和场景判定容器、文案、状态、视线顺序及视觉约束，直接复用已有入口与交互模式，偏离理由记录到对应变更
 
 #### Scenario: 查找 Desktop 的规范来源
 - **WHEN** 维护者设计或验收 Desktop 的产品、交互与视觉行为
 - **THEN** 能在 `desktop-ui-language` Spec 中找到完整硬规则及场景，无需继续维护三份独立 Desktop 语言文档；原型说明与仓库入口指向同一规范能力
 
 #### Scenario: 评审静态原型
-- **WHEN** 评审者按 8 个独立模块查看 36 个编号画面与能力覆盖矩阵
-- **THEN** 能定位连接、模型首设、创建、Session/Run、Service 管理、Files、Settings、迁移和恢复的入口与状态；能区分互斥状态研究、静态设计完成与未来运行实现
+- **WHEN** 变更明确采用静态原型或审查历史画面
+- **THEN** 原型仅说明所选交互和覆盖范围，互斥画面不要求同时呈现，不要求新功能回填既有矩阵，不以图示代替生产验证
+
+#### Scenario: 新增普通设置字段
+- **WHEN** 已有设置页能表达一个新字段及其保存状态
+- **THEN** 字段继承表单布局、双语、焦点、校验和等待呈现，只验收新增行为与实际受影响的页面，无需补旧画面编号、旧矩阵位置或另选视觉方案
 
 ### Requirement: Work 打开后直接进入 Service 与 Agent 工作区
 
@@ -522,7 +526,7 @@ Desktop 产品语言 SHALL 将首要用户定义为围绕具体任务、让 AI �
 
 产品用词与反馈 SHALL 遵守 DUL-003，视觉一致性与可达性 SHALL 遵守 DUL-007。静态示例 Service SHALL 不被描述为 Desktop 内置应用。
 
-MVP SHALL 以 DUL-016 能力矩阵的完整路径、正确状态与影响、有效反馈和返回、整洁一致且可操作的界面作为质量门槛。新页面、导航、控件或动效 SHALL 对应具体任务需要；不将主题编辑器、通用设计系统或独立高保真样板阶段设为 MVP 前置交付。基本流程缺失或误操作问题 SHALL 在交付前修复，不能以 MVP 或后续视觉打磨为由省略。
+Desktop SHALL 以当前受影响任务的完整路径、正确状态与影响、有效反馈和返回、整洁一致且可操作的界面作为质量门槛。新页面、导航、控件或动效 SHALL 对应具体任务需要；不将主题编辑器、通用设计系统或独立高保真样板阶段设为 MVP 前置交付。基本流程缺失或误操作问题 SHALL 在交付前修复，不能以 MVP 或后续视觉打磨为由省略。
 
 #### Scenario: 评审 MVP 是否可以交付
 - **WHEN** 基本操作、状态、错误恢复、返回与界面可读性已通过验收，但尚未增加装饰动效或独立高保真样板
@@ -568,7 +572,7 @@ New Work SHALL 采用本变更所属紧凑版 A：桌面单列内容宽度约 48
 
 **Identifier:** DUL-012
 
-原型 SHALL 展示当前 Work 的 Session 列表、新建、读取/切换和对话提交，以及 accepted/running/cancelling/succeeded/failed/cancelled/interrupted。Session 标题 SHALL 优先显示已确认持久标题；无标题或旧 Agent 时使用已加载首消息摘要；没有摘要时按当前列表位置显示 Session 1、Session 2 等编号。一个 Work 的活跃 Run 限制 SHALL 在其他 Session 中有 busy 说明并保留草稿，不能暗示隐藏队列。
+Desktop SHALL 展示当前 Work 的 Session 列表、新建、读取/切换和对话提交，以及 accepted/running/cancelling/succeeded/failed/cancelled/interrupted。Session 标题 SHALL 优先显示已确认持久标题；无标题时使用已加载首消息摘要；没有摘要时按当前列表位置显示 Session 1、Session 2 等编号。一个 Work 的活跃 Run 限制 SHALL 在其他 Session 中有 busy 说明并保留草稿，不能暗示隐藏队列。
 
 Chat 输入区 SHALL 提供独立的 Cancel run 图标动作，不以非空草稿、合法新消息或 Stop and send 能力作为可取消已确认 Run 的前提；新消息发送仍遵守原准入。独立停止与 Stop and send 的图形、提示和可访问名称 SHALL 清楚区分，二者分别绑定取消和原子交接。Cancel run SHALL 是明确请求，取消中保留状态直至终态；切换、关闭或断线不等于取消。观察恢复 SHALL 使用原 Run ID/游标，过期读结果/历史，未知不得自动重发 prompt。旧 context 导致 Session 不可用 SHALL 给原因和 New session，不能自动迁移或承诺仍可继续。stopped Work SHALL 不被承诺可以加载 Session/Run；之前加载的消息可标注为旧内容。
 
@@ -576,7 +580,7 @@ Chat SHALL 表达模型选择只作用于下一次新手动 Run，展示每次 R
 
 当前用户 Chat 有可发送的模型输入、且同 Work 存在已确认活跃 Run 时，支持该能力的 Desktop SHALL 在原发送按钮位置提供 Stop and send，目标为用户点击时明确绑定的旧 Run。用户显式提交才请求取消，取消可以针对本 Session、其他 Session 或 Service Run，仍在用户所选 Session 发送新消息。未显式执行该动作、仅切换或输入时 SHALL 保持既有 busy 与草稿规则。取消关联未完成请求后 SHALL 不自动恢复原处理，历史与已产生业务结果保持。
 
-取消等待和提交 SHALL 在所属消息与输入控制处表达，正常受理不重复铺回执；失败或取消等待超过 5 秒时保留待发内容并提供原状态核对，不把请求取消当作已经停止，不在超时后自动发送。普通发送、网页 slash 动作、模型设置、输入法与观察恢复 SHALL 保持原语义；旧 Agent 未确认新能力时保留原 Cancel run 及普通聊天，不暗中替换运行镜像。
+取消等待和提交 SHALL 在所属消息与输入控制处表达，正常受理不重复铺回执；失败或取消等待超过 5 秒时保留待发内容并提供原状态核对，不把请求取消当作已经停止，不在超时后自动发送。普通发送、网页 slash 动作、模型设置、输入法与观察恢复 SHALL 保持原语义；未确认组合动作能力时保留独立 Cancel run 及符合当前准入的普通聊天，不暗中替换运行镜像。
 
 Chat 正文 SHALL 不再附加按 Run ID 罗列的 Run History 列表；每次 Run 的实际模型、Thinking、来源及必要执行诊断 SHALL 通过可确认关联的按需详情保持可查。删除该展示不删除历史、不隐藏正在执行、错误或未知结果，不把历史详情的打开变成 Session 切换或新提交。
 
@@ -622,7 +626,7 @@ Chat 正文 SHALL 不再附加按 Run ID 罗列的 Run History 列表；每次 R
 
 **Identifier:** DUL-013
 
-原型 SHALL 展示未移除 Service 列表、公开详情、Start/Stop/Restart/Retry/Remove、有限日志与端口选择；已禁用/失败/无网页服务仍可管理。Stop SHALL 明示持久禁用，Start SHALL 明示不启动 stopped Work，Restart SHALL 受 enabled 与运行状态约束，Retry 使用原定义，Remove SHALL 确认其保留共享数据且不能通过 Start 撤销。控制结果 SHALL 以原 Operation 确认；无效动作解释原因。日志 SHALL 有取得时间、截断/不可用状态和 Refresh，不绘制实时终端或 follow。定义创建/更新保持 Agent 工作流，不新增用户 Service 编辑器。
+Desktop SHALL 展示未移除 Service 列表、公开详情、Start/Stop/Restart/Retry/Remove、有限日志与端口选择；已禁用/失败/无网页服务仍可管理。Stop SHALL 明示持久禁用，Start SHALL 明示不启动 stopped Work，Restart SHALL 受 enabled 与运行状态约束，Retry 使用原定义，Remove SHALL 确认其保留共享数据且不能通过 Start 撤销。控制结果 SHALL 以原 Operation 确认；无效动作解释原因。日志 SHALL 有取得时间、截断/不可用状态和 Refresh，不绘制实时终端或 follow。定义创建/更新保持 Agent 工作流，不新增用户 Service 编辑器。
 
 Service 详情 SHALL 展示身份、域名、公开端口、期望启用状态、观测状态、最近错误和所属 Operation；Stop 与 Remove 确认 SHALL 显示具体 Service 与影响。服务列表先名称、状态和可访问入口，再按状态给主动作，低频控制留在详情。
 
@@ -694,7 +698,7 @@ Package 来源 SHALL 包含 Core、npm、Git、本地目录和 ZIP，本地使�
 
 **Identifier:** DUL-015
 
-在 DUL-005 基础上，原型 SHALL 展示 New folder、Rename、同 Work Move/Copy 目的地、文本 Save/Discard、上传逐文件结果、Download、覆盖和递归删除确认、`207 Multi-Status` 部分失败路径与未知写入重读。二进制/超出编辑限额文本 SHALL 提供下载替代，特殊项 SHALL 按真实类型说明限制，workspace 根 SHALL 受保护；无锁/ETag 时不得承诺自动合并，不暗示目录 ZIP 下载或跨 Work 修改。具体编辑限额 SHALL 在后续实现设计中确定并作为可见拒绝原因。
+在 DUL-005 基础上，Desktop SHALL 展示 New folder、Rename、同 Work Move/Copy 目的地、文本 Save/Discard、上传逐文件结果、Download、覆盖和递归删除确认、`207 Multi-Status` 部分失败路径与未知写入重读。二进制/超出编辑限额文本 SHALL 提供下载替代，特殊项 SHALL 按真实类型说明限制，workspace 根 SHALL 受保护；无锁/ETag 时不得承诺自动合并，不暗示目录 ZIP 下载或跨 Work 修改。超出当前编辑限额 SHALL 显示实际拒绝原因。
 
 文件主区域 SHALL 先展示 Work 归属和当前位置，以紧凑更多命令菜单提供 Upload/New folder，再按名称、类型、大小与状态组织列表；常规工具栏只保留一个 Refresh，选中项动作紧邻目标。目录操作的成功与失败路径 SHALL 分别呈现；符号链接/特殊项不得作为普通文件直接编辑，根目录不得删除、移动或重命名。文本离开确认提供 Save file、Discard、Keep editing，取消不写入；外部客户端连接放在辅助区域。
 
@@ -733,28 +737,6 @@ Files全部成功的非空路径批次 SHALL 使用短暂自动消退Toast，不
 #### Scenario: 文件工具栏压缩且刷新原位反馈
 - **WHEN** 用户刷新已有文件列表、打开更多命令菜单上传/新建，或连续多选后清空
 - **THEN** 仅一个常规Refresh，等待/成功不增加行或推移文件目标，Upload/New folder和WebDAV仍可达；失败与未知仍有安全下一步
-
-### Requirement: 静态原型必须具有可追溯的基础能力覆盖
-
-**Identifier:** DUL-016
-
-本变更 SHALL 交付本中文 Spec、36 个可定位 Frame 的 Excalidraw 与内嵌等价场景的 PNG、中文原型说明和 CLI 能力覆盖矩阵。矩阵 SHALL 覆盖身份/状态、Work 创建查询控制、Session/chat、Run、Service、proxy/WebDAV、Skills、Pi Packages、完整配置/Apply、inspect/import/export/snapshot download、Operation 查询。每项 SHALL 明确入口、输入/动作、结果、失败或未知恢复与返回；只画按钮不得认定完整。画面并列的互斥状态 SHALL 标注为评审变体，不能作为产品同时显示的要求。说明与矩阵 SHALL 引用需求编号承载验收映射，不另立与 Spec 并行维护的硬规则。
-
-评审画布 SHALL 按 8 个功能模块分开放置，每组最多两列，模块及画面之间留出明显空白；SHALL 提供模块目录、独立模块 Excalidraw/PNG 和原尺寸单画面预览。完整总图用于定位，细节可独立阅读；重排 SHALL 保留画面编号及能力映射。评审分区不代表产品导航。
-
-后续实现 SHALL 依据矩阵进行真实功能验收；本轮静态设计校验 SHALL 不被描述为 WebUI 已实现或浏览器认证/网关已验证。当前技术缺口 SHALL 列在后续实现设计依赖中，不作为未定义产品语义留给编码现场。
-
-#### Scenario: 审查 CLI 基础覆盖
-- **WHEN** 评审者从任一当前用户 CLI 基本命令查找 UI
-- **THEN** 能找到画面编号、行为与恢复规则；终端输出选项不被机械转换成按钮，未支持能力不伪装可用
-
-#### Scenario: 单独评审一个模块
-- **WHEN** 评审者从模块目录选择 Files 或其他功能模块
-- **THEN** 能独立打开该模块及其单画面原尺寸预览，按原编号反馈，无需将全部画面缩小到同一屏幕
-
-#### Scenario: 后续新增功能
-- **WHEN** 后续变更新增一个 Desktop 功能
-- **THEN** 同时注明目标用户场景、产品用词、容器与视觉规则、覆盖矩阵位置、异常与返回路径，偏离基线需明确理由和替代规则
 
 ### Requirement: 脑包与反馈沿用现有产品任务语言
 
@@ -1272,3 +1254,21 @@ Work Settings SHALL 以分类导航、分类内对象选择和编辑区组织 Sk
 #### Scenario: 减少动态效果与深色主题
 - **WHEN** 系统要求减少动态效果，或浏览器选择深色主题后用户悬停与按下控件
 - **THEN** 减少动态效果时直接到终态且无过渡；深色主题下悬停与按下使用该主题的等价中性值，状态可辨且悬停仍弱于选中
+
+### Requirement: 同一控件角色在业务页面继承统一呈现
+
+**Identifier:** DUL-PRIMITIVES-003
+
+托管与独立 Desktop、Core 设置和 Quick Setup SHALL 共享语义颜色、字号、字重、间距、圆角、图标和控件状态。相同主题、尺寸及状态的同类控件 SHALL 在页面样式全部生效后保持一致，遵守 DUL-007、DUL-PRIMITIVES-001/002 和 DUL-COMPACT-DIALOG-001。页面可以决定内容、排列、宽度、换行与滚动，保留必要的特殊热区及交互角色，不得用页面专属外观覆盖基础控件状态。
+
+#### Scenario: 设置页样式加载后按钮一致
+- **WHEN** 用户从 Works 进入 Core 设置或首设，在同一主题查看同角色的禁用、等待和普通按钮
+- **THEN** 相同状态的背景、文字、边框、圆角及焦点规则一致，等待可辨，操作不会重复提交，切换主题后仍一致
+
+#### Scenario: 改动共享控件
+- **WHEN** 调整所有标准按钮的按下反馈
+- **THEN** 原生模板与组件渲染的同角色按钮共同生效，无需逐页补样式，选中状态仍可区分，按钮和邻近内容不跳动
+
+#### Scenario: 业务布局保留差异
+- **WHEN** 窄屏对话框关闭键需要更大热区，或设置行容纳长标签
+- **THEN** 热区和换行按所属角色生效，图形、危险语义、键盘焦点和可达性保持，不改变其他控件或嵌入的 Service 页面

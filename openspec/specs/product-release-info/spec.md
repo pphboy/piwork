@@ -56,7 +56,7 @@ Core 与 Desktop SHALL 随程序携带更新日志，并在 `About Piwork` 内�
 
 **Identifier:** PREL-004
 
-远端产品信息不支持、网络失败、读取中、已确认及最后已知缓存 SHALL 分开表示；旧 Core 缺少产品信息接口不得被解释为注销或破坏现有聊天、Work、Service 和 Files。慢远端读取 SHALL 不阻塞本机版本/日志展示。
+远端产品信息不支持、网络失败、读取中、已确认及最后已知缓存 SHALL 分开表示；产品信息查询不受支持不得被解释为注销或破坏现有聊天、Work、Service 和 Files。慢远端读取 SHALL 不阻塞本机版本/日志展示。
 
 切换 Core 或账号 SHALL 清除原归属的远端信息；晚返回不得覆盖当前连接，最后已知内容只有在同一 Core/账号下才能显示且须标明取得时间。版本查询 SHALL 仅只读重试，不更换 Core、镜像或组件。
 
@@ -78,10 +78,10 @@ Core 与 Desktop SHALL 随程序携带更新日志，并在 `About Piwork` 内�
 
 **Identifier:** PREL-002
 
-Desktop SHALL 从全局菜单提供 About Piwork。独立 Desktop 可在未连接或 Core 不可达时读取自身版本和内置变更信息；远端 Core 信息单独表示装载、不可达或可用。托管 About 经同一 Desktop 私有入口提供，旧管理 About 深链接转入对应页。入口支持键盘、可见焦点与 360px。打开、返回不提交业务修改、取消任务、清草稿或重载 Service。
+Desktop SHALL 从全局菜单提供 About Piwork。独立 Desktop 可在未连接或 Core 不可达时读取自身版本和内置变更信息；远端 Core 信息单独表示装载、不可达或可用。托管 About 经同一 Desktop 私有入口提供，管理页链接使用 `/#/core/about`，旧书签按 SUI-001 退出。入口支持键盘、可见焦点与 360px。打开、返回不提交业务修改、取消任务、清草稿或重载 Service。
 
 #### Scenario: 本机 About 离线可读
-- **WHEN** 独立 Desktop 失去 Core 连接，或获准浏览器打开托管 Desktop 和旧 About 链接
+- **WHEN** 独立 Desktop 失去 Core 连接，或获准浏览器打开托管 Desktop 的当前 About 链接
 - **THEN** 本地版本可独立阅读，Core 信息以实际读取结果呈现。About 不获得额外的 Work 或 operator 权限
 
 #### Scenario: Core 内嵌管理区 权限保持

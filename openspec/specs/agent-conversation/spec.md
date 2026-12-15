@@ -327,15 +327,15 @@ Run 终态与业务目标状态 SHALL 分开查询：等待 Job/Apply 时，结�
 
 **Identifier:** CONV-CHAT-CAPABILITY-001
 
-获准调用者 SHALL 能确认当前 Work 是否支持基础命令、模型 Thinking 能力、完整 Session 设置和结构化工具历史；新能力是可选的增量契约，不能使原本满足现有运行契约的旧 Agent 失去基本聊天或 Service 准入。缺少能力确认 SHALL 明确返回不支持，不能伪造空目录、Off 已保存或成功响应，也不能自动替换固定镜像。
+获准调用者 SHALL 能确认当前 Work 是否支持基础命令、模型 Thinking 能力、完整 Session 设置和结构化工具历史；Core 的可选能力协商不改变已有 Agent 的基础聊天或 Service 准入，Desktop 消费范围遵守 DWUI-CURRENT-001。缺少能力确认 SHALL 明确返回不支持，不能伪造空目录、Off 已保存或成功响应，也不能自动替换固定镜像。
 
-chat contract 5 SHALL 明确提供不依赖 SDK 模型识别的协议兼容选择；目录中的已知模型可同时携带 SDK 档位与后端声明的兼容方式，未知模型保留 unknown、空 SDK 档位与 null 默认。当前客户端 SHALL 继续读取 contract 0–4，并按原版本和实际目录提供已有能力；不能向旧 Agent 合成未声明选项、伪报新版能力或删除 profile 后假装保存成功。未知未来版本 SHALL 不被推断为已支持当前可选功能。
+chat contract 5 SHALL 明确提供不依赖 SDK 模型识别的协议兼容选择；目录中的已知模型可同时携带 SDK 档位与后端声明的兼容方式，未知模型保留 unknown、空 SDK 档位与 null 默认。Desktop SHALL 只按 chat contract 5 读写聊天选项；Core 和业务 CLI 的既有协议处理保持。任何调用者不得合成未声明选项、伪报能力或删除 profile 后假装保存成功。未知未来版本 SHALL 不被推断为已支持当前可选功能。
 
 所有新增读取与修改 SHALL 沿用 Work 所有者授权、交互范围、active context、实际运行实例和 Session 归属规则；模型设置修改只对可继续的 Session 有效，历史读取保持原只读资格。旧实例/旧身份的晚响应不能归属新对象。公开目录、能力、设置和历史 SHALL 不返回宿主路径、凭据路径、密钥、内部 context identity 或配置修订。
 
 #### Scenario: 旧 Agent 正常聊天
 - **WHEN** Work 的固定 Agent 支持原聊天但未声明新能力
-- **THEN** 原聊天、模型入口和 Service 访问仍按原能力可用，新功能明确显示不可用，不尝试升级镜像
+- **THEN** Core 按原有准入处理已支持的调用；Desktop 只提供能按当前契约确认的操作，缺失能力明确不可用，不尝试升级镜像
 
 #### Scenario: 越权及实例变化
 - **WHEN** 非所有者读取命令或修改设置，或请求期间 active 实例被替换
@@ -346,8 +346,8 @@ chat contract 5 SHALL 明确提供不依赖 SDK 模型识别的协议兼容选�
 - **THEN** 每个合法模型均提供对应的完整兼容方式，SDK 能力字段保持各自真实含义，空覆盖列表但默认有效时仍提供默认模型的兼容选择
 
 #### Scenario: 旧 Agent 的兼容边界
-- **WHEN** 当前客户端连接 contract 3、contract 4 或不认识的未来版本 Agent
-- **THEN** contract 3 保留原普通／SDK 能力，contract 4 保留其实际声明的未知模型兼容选择；缺失的完整协议兼容能力明确指向更新 Work Agent，未来版本不冒充已支持，不自动 Apply 或阻断原基本聊天
+- **WHEN** Desktop 读取到 contract 0–4 或不认识的未来聊天版本
+- **THEN** 设置入口说明缺少当前能力，保留已有事实与草稿，不转发旧版写请求，不把未来版本当作已支持，不自动 Apply，不阻塞独立 Service 访问
 
 ### Requirement: 资源命令只执行已确认 active 资源
 
@@ -476,7 +476,7 @@ schema 6/7/8 中的兼容 Thinking 方式和档位 SHALL 按同一会话及 Run 
 
 Core SHALL 负责用户授权、desired/active 与代次、Docker 和路由准入，完整 TS Agent 保持 SDK、Session/Run、模型/工具、MCP 与私有历史。只有当前 ready 代次 mTLS 通过才转发 Session/Run；观察断线只结束观察，明确 cancel 才中止执行。稳定 SDK Session ID 和历史路径 SHALL 可在另一进程恢复，路径存在不能冒充 SDK 已持久化消息。
 
-可选聊天能力 SHALL 独立协商，未知/旧 Agent 继续基本聊天且新控件明确不可用，不自动换镜像。模型、Thinking、资源命令和原键查询按有效 agent-conversation / ai-model-management 契约；nullable／未知能力和原有兼容行为继续读取 chat contract 3／4；不依赖 SDK 模型识别的完整协议兼容选择使用 chat contract 5，不以旧文档的 contract 1／4 或 history schema 4 作为当前上限。Run 固定受理设置和来源，执行前核对同一模型与凭据描述，不替换失效模型。
+可选聊天能力 SHALL 独立协商，Core 按实际协商结果处理有效请求，Desktop 按 DWUI-CURRENT-001 限制依赖未确认能力的动作，不自动换镜像。模型、Thinking、资源命令和原键查询按有效 agent-conversation / ai-model-management 契约；非浏览器调用仍按原有契约读取 chat contract 3／4；不依赖 SDK 模型识别的完整协议兼容选择使用 chat contract 5，不以旧文档的 contract 1／4 或 history schema 4 作为当前上限。Run 固定受理设置和来源，执行前核对同一模型与凭据描述，不替换失效模型。
 
 资源命令 SHALL 仅从 validated active 资源发现，text 禁止 slash 展开，command 只执行已确认资源，旧省略行为保持；未知提交只查原键不自动重发。工具历史 SHALL 保持安全顺序块、原 Run 关联和 UTF-8 64 KiB 有界预览，不公开完整参数、原始 Thinking、凭据或私有路径。当前 Agent 的受管历史 SHALL 使用 schema 8 与独立 Memory schema 1，已知 schema 4/5/6/7 按各自定义静态读取和导入，不能把过期十三表描述当成当前数据库定义。升级及回退遵循 CONV-SNAPSHOT-001，不降低原身份、授权或结果未知保护。
 
@@ -656,17 +656,17 @@ Run 终态与正文读取完成 SHALL 分开表达。事件游标过期后 SHALL
 
 **Identifier:** CONV-HISTORY-COMPAT-001
 
-新版分页历史与配套轻量响应 SHALL 通过独立能力版本明确协商，不提高基础聊天准入门槛或自动替换固定 Agent 镜像。旧 Agent 未支持时 SHALL 明确不支持新版通道，保留原本可用的基础聊天与旧读取；新版客户端不得把缺少能力、读取失败或部分结果当作完整空历史，也不得将不断重试旧整份接口作为长会话恢复方案。
+新版分页历史与配套轻量响应 SHALL 通过独立能力版本明确协商，不提高基础聊天准入门槛或自动替换固定 Agent 镜像。旧 Agent 未支持时 SHALL 明确不支持新版通道，Core 保留原本可用的基础聊天与非 Desktop 调用者的旧读取。Desktop SHALL 只按 DWUI-HISTORY-RECOVERY-001 通过当前分页通道和配套轻量响应读取，不请求旧整份历史。客户端不得把缺少能力、读取失败或部分结果当作完整空历史，也不得将不断重试旧整份接口作为长会话恢复方案。
 
 新增读取投影 SHALL 不改写 SDK 原文、消息树、既有 history schema、完整包格式、Session context、幂等记录或导入历史执行边界。重启与完整包导入后 SHALL 可重建读取能力并从新快照读取保留历史；不要求恢复旧进程的游标。超限、传输不完整、游标失效与 JSON 格式错误 SHALL 可区分，正常大历史不再因总量被误报为 `MALFORMED_RESPONSE`。
 
-旧读取返回可靠的 Run、SDK 消息和内容块身份时，客户端 SHALL 将其与受理输入及已验证的实时来源对应，避免普通发送结束后出现重复的一问一答。仅角色相同或文字相同不构成对应证据；原始来源缺少可靠关联时仍不得伪造身份、丢弃已输出部分或新增模型执行。Core 更新和登录原数据 SHALL 不被当成固定 Work Agent 已升级的证明；能力以实际运行 Agent 的协商结果为准。经所有者明确授权的镜像升级 SHALL 走既有受管 Apply、备份与迁移流程，保持原 Session、SDK 历史、Run 和幂等身份，升级失败遵守原恢复约束。
+非 Desktop 调用者使用的旧读取返回可靠的 Run、SDK 消息和内容块身份时，客户端 SHALL 将其与受理输入及已验证的实时来源对应，避免普通发送结束后出现重复的一问一答。仅角色相同或文字相同不构成对应证据；原始来源缺少可靠关联时仍不得伪造身份、丢弃已输出部分或新增模型执行。Core 更新和登录原数据 SHALL 不被当成固定 Work Agent 已升级的证明；能力以实际运行 Agent 的协商结果为准。经所有者明确授权的镜像升级 SHALL 走既有受管 Apply、备份与迁移流程，保持原 Session、SDK 历史、Run 和幂等身份，升级失败遵守原恢复约束。
 
 分页能力声明 SHALL 仅证明相应分页通道和基础范围契约可用，不得被当作所有可选实时来源字段均存在的证明。对于支持分页但缺少部分或全部来源坐标的固定 Agent，客户端 SHALL 保留分页读取，并在已有可信事件来源、工具边界和分页范围证据下对应实时输出；不得因字段缺失强制换镜像、退回整份历史轮询、提高聊天准入门槛或重新执行消息。来源坐标可用性 SHALL 按实际返回内容处理，已经提供的坐标及其冲突校验不得被忽略。
 
 #### Scenario: 旧 Agent 和未声明新 profile 的客户端
 - **WHEN** Work 仍运行旧 Agent，或旧客户端使用原接口且不声明新 profile
-- **THEN** 原有可用能力保持，新通道不支持有明确说明，不自动换镜像、截断历史或发送新的 Run
+- **THEN** Core 保持原接口能力，Desktop 只使用已确认的当前分页能力，不支持时有明确说明，不自动换镜像、截断历史或发送新的 Run
 
 #### Scenario: 重启与完整包往返
 - **WHEN** 含长会话、图片、模型与工具历史的终态 Work 重启，或完成导出导入并由用户显式 Start
@@ -674,7 +674,7 @@ Run 终态与正文读取完成 SHALL 分开表达。事件游标过期后 SHALL
 
 #### Scenario: 新 Core 连接旧固定 Agent
 - **WHEN** Core 已更新，但 Work 的固定 Agent 仍只支持旧聊天和完整历史读取
-- **THEN** 按实际协商使用原通道，已确认消息转换只显示一次；不以读取或发送为理由自动更换镜像，也不通过阻止原本可用的聊天规避兼容问题
+- **THEN** Core 按实际协商保留原通道；Desktop 提示分页不可用，保留已知内容，不以读取或发送为由自动更换镜像或重复提交
 
 #### Scenario: 明确升级后沿用原会话
 - **WHEN** 所有者通过受管 Apply 将旧 Work 升级到支持分页历史的新 Agent
@@ -898,11 +898,11 @@ OpenAI Responses 兼容方式 SHALL 提供 Off、Minimal、Low、Medium、High�
 
 **Identifier:** CONV-SESSION-COMPAT-001
 
-系统 SHALL 明确提供标题和删除能力确认；旧 Agent 不支持时，客户端 SHALL 保留可用的创建、列表和读取，不虚称管理操作成功或自动更换 Agent。Work history 格式升级 SHALL 依现行受控备份、无活跃执行、验证和回滚流程进行；旧格式的静态读取和离线导入保持原格式，显式 Apply 才迁移。新格式 SHALL 防止旧 Agent 忽略删除标志或破坏标题和证据。
+系统 SHALL 明确提供标题和删除能力确认；会话管理不可用时，客户端 SHALL 保留满足各自契约的创建、列表和读取，不虚称管理操作成功或自动更换 Agent。Work history 格式升级 SHALL 依现行受控备份、无活跃执行、验证和回滚流程进行；旧格式的静态读取和离线导入保持原格式，显式 Apply 才迁移。新格式 SHALL 防止旧 Agent 忽略删除标志或破坏标题和证据。
 
 #### Scenario: 旧 Agent 未支持管理
-- **WHEN** Desktop 连接未声明会话管理能力的旧 Agent
-- **THEN** 创建、读取与切换保持可用，Rename、Auto name、Delete 显示不可用及原因
+- **WHEN** 当前 Work 的 Agent 未声明会话管理能力，Desktop 核对其他独立能力
+- **THEN** 符合当前聊天及历史契约的创建、读取与切换仍可用，不回退旧通道，Rename、Auto name、Delete 显示不可用及原因
 
 #### Scenario: 受控升级与导出导入
 - **WHEN** 含标题、已删除会话和 Memory 证据的 Work 经升级、导出及导入后重新启动
