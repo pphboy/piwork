@@ -1,49 +1,12 @@
 @import "tailwindcss";
 @import "../../ui-shared/tokens.css";
 @import "../../ui-shared/controls.css";
-@import "../../ui-shared/form-controls.css" layer(components);
+@import "../../ui-shared/form-controls.css";
 @import "../public/style.css";
 @import "../public/app-shell.css";
 @import "../public/work-inspector.css";
 @import "./desktop-controls.css";
 @source "./";
-
-:root {
-  --canvas: #fff;
-  --surface: #fff;
-  --surface-subtle: #f7f8f8;
-  --ink: #111815;
-  --muted: #525d57;
-  --border: #dce1de;
-  --control-border: #c9d1cc;
-  --accent: #3b6252;
-  --accent-hover: #315345;
-  --accent-ink: #fff;
-  --accent-soft: #e3f0ea;
-  --accent-graphic: #5b8271;
-  --accent-graphic-hover: #4d7061;
-  --button-primary: #3b6252;
-  --button-primary-hover: #315345;
-  --selected-ink: #243d33;
-  --control-hover: #f2f4f3;
-  --control-active: #e9ecea;
-  --control-disabled: #ededee;
-  --positive: #3b6252;
-  --positive-soft: #e3f0ea;
-  --warning: #76561f;
-  --warning-soft: #fcf8ef;
-  --danger: #9b2e37;
-  --danger-hover: #80242c;
-  --danger-ink: #fff;
-  --danger-soft: #fceff0;
-  --radius: 6px;
-  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  --mono: SFMono-Regular, Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", monospace;
-  --focus: 0 0 0 2px #5b827133;
-  --field-font-size: 13px;
-  --dialog-shadow: 0 20px 52px #101c3933;
-  --dialog-backdrop: #182b4555;
-}
 
 /* Shared dialog presentation only: callers own modality, dismissal and focus.
    Native dialogs reach the backdrop through ::backdrop; Radix reuses the same
@@ -51,7 +14,7 @@
 .desktop-dialog-surface {
   padding: 0;
   border: 1px solid var(--control-border);
-  border-radius: 12px;
+  border-radius: var(--dialog-radius);
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--dialog-shadow);
@@ -92,7 +55,7 @@ dialog.desktop-dialog-surface::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 44px;
+  min-height: var(--dialog-target);
   padding: 4px 18px;
   border-bottom: 1px solid var(--border);
   flex: none;
@@ -128,12 +91,17 @@ dialog.desktop-dialog-surface::backdrop {
 .desktop-dialog-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 760px) {
   .desktop-dialog-header {
-    min-height: 44px;
+    min-height: var(--dialog-target);
     padding: 0 12px;
   }
-  .desktop-dialog-close, .btn.desktop-dialog-close { flex-basis: 44px; width: 44px; height: 44px; min-height: 44px; }
+  .desktop-dialog-close, .btn.desktop-dialog-close {
+    flex-basis: var(--dialog-target);
+    width: var(--dialog-target);
+    height: var(--dialog-target);
+    min-height: var(--dialog-target);
+  }
   .desktop-dialog-body, .desktop-dialog-footer { padding-inline: 12px; }
-  .desktop-dialog-footer :is(.button, .btn) { min-height: 44px; }
+  .desktop-dialog-footer :is(.button, .btn) { min-height: var(--dialog-target); }
 }
 
 /* Preflight resets the UA's auto margins, which center native modal dialogs.
@@ -165,40 +133,7 @@ html:has([data-piwork-modal-overlay]) {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --canvas: #161b23;
-    --surface: #1e2530;
-    --surface-subtle: #282f3a;
-    --ink: #eef2f7;
-    --muted: #b8c4d3;
-    --border: #3b4657;
-    --control-border: #707f92;
-    --accent: #a8d5bd;
-    --accent-hover: #c2e6d1;
-    --accent-ink: #14251b;
-    --accent-soft: #2d4541;
-    --accent-graphic: #a8d5bd;
-    --accent-graphic-hover: #c2e6d1;
-    --button-primary: #a8d5bd;
-    --button-primary-hover: #c2e6d1;
-    --selected-ink: #e1f3e9;
-    --control-hover: #303b4a;
-    --control-active: #3b4757;
-    --control-disabled: #282f3a;
-    --positive: #a8d5bd;
-    --positive-soft: #304b3d;
-    --warning: #f0d29a;
-    --warning-soft: #423b2b;
-    --danger: #ffb4ba;
-    --danger-hover: #ffd0d3;
-    --danger-ink: #35191b;
-    --danger-soft: #4a3033;
-    --focus: 0 0 0 2px #a8d5bd66;
-  }
-
-  /* Legacy page surfaces still own layout and interaction; only map their
-     light-only presentation here, without styling embedded Service content. */
+  /* Local content surfaces inside the work canvas. */
   .agent-side, .service-toolbar, .composer-wrap, .agent-panel .composer {
     background: var(--surface);
   }
@@ -219,13 +154,10 @@ html:has([data-piwork-modal-overlay]) {
     color: var(--ink);
   }
   .composer-expand-hint { border-color: var(--border); }
-  .agent-panel .send-button:disabled { background: var(--surface-subtle); color: var(--muted); }
   .avatar { background: var(--surface-subtle); color: var(--muted); }
   .core-recovery-banner { background: var(--accent-soft); color: var(--ink); border-color: var(--border); }
-  .operation-history-filters [aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
 
-  /* Works, Files and Work Settings retain their existing light presentation;
-     these overrides cover legacy hard-coded surfaces and foregrounds. */
+  /* Work objects and file previews. */
   .work-table-head, .file-head, .modal-footer { background: var(--surface-subtle); }
   .work-row:hover { background: var(--surface-subtle); }
   .work-icon { background: var(--surface-subtle); color: var(--muted); border-color: var(--border); }

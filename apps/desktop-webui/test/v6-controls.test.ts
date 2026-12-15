@@ -90,6 +90,43 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         modal = await styles('[role="dialog"]'); assert.equal(modal.animation, 'none'); assert.equal(modal.transition, '0s');
         const overlay = await styles('[data-piwork-modal-overlay]'); assert.equal(overlay.animation, 'none'); assert.equal(overlay.transition, '0s');
         await page.keyboard.press('Escape'); assert.equal(await page.locator('[role="dialog"]').count(), 0);
+        if (reducedMotion === 'reduce') {
+          // Load the scoped stylesheet last, exactly as the hosted shell does.
+          await page.addStyleTag({ content: readFileSync(new URL('../public/core-settings.css', import.meta.url), 'utf8') });
+          const checks = await page.evaluate(() => {
+            const root = document.createElement('section');
+            document.body.append(root);
+            const measure = (element: HTMLElement) => {
+              const s = getComputedStyle(element);
+              return [s.backgroundColor, s.color, s.border, s.borderRadius, s.fontSize, s.fontWeight,
+                s.minHeight, s.padding, s.opacity, s.cursor, s.outline, s.outlineOffset];
+            };
+            const roles = ['primary', 'secondary', 'selected', 'disabled', 'busy', 'input'];
+            const summaries: string[][][] = [];
+            for (const scope of ['desktop', 'settings', 'setup']) {
+              root.className = scope === 'settings' ? 'core-settings-page' : '';
+              document.body.toggleAttribute('data-core-setup', scope === 'setup');
+              root.innerHTML = '';
+              const values = roles.map(id => {
+                const element = document.getElementById(id)!.cloneNode(true) as HTMLElement;
+                element.removeAttribute('id');
+                if (scope !== 'desktop') element.classList.replace('button', 'btn');
+                const row = document.createElement('div');
+                if (id === 'input') row.className = 'field';
+                root.append(row);
+                row.append(element);
+                return measure(element);
+              });
+              const primary = root.querySelector('button')!;
+              primary.focus();
+              values.push(measure(primary));
+              summaries.push(values);
+            }
+            return summaries;
+          });
+          assert.deepEqual(checks[1], checks[0], scheme + ' Core Settings');
+          assert.deepEqual(checks[2], checks[0], scheme + ' Quick Setup');
+        }
         await page.close();
       }
     } finally { await browser.close(); }

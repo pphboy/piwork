@@ -73,8 +73,12 @@
 .action-pending-indicator { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .action-slow-status {
   position: fixed; z-index: 20; width: max-content; max-width: min(280px, calc(100vw - 16px));
-  padding: 6px 9px; border: 1px solid var(--border, #cbd5e1); border-radius: 6px;
-  background: var(--surface, #fff); color: var(--text, #172033); box-shadow: 0 2px 8px #0002;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 8px #0002;
   font-size: 12px; line-height: 1.4; text-align: left; white-space: normal; overflow-wrap: anywhere;
   pointer-events: none;
 }
@@ -83,14 +87,18 @@
 }
 /* First reads use one low-contrast shape that only changes brightness. */
 .skeleton-fill {
-  background-color: var(--border, #dce7f2);
-  background-image: linear-gradient(100deg, #e6edf5 15%, #f5f8fc 38%, #e6edf5 65%);
+  background-color: var(--border);
+  background-image: linear-gradient(100deg, var(--surface-subtle) 15%, var(--border) 38%, var(--surface-subtle) 65%);
   background-size: 220% 100%;
   animation: skeleton-shimmer 1.8s linear infinite;
 }
 @keyframes skeleton-shimmer { to { background-position: -220% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-fill { animation: none; background-image: none; background-color: var(--border, #dce7f2); }
+  .skeleton-fill {
+    animation: none;
+    background-image: none;
+    background-color: var(--border);
+  }
 }
 /* Accessible names for shapes that carry no visible text. */
 .sr-only {
@@ -184,16 +192,39 @@
 .pending-status { display:inline-flex; align-items:center; gap:6px; max-width:100%; }
 .pending-wait-message { color:var(--muted); font-size:11px; }
 .action-status > .pending-dots { order:-1; margin-top:2px; }
-/* Modal presentation is immediate, including its native backdrop. */
-dialog, dialog::backdrop { animation:none; transition:none; }
 
 .field-error { margin: 6px 0 0; color: var(--danger); font-size: 12px; font-weight: 400; }
-.feedback { display: flex; gap: 10px; align-items: flex-start; background: var(--accent-soft); border: 1px solid #d8e7f8; border-radius: 7px; padding: 12px 14px; font-size: 12px; line-height: 1.6; margin: 12px 0; color: #315b87; overflow-wrap: anywhere; }
+.feedback {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 12px 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
 .feedback > svg { flex: none; margin-top: 2px; }
 .feedback > div { flex: 1; min-width: 0; }
-.feedback.warning { background: var(--warning-soft); border-color: #eadabc; color: var(--warning); }
-.feedback.success { background: var(--positive-soft); border-color: #cfe4da; color: var(--positive); }
-.feedback.error { background: var(--danger-soft); border-color: #efcdd2; color: var(--danger); }
+.feedback.warning {
+  background: var(--warning-soft);
+  border-color: var(--border);
+  color: var(--warning);
+}
+.feedback.success {
+  background: var(--positive-soft);
+  border-color: var(--border);
+  color: var(--positive);
+}
+.feedback.error {
+  background: var(--danger-soft);
+  border-color: var(--border);
+  color: var(--danger);
+}
 .feedback-actions { margin-top: 9px; display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* The same command rows are used by Desktop and administrator account menus. */
@@ -242,18 +273,18 @@ dialog, dialog::backdrop { animation:none; transition:none; }
 }
 .notice-host[hidden] { display: none; }
 .notice {
-  background: var(--surface, #fff);
-  color: var(--text, #1b2634);
-  border: 1px solid var(--border, #dce7f2);
-  border-inline-start: 3px solid #0969da;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent);
   border-radius: 8px;
   padding: 12px;
   box-shadow: 0 4px 16px #1b263422;
   pointer-events: auto;
   overflow-wrap: anywhere;
 }
-.notice-error, .notice-unknown { border-inline-start-color: #b42332; }
-.notice-warning { border-inline-start-color: #8a5a00; }
+.notice-error, .notice-unknown { border-inline-start-color: var(--danger); }
+.notice-warning { border-inline-start-color: var(--warning); }
 .notice-message {
   margin: 0;
   font-size: 14px;

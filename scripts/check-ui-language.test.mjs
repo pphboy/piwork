@@ -258,3 +258,25 @@ test('页面内联样式中的退出规则按页面行号报告', () => {
 test('Desktop 生产源、共享层与启动回退没有已退出的呈现模式', () => {
   assert.deepEqual(scanPresentationSources(), []);
 });
+
+test('业务页不能覆盖基础按钮状态，保留布局和专属热区', () => {
+  const file = 'apps/desktop-webui/public/core-settings.css';
+  const css = [
+    '.actions .button { min-width: 44px; padding-inline: 12px; }',
+    ':is(.btn, .button):disabled { background: var(--surface-subtle); }',
+    '.tasks .button.primary:hover { border-color: red; }',
+    '.settings { --control-disabled: grey; }',
+    '.tasks .button[aria-pressed="true"] { color: red; }',
+    '.settings .action-button { display: grid; }',
+    '.settings .btn:disabled { border: 1px solid red; }',
+    '.settings .field input:disabled { color: red; }',
+    '.tasks .button:hover:not(:disabled) { background-color: red; }',
+    '.settings .btn[aria-disabled="true"] { font-size: 18px; }',
+    '.settings .field input { width: 100%; }',
+    '.menu-list .button { border: 0; }',
+  ].join('\n');
+  assert.deepEqual(scanStylePatterns(css, { file }).map(f => f.line), [2, 3, 4, 5, 7, 8, 9, 10]);
+  assert.deepEqual(scanStylePatterns(css, { file: 'apps/ui-shared/form-controls.css' }), []);
+  const links = '<a href="/admin/skills"></a><a href="/#/core/skills"></a><a href="/_desktop/api/core/admin/skills"></a>';
+  assert.deepEqual(scanMarkupPatterns(links).map(f => f.text), ['href="/admin/skills"']);
+});

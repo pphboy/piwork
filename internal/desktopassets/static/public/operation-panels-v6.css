@@ -151,14 +151,7 @@
   margin: 0 0 6px;
 }
 .modal.operation-list-inspector .operation-history-filters .button {
-  min-height: 28px;
-  padding: 3px 8px;
-  border-color: transparent;
-  font-size: 12px;
-}
-.modal.operation-list-inspector .operation-history-filters .button[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--accent-soft);
+  min-height: var(--control-height);
 }
 .modal.operation-list-inspector .operation-list {
   border: 0;

@@ -704,6 +704,12 @@ function stripCssComments(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
 }
 
+// Only flag unambiguous overrides of a shared role in a feature sheet.
+// Compound role names, custom hit areas and layout rules remain reviewable.
+const sharedState = /(?:^|[\s>+~])(?:(?:button|a)?\.(?:button|btn|ui-button)|(?:input|select|textarea)?\.ui-field|\.field\s+(?:input|select|textarea)|:is\(\s*\.(?:btn|button)\s*,\s*\.(?:button|btn)\s*\))(?:\.(?:primary|secondary|danger|ghost|quiet))?(?::(?:disabled|active|hover|focus-visible)|:not\(:disabled\)|\[aria-(?:disabled|selected|pressed|busy)=["']?true["']?\])*$/;
+const appearance = /^(?:background(?:-color)?|color|border-(?:color|radius)|outline(?:-color)?|opacity|box-shadow)$/;
+const sharedToken = /^--(?:accent(?:-hover|-ink|-soft)?|button-primary(?:-hover)?|control-(?:hover|active|disabled|border|radius)|text-(?:body|small|section|title))$/;
+
 /** 扫描一段 CSS：已退出的 toast 选择器与分对话框遮罩外观覆盖。 */
 export function scanStylePatterns(source, options = {}) {
   const file = options.file || '<style>';
@@ -718,10 +724,18 @@ export function scanStylePatterns(source, options = {}) {
     const body = match[2];
     const selectors = splitSelectorList(selectorText);
     const names = declarationNames(body);
+    const pageStyle = file.startsWith('apps/desktop-webui/public/');
     const instantOnly = names.length > 0 && names.every((name) => INSTANT_OPEN_PROPERTY.test(name));
     for (const selector of selectors) {
       if (/(?:^|[\s>+~,(])\.toast(?![\w-])/.test(selector)) {
         findings.push({ file, line, text: selector, message: TOAST_MESSAGE });
+      }
+      // Menu rows may be borderless by design; state rules cannot redefine the frame or type.
+      const stateful = /:(?:disabled|active|hover|focus-visible)|\[aria-(?:disabled|selected|pressed|busy)=/.test(selector);
+      const overridesRole = sharedState.test(selector) && names.some(name =>
+        appearance.test(name) || (stateful && (name === 'font-size' || name === 'border')));
+      if (pageStyle && (overridesRole || names.some(name => sharedToken.test(name)))) {
+        findings.push({ file, line, text: selector, message: '页面重设了共享控件外观，请使用共享角色或修改对应令牌' });
       }
       if (!selector.includes('::backdrop')) continue;
       if (selector === BACKDROP_SHARED_SELECTOR || BACKDROP_EDGE_SELECTORS.includes(selector)) continue;
