@@ -2002,10 +2002,11 @@ function quickSetupLink() {
         return '';
     return `<a class="button quiet small" href="${settingsHref('/setup')}">${icon('settings', ICON.control)}<span>${esc(t('account.quickSetup'))}</span></a>`;
 }
+const accountMenuMount = '<span id="account-command-mount" data-ui-leaf></span>';
 function topbar() {
     if (adapter.state.sessionState !== "ready")
         return `<header class="topbar">${brand()}<div class="topbar-right">${languageTrigger()}</div></header>`;
-    return `<header class="topbar">${brand()}${view.modal !== 'connection' && route()[0] !== 'works' ? coreConnectionStatus() : ''}<div class="topbar-right">${!adapter.state.signedIn ? languageTrigger() : ''}<span id="account-command-mount" data-ui-leaf></span></div></header>`;
+    return `<header class="topbar">${brand()}${view.modal !== 'connection' && route()[0] !== 'works' ? coreConnectionStatus() : ''}<div class="topbar-right">${!adapter.state.signedIn ? languageTrigger() : ''}${accountMenuMount}</div></header>`;
 }
 function defaultCorePreferences() {
     const p = adapter.preferences, blocked = ['saving', 'clearing', 'unconfirmed'].includes(p.phase);
@@ -2170,7 +2171,7 @@ function updateRecentWorks() {
 function worksToolbar(count) {
     return `<header class="works-toolbar"><div class="directory-heading"><h1>${esc(t('works.directoryTitle'))}</h1><span class="work-count">${esc(count)}</span></div>
     <div class="works-band-tools"><div class="search-box">${icon('search', ICON.inline)}<input id="search" type="search" class="${fieldClass}" value="${esc(view.search)}" placeholder="${esc(t('works.searchPlaceholder'))}" aria-label="${esc(t('works.searchAria'))}">${view.search ? btn(icon('close', ICON.control), 'clear-search', 'icon-button quiet', `aria-label="${esc(t('works.clearSearch'))}" data-ui-tip="${esc(t('works.clearSearch'))}"`) : ''}</div>${orphanTasksEntry()}${worksRefreshButton()}</div>
-    <div class="actions">${btn(icon('upload', ICON.control), 'import', 'icon-button quiet', `aria-label="${esc(t('works.import'))}" data-ui-tip="${esc(t('works.import'))}"`)}${worksConnectionTrigger()}<span id="account-command-mount" data-ui-leaf></span>${btn(`${icon('plus', ICON.inline)}<span>${esc(t('works.newWork'))}</span>`, 'new-work', 'primary works-new-work')}</div></header>`;
+    <div class="actions">${btn(icon('upload', ICON.control), 'import', 'icon-button quiet', `aria-label="${esc(t('works.import'))}" data-ui-tip="${esc(t('works.import'))}"`)}${worksConnectionTrigger()}${accountMenuMount}${btn(`${icon('plus', ICON.inline)}<span>${esc(t('works.newWork'))}</span>`, 'new-work', 'primary works-new-work')}</div></header>`;
 }
 let inspector;
 let composerSelection;
@@ -7028,7 +7029,7 @@ function render() {
         const directory = r[0] === 'works' ? projectWorks(adapter.state.works) : undefined;
         const work = r[0] === 'work' ? current() : undefined;
         const sidebar = directory ? directoryFilters(view.worksFilter, directory.counts, directory.total) : work ? `<a href="#/works">${icon('work', ICON.inline)} ${esc(t('works.directoryTitle'))}</a><div class="work-sidebar-name" title="${esc(work.name)}">${esc(work.name)}</div>${btn(`${icon('nav-services', ICON.control)}<span>${esc(t('work.tabServices'))}</span>`, 'tab-Services', `work-sidebar-action${!r[2] && view.tab === 'Services' ? ' active' : ''}`)}${btn(`${icon('nav-files', ICON.control)}<span>${esc(t('work.tabFiles'))}</span>`, 'tab-Files', `work-sidebar-action${!r[2] && view.tab === 'Files' ? ' active' : ''}`)}${btn(`${icon('settings', ICON.control)}<span>${esc(t('work.settings'))}</span>`, 'settings', `work-sidebar-action${r[2] === 'settings' ? ' active' : ''}`)}` : undefined;
-        html = appShell(html, { navigation: t('shell.navigation'), open: t('shell.openSidebar'), close: t('shell.closeSidebar'), works: t('works.directoryTitle'), commands: t('globalCommands.title'), commandIcon: icon('search', ICON.control), panelIcon: icon('panel-left', ICON.control) }, shellExpanded, sidebar);
+        html = appShell(html, { navigation: t('shell.navigation'), open: t('shell.openSidebar'), close: t('shell.closeSidebar'), works: t('works.directoryTitle'), commands: t('globalCommands.title'), commandIcon: icon('search', ICON.control), panelIcon: icon('panel-left', ICON.control) }, shellExpanded, sidebar, work ? accountMenuMount : '');
     }
     if (!gate.blocked && adapter.state.signedIn && ['work', 'app'].includes(r[0]) && current()) {
         lastAdmittedHTML = html;
@@ -8654,8 +8655,9 @@ function syncAccountCommandMenu() {
     for (const node of nodes) {
         const recovery = node.id === 'recovery-account-command-mount';
         const directory = !!node.closest('.works-toolbar');
+        const compact = directory || !!node.closest('#desktop-sidebar');
         const context = adapter.privateAccess ? [] : [t('account.roleLine', { role: adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role })];
-        if (!directory)
+        if (!compact)
             context.push(t('account.coreLine', { address: adapter.state.core.address }));
         else if (!adapter.privateAccess && adapter.state.core.account)
             context.unshift(adapter.state.core.account);
@@ -8663,7 +8665,7 @@ function syncAccountCommandMenu() {
             accountCommandMounts.set(node, { epoch: adapter.identityEpoch, menu: mountAccountMenu(node) });
         accountCommandMounts.get(node).menu.render({
             recovery,
-            moreIcon: directory ? icon('more', ICON.control) : undefined,
+            moreIcon: compact ? icon('more', ICON.control) : undefined,
             label: directory ? t('topbar.more') : adapter.privateAccess ? t('topbar.globalMenu') : t('topbar.accountMenuAria', { account: adapter.state.core.account || t('topbar.account') }),
             avatar: adapter.privateAccess ? icon('more', ICON.control) : esc(adapter.state.core.account.slice(0, 1).toUpperCase() || '?'),
             name: recovery || !directory && route()[0] === 'works' && !adapter.privateAccess ? adapter.state.core.account : undefined,

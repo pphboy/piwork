@@ -1,4 +1,4 @@
-import { requiresNavigation, openSharedChat, backToWorks } from './work-navigation.js';
+import { requiresNavigation, openSharedChat, backToWorks, setNarrowViewport, openSidebar } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expect } from '@playwright/test';
@@ -340,6 +340,56 @@ test('default recovery preserves an already verified Work composer without pausi
   await expect(page.locator('#composer')).toHaveValue('draft kept across Core recovery');
   assert(await page.locator('#composer').evaluate(el => el === (window as any).__preservedComposer));
   assert.equal(requests.filter(r => r.method !== 'GET').length, 0);
+});
+
+test('About opens from Work without leaving its Session or replacing Service input', requiresNavigation('Chat'), async t => {
+  const { page, requests } = await fixture(t, r => {
+    if (r.path.endsWith('/services')) return { json: { services: [{
+      serviceId: 'notes', name: 'Notes', enabled: true, observedState: 'ready',
+      access: { hostname: 'notes.work', ports: [{ port: 8000, name: 'http', url: 'http://notes.work:8000' }] },
+    }] } };
+    if (r.path === 'service-entries') return { json: {
+      entryId: 'entry-notes', origin: 'http://service.test', entryUrl: 'about:blank', embed: 'allowed',
+    } };
+    if (r.path === 'service-entries/entry-notes') return { json: { embed: 'allowed' } };
+    if (r.path === 'about' || r.path === 'core-about') return { json: {
+      aboutApiVersion: 1, build: { program: r.path, version: 'fixture-v1', commit: 'fixture', os: 'linux', architecture: 'amd64' },
+    } };
+  });
+  await openSharedChat(page);
+  const composer = page.locator('#composer');
+  await composer.fill('unsent draft');
+  const session = await composer.getAttribute('data-draft-key');
+  assert.ok(session);
+  const frame = page.locator('iframe[data-service-key]');
+  await expect(frame).toBeVisible();
+  const original = await frame.evaluateHandle((el: HTMLIFrameElement) => {
+    const doc = el.contentDocument!;
+    doc.body.append(doc.createElement('textarea'));
+    return doc;
+  });
+  const notes = frame.contentFrame().locator('textarea');
+  await notes.fill('unsaved notes');
+  const start = requests.length;
+  const url = page.url();
+  for (const width of [1440, 360]) {
+    if (width === 360) {
+      await setNarrowViewport(page, width, 720);
+      await openSidebar(page);
+    }
+    const trigger = page.locator('#desktop-sidebar [data-action="account"]');
+    await trigger.press('Enter');
+    await page.getByRole('menuitem', { name: 'About Piwork', exact: true }).press('Enter');
+    await expect(page.locator('#modal')).toContainText('fixture-v1');
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    assert.equal(page.url(), url);
+    await expect(composer).toHaveAttribute('data-draft-key', session);
+    await expect(composer).toHaveValue('unsent draft');
+    assert.ok(await frame.evaluate((el: HTMLIFrameElement, doc) => el.contentDocument === doc, original));
+    await expect(notes).toHaveValue('unsaved notes');
+  }
+  assert.deepEqual(requests.slice(start).filter(r => r.method !== 'GET').map(r => r.path), []);
 });
 
 test('default recovery keeps a verified Service iframe active without remounting', async t => {
