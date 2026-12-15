@@ -1,10 +1,11 @@
+import { requiresNavigation, openWorkSettings } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { chromium, expect } from '@playwright/test';
 
-test('Work direct edits: exact writes, composition, import, unknown and explicit Apply', async t => {
+test('Work direct edits: exact writes, composition, import, unknown and explicit Apply', requiresNavigation('Works'), async t => {
   const server = createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://localhost').pathname;
     const file = path.startsWith('/desktop/browser/') ? '../browser/' + path.slice('/desktop/browser/'.length) : path.endsWith('.css') ? '../public/' + path.split('/').pop() : path.endsWith('piwork-logo.svg') ? '../public/piwork-logo.svg' : '../public/index.html';
@@ -69,8 +70,7 @@ test('Work direct edits: exact writes, composition, import, unknown and explicit
     await route.fulfill({ json });
   });
   await page.goto(`http://127.0.0.1:${addr.port}/#/work/work-1`);
-  await page.locator('[data-action="work-menu"]:visible').first().click();
-  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
+  await openWorkSettings(page);
   await expect(page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]')).toBeVisible({ timeout: 5000 }).catch(async error => { throw new Error(`Settings unavailable: ${await page.locator('body').innerText()}\nRequests: ${JSON.stringify(requests)}`, { cause: error }); });
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   const editor = page.locator('#agents-editor');
@@ -132,8 +132,7 @@ test('Work direct edits: exact writes, composition, import, unknown and explicit
   await page.waitForTimeout(800); assert.equal(patches().length, 9, 'unknown save must not replay');
   await expect(editor).toHaveValue('unknown');
   await page.reload();
-  await page.locator('[data-action="work-menu"]:visible').first().click();
-  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
+  await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await expect(editor).toHaveValue('known failure');
   operationId = 'op-failed'; operationMode = 'hold';
@@ -153,8 +152,7 @@ test('Work direct edits: exact writes, composition, import, unknown and explicit
   assert.equal(active.agentsMd, 'original', 'failed apply retains old active configuration');
   assert.equal(applies().length, 3, 'accepted failed operation is not replayed');
   await page.reload();
-  await page.locator('[data-action="work-menu"]:visible').first().click();
-  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
+  await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   operationId = 'op-late'; operationMode = 'hold';
   await expect(page.locator('[data-action="apply-config"]:visible')).toBeEnabled();
@@ -170,8 +168,7 @@ test('Work direct edits: exact writes, composition, import, unknown and explicit
   await expect(page.locator('.works-page')).toBeVisible();
   releaseOperation!();
   await page.locator('.work-row .work-name').first().click();
-  await page.locator('[data-action="work-menu"]:visible').first().click();
-  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
+  await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await expect(editor).toHaveValue('other identity');
   await page.waitForTimeout(1000);

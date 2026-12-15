@@ -1,3 +1,4 @@
+import { requiresNavigation } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer } from 'node:http';
@@ -6,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 
 // Serve the production build; run npm run build before this test.
-test('global commands: keyboard and visible trigger search and dispatch the admitted action', async t => {
+test('global commands: keyboard and visible trigger search and dispatch the admitted action', requiresNavigation('Works'), async t => {
   const browserDir = new URL('../browser/', import.meta.url);
   const server = createServer(async (req, res) => {
     const path = new URL(req.url || '/', 'http://localhost').pathname;

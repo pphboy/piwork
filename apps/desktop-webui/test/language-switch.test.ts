@@ -143,7 +143,8 @@ async function startApp(mode: SessionMode, options: AppOptions = {}): Promise<{ 
           if (name === 'packages') { json({ packages: [] }); return; }
           if (name === 'services') { json({ services: [] }); return; }
           if (name === 'sessions') { json({ sessions: [] }); return; }
-          if (name === 'chat-capabilities') { json({ contractVersion: 3 }); return; }
+          if (name === 'chat-capabilities') { json({ contractVersion: 5 });
+            return; }
           if (name === 'chat-models' || name === 'models') {
             json({ contractVersion: 3, models: [], defaultModel: { modelRef: null, label: 'Default chat model',
               provider: 'fixture', model: 'one', thinkingLevels: ['off'], defaultThinkingLevel: 'off' },

@@ -4,6 +4,16 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 
+test('settings links accept scoped resources but reject nested paths and invalid provider IDs', async () => {
+  const { settingsLocation } = await import(new URL('../browser/settings-navigation.js', import.meta.url).href);
+  const read = (path: string) => settingsLocation(new URL('/#/core/' + path, 'https://ui.invalid'));
+  assert.equal(read('packages/%40scope%2Fname')?.pathname, '/packages/%40scope%2Fname');
+  assert.equal(read('models/providers/provider-1')?.pathname, '/models/providers/provider-1');
+  for (const path of ['models/providers/%2Fprivate', 'models/providers/p/extra', 'skills/a/b', 'packages/%252F', 'packages/%']) {
+    assert.equal(read(path), undefined);
+  }
+});
+
 // Synthetic API only: these assertions do not exercise the Go authorization gate.
 for (const mode of ['cli', 'hosted-user', 'hosted-admin'] as const) {
   test(`Core authority: ${mode}`, async t => {

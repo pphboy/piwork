@@ -1,3 +1,4 @@
+import { requiresNavigation } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test, { before, after } from 'node:test';
 import { createServer } from 'node:http';
@@ -143,7 +144,7 @@ test('Core outage makes the mounted canvas inert without remounting it; a later 
   await expect(composer).toHaveValue('draft kept after connection loss');
 });
 
-test('Files shares the Chat controls and retains its editor through rail changes', async t => {
+test('Files shares the Chat controls and retains its editor through rail changes', requiresNavigation('Files'), async t => {
   const { page } = await fixture(t);
   await page.locator('.work-row').filter({ hasText: 'Notebook' }).locator('.work-name').click();
   await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
@@ -162,7 +163,7 @@ test('Files shares the Chat controls and retains its editor through rail changes
   await expect(page.locator('.floating-agent')).toHaveCount(0);
 });
 
-test('narrow Files Chat Escape restores its control and preserves the draft', async t => {
+test('narrow Files Chat Escape restores its control and preserves the draft', requiresNavigation('Files'), async t => {
   const { page } = await fixture(t, 390);
   await page.locator('.work-row').filter({ hasText: 'Notebook' }).locator('.work-name').click();
   await page.locator('#desktop-canvas [data-shell-toggle]').click();

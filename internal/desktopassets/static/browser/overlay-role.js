@@ -45,4 +45,14 @@ export function menuDestination(key, index, count) {
     return -1;
 }
 export function overlayForAction(action) { return ['open-chat-settings', 'open-thinking-settings'].includes(action) ? 'chat-response-settings' : action; }
+export function syncDialogPresentation(dialog, nonmodal) {
+    if (dialog.open && dialog.matches(':modal') === nonmodal)
+        dialog.close();
+    if (dialog.open)
+        return;
+    if (nonmodal)
+        dialog.show();
+    else
+        dialog.showModal();
+}
 //# sourceMappingURL=overlay-role.js.map

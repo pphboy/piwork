@@ -1,3 +1,5 @@
+import { requiresNavigation } from './work-navigation.js';
+import { chatReply, historyPage } from './work-chat.js';
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -48,7 +50,10 @@ const browserLaunchOptions = process.env.PIWORK_TEST_BROWSER_BIN
 
 async function checkBrand(page: Page): Promise<void> {
   for (const width of [1440, 360]) {
+    const narrow = width <= 760;
+    const changed = await page.evaluate(() => matchMedia('(max-width: 760px)').matches) !== narrow;
     await page.setViewportSize({width, height:900});
+    if (changed) await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
     const sidebar = page.locator('#desktop-sidebar-slot');
     await expect(page.locator('#desktop-shell .desktop-sidebar-head strong')).toHaveText('Piwork');
     if (await page.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert'))) {
@@ -56,7 +61,9 @@ async function checkBrand(page: Page): Promise<void> {
     }
     const brand = sidebar.locator('[data-action=filter-works][data-filter=all]');
     await expect(brand).toBeVisible();
-    await page.locator('#desktop-sidebar [data-shell-toggle]').focus();
+    const toggle = page.locator('#desktop-sidebar [data-shell-toggle]');
+    await toggle.focus();
+    await expect(toggle).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(brand).toBeFocused();
     assert.equal(await brand.evaluate(el=>getComputedStyle(el).outlineStyle), 'solid');
@@ -638,7 +645,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
   }
 });
 
-test("browser opens a running Work Service in an iframe and a separate local tab", async () => {
+test("browser opens a running Work Service in an iframe and a separate local tab", requiresNavigation('Works'), async () => {
   const workId = "work-12345678-1234-1234-1234-123456789012";
   const hostname = "notes.w-a1b2c3d4.work";
   const serviceId = "notes";
@@ -697,6 +704,7 @@ test("browser opens a running Work Service in an iframe and a separate local tab
   let sessionFetches = 0;
   let sessionCreates = 0;
   let submittedPrompt = "";
+  const textFrame = (delta: string) => ({ delta, byteOffset: 0, totalBytes: Buffer.byteLength(delta), complete: true });
   let runAnswer = "";
   const inspectorRequest = { requestId: 'request-second', goal: 'Inspect second page',
     source: { kind: 'service', serviceName: 'Notes' }, state: 'succeeded', disposition: 'live',
@@ -766,7 +774,14 @@ test("browser opens a running Work Service in an iframe and a separate local tab
       return response.end(JSON.stringify({ items: [{ ...inspectorRequest, requestId: 'request-first',
         goal: 'Inspect first page', source: { kind: 'chat' } }], nextCursor: 'page-two', checkedAt: '2026-10-28T00:00:00Z' }));
     }
-    if (request.url === `/api/v1/works/${workId}/models`) return response.end(JSON.stringify({models:[{modelRef:"model-test-0000000001",label:"Test model",provider:"fixture",model:"one"}],defaultModel:{modelRef:null,label:"Work model",provider:"fixture",model:"one"},availability:"available",checkedAt:new Date().toISOString()}));
+    const chatURL = new URL(request.url!, 'http://core');
+    const chatPath = chatURL.pathname.replace('/api/v1/', '');
+    const data = chatReply(chatPath, request.method!, '');
+    if (data) return response.end(JSON.stringify(historyPage(chatPath, chatURL.search, data)));
+    if (chatURL.searchParams.get('responseProfile') === 'history-v1') {
+      chatURL.searchParams.delete('responseProfile');
+      request.url = chatURL.pathname + chatURL.search;
+    }
     if (request.url === `/api/v1/works/${workId}/sessions` && request.method === "GET") {
       sessionFetches++;
       return response.end(JSON.stringify({ sessions }));
@@ -777,10 +792,6 @@ test("browser opens a running Work Service in an iframe and a separate local tab
       response.writeHead(201);
       return response.end(JSON.stringify({ sessionId: "session-new-1234" }));
     }
-    if (request.url === `/api/v1/works/${workId}/sessions/session-12345678`)
-      return response.end(JSON.stringify({session:{workId,sessionId:request.url!.split("/").at(-1),modelPreference:null,source:{kind:"chat"}},messages:[],runs:[]}));
-    if (request.url === `/api/v1/works/${workId}/sessions/session-new-1234`)
-      return response.end(JSON.stringify({session:{workId,sessionId:request.url!.split("/").at(-1),modelPreference:null,source:{kind:"chat"}},messages:[],runs:[]}));
     if (request.url === `/api/v1/works/${workId}/runs` && request.method === "POST") {
       runSubmissions++;
       const pieces: Buffer[] = []; for await (const piece of request) pieces.push(piece as Buffer);
@@ -797,7 +808,7 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     if (request.url === `/api/v1/works/${workId}/runs/run-unreachable/events?after=0`) {
       response.writeHead(200, { "content-type": "application/x-ndjson" });
       return response.end(`${JSON.stringify({ sequence: "1", kind: { $case: "text",
-        text: { delta: "Cannot read /private: the path is not accessible. No page data was synchronized." } } })}\n`);
+        text: textFrame("Cannot read /private: the path is not accessible. No page data was synchronized.") } })}\n`);
     }
     if (request.url === `/api/v1/works/${workId}/runs/run-unreachable`)
       return response.end(JSON.stringify({ state: 4, finalText: "Cannot read /private: the path is not accessible." }));
@@ -810,7 +821,7 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     if (request.url === `/api/v1/works/${workId}/runs/run-12345678/events?after=0`) {
       runEventReads++;
       response.writeHead(200, { "content-type": "application/x-ndjson" });
-      return response.end(`${JSON.stringify({ sequence: "1", kind: { $case: "text", text: { delta: runAnswer } } })}\n${JSON.stringify({ sequence: "2", kind: { $case: "state", state: { state: 2 } } })}\n`);
+      return response.end(`${JSON.stringify({ sequence: "1", kind: { $case: "text", text: textFrame(runAnswer) } })}\n${JSON.stringify({ sequence: "2", kind: { $case: "state", state: { state: 2 } } })}\n`);
     }
     if (request.url === `/api/v1/works/${workId}/runs/run-12345678/events?after=2`) {
       runEventReads++;
@@ -1248,7 +1259,7 @@ async function observeServiceBarrier(gate: ReturnType<typeof serviceBarrier>, na
 // Actual native Desktop owns bootstrap tickets/cookies; only Core lifecycle and
 // upstream Service content are synthetic. No test manufactures a browser grant.
 for (const ordering of ['document-after-probe', 'unmounted-before-entry', 'old-probe-after-restart'] as const) {
-  test(`browser Service Stop Start barrier: ${ordering}`, async () => {
+  test(`browser Service Stop Start barrier: ${ordering}`, requiresNavigation(ordering === 'unmounted-before-entry' && 'Files', ordering === 'unmounted-before-entry' && 'Services'), async () => {
     const workId = 'work-92345678-1234-1234-1234-123456789012';
     const hostname = 'barrier.w-a1b2c3d4.work';
     const work = { id: workId, name: 'Barrier Work', desiredState: 'running', observedState: 'ready', controlVersion: 1 };
@@ -1294,7 +1305,7 @@ for (const ordering of ['document-after-probe', 'unmounted-before-entry', 'old-p
       if (path.endsWith('/sessions')) return json({sessions:[]});
       if (path.endsWith('/packages')) return json({packages:[]});
       if (path.endsWith('/agent-requests')) return json({items:[],nextCursor:null,checkedAt:new Date().toISOString(),availability:'available'});
-      if (path.endsWith('/chat-capabilities')) return json({contractVersion:1});
+      if (path.endsWith('/chat-capabilities')) return json({contractVersion:5});
       if (path.endsWith('/chat-models')) return json({contractVersion:1,models:[],defaultModel:{modelRef:null,label:'Fixture model',provider:'fixture',model:'one',thinkingLevels:['off'],defaultThinkingLevel:'off'},availability:'available',checkedAt:new Date().toISOString()});
       if (path.endsWith('/commands')) return json({contractVersion:1,commands:[],checkedAt:new Date().toISOString()});
       if (path.endsWith('/chat-image-capabilities')) return json({profile:'chat-images-v1',mimeTypes:['image/png','image/jpeg','image/webp'],maxImages:4,imageBytes:5242880,totalBytes:10485760,maxDimension:8192,maxPixels:40000000,defaultModel:{modelRef:null,availability:'unsupported'},models:[]});

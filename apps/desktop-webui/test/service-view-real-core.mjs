@@ -29,13 +29,6 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
   const open = async target => {
     await target.setViewportSize({ width: 1920, height: 1080 });
     await target.goto(new URL(`/#/work/${id}`, target === page ? page.url() : uiUrl).href);
-    if (await target.getByLabel('Password').isVisible()) {
-      await target.getByRole('textbox', { name: 'Account', exact: true }).fill('admin');
-      await target.getByLabel('Password').fill('real-browser-admin-password');
-      await target.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await expect(target.locator('.works-page')).toBeVisible();
-      await target.goto(new URL(`/#/work/${id}`, uiUrl).href);
-    }
     await expect(target.getByRole('heading', { name: 'Service view acceptance', exact: true })).toBeVisible({ timeout: 30000 });
     await expect(target.frameLocator('iframe').getByRole('heading', { name: 'view-a', exact: true })).toBeVisible();
   };
@@ -318,13 +311,14 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     await target.locator('[data-action=dirty-config-discard]').click();
     const stylesheet = await target.locator('link[rel=stylesheet]').first().getAttribute('href');
     assert.ok(stylesheet);
-    for (const [resource, mime] of [['/desktop/browser/i18n.js', /javascript/], [stylesheet, /text\/css/]]) {
-      const staticResponse = await target.request.get(new URL(resource, target.url()).href);
-      assert.equal(staticResponse.status(), 200);
-      assert.match(staticResponse.headers()['content-type'], mime);
-    }
-    const documentResponse = await target.request.get(new URL('/', target.url()).href);
-    assert.match(documentResponse.headers()['content-security-policy'], /script-src/);
+    const resources = await target.evaluate(async hrefs => Promise.all(hrefs.map(async href => {
+      const response = await fetch(href);
+      return { status: response.status, mime: response.headers.get('content-type'), csp: response.headers.get('content-security-policy') };
+    })), ['/desktop/browser/i18n.js', stylesheet, '/']);
+    assert.deepEqual(resources.map(value => value.status), [200, 200, 200]);
+    assert.match(resources[0].mime, /javascript/);
+    assert.match(resources[1].mime, /text\/css/);
+    assert.match(resources[2].csp, /script-src/);
     await screenshot(target, mode, 'file-settings-return');
     console.log(JSON.stringify({ result: 'Service view real SDK/Core/browser passed', mode, twoPages: true, exactTarget: true, repeatedSelectPreserved: true, refreshChangedDocument: true, foreignRunIgnored: true }));
     console.log(JSON.stringify({ result: 'Compact Files/Settings and static resources passed', mode, fileSavedThroughUI: true, dirtyGuards: true, sharedConfigurationDraft: true, staticMIME: true, csp: true }));

@@ -1,3 +1,5 @@
+import { requiresNavigation, openWorkTab, openWorkSettings, backToWorks } from './work-navigation.js';
+import { chatReply, historyPage } from './work-chat.js';
 import assert from 'node:assert/strict';
 import test, { before, after } from 'node:test';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -49,6 +51,10 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
     const r: RequestRecord = { search: new URL(route.request().url()).search, path: new URL(route.request().url()).pathname.replace('/_desktop/api/', ''), method: route.request().method(), bytes: route.request().postDataBuffer(), headers: route.request().headers(), body: route.request().postData() ?? '' }; requests.push(r);
     let reply = await handler(r);
     if (!reply) {
+      const data = chatReply(r.path, r.method);
+      if (data) reply = { json: data };
+    }
+    if (!reply) {
       if (r.path === 'session') reply = { json: session() };
       else if (r.path === 'preferences' && r.method === 'GET') reply = { json: { coreUrl: null } };
       else if (r.path === 'login') { signedIn = true; generation++; reply = { json: session() }; }
@@ -63,14 +69,12 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
       else if (/^works\/[^/]+\/configuration$/.test(r.path)) { if (r.method === 'PUT') desired = JSON.parse(r.body).configuration; reply = { json: { desired, active: desired, pendingApply: false, runtime: { state: 'ready' } } }; }
       else if (r.path.endsWith('/services')) reply = { json: { services: [] } };
       else if (r.path.endsWith('/packages')) reply = { json: { packages: [] } };
-      else if (r.path.endsWith('/models')) reply = { json: {models:[{modelRef:'model-test-0000000001',label:'Test model',provider:'fixture',model:'one'}],defaultModel:{modelRef:null,label:'Work model',provider:'fixture',model:'one'},checkedAt:new Date().toISOString(),availability:'available'} };
       else if (r.path.endsWith('/sessions')) reply = { json: { sessions: [{ sessionId: 'session-1' }] } };
-      else if (r.path.endsWith('/sessions/session-1')) reply = { json: {session:{sessionId:'session-1',workId:r.path.split('/')[1],modelPreference:null,source:{kind:'chat'}}, messages: [{ role: 'user', text: 'original prompt' }],runs:[] } };
       else if (r.path.startsWith('operations/')) reply = { json: { state: 'succeeded', operationId: r.path.split('/')[1] } };
       else reply = { status: 404, json: { code: 'NOT_FOUND' } };
     }
     if (reply.abort) await route.abort('failed');
-    else await route.fulfill({ status: reply.status ?? 200, headers: reply.headers, ...(reply.json !== undefined ? { contentType: 'application/json', body: JSON.stringify(reply.json) } : { body: reply.body ?? '' }) });
+    else await route.fulfill({ status: reply.status ?? 200, headers: reply.headers, ...(reply.json !== undefined ? { contentType: 'application/json', body: JSON.stringify(historyPage(r.path, r.search, reply.json)) } : { body: reply.body ?? '' }) });
   });
   await beforeNavigation?.(page);
   await page.goto(base + (anonymous ? '/' : '/#/work/work-1'));
@@ -108,24 +112,7 @@ async function hostedFrames(page: Page, width: number, height = 900) {
     requestAnimationFrame(sample);
   });
 }
-async function openSidebar(page: Page) {
-  if (!await page.locator('.desktop-shell').evaluate(node => node.classList.contains('is-expanded'))) await page.locator('.desktop-shell-open [data-shell-toggle]').click();
-}
-async function backToWorks(page: Page) {
-  await openSidebar(page);
-  await page.locator('.desktop-sidebar a[href="#/works"]').click();
-}
-async function openFiles(page: Page) {
-  await openSidebar(page);
-  await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
-  if ((page.viewportSize()?.width ?? 1440) <= 760 && await page.locator('#desktop-shell.is-expanded').count()) {
-    await page.locator('#desktop-sidebar [data-shell-toggle]').click();
-  }
-}
-async function openWorkSettings(page: Page) {
-  await page.locator('[data-work-command="header"] [data-action="work-menu"][data-menu-scope="work-header"]').click();
-  await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
-}
+const openFiles = (page: Page) => openWorkTab(page, "Files");
 
 for (const width of [1440, 390]) for (const reload of [false, true]) test(`hosted first Work frames: ${width}px ${reload ? 'refresh' : 'direct'}`, async t => {
   let gate = deferred(t), block = true;
@@ -192,7 +179,7 @@ for (const {width, height} of [{width:390,height:844},{width:390,height:450},{wi
   }
 });
 
-test('hosted available Service appears before delayed session reads and is restored on same-page reentry', async t => {
+test('hosted available Service appears before delayed session reads and is restored on same-page reentry', requiresNavigation('Works'), async t => {
   const gate = deferred(t);
   const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/sessions') await gate.promise;
@@ -208,7 +195,7 @@ test('hosted available Service appears before delayed session reads and is resto
   await expect(page.locator('.work-sidebar-action.active')).toHaveAttribute('data-action', 'tab-Services');
 });
 
-test('hosted explicit Files choice wins while automatic Service read is blocked', async t => {
+test('hosted explicit Files choice wins while automatic Service read is blocked', requiresNavigation('Files'), async t => {
   const gate = deferred(t);
   const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/services') await gate.promise;
@@ -228,7 +215,7 @@ test('hosted explicit Files choice wins while automatic Service read is blocked'
 test('hosted Chat remains selected while conversation detail is delayed', async t => {
   const gate = deferred(t);
   const { page } = await fixture(t, async r => {
-    if (r.path === 'works/work-1/sessions/session-1') await gate.promise;
+    if (r.path === 'works/work-1/sessions/session-1/history') await gate.promise;
   }, false, false, page => hostedFrames(page, 390));
   await expect(page.locator('.work-layout.chat-main')).toBeVisible();
   await expect(page.locator('#composer')).toBeVisible();
@@ -313,7 +300,7 @@ async function signInAgain(page: Page, workId = 'work-1') {
   await expect(page.locator('.work-read-feedback')).toHaveCount(0);
 }
 
-test('Final 5.1 no-Operation Works refresh discovers external membership, retains search on failure and rejects an older control version', async t => {
+test('Final 5.1 no-Operation Works refresh discovers external membership, retains search on failure and rejects an older control version', requiresNavigation('Works'), async t => {
   const gate = deferred(t);
   let rows = [work()], fail = false, hold = false, detail = work();
   const { page, requests } = await fixture(t, async r => {
@@ -354,7 +341,7 @@ test('Final 5.1 no-Operation Works refresh discovers external membership, retain
   assert.equal(requests.filter(r => r.path.startsWith('operations/')).length, 0);
 });
 
-test('Final 7.1 Work-specific area and path restore independently and identity change clears the remembered area', async t => {
+test('Final 7.1 Work-specific area and path restore independently and identity change clears the remembered area', requiresNavigation('Files', 'Works'), async t => {
   const { page, requests } = await fixture(t, r => {
     if (r.path === 'works') return { json: { works: [work(), work('work-2')] } };
     if (r.path === 'works/work-2') return { json: work('work-2') };
@@ -382,13 +369,13 @@ test('Final 7.1 Work-specific area and path restore independently and identity c
   assert.equal(businessWrites(requests).length, 0);
 });
 
-test('Final 7.1 a late initial Work read does not replace an explicit Files area or its open command menu', async t => {
+test('Final 7.1 a late initial Work read does not replace an explicit Files area or its open command menu', requiresNavigation('Files'), async t => {
   const gate = deferred(t);
   const { page, requests } = await fixture(t, async r => {
     if (r.path.endsWith('/configuration')) await gate.promise;
     return filesFixture(r) ?? appFixture(r);
   }, false, false);
-  await button(page, 'tab-Files').click();
+  await openFiles(page);
   await expect(page.locator('[data-action="open-file"][data-path="/tree"]')).toBeVisible();
   await button(page, 'file-add').click();
   await expect(page.getByRole('menu', { name: 'File actions' })).toBeVisible();
@@ -401,7 +388,7 @@ test('Final 7.1 a late initial Work read does not replace an explicit Files area
 });
 
 for (const width of [1920, 360]) for (const area of ['Service', 'Files', 'Chat', 'Settings']) {
-  test(`Work header stays fixed during a delayed route read in ${area} at ${width}px`, async t => {
+  test(`Work header stays fixed during a delayed route read in ${area} at ${width}px`, requiresNavigation(area === 'Files' && 'Files', area === 'Settings' && 'Settings'), async t => {
     const gate = deferred(t);
     const { page, requests } = await fixture(t, async r => {
       if (r.path.endsWith('/configuration')) await gate.promise;
@@ -462,11 +449,11 @@ test('Work header hides Core-check dots without losing busy status or moving con
   assert.equal(businessWrites(requests).length, 0);
 });
 
-test('Final 12.3 ordinary Hide/Show preserves iframe, split, Session, text and image draft and reading position', async t => {
+test('Final 12.3 ordinary Hide/Show preserves iframe, split, Session, text and image draft and reading position', requiresNavigation('Works'), async t => {
   const bytes = await readFile(new URL('../../../../fixtures/chat-images/png.png', import.meta.url));
   const history = Array.from({ length: 35 }, (_, i) => ({ entryId: `ordinary-${i}`, role: 'assistant', text: `Paragraph ${i}. ${'Keep this reading position. '.repeat(20)}` }));
   const { page, requests } = await fixture(t, r => {
-    if (r.path.endsWith('/sessions/session-1')) return { json: { session: { workId: 'work-1', sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' } }, messages: history, runs: [] } };
+    if (r.path.endsWith('/sessions/session-1/history')) return { json: { session: { workId: 'work-1', sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' } }, messages: history, runs: [] } };
     if (r.path.endsWith('/chat-image-capabilities')) return { json: { profile: 'chat-images-v1', defaultModel: { modelRef: null, availability: 'supported' }, models: [] } };
     return appFixture(r);
   });
@@ -573,7 +560,7 @@ test('Service authorization denial removes the previously mounted document', asy
 
 for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 360, height: 640 }, { width: 390, height: 450 }]) test(`Service and Chat remain accessible at ${width}x${height}`, async t => {
   const { page, requests } = await fixture(t, r => {
-    if (r.path.endsWith('/sessions/session-1')) return { json: { session: { workId: 'work-1', sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' } }, messages: [{ role: 'assistant', text: 'long content '.repeat(500) }], runs: [] } };
+    if (r.path.endsWith('/sessions/session-1/history')) return { json: { session: { workId: 'work-1', sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' } }, messages: [{ role: 'assistant', text: 'long content '.repeat(500) }], runs: [] } };
     return appFixture(r);
   });
   await page.setViewportSize({ width, height });
@@ -704,7 +691,7 @@ test('Final 12.5 Service picker reports all real states and multi-port late prep
   assert.equal(businessWrites(requests).length, 0);
 });
 
-for (const change of ['path', 'identity'] as const) test(`Final 13.2/17.2 Files menu keyboard and stale ${change} context never execute old commands`, async t => {
+for (const change of ['path', 'identity'] as const) test(`Final 13.2/17.2 Files menu keyboard and stale ${change} context never execute old commands`, requiresNavigation('Files'), async t => {
   const { page, requests } = await fixture(t, filesFixture);
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(page.locator('.desktop-shell')).not.toHaveClass(/is-expanded/);
@@ -746,7 +733,7 @@ for (const change of ['path', 'identity'] as const) test(`Final 13.2/17.2 Files 
   assert.equal(businessWrites(requests).length, 0);
 });
 
-for (const source of ['Services', 'Files', 'Chat'] as const) test(`Final 13.3 Settings returns to ${source} and dirty refresh/Keep editing retain the draft without Save or Apply`, async t => {
+for (const source of ['Services', 'Files', 'Chat'] as const) test(`Final 13.3 Settings returns to ${source} and dirty refresh/Keep editing retain the draft without Save or Apply`, requiresNavigation('Settings', source === 'Files' && 'Files'), async t => {
   const { page, requests } = await fixture(t, r => source === 'Chat' && r.path.endsWith('/services') ? { json: { services: [] } } : filesFixture(r) ?? appFixture(r));
   const restoredSource = () => source === 'Chat' ? page.locator('.work-layout.chat-main #composer') : page.locator(`#desktop-sidebar [data-action="tab-${source}"].active`);
   if (source === 'Files') {
@@ -775,7 +762,7 @@ for (const source of ['Services', 'Files', 'Chat'] as const) test(`Final 13.3 Se
   assert.equal(businessWrites(requests).length, 0);
 });
 
-for (const reducedMotion of ['no-preference', 'reduce'] as const) test(`Final 15.3/17.3 ${reducedMotion} late overlay read preserves the new modal after navigation; identity change clears presentation`, async t => {
+for (const reducedMotion of ['no-preference', 'reduce'] as const) test(`Final 15.3/17.3 ${reducedMotion} late overlay read preserves the new modal after navigation; identity change clears presentation`, requiresNavigation('Files'), async t => {
   const gate = deferred(t);
   const { page, requests } = await fixture(t, async r => {
     if (r.path === 'works/work-1/services/service-a/logs') { await gate.promise; return { json: { status: 'available', text: 'Late original A log', collectedAt: '2026-10-14T00:00:00Z', truncated: false } }; }
@@ -788,7 +775,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) test(`Final 15
   await expect(pendingLogs).toHaveAttribute('title', /Reading Tool A log snapshot/);
   await expect(pendingLogs).toHaveAttribute('aria-busy', 'true');
   await expect(pendingLogs.locator('.pending-dots')).toHaveCount(1);
-  await button(page, 'close-modal').click(); await button(page, 'tab-Files').click();
+  await button(page, 'close-modal').click();
+  await openFiles(page);
   await button(page, 'file-add').click(); await page.getByRole('menuitem', { name: 'New folder' }).click();
   await page.locator('#form-name').fill('new modal keeps focus');
   await page.evaluate(() => { (window as any).newAcceptanceModal = document.querySelector('#modal'); });

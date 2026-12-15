@@ -1,3 +1,4 @@
+import { openWorkTab } from './work-navigation.ts';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -19,7 +20,7 @@ export async function fileDropAcceptance({ page, browser, coreUrl, uiUrl, token,
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await expect(page.locator('.work-row').filter({ hasText: name })).toContainText('Ready', { timeout: 180_000 });
   const filesUrl = `${coreUrl}/api/v1/works/${workId}/files/`;
-  const auth = { Authorization: `Bearer ${token}` };
+  const auth = { 'X-Piwork-Core-Client': '2' };
   const mkdirResponse = await fetch(filesUrl + 'drop-test/', { method: 'MKCOL', headers: auth });
   assert.equal(mkdirResponse.status, 201);
   const seeded = await fetch(filesUrl + 'drop-test/existing.txt', { method: 'PUT', headers: { ...auth, 'If-None-Match': '*' }, body: 'original' });
@@ -40,7 +41,7 @@ export async function fileDropAcceptance({ page, browser, coreUrl, uiUrl, token,
   });
 
   await page.locator(`.work-name[data-id="${workId}"]`).click();
-  await page.getByRole('button', { name: 'Files', exact: true }).click();
+  await openWorkTab(page, 'Files');
   await page.locator('[data-action=open-file][data-path="/drop-test"]').click();
   await expect(page.locator('.breadcrumbs [data-path="/drop-test"]')).toBeVisible();
   const session = await page.context().newCDPSession(page);
@@ -132,13 +133,10 @@ export async function fileDropAcceptance({ page, browser, coreUrl, uiUrl, token,
       const path = new URL(request.url()).pathname;
       if (request.method() === 'POST' && /\/works\/[^/]+\/start$/.test(path)) starts.push(path);
     });
-    await hostedPage.goto(uiUrl + '/login');
-    await hostedPage.getByLabel('Account', { exact: true }).fill('admin');
-    await hostedPage.getByLabel('Password').fill('real-browser-admin-password');
-    await hostedPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await hostedPage.goto(uiUrl + '/');
     await hostedPage.locator('.works-page').waitFor();
     await hostedPage.locator(`.work-name[data-id="${workId}"]`).click();
-    await hostedPage.getByRole('button', { name: 'Files', exact: true }).click();
+    await openWorkTab(hostedPage, 'Files');
     await hostedPage.locator('[data-action=open-file][data-path="/drop-test"]').click();
     await expect(hostedPage.locator('.breadcrumbs [data-path="/drop-test"]')).toBeVisible();
     const hostedSession = await hosted.newCDPSession(hostedPage);

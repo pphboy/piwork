@@ -37,13 +37,13 @@ import { menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToo
 import { renderChatMarkdown } from './chat-markdown.js';
 import { workInspector } from './work-inspector.js';
 import { chatFormMessage, readChatForm, renderChatForm } from './chat-form.js';
-import { overlayRole, anchoredOverlay, overlayAnchorBounds, overlayPlacement, menuDestination, overlayForAction } from './overlay-role.js';
+import { syncDialogPresentation, overlayRole, anchoredOverlay, overlayAnchorBounds, overlayPlacement, menuDestination, overlayForAction } from './overlay-role.js';
 import { WorkspacePanelsStore, splitGeometry, keyboardSplit, executionAnchors } from './workspace-layout.js';
 import { workCompletionReady, serviceCompletionReady, importCanStart } from './completion-exits.js';
 import { restoreSelection, chooseWorkEntry, parentDirectory, missingFileTarget } from './work-navigation.js';
 import { renameField, validLocalName, canSubmitName, canDismissLightModal, pointOutsideDialog, canCancelPiRequest } from './control-rules.js';
 import { NewWorkDraftRevision, hasUnsentDrafts, createSubmissionBlocked } from './draft-revision.js';
-import { FileMutationResults, UnknownFileLocks, uploadReview, fileActionResource, confirmedDirectorySelection } from './file-results.js';
+import { transferResultSummary, FileMutationResults, UnknownFileLocks, uploadReview, fileActionResource, confirmedDirectorySelection } from './file-results.js';
 import { droppedFiles, sameFileDropTarget } from './file-drop.js';
 import { exportWorkConflict } from './export-admission.js';
 import { exportPanelModel, renderExportPanel, renderExportRecoveryPanel } from './export-panel.js';
@@ -3224,16 +3224,8 @@ const size = (n) => n >= 1048576
         : `${n} B`;
 /** Keep untrusted server prose out of the primary result while retaining safe codes. */
 function transferResultMessage(result) {
-    if (result.httpStatus === undefined)
-        return esc(result.status === 'unknown' ? t('fileResults.unknownMessage') : result.message);
-    if (result.notSubmitted)
-        return esc(t('d.error.targetCheckStatus', { status: result.httpStatus }));
-    const summary = result.httpStatus === 412 ? t('d.error.targetChanged')
-        : result.status === 'succeeded' ? t('d.files.resultConfirmed')
-            : result.status === 'unknown' ? t('d.files.resultUnconfirmed', { status: result.httpStatus })
-                : t('d.files.requestFailed', { status: result.httpStatus });
-    const code = String(result.message);
-    return `${esc(summary)}${/^[A-Z][A-Z0-9_]{2,79}$/.test(code) ? ` <code>${esc(code)}</code>` : ''}`;
+    const { message, code } = transferResultSummary(result);
+    return code ? esc(message) + ' <code>' + esc(code) + '</code>' : esc(message);
 }
 function transferResults() {
     const results = current() ? adapter.transfersByWork.get(current().id) || [] : [];
@@ -3433,16 +3425,6 @@ function positionSessionRowMenu(dialog) {
     menu.style.top = `${placed.top}px`;
     menu.style.maxHeight = `${placed.maxHeight}px`;
     menu.style.visibility = 'visible';
-}
-function syncDialogPresentation(dialog, nonmodal) {
-    if (dialog.open && dialog.matches(':modal') === nonmodal)
-        dialog.close();
-    if (!dialog.open) {
-        if (nonmodal)
-            dialog.show();
-        else
-            dialog.showModal();
-    }
 }
 function exportPanelInput(target) {
     const flow = view.data.flowId ? exportFlows.get(view.data.flowId) : undefined;

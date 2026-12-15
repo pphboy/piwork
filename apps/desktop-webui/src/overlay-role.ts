@@ -36,3 +36,10 @@ export function menuDestination(key: string, index: number, count: number) {
 }
 
 export function overlayForAction(action: string) { return ['open-chat-settings', 'open-thinking-settings'].includes(action) ? 'chat-response-settings' : action; }
+
+export function syncDialogPresentation(dialog: HTMLDialogElement, nonmodal: boolean) {
+  if (dialog.open && dialog.matches(':modal') === nonmodal) dialog.close();
+  if (dialog.open) return;
+  if (nonmodal) dialog.show();
+  else dialog.showModal();
+}

@@ -164,4 +164,16 @@ export function confirmedDirectorySelection(selected, visiblePaths, read) {
     const visible = new Set(visiblePaths);
     return selected.filter(path => visible.has(path));
 }
+export function transferResultSummary(result) {
+    if (result.httpStatus === undefined)
+        return { message: result.status === 'unknown' ? t('fileResults.unknownMessage') : result.message };
+    if (result.notSubmitted)
+        return { message: t('d.error.targetCheckStatus', { status: result.httpStatus }) };
+    const summary = result.httpStatus === 412 ? t('d.error.targetChanged')
+        : result.status === 'succeeded' ? t('d.files.resultConfirmed')
+            : result.status === 'unknown' ? t('d.files.resultUnconfirmed', { status: result.httpStatus })
+                : t('d.files.requestFailed', { status: result.httpStatus });
+    const code = String(result.message);
+    return { message: summary, code: /^[A-Z][A-Z0-9_]{2,79}$/.test(code) ? code : undefined };
+}
 //# sourceMappingURL=file-results.js.map

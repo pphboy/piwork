@@ -686,9 +686,6 @@
   .\[data-action\=\"service-menu\"\]\:visible:is(data-action="service-menu") {
     visibility: visible;
   }
-  .\[data-action\=\"work-menu\"\]\:visible:is(data-action="work-menu") {
-    visibility: visible;
-  }
   .\[data-action\=back-works\]\:visible:is(data-action=back-works) {
     visibility: visible;
   }

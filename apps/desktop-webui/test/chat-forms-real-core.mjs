@@ -1,3 +1,4 @@
+import { openSharedChat } from './work-navigation.ts';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 
@@ -33,7 +34,7 @@ export async function chatFormsAcceptance({ page, coreUrl, token, api, waitFor }
   const run = (sessionId, prompt, key) => call('POST', `${path}/runs`, { sessionId, prompt, submissionKey: key, inputMode: 'text' }, 202);
   const prompt = '帮我安排本周工作。需要我补充什么就直接问。';
   await page.evaluate(id => { location.hash = `/work/${id}`; }, created.workId);
-  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await openSharedChat(page);
   const select = async id => {
     await page.locator('#sessions-trigger').click();
     await page.locator(`[data-action="select-session"][data-id="${id}"]`).click();
@@ -112,7 +113,13 @@ export async function chatFormsAcceptance({ page, coreUrl, token, api, waitFor }
   assert.equal(posts.at(-1).cancelRunId ?? '', '');
   let accepted;
   await page.route(routePattern, async route => {
-    const response = await route.fetch();
+    // Node's HTTP client may not resolve Chromium's desktop.localhost alias.
+    // Keep the real Host, origin and CSRF, changing only the TCP destination.
+    const target = new URL(route.request().url());
+    const headers = await route.request().allHeaders();
+    headers.host = target.host;
+    target.hostname = '127.0.0.1';
+    const response = await route.fetch({ url: target.href, headers });
     assert.equal(response.status(), 202, await response.text());
     accepted = (await response.json()).run;
     await route.abort('failed');

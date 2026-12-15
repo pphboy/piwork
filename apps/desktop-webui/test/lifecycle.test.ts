@@ -487,7 +487,20 @@ test('DWUI-017 adapter failure backoff and five-second panel read preserve exhau
   t.mock.timers.tick(20000); await flush(); assert.equal(reads.length, 4);
 });
 
+function recoveryClock(t: import('node:test').TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 100000 });
+  return async (ms: number) => {
+    // The status request starts at the 2s poll; its deadline starts only
+    // after that callback and its async reads have reached the transport.
+    for (const step of ms >= 2000 ? [2000, ms - 2000] : [ms]) {
+      t.mock.timers.tick(step);
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+  };
+}
+
 test('Core recovery observes status and list until ready without sending controls', async t => {
+  const advance = recoveryClock(t);
   const calls: string[] = [];
   const a = fixture(t, (path, method) => {
     calls.push(`${method} ${path}`);
@@ -498,7 +511,7 @@ test('Core recovery observes status and list until ready without sending control
   a.state.signedIn = true;
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2300));
+  await advance(2300);
   assert.equal(a.state.works[0].status, 'Ready');
   assert.equal(a.status.readiness.value.state, 'READY');
   assert.deepEqual(calls.sort(), ['GET status', 'GET works']);
@@ -525,6 +538,7 @@ test('operation 404 preserves a confirmed Work and its original operation identi
 });
 
 test('leaving Work list fences an in-flight recovery read', async t => {
+  const advance = recoveryClock(t);
   let release: (value: any) => void = () => {};
   let calls = 0;
   const a = fixture(t, path => {
@@ -535,86 +549,92 @@ test('leaving Work list fences an in-flight recovery read', async t => {
   a.state.signedIn = true;
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2100));
+  await advance(2100);
   assert.equal(calls, 1);
   a.observePage('', false, false, '', '', false, '', true);
   release({ health: { available: true }, readiness: { available: true, value: { state: 'READY', ready: true } } });
-  await new Promise(resolve => setTimeout(resolve, 30));
+  await advance(30);
   assert.equal(a.status.readiness.value.state, 'RECOVERING');
   assert.equal(calls, 1);
 });
 
 test('identity change fences an in-flight recovery read', async t => {
+  const advance = recoveryClock(t);
   let release: (value: any) => void = () => {};
   const a = fixture(t, () => new Promise(resolve => { release = resolve; }));
   a.state.signedIn = true;
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2100));
+  await advance(2100);
   a.clearIdentity();
   release({ health: { available: true }, readiness: { available: true, value: { state: 'READY', ready: true } } });
-  await new Promise(resolve => setTimeout(resolve, 30));
+  await advance(30);
   assert.equal(a.status.readiness, undefined);
   assert.equal(a.state.works.length, 0);
 });
 
 test('leaving the list ignores a late recovery Work list response', async t => {
+  const advance = recoveryClock(t);
   let release: (value: any) => void = () => {};
   const a = fixture(t, path => path === 'status' ? { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } } : new Promise(resolve => { release = resolve; }));
   a.state.signedIn = true;
   a.state.works = [a.mapWork(raw('starting'))];
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2100));
+  await advance(2100);
   assert.equal(a.worksLoading, false, 'background recovery must not flash the refresh control');
   a.observePage('', false, false, '', '', false, '', true);
   release({ works: [raw('ready')] });
-  await new Promise(resolve => setTimeout(resolve, 30));
+  await advance(30);
   assert.equal(a.state.works[0].status, 'Starting');
 });
 
 test('recovery read failure remains unconfirmed without repeating a write', async t => {
+  const advance = recoveryClock(t);
   let calls = 0;
   const a = fixture(t, (path, method) => { calls++; assert.equal(method, 'GET'); return { status: 503, body: { message: 'offline' } }; });
   a.state.signedIn = true;
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2300));
+  await advance(2300);
   assert.ok(a.connectionCheck.error);
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2200));
+  await advance(2200);
   assert.equal(calls, 1);
 });
 
 test('recovery polling budget pauses visibly and can be checked again', async t => {
+  const advance = recoveryClock(t);
   const a = fixture(t, path => path === 'status' ? { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } } : { works: [raw('starting')] });
   a.state.signedIn = true;
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
   a.recoveryReads = 299;
-  await new Promise(resolve => setTimeout(resolve, 2300));
+  await advance(2300);
   assert.match(String(a.connectionCheck.error), /paused/i);
   assert.equal(a.recoveryTimer, undefined);
 });
 
 test('running target continues observation when Core is ready but Work remains stopped', async t => {
+  const advance = recoveryClock(t);
   const a = fixture(t, path => path === 'status' ? { health: { available: true }, readiness: { available: true, value: { state: 'READY', ready: true } } } : { works: [raw('ready')] });
   a.state.signedIn = true;
   a.state.works = [a.mapWork(raw('stopped', 'running'))];
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'READY', ready: true } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2300));
+  await advance(2300);
   assert.equal(a.state.works[0].status, 'Ready');
 });
 
 test('an explicit Work refresh can share a background recovery read safely', async t => {
+  const advance = recoveryClock(t);
   let release: (value: any) => void = () => {};
   const a = fixture(t, path => path === 'status' ? { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } } : new Promise(resolve => { release = resolve; }));
   a.state.signedIn = true;
   a.state.works = [a.mapWork(raw('starting'))];
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2100));
+  await advance(2100);
   const explicit = a.listWorks();
   assert.equal(a.worksLoading, true);
   release({ works: [raw('ready')] });
@@ -624,6 +644,7 @@ test('an explicit Work refresh can share a background recovery read safely', asy
 });
 
 test('hung recovery status times out, allows a fresh check, and ignores a late reply', async t => {
+  const advance = recoveryClock(t);
   let release: (value: any) => void = () => {};
   let hung = true, statusReads = 0;
   const a = fixture(t, path => {
@@ -642,7 +663,7 @@ test('hung recovery status times out, allows a fresh check, and ignores a late r
   a.state.signedIn = true;
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2100));
+  await advance(2100);
   assert.ok(a.connectionCheck.error, 'timed out observation is not reported as unconfirmed');
   assert.equal(a.recoveryTimer, undefined);
   hung = false;
@@ -650,11 +671,12 @@ test('hung recovery status times out, allows a fresh check, and ignores a late r
   assert.equal(statusReads, 2);
   assert.equal(a.status.readiness.value.state, 'READY');
   release({ health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } });
-  await new Promise(resolve => setTimeout(resolve, 30));
+  await advance(30);
   assert.equal(a.status.readiness.value.state, 'READY');
 });
 
 test('leaving recovery cancels its hung status read so reopening can recheck', async t => {
+  const advance = recoveryClock(t);
   let hung = true, calls = 0;
   const a = fixture(t, path => {
     if (path === 'status') { calls++; return hung ? new Promise(() => {}) : { health: { available: true }, readiness: { available: true, value: { state: 'READY', ready: true } } }; }
@@ -663,12 +685,12 @@ test('leaving recovery cancels its hung status read so reopening can recheck', a
   a.state.signedIn = true;
   a.status = { health: { available: true }, readiness: { available: true, value: { state: 'RECOVERING', ready: false } } };
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2100));
+  await advance(2100);
   a.observePage('', false, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 30));
+  await advance(30);
   hung = false;
   a.observePage('', true, false, '', '', false, '', true);
-  await new Promise(resolve => setTimeout(resolve, 2100));
+  await advance(2100);
   assert.equal(calls, 2);
   assert.equal(a.status.readiness.value.state, 'READY');
 });

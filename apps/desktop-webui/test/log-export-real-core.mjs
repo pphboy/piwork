@@ -16,7 +16,6 @@ const dataDir = join(root, 'core');
 const image = process.env.PIWORK_TEST_NATIVE_AGENT_IMAGE || 'piwork-agentd:go-migration-acceptance';
 const fileImage = process.env.PIWORK_TEST_NATIVE_FILE_HELPER_IMAGE || 'piwork-file-helper:go-migration-acceptance';
 const snapshotImage = process.env.PIWORK_TEST_NATIVE_SNAPSHOT_HELPER_IMAGE || 'piwork-snapshot-helper:go-migration-acceptance';
-const password = 'synthetic-log-export-admin-pass';
 const freePort = async () => { const server = createServer(); await new Promise(done => server.listen(0, '127.0.0.1', done)); const port = server.address().port; await new Promise(done => server.close(done)); return port; };
 async function waitFor(check, label, timeout = 120000) { const end = Date.now() + timeout; while (Date.now() < end) { const result = await check().catch(() => null); if (result) return result; await new Promise(done => setTimeout(done, 150)); } throw new Error(`Timed out: ${label}`); }
 const docker = args => { const result = spawnSync('docker', args, { encoding: 'utf8' }); assert.equal(result.status, 0, result.stderr); return result.stdout.trim(); };
@@ -26,38 +25,35 @@ let core, browser, installationId;
 try {
   const [corePort, uiPort] = await Promise.all([freePort(), freePort()]);
   const coreURL = `http://127.0.0.1:${corePort}`;
-  const api = async (method, path, body, token = '') => {
-    const response = await fetch(coreURL + path, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const api = async (method, path, body) => {
+    const response = await fetch(coreURL + path, { method, headers: { 'X-Piwork-Core-Client': '2', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: response.status, data: await response.json().catch(() => ({})) };
   };
-  const fixtureCore = buildNativeTestServer(join(root, 'bin'), { agent: image, packageHelper: image, fileHelper: fileImage, snapshotHelper: snapshotImage });
-  await writeFile(join(output, 'fixture-build.json'), await readFile(join(root, 'bin', 'fixture-build.json')));
-  core = spawn(fixtureCore, ['--data-dir', dataDir, '--ui-port', String(uiPort), '--core-port', String(corePort)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: '/nonexistent', DISPLAY: '', WAYLAND_DISPLAY: '' } });
+  const fixtureCore = process.env.PIWORK_TEST_NATIVE_CORE || buildNativeTestServer(join(root, 'bin'), { agent: image, packageHelper: image, fileHelper: fileImage, snapshotHelper: snapshotImage });
+  if (!process.env.PIWORK_TEST_NATIVE_CORE) await writeFile(join(output, 'fixture-build.json'), await readFile(join(root, 'bin', 'fixture-build.json')));
+  core = spawn(fixtureCore, ['--data-dir', dataDir, '--ui-port', String(uiPort), '--core-port', String(corePort)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PIWORK_TEST_PRIVATE_INSTALLATION: '1', PATH: '/nonexistent', DISPLAY: '', WAYLAND_DISPLAY: '' } });
   let coreOutput = ''; core.stdout.on('data', c => { coreOutput += c; }); core.stderr.on('data', c => { coreOutput += c; });
   await waitFor(async () => (await fetch(coreURL + '/healthz')).ok, 'Core health');
   installationId = JSON.parse(await readFile(join(dataDir, 'core-format.json'), 'utf8')).installationId;
   const control = await operatorAPI(coreURL, dataDir);
-  await control('POST', 'admin/bootstrap', { account: 'admin', password });
   await control('PUT', 'runtime', { provider: 'piwork-deterministic', model: 'fixture-v1', credential: 'synthetic-model-key' });
   await waitFor(async () => (await fetch(coreURL + '/readyz')).ok, 'Core readiness');
-  const login = await api('POST', '/api/v1/login', { account: 'admin', password });
-  assert.equal(login.status, 200); const token = login.data.token;
-  const created = await api('POST', '/api/v1/works', { name: 'Log export fault fixture', idempotencyKey: 'gui-fault-work' }, token);
+  const created = await api('POST', '/api/v1/works', { name: 'Log export fault fixture', idempotencyKey: 'gui-fault-work' });
   assert.equal(created.status, 202, JSON.stringify(created.data)); const workID = created.data.workId;
-  await waitFor(async () => (await api('GET', `/api/v1/operations/${created.data.operationId}`, undefined, token)).data.state === 'succeeded', 'Work creation');
-  const started = await api('POST', `/api/v1/works/${workID}/start`, { idempotencyKey: 'gui-start' }, token);
+  await waitFor(async () => (await api('GET', `/api/v1/operations/${created.data.operationId}`, undefined)).data.state === 'succeeded', 'Work creation');
+  const started = await api('POST', `/api/v1/works/${workID}/start`, { idempotencyKey: 'gui-start' });
   assert.equal(started.status, 202);
-  await waitFor(async () => (await api('GET', `/api/v1/works/${workID}`, undefined, token)).data.observedState === 'ready', 'Work ready', 180000);
+  await waitFor(async () => (await api('GET', `/api/v1/works/${workID}`, undefined)).data.observedState === 'ready', 'Work ready', 180000);
   // The service genuinely fails initialization; explicit restart then archives
   // its stopped original instance before replacing it.
   const script = `for(let i=0;i<250;i++)console.log('FAULT-LINE-'+String(i).padStart(3,'0'));console.error('CONTROLLED_SERVICE_FAILURE');console.log('API_KEY=synthetic-service-secret');process.exit(17)`;
   const definition = { name: 'controlled-log-failure', image: { reference: image }, command: 'node', args: ['-e', script], workingDirectory: '/', environment: { API_KEY: 'synthetic-service-secret' }, ports: [{ name: 'web', protocol: 'tcp', containerPort: 8099 }], readiness: { kind: 'http', portName: 'web', path: '/', deadlineMs: 5000 } };
-  const failed = await api('POST', `/api/v1/works/${workID}/services`, { definition, idempotencyKey: 'gui-failing-service' }, token);
+  const failed = await api('POST', `/api/v1/works/${workID}/services`, { definition, idempotencyKey: 'gui-failing-service' });
   assert.equal(failed.status, 202, JSON.stringify(failed.data));
-  await waitFor(async () => (await api('GET', `/api/v1/operations/${failed.data.operationId}`, undefined, token)).data.state === 'failed', 'controlled Service failure');
-  const restarted = await api('POST', `/api/v1/works/${workID}/services/${failed.data.serviceId}/restart`, { idempotencyKey: 'gui-replace-failed-service' }, token);
+  await waitFor(async () => (await api('GET', `/api/v1/operations/${failed.data.operationId}`, undefined)).data.state === 'failed', 'controlled Service failure');
+  const restarted = await api('POST', `/api/v1/works/${workID}/services/${failed.data.serviceId}/restart`, { idempotencyKey: 'gui-replace-failed-service' });
   assert.equal(restarted.status, 202, JSON.stringify(restarted.data));
-  await waitFor(async () => (await api('GET', `/api/v1/operations/${restarted.data.operationId}`, undefined, token)).data.state === 'failed', 'restart controlled failure');
+  await waitFor(async () => (await api('GET', `/api/v1/operations/${restarted.data.operationId}`, undefined)).data.state === 'failed', 'restart controlled failure');
   const sources = await readdir(join(dataDir, 'logs', 'works', workID));
   let sourceID;
   for (const name of sources) { const metadata = JSON.parse(await readFile(join(dataDir, 'logs', 'works', workID, name, 'metadata.json'), 'utf8').catch(() => '{}')); if (metadata.serviceId === failed.data.serviceId) { sourceID = name; break; } }
@@ -71,9 +67,6 @@ try {
   page.on('request', r => requests.push({ method: r.method(), path: new URL(r.url()).pathname }));
   await page.route('**/*', route => { if (Number(new URL(route.request().url()).port) === corePort) { blocked.push('direct Core request'); return route.abort(); } return route.continue(); });
   await page.goto(`http://127.0.0.1:${uiPort}/`);
-  await page.getByRole('textbox', { name: 'Account', exact: true }).fill('admin');
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.locator('.works-page').waitFor();
   await page.screenshot({ path: join(output, '01-fault-work.png'), fullPage: true });
   // Lose only the creation response; the real Core still completes the task.
@@ -92,7 +85,7 @@ try {
   await expect(page.getByRole('menuitem', { name: 'Export logs', exact: true })).toHaveCount(1);
   await page.getByRole('menuitem', { name: 'Export logs', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Retry same key', exact: true })).toBeVisible();
-  const task = await waitFor(async () => originalID && (await api('GET', `/api/v1/log-exports/${originalID}`, undefined, token)).data.state === 'ready' ? (await api('GET', `/api/v1/log-exports/${originalID}`, undefined, token)).data : null, 'original export ready');
+  const task = await waitFor(async () => originalID && (await api('GET', `/api/v1/log-exports/${originalID}`, undefined)).data.state === 'ready' ? (await api('GET', `/api/v1/log-exports/${originalID}`, undefined)).data : null, 'original export ready');
   await page.getByRole('button', { name: 'Retry same key', exact: true }).click();
   await expect(page.locator('#modal')).toContainText('Synthetic temporary detail failure');
   await expect(page.getByRole('button', { name: 'Check status', exact: true })).toBeVisible();

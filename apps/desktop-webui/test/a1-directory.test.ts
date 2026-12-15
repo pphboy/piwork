@@ -1,3 +1,4 @@
+import { requiresNavigation } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test, { before, after } from 'node:test';
 import { createServer } from 'node:http';
@@ -99,7 +100,7 @@ test('a narrow sidebar filter updates the canvas as it closes', async t => {
   await expect(page.getByRole('link', { name: 'Archive', exact: true })).toBeVisible();
 });
 
-test('recent entries reflect real visits, do not prefetch unvisited services, and are isolated by identity', async t => {
+test('recent entries reflect real visits, do not prefetch unvisited services, and are isolated by identity', requiresNavigation('Works'), async t => {
   const { page, requests } = await fixture(t);
   await expect(page.locator('.works-recent-item')).toHaveCount(0);
   assert.equal(requests.filter(path => /works\/[^/]+\/services/.test(path)).length, 0);
@@ -126,7 +127,7 @@ test('recent entries reflect real visits, do not prefetch unvisited services, an
   await expect(recent).toHaveCount(0);
 });
 
-test('only a successful directory refresh can prune a missing recent entry', async t => {
+test('only a successful directory refresh can prune a missing recent entry', requiresNavigation('Works'), async t => {
   const { page, directory } = await fixture(t);
   const note = page.locator('.work-row .work-name').filter({ hasText: 'Notebook' });
   const recent = page.locator('.works-recent-item');

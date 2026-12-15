@@ -1,3 +1,4 @@
+import { requiresNavigation } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test, { before, after } from 'node:test';
 import { createServer } from 'node:http';
@@ -90,7 +91,7 @@ test('chat toggle hint remains anchored after hiding chat and menus suppress hin
   assert.equal(await menu.evaluate(button => getComputedStyle(button, '::after').visibility), 'hidden');
 });
 
-test('second Service survives returning to Works and narrow Work chrome is one row', async t => {
+test('second Service survives returning to Works and narrow Work chrome is one row', requiresNavigation('Works'), async t => {
   const { page, requests, startedServices } = await fixture(t, 390);
   const row = page.locator('.work-row').filter({ hasText: 'Notebook' }).locator('.work-name');
   await row.click();

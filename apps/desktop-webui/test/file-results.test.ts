@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const moduleURL = new URL('../browser/file-results.js', import.meta.url).href;
-const { FileMutationResults, UnknownFileLocks, normalizeWorkspacePath, fileParentDirectory } = await import(moduleURL);
+const { transferResultSummary, FileMutationResults, UnknownFileLocks, normalizeWorkspacePath, fileParentDirectory } = await import(moduleURL);
 const succeeded = (path: string) => ({ path, status: 'succeeded', message: 'Confirmed', httpStatus: 204 });
 const failed = (path: string) => ({ path, status: 'failed', message: 'FILE_PERMISSION_DENIED', httpStatus: 403 });
 const unknown = (path: string) => ({ path, status: 'unknown', message: 'Response lost' });
@@ -266,4 +266,25 @@ test('upload selection identities retain pending exclusion and fence late callba
     assert.deepEqual(locks.completeReview(oldReview, ['/']).released, []);
     assert.equal(locks.conflict('one', [{ source: '/unknown.bin' }]), currentLock);
   } finally { actions.clear(); }
+});
+
+test('file errors retain safe codes, never display upstream prose and follow locale', async t => {
+  const { i18n } = await import(new URL('../browser/locale.js', import.meta.url).href);
+  t.after(() => i18n.setLocale('en'));
+  const rejected = { ...failed('/denied'), message: 'Untranslated server diagnostic' };
+  const lost = { ...unknown('/lost'), httpStatus: 503, message: 'FILE_BACKEND_UNAVAILABLE' };
+  for (const [locale, failure, uncertain] of [
+    ['zh-CN', '请求失败（403）', '结果未确认（503）'],
+    ['en', 'Request failed (403)', 'Result not confirmed (503)'],
+  ]) {
+    i18n.setLocale(locale);
+    const error = transferResultSummary(rejected);
+    assert.ok(error.message.startsWith(failure));
+    assert.doesNotMatch(error.message, /Untranslated server diagnostic/);
+    assert.equal(error.code, undefined);
+    const unconfirmed = transferResultSummary(lost);
+    assert.ok(unconfirmed.message.startsWith(uncertain));
+    assert.equal(unconfirmed.code, lost.message);
+    assert.doesNotMatch(transferResultSummary(unknown('/lost')).message, /Response lost/);
+  }
 });

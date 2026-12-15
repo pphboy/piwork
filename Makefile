@@ -69,6 +69,7 @@ test-go:
 test: build test-go check-maintenance
 	node --test scripts/*.test.mjs
 	node --test apps/ui-shared/*.test.mjs
+	npm run test:unit -w @piwork/desktop-webui
 	npm run test:unit -w @piwork/contracts -w @piwork/pi-package -w @piwork/work-store -w @piwork/pi-adapter -w @piwork/agentd
 	npm run typecheck -w @piwork/desktop-webui
 	node apps/desktop-webui/test/private-entry.mjs

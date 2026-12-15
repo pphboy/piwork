@@ -1,3 +1,4 @@
+import { requiresNavigation } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test, { before, after } from 'node:test';
 import { createServer } from 'node:http';
@@ -112,7 +113,7 @@ async function enterSettings(page: Page) {
 }
 
 for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) for (const dark of [false, true]) {
-  test(`active stopped capability alert ${width} ${locale} ${dark ? 'dark' : 'light'}`, async t => {
+  test(`active stopped capability alert ${width} ${locale} ${dark ? 'dark' : 'light'}`, requiresNavigation('Settings'), async t => {
     const { page, requests } = await fixture(t, { width, locale, dark });
     const before = requests.length;
     await enterSettings(page);
@@ -162,7 +163,7 @@ for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) for (cons
   });
 }
 
-test('short viewport keeps long content scrollable and close action reachable', async t => {
+test('short viewport keeps long content scrollable and close action reachable', requiresNavigation('Settings'), async t => {
   const { page } = await fixture(t, { width: 360, height: 320 });
   await enterSettings(page);
   const alert = page.locator('#modal.work-read-alert');
@@ -179,7 +180,7 @@ test('short viewport keeps long content scrollable and close action reachable', 
   await expect(alert).toHaveCount(0);
 });
 
-test('one Settings attempt opens once across redraws and its late skill read preserves confirmed configuration', async t => {
+test('one Settings attempt opens once across redraws and its late skill read preserves confirmed configuration', requiresNavigation('Settings'), async t => {
   const f = await fixture(t);
   f.holdSkill();
   t.after(async () => { f.releaseSkill(); });
@@ -225,7 +226,7 @@ test('one Settings attempt opens once across redraws and its late skill read pre
   console.log('single attempt: capability started=1 completed=1; alert opens=1; tabs redrawn; pending skill POST completed=1 after close; confirmed AGENTS.md=saved agents');
 });
 
-test('an existing delete confirmation occupies the modal slot; delivered failure can be reviewed without a delayed popup', async t => {
+test('an existing delete confirmation occupies the modal slot; delivered failure can be reviewed without a delayed popup', requiresNavigation('Settings'), async t => {
   const f = await fixture(t);
   f.hold();
   const before = f.requests.length, completed = f.completed();
@@ -247,7 +248,7 @@ test('an existing delete confirmation occupies the modal slot; delivered failure
   await expect(f.page.locator('#modal.work-read-alert')).toBeVisible();
 });
 
-test('late response delivered after switching Work cannot show or leak review into the other Work', async t => {
+test('late response delivered after switching Work cannot show or leak review into the other Work', requiresNavigation('Settings'), async t => {
   const f = await fixture(t);
   f.hold();
   const before = f.requests.length, completed = f.completed();
@@ -274,7 +275,7 @@ test('bare hash navigation is background and does not open alert', async t => {
   await expect(page.locator('#modal.work-read-alert')).toHaveCount(0);
 });
 
-test('a later matching successful capability read clears review, but background failure does not reopen it', async t => {
+test('a later matching successful capability read clears review, but background failure does not reopen it', requiresNavigation('Settings'), async t => {
   const f = await fixture(t);
   await enterSettings(f.page);
   await expect(f.page.locator('#modal.work-read-alert')).toBeVisible();
@@ -294,7 +295,7 @@ test('a later matching successful capability read clears review, but background 
   await expect(action(f.page, 'work-read-alert')).toHaveCount(0);
 });
 
-for (const status of [404, 501]) test(`capability ${status} fallback does not confirm recovery`, async t => {
+for (const status of [404, 501]) test(`capability ${status} fallback does not confirm recovery`, requiresNavigation('Settings'), async t => {
   const f = await fixture(t);
   await enterSettings(f.page);
   await expect(f.page.locator('#modal.work-read-alert')).toBeVisible();
@@ -308,7 +309,7 @@ for (const status of [404, 501]) test(`capability ${status} fallback does not co
   await expect(action(f.page, 'work-read-alert')).toBeVisible();
 });
 
-test('review preserves configuration draft and unknown save protection without requests', async t => {
+test('review preserves configuration draft and unknown save protection without requests', requiresNavigation('Settings'), async t => {
   const f = await fixture(t);
   await enterSettings(f.page);
   await expect(f.page.locator('#modal.work-read-alert')).toBeVisible();
@@ -338,7 +339,7 @@ test('review preserves configuration draft and unknown save protection without r
   console.log(`draft review: requests=0 PATCH=${writes.length} header-key=${JSON.stringify(writes[0].key)} body=${writes[0].body}`);
 });
 
-test('identity switch through sign out and sign in rejects delivered old capability failure', async t => {
+test('identity switch through sign out and sign in rejects delivered old capability failure', requiresNavigation('Settings', 'Works'), async t => {
   const f = await fixture(t);
   f.hold();
   const completed = f.completed(), before = f.requests.length;
@@ -367,7 +368,7 @@ test('identity switch through sign out and sign in rejects delivered old capabil
   console.log('identity: logout=1 login=1 old capability delivered; no alert, message, or review');
 });
 
-test('late active response after leaving its trigger view does not open or steal focus', async t => {
+test('late active response after leaving its trigger view does not open or steal focus', requiresNavigation('Settings'), async t => {
   const f = await fixture(t);
   f.hold();
   const before = f.requests.length, completed = f.completed();
