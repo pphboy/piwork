@@ -2514,20 +2514,13 @@ function services(w) {
 }
 function conversationHistoryControls(w, session) {
     const state = session.history;
-    // A normal Chat shows no capability text. Only an actual history read that is
-    // unsupported, truncated or incomplete explains itself here, next to the
-    // operation that would read more, and never claims the loaded part is complete.
-    const limit = adapter.historyNotice(w.id);
     if (!state)
         return '';
-    // A real error keeps its own wording; the capability fact joins it only when it
-    // explains the cause, so a failure never loses the truth about the read scope.
-    const error = state.error ? feedback(limit && state.expired ? `${esc(state.error)} ${esc(limit)}` : esc(state.error), 'warning', btn(state.expired ? t('chat.reloadRecent') : t('chat.retryHistory'), 'reload-history', 'small')) : '';
-    const inline = !error && limit && (state.expired || state.loading || state.hasMore);
+    const error = state.error ? feedback(esc(state.error), 'warning', btn(state.expired ? t('chat.reloadRecent') : t('chat.retryHistory'), 'reload-history', 'small')) : '';
     const earlier = state.hasMore ? btn(state.loading ? pendingDots() + ' ' + t('chat.loadingEarlier') : t('chat.loadEarlier'), 'load-earlier-history', 'small quiet', `${state.loading || state.expired || !adapter.project(w).usable ? 'disabled' : ''} ${state.loading ? 'aria-busy="true"' : ''}`) : '';
-    if (!earlier && !error && !inline)
+    if (!earlier && !error)
         return '';
-    return `<div class="history-pagination">${earlier}${error}${inline ? `<p class="history-limit" role="status">${esc(limit)}</p>` : ''}</div>`;
+    return `<div class="history-pagination">${earlier}${error}</div>`;
 }
 function resizeComposerEditor() {
     const input = root.querySelector('#composer');
@@ -2579,10 +2572,6 @@ function agent(w, focus) {
     const agentError = w.resourceErrors?.agent !== adapter.models.get(w.id)?.error ? w.resourceErrors?.agent : '';
     const readingSessions = !w.resourceChecked?.agent && !agentError;
     const conversationError = session?.error || agentError;
-    // A normal Chat carries no capability text. When a real history read fails on an
-    // Agent without paged history, the fact and its viable recovery appear with the
-    // failure itself instead of as a permanent banner.
-    const conversationLimit = conversationError ? adapter.historyNotice(w.id) : '';
     const readingConversation = !!w.resourceLoading?.agent || !!session?.loading;
     const initialConversation = !session?.messages.length && !conversationError && (readingSessions || !!session && !session.checkedAt);
     const draftImages = imageDrafts.get(draftKey(w, session?.id || ""));
@@ -2592,10 +2581,10 @@ function agent(w, focus) {
     const webSubmissionBlocked = webCommand === 'new' ? adapter.sessionCreations.has(w.id) : adapter.chatSubmissions.has(w.id);
     const stopAndSend = supported && active && !activeUnconfirmed && !webDraft;
     const stopPending = [...actions.records.values()].some(r => r.work === w.id && r.action === 'cancel-run' && r.pending);
-    const sendDisabled = !adapter.project(w).usable || deleting || imageWaiting || !webDraft && (!draft.trim() && !draftImages.length || activeUnconfirmed || active && !stopAndSend || session?.legacy || !modelReady) || webDraft && webSubmissionBlocked;
+    const sendDisabled = !adapter.project(w).usable || deleting || imageWaiting || !webDraft && (!draft.trim() && !draftImages.length || activeUnconfirmed || active && !stopAndSend || !modelReady) || webDraft && webSubmissionBlocked;
     const slashCommand = draft.trimStart().startsWith('/') && !view.literalSlash;
     const commandDirectory = adapter.commands.get(w.id);
-    const commandValid = !slashCommand || (adapter.chatCapabilities.get(w.id) ?? 0) >= 1 && !!commandDirectory?.confirmed && !commandDirectory.error && commandDirectory.items.some(command => command.command === `/${webCommand}`);
+    const commandValid = !slashCommand || adapter.chatCapabilities.get(w.id) === 5 && !!commandDirectory?.confirmed && !commandDirectory.error && commandDirectory.items.some(command => command.command === `/${webCommand}`);
     const imageValid = !draftImages.length || !adapter.imageInputReason(w.id, view.session) && !slashCommand;
     const showStopAndSend = stopAndSend && !sendDisabled && commandValid && imageValid && !checkingActive && !stopPending && !activeRun?.cancellationRequested && activeRun?.status !== 'cancelling';
     const stopControl = activeRun && !activeUnconfirmed && adapter.project(w).usable ? btn(icon('stop', ICON.control), 'cancel-run', 'icon-button quiet chat-stop', `data-run-id="${esc(activeRun.id)}" aria-label="${esc(t('execution.cancelRun'))}" data-ui-tip="${esc(t('execution.cancelRun'))}" ${stopPending || activeRun.cancellationRequested || activeRun.status === 'cancelling' ? 'disabled aria-busy="true"' : ''}`) : '';
@@ -2608,7 +2597,7 @@ function agent(w, focus) {
     // A reply status belongs to the last message of its own Run. A Run with
     // no messages yet gets a standalone slot in the conversation.
     const replySlot = replyRun && session && !session.messages.some(message => message.runId === replyRun.id) ? replyStatusMarkup(w, session.id, replyRun) : '';
-    return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', ICON.control)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", ICON.control), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" data-ui-tip="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout === "chat-only" || view.layout === 'service-chat' && innerWidth < 900) && view.fullscreenError ? feedback(esc(view.fullscreenError), "warning") : ""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w, session?.id || ""))}">${conversationError ? readFailure(t('agent.conversationReadFailed'), conversationLimit ? `${conversationError} ${conversationLimit}` : conversationError, 'retry-conversation', readingConversation) : ''}${session ? conversationHistoryControls(w, session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", ICON.display)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", ICON.inline)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", ICON.inline)}</button></div>` : messageMarkup(w, session.id, session.messages, replyRun, messageFormRenderer(w, session))}${replySlot}${session ? unmatchedExecutions(w, session.id, session.messages) : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", ICON.inline)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase === 'failed' ? feedback(t('sessions.replacementFailed'), 'warning', btn(t('sessions.newCompact'), 'new-session', 'small')) : ''}${deleting ? feedback(t('sessions.deleteChecking'), "warning") : ""}${session?.legacy ? feedback(`${t('chat.legacyContext')} ${t('chat.sessionsHint')}`, 'warning') : ''}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", `data-run-id="${esc(activeRun.id)}"`)) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w, draftKey(w, session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}" ${session?.legacy ? 'aria-describedby="composer-help"' : ""}>${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand", ICON.control), "toggle-composer-editor", "icon-button quiet composer-expand", `data-ui-tip="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment", ICON.control), "add-chat-images", "icon-button quiet", `data-ui-tip="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w, session?.id || "")}</div><div class="composer-actions">${btn(icon("more", ICON.control), "chat-input-options", "icon-button quiet chat-input-options", `data-ui-tip="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal === 'chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', ICON.control) : checkingActive ? pendingDots() : icon("send", ICON.control), "send-message", `send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" data-ui-tip="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w, draft)}</div></div>${modelFeedback(w, session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/") ? btn(view.literalSlash ? t('chat.commandMode') : t('chat.sendAsText'), "toggle-slash-mode", "text-button", `aria-pressed="${view.literalSlash}"`) : ""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
+    return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', ICON.control)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", ICON.control), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" data-ui-tip="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout === "chat-only" || view.layout === 'service-chat' && innerWidth < 900) && view.fullscreenError ? feedback(esc(view.fullscreenError), "warning") : ""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w, session?.id || ""))}">${conversationError ? readFailure(t('agent.conversationReadFailed'), conversationError, 'retry-conversation', readingConversation) : ''}${session ? conversationHistoryControls(w, session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", ICON.display)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", ICON.inline)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", ICON.inline)}</button></div>` : messageMarkup(w, session.id, session.messages, replyRun, messageFormRenderer(w, session))}${replySlot}${session ? unmatchedExecutions(w, session.id, session.messages) : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", ICON.inline)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase === 'failed' ? feedback(t('sessions.replacementFailed'), 'warning', btn(t('sessions.newCompact'), 'new-session', 'small')) : ''}${deleting ? feedback(t('sessions.deleteChecking'), "warning") : ""}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", `data-run-id="${esc(activeRun.id)}"`)) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w, draftKey(w, session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}">${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand", ICON.control), "toggle-composer-editor", "icon-button quiet composer-expand", `data-ui-tip="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment", ICON.control), "add-chat-images", "icon-button quiet", `data-ui-tip="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w, session?.id || "")}</div><div class="composer-actions">${btn(icon("more", ICON.control), "chat-input-options", "icon-button quiet chat-input-options", `data-ui-tip="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal === 'chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', ICON.control) : checkingActive ? pendingDots() : icon("send", ICON.control), "send-message", `primary send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" data-ui-tip="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w, draft)}</div></div>${modelFeedback(w, session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/") ? btn(view.literalSlash ? t('chat.commandMode') : t('chat.sendAsText'), "toggle-slash-mode", "text-button", `aria-pressed="${view.literalSlash}"`) : ""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
 }
 function modelComposer(w, sessionId) {
     const { name, thinking, state, initialLoading } = chatSettings(w, sessionId);
@@ -2644,8 +2633,8 @@ function chatSettings(w, sessionId) {
         return { catalog, state, model, name: t('model.loadingModels'), thinking: t('thinking.loading'), editable: false, thinkingEditable: false, status: t('model.loadingModels'), initialLoading: true, recovery: undefined };
     const name = model ? (state.ref === null ? capturedDefaultName(model) : modelDisplayName(model)) : session?.modelPreference?.modelRef === state.ref ? (state.ref === null && session.modelPreference ? capturedDefaultName(session.modelPreference) : modelDisplayName(session.modelPreference)) : state.ref === null ? t('chat.workDefault') : t('model.unavailable');
     const capability = adapter.chatCapabilities.get(w.id), levels = model?.thinkingLevels;
-    const profiles = (capability === 5 || capability === 4 && model?.thinkingAvailability === 'unknown') ? model?.compatibleThinkingProfiles ?? [] : [];
-    const canThink = (capability ?? 0) >= 1 && (!!levels?.length || model?.thinkingAvailability === 'unknown' || !!profiles.length);
+    const profiles = capability === 5 ? model?.compatibleThinkingProfiles ?? [] : [];
+    const canThink = capability === 5 && (!!levels?.length || model?.thinkingAvailability === 'unknown' || !!profiles.length);
     const thinking = state.profile ? thinkingName(state.thinking) : capability === 0 ? t('thinking.unavailable') : canThink ? thinkingName(state.thinking) : t('thinking.unconfirmed');
     const editable = state.phase !== 'unknown' && !!catalog?.confirmed && !catalog.error;
     const thinkingEditable = editable && canThink && !(profiles.length === 0 && levels?.length === 1 && levels[0] === state.thinking && !state.profile && !state.needsThinkingConfirmation);
@@ -2678,14 +2667,10 @@ function chatSettings(w, sessionId) {
         status.push(t('model.savedUnavailable'));
     if (capability === 0)
         status.push(t('thinking.unavailableInWork'));
-    else if ((capability ?? 0) < 4 && model?.thinkingAvailability === 'unknown')
-        status.push(t('thinking.compatibilityUpdate'));
     else if (catalog?.confirmed && !catalog.error && !canThink)
         status.push(t('thinking.capabilitiesUnconfirmed'));
     else if (!profiles.length && levels?.length === 1 && levels[0] === 'off')
         status.push(t('thinking.notSupported'));
-    if (capability === 1)
-        status.push(t('model.legacySettings'));
     if (!sessionId)
         status.push(t('chat.forNewSession'));
     const recovery = session?.chatAvailability === 'unconfirmed' ? { label: t('chat.checkChatSettings'), action: 'check-session-model' } : session?.chatAvailability === 'unavailable' ? { label: t('agent.sessions'), action: 'sessions' } : state.phase === 'unknown' ? { label: t('chat.checkChatSettings'), action: 'check-session-model' } : !catalog?.loading && (catalog?.error || !catalog?.confirmed) ? { label: t('model.retryModels'), action: 'load-models' } : state.phase === 'dirty' && sessionId && !state.needsThinkingConfirmation ? { label: t('chat.retrySettings'), action: 'save-model' } : undefined;
@@ -2694,9 +2679,7 @@ function chatSettings(w, sessionId) {
 function modelFeedback(w, sessionId, inPanel = false) {
     const settings = chatSettings(w, sessionId);
     const { recovery, catalog, state, initialLoading } = settings;
-    let status = settings.status;
-    if (inPanel && settings.model && settings.model.thinkingAvailability !== 'unknown' && (adapter.chatCapabilities.get(w.id) ?? 0) > 0 && (adapter.chatCapabilities.get(w.id) ?? 0) < 5)
-        status += ` ${t('thinking.compatibilityUpdate')}`;
+    const status = settings.status;
     const busy = state.phase === 'saving' || !!catalog?.loading;
     if (initialLoading && !inPanel)
         return '';
@@ -3046,7 +3029,7 @@ function eligibleChatFormMessage(w, sessionId, message) {
 function chatFormSource(w, sessionId) {
     const session = w.sessions.find(item => item.id === sessionId);
     const message = session?.messages.at(-1);
-    if (view.session !== sessionId || !session || session.legacy || !session.checkedAt || session.loading || session.error
+    if (view.session !== sessionId || !session || !session.checkedAt || session.loading || session.error
         || !message || !eligibleChatFormMessage(w, sessionId, message))
         return;
     const operation = adapter.sessionManagement.operation(w.id, sessionId);
@@ -5726,7 +5709,7 @@ async function handleAction(action, el, record, requestEntry) {
                         render();
                         return;
                     }
-                    if ((adapter.chatCapabilities.get(currentWork.id) ?? 0) < 1)
+                    if (adapter.chatCapabilities.get(currentWork.id) !== 5)
                         throw new Error(t('chat.resourceUnavailable'));
                     const directory = adapter.commands.get(currentWork.id);
                     if (!directory?.confirmed || directory.error || !directory.items.some(command => command.command === `/${name}`))
@@ -5742,7 +5725,7 @@ async function handleAction(action, el, record, requestEntry) {
                 pendingImageSubmissions.set(currentWork.id, submission);
                 let submittedRunId = "";
                 try {
-                    const sending = adapter.send(currentWork.id, view.session, text, view.includeIdentity, text.trimStart().startsWith("/") && !view.literalSlash ? "command" : images.length || (adapter.chatCapabilities.get(currentWork.id) ?? 0) >= 1 ? "text" : undefined, images.map(i => i.input), cancelRunId);
+                    const sending = adapter.send(currentWork.id, view.session, text, view.includeIdentity, text.trimStart().startsWith("/") && !view.literalSlash ? "command" : "text", images.map(i => i.input), cancelRunId);
                     const attemptKey = adapter.chatSubmissions.get(currentWork.id)?.key;
                     if (attemptKey) {
                         if (record)

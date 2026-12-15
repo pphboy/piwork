@@ -1,12 +1,11 @@
 import { ServiceViewControls } from "./service-view-controls.js";
 import { RunFeedbackObservations } from './chat-run-feedback.js';
-import { thinkingOptions } from './thinking-options.js';
+import { thinkingOptions, validChatCatalog, validModelRef, validThinkingPair } from './thinking-options.js';
 import { randomUUID, sha256Hex } from './browser-crypto.js';
 import { readWithDeadline, ReadTimeout } from './read-deadline.js';
 import { LocalizedMessage, t } from './locale.js';
 import { resultText, upsertTool } from './chat-projection.js';
 import { HistoryProjection } from './history-projection.js';
-import { LegacyHistoryProjection } from './legacy-history-projection.js';
 import { LiveMessageSources } from './live-message-sources.js';
 import { settingsPatchBudgetProblem } from './settings-draft.js';
 import { parseEntries, mutationResults } from './files.js';
@@ -111,6 +110,10 @@ function mapService(raw) {
     const observed = temporary && raw.observedState === 'running' ? 'Running' : temporary && raw.observedState === 'completed' ? 'Completed' : stateLabel(raw.observedState);
     return { id: raw.serviceId, name: raw.name, domain: raw.access?.hostname ?? '', enabled: raw.enabled, observed, ports: (raw.access?.ports ?? []).filter((p) => /^https?:/.test(p.url ?? '')).sort((a, b) => Number(b.name === raw.access.defaultPortName) - Number(a.name === raw.access.defaultPortName)).map((p) => p.port), error: serviceErrorText(raw.lastError), diagnostic: serviceDiagnostic(raw.lastError), temporary };
 }
+function canRetryHistory(error) {
+    return !(error instanceof DesktopError && ([401, 403, 404, 501].includes(error.httpStatus ?? 0) ||
+        ['HISTORY_UNSUPPORTED', 'INVALID_RESPONSE', 'RESPONSE_TOO_LARGE', 'RATE_LIMITED'].includes(error.code)));
+}
 export class DesktopAdapter {
     serviceViews = new ServiceViewControls();
     removedSessionIds = new Set();
@@ -158,7 +161,6 @@ export class DesktopAdapter {
     }
     historySupport = new Map();
     historyProjections = new Map();
-    legacyProjections = new Map();
     historyControllers = new Set();
     historyReads = new Map();
     liveSourceSets = new Map();
@@ -170,23 +172,14 @@ export class DesktopAdapter {
         value = new HistoryProjection(this.liveSources(id, session));
         this.historyProjections.set(key, value);
     } return value; }
-    legacyProjection(id, session) { const key = `${id}:${session}`; let value = this.legacyProjections.get(key); if (!value) {
-        value = new LegacyHistoryProjection(this.liveSources(id, session));
-        this.legacyProjections.set(key, value);
-    } return value; }
-    stopLegacyObservation(id) { for (const [key, value] of this.legacyProjections)
-        if (!id || key.startsWith(`${id}:`))
-            value.stop(); }
-    dropLegacyWork(id) { for (const key of this.legacyProjections.keys())
-        if (key.startsWith(`${id}:`))
-            this.legacyProjections.delete(key); for (const key of this.liveSourceSets.keys())
-        if (key.startsWith(`${id}:`))
-            this.liveSourceSets.delete(key); }
-    historyNotice(id) {
-        return this.historySupport.get(id) === false ? t('d.error.historyNotice') : '';
-    }
-    legacyHistoryLimit(id, error) {
-        return this.historySupport.get(id) === false && error instanceof DesktopError && ['RESPONSE_TOO_LARGE', 'RATE_LIMITED', 'HISTORY_UNSUPPORTED'].includes(error.code);
+    dropWorkHistory(id) {
+        this.historySupport.delete(id);
+        this.chatCapabilities.delete(id);
+        for (const map of [this.liveSourceSets, this.historyProjections]) {
+            for (const key of map.keys())
+                if (key.startsWith(id + ':'))
+                    map.delete(key);
+        }
     }
     async supportsHistory(id, route) {
         if (!route?.recheck && this.historySupport.get(id))
@@ -197,9 +190,10 @@ export class DesktopAdapter {
             value = await this.request(`works/${part(id)}/history-capabilities`);
         }
         catch (error) {
-            if (epoch === this.epoch && [404, 501].includes(error.httpStatus ?? 0)) {
-                this.historySupport.set(id, false);
-                return false;
+            if (epoch === this.epoch)
+                this.historySupport.delete(id);
+            if (error instanceof DesktopError && error.code === 'HISTORY_UNSUPPORTED') {
+                throw failure('HISTORY_UNSUPPORTED', 'd.error.historyNotice');
             }
             if (epoch === this.epoch && route?.observe && error instanceof DesktopError && error.httpStatus === 503 && error.code === 'WORK_UNAVAILABLE') {
                 route.observation = { kind: 'unavailable', status: 503, code: 'WORK_UNAVAILABLE' };
@@ -209,6 +203,7 @@ export class DesktopAdapter {
         }
         if (epoch !== this.epoch)
             return false;
+        this.historySupport.delete(id);
         if (value.contractVersion !== 1 || value.profile !== 'session-history-v1' || value.pageBytes !== 524288)
             throw failure('INVALID_RESPONSE', 'd.error.historyCapabilities');
         this.historySupport.set(id, true);
@@ -232,7 +227,8 @@ export class DesktopAdapter {
         const key = `${id}:${sessionId}:${earlier}`, pending = this.historyReads.get(key);
         if (pending)
             return pending;
-        const promise = (async () => {
+        let promise;
+        promise = (async () => {
             const epoch = this.epoch, version = this.sessionVersions.get(id) || 0, session = this.getWork(id)?.sessions.find(s => s.id === sessionId);
             if (!session)
                 return {};
@@ -249,9 +245,8 @@ export class DesktopAdapter {
             }
             this.emit();
             try {
-                await this.loadImageCapabilities(id);
-                if (epoch !== this.epoch || controller.signal.aborted)
-                    return {};
+                // Optional image discovery must not hold the first text page.
+                void this.loadImageCapabilities(id);
                 const profile = !!this.imageCapabilities.get(id)?.value, query = new URLSearchParams({ direction: 'older', ...(profile ? { imageProfile: 'chat-images-v1' } : {}), ...(earlier ? { cursor: state.cursor } : {}) });
                 const page = await this.historyPage(id, sessionId, query, controller.signal);
                 if (epoch !== this.epoch || controller.signal.aborted || this.getWork(id)?.sessions.find(s => s.id === sessionId) !== session)
@@ -274,6 +269,14 @@ export class DesktopAdapter {
                 Object.assign(state, { cursor: page.nextCursor, snapshot: page.snapshotId, hasMore: page.hasMore, expired: false, error: '' });
                 if (restore)
                     void this.resumeRun(id);
+                // Discovery can finish while the first page is in flight. Wait for
+                // this read to leave the deduplication map before asking for images.
+                if (!earlier && !profile && this.imageCapabilities.get(id)?.value) {
+                    void promise.then(() => {
+                        if (epoch === this.epoch && this.chatSelection === id + ':' + sessionId && !session.imageProfile)
+                            return this.loadSession(id, sessionId);
+                    }).catch(() => undefined);
+                }
                 return page;
             }
             catch (error) {
@@ -1123,7 +1126,6 @@ export class DesktopAdapter {
         this.cancelHistoryReads();
         this.historySupport.clear();
         this.historyProjections.clear();
-        this.legacyProjections.clear();
         this.liveSourceSets.clear();
         this.stopImageReads();
         for (const value of this.imageLoads.values())
@@ -1198,7 +1200,7 @@ export class DesktopAdapter {
     }
     request(path, method = 'GET', body, signal) {
         const runPath = /^works\/([^/]+)\/runs(?:\/|$|\?)/.exec(path), lookup = /^works\/([^/]+)\/(?:runs|sessions)\/submissions\//.exec(path), target = runPath ?? lookup;
-        if (target && this.historySupport.get(decodeURIComponent(target[1]))) {
+        if (target) {
             if (method === 'POST' && /^works\/[^/]+\/runs$/.test(path))
                 body = { ...body, responseProfile: 'history-v1' };
             else if (!/[?&]responseProfile=/.test(path))
@@ -1264,7 +1266,7 @@ export class DesktopAdapter {
         this.workReads.set(raw.id, sequence);
         if (raw.observedState === 'deleted') {
             this.revokeWorkEntries(raw.id);
-            this.dropLegacyWork(raw.id);
+            this.dropWorkHistory(raw.id);
             this.deletedWorks.add(raw.id);
             this.state.works = this.state.works.filter(work => work.id !== raw.id);
             return;
@@ -1711,7 +1713,7 @@ export class DesktopAdapter {
             for (const work of previousWorks)
                 if (!this.getWork(work.id)) {
                     this.revokeWorkEntries(work.id);
-                    this.dropLegacyWork(work.id);
+                    this.dropWorkHistory(work.id);
                 }
             for (const [id, sync] of this.workSync) {
                 if (sync.generation !== (mutations.get(id) || 0) || sequence <= sync.after)
@@ -2377,7 +2379,9 @@ export class DesktopAdapter {
     modelSettingsReady(id, sessionId) {
         const catalog = this.models.get(id), session = this.getWork(id)?.sessions.find(s => s.id === sessionId);
         const pair = this.modelSelection(id, sessionId), selected = pair.ref === null ? catalog?.defaultModel : catalog?.models.find(m => m.modelRef === pair.ref);
-        return (!session?.chatAvailability || session.chatAvailability === "available") && !pair.needsThinkingConfirmation && (pair.profile ? !!selected?.compatibleThinkingProfiles?.some(p => p.profile === pair.profile && pair.thinking !== null && p.levels.includes(pair.thinking)) || session?.thinkingProfile === pair.profile && session.thinkingLevel === pair.thinking && session.modelPreference?.modelRef === pair.ref && session.modelPreference?.availability === 'available' : selected?.thinkingAvailability === 'unknown' ? pair.thinking === null : pair.thinking !== null && ((this.chatCapabilities.get(id) ?? 0) < 1 || !selected?.thinkingLevels || selected.thinkingLevels.includes(pair.thinking))) && !!catalog?.confirmed && !catalog.error && (this.modelSelection(id, sessionId).ref === null ? !!catalog.defaultModel : catalog.models.some(m => m.modelRef === this.modelSelection(id, sessionId).ref)) && (this.modelSelection(id, sessionId).phase === 'clean' || !sessionId && this.modelSelection(id, sessionId).phase === 'dirty')
+        if (!validModelRef(pair.ref) || !validThinkingPair(pair.thinking, pair.profile))
+            return false;
+        return this.chatCapabilities.get(id) === 5 && (!session?.chatAvailability || session.chatAvailability === "available") && !pair.needsThinkingConfirmation && (pair.profile ? !!selected?.compatibleThinkingProfiles?.some(p => p.profile === pair.profile && pair.thinking !== null && p.levels.includes(pair.thinking)) || session?.thinkingProfile === pair.profile && session.thinkingLevel === pair.thinking && session.modelPreference?.modelRef === pair.ref && session.modelPreference?.availability === 'available' : selected?.thinkingAvailability === 'unknown' ? pair.thinking === null : pair.thinking !== null && (!selected?.thinkingLevels || selected.thinkingLevels.includes(pair.thinking))) && !!catalog?.confirmed && !catalog.error && (this.modelSelection(id, sessionId).ref === null ? !!catalog.defaultModel : catalog.models.some(m => m.modelRef === this.modelSelection(id, sessionId).ref)) && (this.modelSelection(id, sessionId).phase === 'clean' || !sessionId && this.modelSelection(id, sessionId).phase === 'dirty')
             && (!session?.modelPreference || session.modelPreference.availability === 'available');
     }
     async loadModels(id) {
@@ -2385,29 +2389,24 @@ export class DesktopAdapter {
         state.loading = true;
         this.models.set(id, state);
         this.emit();
+        let controlsConfirmed = false;
         try {
-            try {
-                const capabilities = await this.request(`works/${part(id)}/chat-capabilities`);
-                if (epoch !== this.epoch)
-                    return;
-                this.chatCapabilities.set(id, capabilities.contractVersion === 5 ? 5 : capabilities.contractVersion === 4 ? 4 : capabilities.contractVersion === 3 ? 3 : capabilities.contractVersion === 2 ? 2 : capabilities.contractVersion === 1 ? 1 : 0);
-                this.cancelAndSendCapabilities.set(id, capabilities.cancelAndSendContractVersion === 1 ? 1 : 0);
-                if (this.visibleWorkId === id && this.visibleChat)
-                    void this.loadActiveRun(id, true);
-            }
-            catch (error) {
-                if (error.code === 'CONNECTION_CHANGED')
-                    throw error;
-                if (epoch !== this.epoch)
-                    return;
-                this.chatCapabilities.set(id, 0);
-                if (!this.cancelAndSendCapabilities.has(id))
-                    this.cancelAndSendCapabilities.set(id, 0);
-            }
-            const value = await this.request(`works/${part(id)}/${(this.chatCapabilities.get(id) ?? 0) >= 1 ? 'chat-models' : 'models'}`);
-            if (value.availability === 'unavailable')
+            const capabilities = await this.request(`works/${part(id)}/chat-capabilities`);
+            if (epoch !== this.epoch)
+                return;
+            this.cancelAndSendCapabilities.set(id, capabilities.cancelAndSendContractVersion === 1 ? 1 : 0);
+            if (this.visibleWorkId === id && this.visibleChat)
+                void this.loadActiveRun(id, true);
+            if (!Number.isSafeInteger(capabilities.contractVersion))
+                throw failure('INVALID_RESPONSE', 'd.error.chatCapabilities');
+            if (capabilities.contractVersion !== 5)
+                throw failure('CHAT_OPTIONS_UNSUPPORTED', 'd.error.chatControlsUnsupported');
+            controlsConfirmed = true;
+            this.chatCapabilities.set(id, 5);
+            const value = await this.request(`works/${part(id)}/chat-models`);
+            if (value?.availability === 'unavailable')
                 throw failure('MODEL_LIST_UNAVAILABLE', 'd.error.modelsUnconfirmed');
-            if (!Array.isArray(value.models) || !value.defaultModel && value.contractVersion !== 2 && value.contractVersion !== 3 && value.contractVersion !== 4 && value.contractVersion !== 5)
+            if (!value || !validChatCatalog(value))
                 throw failure('INVALID_RESPONSE', 'd.error.modelListIncomplete');
             if (epoch !== this.epoch)
                 return;
@@ -2421,8 +2420,12 @@ export class DesktopAdapter {
                 await this.readSessionOptions(id, selected);
         }
         catch (error) {
-            if (epoch === this.epoch)
+            if (epoch === this.epoch) {
                 state.error = errorText(error);
+                state.confirmed = false;
+                if (!controlsConfirmed)
+                    this.chatCapabilities.set(id, 0);
+            }
             throw error;
         }
         finally {
@@ -2523,7 +2526,7 @@ export class DesktopAdapter {
         if (state.phase === 'unknown')
             throw failure('MODEL_NOT_CONFIRMED', 'd.error.checkOriginalSettings');
         const catalog = this.models.get(id), model = state.ref === null ? catalog?.defaultModel : catalog?.models.find(m => m.modelRef === state.ref);
-        if ((this.chatCapabilities.get(id) ?? 0) < 1 || !(profile ? (this.chatCapabilities.get(id) ?? 0) >= 4 && thinking !== null && ((this.chatCapabilities.get(id) ?? 0) >= 5 || model?.thinkingAvailability === 'unknown') && model?.compatibleThinkingProfiles?.some(p => p.profile === profile && p.levels.includes(thinking)) : thinking === null ? model?.thinkingAvailability === 'unknown' : model?.thinkingLevels?.includes(thinking)))
+        if (this.chatCapabilities.get(id) !== 5 || !(profile ? thinking !== null && model?.compatibleThinkingProfiles?.some(p => p.profile === profile && p.levels.includes(thinking)) : thinking === null ? model?.thinkingAvailability === 'unknown' : model?.thinkingLevels?.includes(thinking)))
             throw failure('THINKING_LEVEL_UNSUPPORTED', 'd.error.chooseThinking');
         state.thinking = thinking;
         state.profile = profile;
@@ -2556,7 +2559,7 @@ export class DesktopAdapter {
         }
     }
     async readSessionOptions(id, sessionId) {
-        if ((this.chatCapabilities.get(id) ?? 0) < 1)
+        if (this.chatCapabilities.get(id) !== 5)
             return;
         const epoch = this.epoch, version = this.sessionVersions.get(id) || 0;
         try {
@@ -2574,6 +2577,8 @@ export class DesktopAdapter {
     }
     async saveModel(id, sessionId) {
         this.assertCoreReady();
+        if (this.chatCapabilities.get(id) !== 5)
+            throw failure('CHAT_OPTIONS_UNSUPPORTED', 'd.error.chatControlsUnsupported');
         const key = `${id}:${sessionId}`, state = this.modelSelection(id, sessionId), epoch = this.epoch;
         if (state.needsThinkingConfirmation)
             throw failure('THINKING_LEVEL_UNSUPPORTED', state.profile ? 'd.error.compatibleThinkingUnconfirmed' : 'd.error.thinkingUnconfirmed');
@@ -2583,27 +2588,27 @@ export class DesktopAdapter {
         if (state.phase !== 'dirty')
             return;
         const catalog = this.models.get(id), model = state.ref === null ? catalog?.defaultModel : catalog?.models.find(m => m.modelRef === state.ref);
-        if (!catalog?.confirmed || !model)
+        if (!catalog?.confirmed || !model || !validModelRef(state.ref))
             throw failure('MODEL_UNAVAILABLE', 'd.error.chooseModel');
+        if (!validThinkingPair(state.thinking, state.profile))
+            throw failure('THINKING_LEVEL_UNSUPPORTED', 'd.error.chooseThinking');
         const revision = state.revision, ref = state.ref, thinking = state.thinking, profile = state.profile;
         state.phase = 'saving';
         this.emit();
         let save;
         save = (async () => {
             try {
-                const modern = (this.chatCapabilities.get(id) ?? 0) >= 1;
-                const raw = await this.request(`works/${part(id)}/sessions/${part(sessionId)}/${modern ? 'chat-options' : 'model'}`, 'PATCH', modern ? { modelRef: ref, thinkingLevel: thinking, ...((this.chatCapabilities.get(id) ?? 0) >= 4 ? { thinkingProfile: profile ?? null } : {}) } : { modelRef: ref });
+                const raw = await this.request(`works/${part(id)}/sessions/${part(sessionId)}/chat-options`, 'PATCH', { modelRef: ref, thinkingLevel: thinking, thinkingProfile: profile ?? null });
                 if (epoch !== this.epoch)
                     return;
-                if (raw.sessionId !== sessionId || modern && (raw.modelRef !== ref || raw.thinkingLevel !== thinking || (raw.thinkingProfile ?? undefined) !== profile) || !modern && raw.workId !== id)
+                if (raw.sessionId !== sessionId || (raw.workId !== undefined && raw.workId !== id) || raw.modelRef !== ref || raw.thinkingLevel !== thinking || (raw.thinkingProfile ?? undefined) !== profile)
                     throw failure('INVALID_RESPONSE', 'd.error.sessionSettingsUnconfirmed');
                 const session = this.getWork(id)?.sessions.find(s => s.id === sessionId);
                 if (session) {
-                    if (modern)
-                        session.chatAvailability = raw.availability;
-                    session.modelPreference = modern ? { ...raw.model, availability: raw.availability } : raw.modelPreference ?? null;
-                    session.thinkingLevel = modern ? raw.thinkingLevel : 'off';
-                    session.thinkingProfile = modern ? raw.thinkingProfile : undefined;
+                    session.chatAvailability = raw.availability;
+                    session.modelPreference = { ...raw.model, availability: raw.availability };
+                    session.thinkingLevel = raw.thinkingLevel;
+                    session.thinkingProfile = raw.thinkingProfile;
                 }
                 this.sessionVersions.set(id, (this.sessionVersions.get(id) || 0) + 1);
                 state.confirmedRevision = revision;
@@ -2633,43 +2638,35 @@ export class DesktopAdapter {
     async checkSessionModel(id, sessionId) {
         if (this.pairSaves.has(`${id}:${sessionId}`))
             return;
-        const epoch = this.epoch, state = this.modelSelection(id, sessionId);
-        if ((this.chatCapabilities.get(id) ?? 0) >= 1) {
-            const raw = await this.request(`works/${part(id)}/sessions/${part(sessionId)}/chat-options`);
-            if (epoch !== this.epoch || raw.sessionId !== sessionId)
-                return;
-            state.ref = raw.modelRef;
-            state.thinking = raw.thinkingLevel;
-            state.profile = raw.thinkingProfile;
-            state.needsThinkingConfirmation = false;
-            state.phase = 'clean';
-            state.error = '';
-            const session = this.getWork(id)?.sessions.find(s => s.id === sessionId);
-            if (session) {
-                session.chatAvailability = raw.availability;
-                session.modelPreference = { ...raw.model, availability: raw.availability };
-                session.thinkingLevel = raw.thinkingLevel;
-                session.thinkingProfile = raw.thinkingProfile;
-            }
+        if (this.chatCapabilities.get(id) !== 5)
+            throw failure('CHAT_OPTIONS_UNSUPPORTED', 'd.error.chatControlsUnsupported');
+        const epoch = this.epoch;
+        const state = this.modelSelection(id, sessionId);
+        const raw = await this.request(`works/${part(id)}/sessions/${part(sessionId)}/chat-options`);
+        if (epoch !== this.epoch)
+            return;
+        if (raw.sessionId !== sessionId || (raw.workId !== undefined && raw.workId !== id)) {
+            throw failure('INVALID_RESPONSE', 'd.error.sessionSettingsUnconfirmed');
         }
-        else {
-            const raw = await this.supportsHistory(id) ? await this.historyPage(id, sessionId, new URLSearchParams({ limit: '1' })) : await this.request(`works/${part(id)}/sessions/${part(sessionId)}`);
-            if (epoch !== this.epoch)
-                return;
-            state.phase = 'clean';
-            const session = this.getWork(id)?.sessions.find(s => s.id === sessionId);
-            if (session)
-                this.confirmSessionModel(id, session, raw.session);
+        Object.assign(state, {
+            ref: raw.modelRef, thinking: raw.thinkingLevel, profile: raw.thinkingProfile,
+            needsThinkingConfirmation: false, phase: 'clean', error: '',
+        });
+        const session = this.getWork(id)?.sessions.find(s => s.id === sessionId);
+        if (session) {
+            session.chatAvailability = raw.availability;
+            session.modelPreference = { ...raw.model, availability: raw.availability };
+            session.thinkingLevel = raw.thinkingLevel;
+            session.thinkingProfile = raw.thinkingProfile;
         }
         this.emit();
     }
     async loadCommands(id) {
-        const state = { loading: true, confirmed: false, error: '', items: [], ...this.commands.get(id) };
-        state.loading = true;
+        const state = { confirmed: false, error: '', items: [], ...this.commands.get(id), loading: true };
         this.commands.set(id, state);
         this.emit();
         try {
-            if ((this.chatCapabilities.get(id) ?? 0) < 1)
+            if (this.chatCapabilities.get(id) !== 5)
                 throw failure('CHAT_OPTIONS_UNSUPPORTED', 'd.error.chatControlsUnsupported');
             const value = await this.request(`works/${part(id)}/commands`);
             if (value.contractVersion !== 1 || !Array.isArray(value.commands))
@@ -2690,7 +2687,7 @@ export class DesktopAdapter {
             return '';
         const candidates = work.sessions.filter(session => session.source?.kind !== 'service');
         const ordered = candidates.length ? [candidates[0], ...candidates.slice(1).reverse()] : [];
-        if ((this.chatCapabilities.get(id) ?? 0) >= 1)
+        if (this.chatCapabilities.get(id) === 5)
             for (const session of ordered) {
                 // Recheck live admission: persisted model availability is only history metadata.
                 session.chatAvailability = "unconfirmed";
@@ -2797,9 +2794,8 @@ export class DesktopAdapter {
         this.emit();
         const route = { recheck: options?.recheckHistoryCapability, observe: !!options?.historyCapability };
         try {
-            let supported;
             try {
-                supported = await this.supportsHistory(id, route);
+                await this.supportsHistory(id, route);
             }
             catch (error) {
                 if (epoch !== this.epoch)
@@ -2815,13 +2811,9 @@ export class DesktopAdapter {
                 return;
             target.error = '';
             try {
-                if (supported) {
-                    await this.loadPagedSession(id, sessionId);
-                    if (epoch === this.epoch)
-                        await this.readSessionOptions(id, sessionId);
-                    return;
-                }
-                return await this.loadLegacySession(id, sessionId);
+                await this.loadPagedSession(id, sessionId);
+                if (epoch === this.epoch)
+                    await this.readSessionOptions(id, sessionId);
             }
             catch (error) {
                 if (epoch !== this.epoch)
@@ -2836,65 +2828,6 @@ export class DesktopAdapter {
                 this.emit();
             }
         }
-    }
-    async loadLegacySession(id, sessionId) {
-        const work = this.getWork(id);
-        if (work?.run?.sessionId === sessionId && ['accepted', 'running', 'cancelling'].includes(work.run.status) && this.streams.has(id))
-            return;
-        const version = this.sessionVersions.get(id) || 0;
-        const target = this.getWork(id)?.sessions.find(s => s.id === sessionId);
-        if (target) {
-            target.loading = true;
-            target.error = '';
-            this.emit();
-        }
-        const imageCheck = this.loadImageCapabilities(id), profile = this.imageCapabilities.get(id)?.value ? '?imageProfile=chat-images-v1' : '', epoch = this.epoch;
-        let value;
-        try {
-            value = await this.request(`works/${part(id)}/sessions/${part(sessionId)}${profile}`);
-        }
-        catch (error) {
-            if (target && epoch === this.epoch)
-                target.error = errorText(error);
-            throw error;
-        }
-        finally {
-            if (target && epoch === this.epoch) {
-                target.loading = false;
-                this.emit();
-            }
-        }
-        if (epoch !== this.epoch || this.getWork(id)?.sessions.find(s => s.id === sessionId) !== target)
-            return;
-        const session = this.getWork(id)?.sessions.find(s => s.id === sessionId);
-        if (session) {
-            this.confirmSessionModel(id, session, value.session, version);
-            this.confirmSessionManagement(id, session, value.session);
-            session.runs = (value.runs ?? []).map((run) => this.runRecord(run, sessionId));
-        }
-        if (session) {
-            const projection = this.legacyProjection(id, sessionId), terminal = (value.runs ?? []).filter((run) => [4, 5, 6, 7].includes(run.state));
-            for (const run of terminal)
-                if (run.finalText)
-                    projection.result({ id: `${run.runId}-final`, runId: run.runId, role: 'assistant', text: run.finalText });
-            session.messages = projection.merge(value.messages ?? [], session.messages, undefined, terminal.map((run) => run.runId));
-            session.checkedAt = new Date().toISOString();
-            session.imageProfile = !!profile;
-            const active = (value.runs ?? []).find((run) => [1, 2, 3].includes(run.state));
-            const restore = active && work && (!work.run || !['accepted', 'running', 'cancelling'].includes(work.run.status));
-            if (restore) {
-                work.run = this.runRecord(active, sessionId);
-                // Keep saved and live output while observation reconnects. Older
-                // Agents cannot prove that an SDK block and a replayed event match.
-                this.emit();
-                void this.resumeRun(id);
-            }
-            await this.readSessionOptions(id, sessionId);
-        }
-        this.emit();
-        if (!profile)
-            void imageCheck.then(() => { if (epoch === this.epoch && this.chatSelection === `${id}:${sessionId}` && this.imageCapabilities.get(id)?.value)
-                void this.loadSession(id, sessionId).catch(() => undefined); });
     }
     serviceEntryKeys(workId) {
         return new Set([...this.entries.keys(), ...this.entryPromises.keys(), ...this.entryErrors.keys()].filter(key => key.startsWith(`${workId}:`)));
@@ -3586,7 +3519,7 @@ export class DesktopAdapter {
             if (this.sessionCreations.get(id) === intent) {
                 this.sessionCreations.delete(id);
                 const state = this.modelSelection(id, sessionId);
-                if (draft.revision || (this.chatCapabilities.get(id) ?? 0) >= 1 && (state.ref !== draft.ref || state.thinking !== draft.thinking || state.profile !== draft.profile)) {
+                if (draft.revision || this.chatCapabilities.get(id) === 5 && (state.ref !== draft.ref || state.thinking !== draft.thinking || state.profile !== draft.profile)) {
                     Object.assign(state, { ref: draft.ref, thinking: draft.thinking, profile: draft.profile, phase: 'dirty', revision: Math.max(1, draft.revision) });
                     void this.saveModel(id, sessionId).catch(() => undefined);
                 }
@@ -3654,7 +3587,7 @@ export class DesktopAdapter {
             }
             const sessionId = this.acceptChatSession(id, value.session);
             const state = this.modelSelection(id, sessionId);
-            if (intent.pair && (intent.pair.revision || (this.chatCapabilities.get(id) ?? 0) >= 1 && (state.ref !== intent.pair.ref || state.thinking !== intent.pair.thinking || state.profile !== intent.pair.profile))) {
+            if (intent.pair && (intent.pair.revision || this.chatCapabilities.get(id) === 5 && (state.ref !== intent.pair.ref || state.thinking !== intent.pair.thinking || state.profile !== intent.pair.profile))) {
                 Object.assign(state, { ...intent.pair, revision: Math.max(1, intent.pair.revision), phase: 'dirty', error: t('d.error.selectedSettingsKept') });
             }
         }
@@ -3821,9 +3754,6 @@ export class DesktopAdapter {
         if (!runId)
             return;
         const epoch = this.epoch;
-        await this.supportsHistory(id);
-        if (epoch !== this.epoch)
-            return;
         await this.request(`works/${part(id)}/runs/${part(runId)}/cancel`, 'POST');
         if (epoch !== this.epoch)
             return;
@@ -3839,7 +3769,6 @@ export class DesktopAdapter {
         void this.loadActiveRun(id, true);
     }
     stopRunObservers() {
-        this.stopLegacyObservation();
         for (const sources of this.liveSourceSets.values())
             sources.stop();
         for (const controller of this.streams.values())
@@ -3860,8 +3789,7 @@ export class DesktopAdapter {
         let retry = true;
         let delay = 2000;
         try {
-            if (!this.historySupport.has(id))
-                await this.supportsHistory(id);
+            await this.supportsHistory(id);
             if (!current())
                 return;
             const value = await this.request(`works/${part(id)}/runs/${part(run.id)}`, 'GET', undefined, controller.signal);
@@ -3873,45 +3801,24 @@ export class DesktopAdapter {
             run.executionError = raw.error?.message;
             run.errorCode = typeof raw.error?.code === 'string' ? raw.error.code : undefined;
             run.errorRetryable = typeof raw.error?.retryable === 'boolean' ? raw.error.retryable : undefined;
-            const profile = this.imageCapabilities.get(id)?.value || this.getWork(id)?.sessions.find(s => s.id === run.sessionId)?.imageProfile ? '?imageProfile=chat-images-v1' : '';
-            if (this.historySupport.get(id)) {
-                run.resultRef = raw.resultRef;
-                await this.loadSavedRun(id, run, controller.signal);
-                if (!current())
-                    return;
-                observer.failures = 0;
-                retry = ['accepted', 'running', 'cancelling'].includes(run.status);
-                run.error = run.executionError ?? (retry ? t('d.error.eventCursorExpired') : undefined);
-            }
-            else {
-                const history = await this.request(`works/${part(id)}/sessions/${part(run.sessionId)}${profile}`, 'GET', undefined, controller.signal);
-                if (!current())
-                    return;
-                if (!Array.isArray(history.messages))
-                    throw new Error(t('d.error.savedHistoryIncomplete'));
-                const session = this.getWork(id)?.sessions.find(s => s.id === run.sessionId);
-                if (session) {
-                    const final = !['accepted', 'running', 'cancelling'].includes(run.status) && raw.finalText
-                        ? { id: `${run.id}-final`, runId: run.id, role: 'assistant', text: raw.finalText } : undefined;
-                    session.messages = this.legacyProjection(id, run.sessionId).merge(history.messages, session.messages, final, [run.id].filter(() => !['accepted', 'running', 'cancelling'].includes(run.status)));
-                    session.imageProfile = !!profile;
-                }
-                observer.failures = 0;
-                retry = ['accepted', 'running', 'cancelling'].includes(run.status);
-                run.error = run.executionError ?? (retry ? t('d.error.eventCursorExpired') : undefined);
-            }
+            run.resultRef = raw.resultRef;
+            await this.loadSavedRun(id, run, controller.signal);
+            if (!current())
+                return;
+            observer.failures = 0;
+            retry = ['accepted', 'running', 'cancelling'].includes(run.status);
+            run.error = run.executionError ?? (retry ? t('d.error.eventCursorExpired') : undefined);
             this.confirmOriginalRunFeedback(id, run, raw);
         }
         catch (error) {
             if (!current())
                 return;
-            const legacyLimit = this.legacyHistoryLimit(id, error);
-            run.error = [run.executionError, t('d.error.historyRecoveryFailed', { detail: errorText(error) }), legacyLimit ? this.historyNotice(id) : ''].filter(Boolean).join(' ');
+            run.error = [run.executionError, t('d.error.historyRecoveryFailed', { detail: errorText(error) })].filter(Boolean).join(' ');
             this.runFeedbackObservations.record(id, run, false);
             delay = Math.min(30000, 2000 * 2 ** Math.min(observer.failures++, 4));
             // Terminal history errors require explicit readback; do not claim completion
             // or poll an inaccessible/deleted Run indefinitely.
-            retry = !legacyLimit && ['accepted', 'running', 'cancelling'].includes(run.status) && !(error instanceof DesktopError && [401, 403, 404].includes(error.httpStatus ?? 0));
+            retry = canRetryHistory(error) && ['accepted', 'running', 'cancelling'].includes(run.status);
         }
         if (!current())
             return;
@@ -3944,7 +3851,7 @@ export class DesktopAdapter {
         const covered = sources.run(run.id)?.coverage.get(id) ?? 0;
         const duplicate = session.messages.some(message => message.runId === run.id && message.id === id);
         if (!(covered > 0)) {
-            session.messages.push({ id: duplicate ? `${id}-replay-unconfirmed` : id, runId: run.id, role: 'assistant', text: segment.text, ...(duplicate ? { historyRecoveryUnconfirmed: true, historyLegacyReplay: true } : {}) });
+            session.messages.push({ id: duplicate ? `${id}-replay-unconfirmed` : id, runId: run.id, role: 'assistant', text: segment.text, ...(duplicate ? { historyRecoveryUnconfirmed: true } : {}) });
             return;
         }
         const bytes = new TextEncoder().encode(segment.text), tail = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(Math.min(covered, bytes.length)));
@@ -3970,7 +3877,6 @@ export class DesktopAdapter {
         this.historyObservers.get(id)?.controller.abort();
         this.historyObservers.delete(id);
         this.streams.get(id)?.abort();
-        this.stopLegacyObservation(id);
         const controller = new AbortController();
         this.streams.set(id, controller);
         const epoch = this.epoch;
@@ -3985,13 +3891,12 @@ export class DesktopAdapter {
         }
         let retry = true;
         try {
-            if (!this.historySupport.has(id))
-                await this.supportsHistory(id);
+            await this.supportsHistory(id);
             if (epoch !== this.epoch || controller.signal.aborted || this.streams.get(id) !== controller || this.getWork(id)?.run !== run)
                 return;
             const sources = this.liveSources(id, run.sessionId);
             sources.begin(run.id, run.cursor);
-            const response = await fetch(`/_desktop/api/works/${part(id)}/runs/${part(run.id)}/events?after=${run.cursor}${this.historySupport.get(id) ? '&responseProfile=history-v1' : ''}`, { credentials: 'same-origin', signal: controller.signal });
+            const response = await fetch(`/_desktop/api/works/${part(id)}/runs/${part(run.id)}/events?after=${run.cursor}&responseProfile=history-v1`, { credentials: 'same-origin', signal: controller.signal });
             if (epoch !== this.epoch || controller.signal.aborted || this.streams.get(id) !== controller || this.getWork(id)?.run !== run)
                 return;
             if (!response.ok) {
@@ -4049,21 +3954,13 @@ export class DesktopAdapter {
                 const session = work.sessions.find(s => s.id === run.sessionId);
                 if (!session)
                     return;
-                const legacy = this.historySupport.get(id) === false ? this.legacyProjection(id, run.sessionId) : undefined;
-                if (kind?.$case === 'text' && legacy) {
-                    session.messages = legacy.project(session.messages);
-                }
-                else if (kind?.$case === 'text' && update) {
+                if (kind?.$case === 'text' && update) {
                     this.appendLiveText(session, run, update, sources);
                 }
                 else if (kind?.$case === 'tool') {
                     const tool = kind.tool, incoming = { id: `${run.id}-tool-${tool.toolCallId}`, runId: run.id, role: 'assistant', text: '', tool: { id: tool.toolCallId, name: tool.toolName, status: tool.phase === 'tool-end' ? (tool.isError ? 'Failed' : 'Completed') : 'Running', isError: tool.isError, content: resultText(tool.result, tool.toolName) } };
                     sources.tool(run.id, sequence, incoming, tool.phase);
-                    if (legacy) {
-                        session.messages = legacy.project(session.messages);
-                    }
-                    else
-                        upsertTool(session.messages, incoming);
+                    upsertTool(session.messages, incoming);
                 }
                 else if (kind?.$case === 'state') {
                     run.status = runStates[kind.state.state] ?? 'interrupted';
@@ -4071,12 +3968,8 @@ export class DesktopAdapter {
                     run.error = run.executionError = kind.state.error?.message;
                     run.errorCode = typeof kind.state.error?.code === 'string' ? kind.state.error.code : undefined;
                     run.errorRetryable = typeof kind.state.error?.retryable === 'boolean' ? kind.state.error.retryable : undefined;
-                    if (legacy && kind.state.finalText)
-                        legacy.result({ id: `${run.id}-final`, runId: run.id, role: 'assistant', text: kind.state.finalText });
                     if (kind.state.finalText && !session.messages.some(m => m.runId === run.id && m.role === 'assistant' && !!m.text))
                         session.messages.push({ id: `${run.id}-final`, runId: run.id, role: 'assistant', text: kind.state.finalText });
-                    if (legacy)
-                        session.messages = legacy.project(session.messages);
                 }
                 this.serviceViews.consume(event);
                 if (['text', 'tool'].includes(kind?.$case) || kind?.$case === 'state' && runStates[kind.state.state]) {
@@ -4116,7 +4009,7 @@ export class DesktopAdapter {
             if (!['accepted', 'running', 'cancelling'].includes(run.status))
                 this.serviceViews.finish(run.id);
             if (['accepted', 'running', 'cancelling'].includes(run.status)) {
-                if (this.historySupport.get(id) && sources.pendingFragments(run.id)) {
+                if (sources.pendingFragments(run.id)) {
                     run.historyRecovery = true;
                     const observer = { controller, run, epoch, failures: 0 };
                     this.historyObservers.set(id, observer);
@@ -4128,10 +4021,7 @@ export class DesktopAdapter {
             else {
                 run.error = run.executionError;
                 this.reconnectAttempts.delete(id);
-                if (this.historySupport.get(id))
-                    await this.loadSavedRun(id, run, controller.signal);
-                else
-                    await this.loadSession(id, run.sessionId);
+                await this.loadSavedRun(id, run, controller.signal);
                 await this.loadServices(id).catch(() => undefined);
                 await this.loadConfiguration(id).catch(() => undefined);
             }
@@ -4140,9 +4030,8 @@ export class DesktopAdapter {
         }
         catch (error) {
             if (!controller.signal.aborted && epoch === this.epoch) {
-                const legacyLimit = this.legacyHistoryLimit(id, error);
-                retry = !legacyLimit;
-                run.error = [run.executionError, t('d.error.resumeOriginalRun', { detail: errorText(error) }), legacyLimit ? this.historyNotice(id) : ''].filter(Boolean).join(' ');
+                retry = canRetryHistory(error);
+                run.error = [run.executionError, t('d.error.resumeOriginalRun', { detail: errorText(error) })].filter(Boolean).join(' ');
                 this.runFeedbackObservations.record(id, run, false);
                 this.emit();
             }

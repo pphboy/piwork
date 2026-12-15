@@ -1,3 +1,4 @@
+import { chatReply, historyPage } from './work-chat.ts';
 import { createServer } from 'node:http';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -34,7 +35,6 @@ const server=createServer(async(req,res)=>{
   if(path.endsWith('/services'))return send({services:[]});
   if(path.endsWith('/configuration'))return send({desired:{skills:[],packages:[],agentsMd:'',modelRef:null,mcp:{servers:[]}},active:{skills:[],packages:[],agentsMd:'',modelRef:null,mcp:{servers:[]}},pendingApply:false,runtime:{state:'ready'}});
   if(path.endsWith('/session-management-capabilities'))return send({contractVersion:1});
-  if(path.endsWith('/models'))return send({models:[],defaultModel:{modelRef:null,label:'Work model',provider:'fixture',model:'one'},availability:'available',checkedAt:new Date().toISOString()});
   if(path.endsWith('/sessions')&&method==='POST'){
    const input=JSON.parse(body), number=++createCount;
    if(createMode==='failure')return send({code:'WORK_BUSY'},409);
@@ -80,7 +80,11 @@ const server=createServer(async(req,res)=>{
      } return send(state(target));
    }
   if(target&&path.includes('/management-operations/'))return send(operations.get(path.split('/').at(-1))||{operationKey:path.split('/').at(-1),status:'not-found'});
-  if(target&&path.endsWith('/'+target.sessionId))return send({session:{...listed(target),modelPreference:null,source:{kind:'chat'}},messages:[],runs:[]});
+  const chat = chatReply(path, method, '');
+  if (chat) {
+    if (target && path.endsWith('/history')) chat.session = listed(target);
+    return send(historyPage(path, url.search, chat));
+  }
   return send({code:'NOT_FOUND'},404);
  }
  let assetPath=url.pathname.startsWith('/desktop/browser/')?join(root,'browser',url.pathname.slice('/desktop/browser/'.length)):join(root,'public',url.pathname==='/style.css'?'style.css':'index.html');

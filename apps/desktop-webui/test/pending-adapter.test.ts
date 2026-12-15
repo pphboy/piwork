@@ -137,7 +137,8 @@ test('pending default Core: readback animates an unconfirmed save without releas
 });
 
 test('pending active Run: explicit retry emits in-flight state and background reads remain quiet', async t => {
-  let held = gate(); const { adapter, requests } = fixture(t, path => path.endsWith('/runs/active') ? held.promise : fallback(path));
+  let held = gate();
+  const { adapter, requests } = fixture(t, path => path.endsWith('/runs/active?responseProfile=history-v1') ? held.promise : fallback(path));
   adapter.cancelAndSendCapabilities.set('one', 1);
   adapter.activeRuns.set('one', { confirmed: true, loading: false, run: null, error: 'Previous read failed' });
   const notices: boolean[] = []; adapter.subscribe(() => notices.push(!!adapter.activeRuns.get('one')?.visibleLoading));
@@ -146,7 +147,9 @@ test('pending active Run: explicit retry emits in-flight state and background re
   assert.equal(adapter.activeRuns.get('one').visibleLoading, false); assert.equal(adapter.activeRuns.get('one').error, '');
   held = gate(); const before = notices.length;
   const background = adapter.loadActiveRun('one'); assert.equal(adapter.activeRuns.get('one').visibleLoading, false); assert.equal(notices.length, before);
-  held.resolve({ json: { run: null } }); await background; assert.ok(requests.filter(path => path.endsWith('/runs/active')).length <= 2);
+  held.resolve({ json: { run: null } });
+  await background;
+  assert.ok(requests.filter(path => path.endsWith('/runs/active?responseProfile=history-v1')).length <= 2);
 });
 
 for (const hosted of [true, false]) test(`identity cleanup removes only hosted Service session storage (hosted=${hosted})`, t => {

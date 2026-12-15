@@ -1,3 +1,4 @@
+import { historyCapabilities } from './work-chat.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 const { DesktopAdapter } = await import(new URL('../browser/adapter.js', import.meta.url).href);
@@ -12,7 +13,7 @@ test('Run feedback adapter: only validated original Run read advances local obse
   const adapter = new DesktopAdapter();
   t.after(() => adapter.clearIdentity());
   let mismatch = false;
-  t.mock.method(globalThis, 'fetch', async (url: unknown) => String(url).includes('history-capabilities') ? reply({}, 501) : reply({
+  t.mock.method(globalThis, 'fetch', async (url: unknown) => String(url).includes('history-capabilities') ? reply(historyCapabilities) : reply({
     workId: 'work', sessionId: 'session', runId: mismatch ? 'other-run' : 'run', state: 2,
   }));
   await adapter.loadRunDetails('work', 'run');
@@ -42,7 +43,7 @@ test('Run feedback adapter: reconnect start cannot confirm unknown; actual origi
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const stream = new ReadableStream<Uint8Array>({ start(value) { controller = value; } });
   t.mock.method(globalThis, 'fetch', async (url: unknown) => {
-    if (String(url).includes('history-capabilities')) return reply({}, 501);
+    if (String(url).includes('history-capabilities')) return reply(historyCapabilities);
     return streamReady ? new Response(stream) : reply({ message: 'Synthetic stream unavailable' }, 503);
   });
   await adapter.resumeRun('work');
@@ -73,7 +74,7 @@ for (const mismatched of ['workId', 'runId', 'sessionId']) {
     const run = { id: 'run', sessionId: 'session', status: 'running', cursor: 0, created: '' };
     adapter.state.works.push({ id: 'work', sessions: [{ id: 'session', title: 'Session', messages: [] }], run });
     t.mock.method(globalThis, 'fetch', async (url: unknown) => {
-      if (String(url).includes('history-capabilities')) return reply({}, 501);
+      if (String(url).includes('history-capabilities')) return reply(historyCapabilities);
       if (String(url).includes('/events')) return new Response('');
       return reply({ workId: 'work', runId: 'run', sessionId: 'session', state: 5, [mismatched]: 'wrong-original' });
     });
@@ -101,12 +102,12 @@ for (const replacement of ['identity', 'run']) {
     const paths: string[] = [];
     t.mock.method(globalThis, 'fetch', async (url: unknown) => {
       paths.push(String(url));
-      if (String(url).includes('history-capabilities')) return reply({}, 501);
+      if (String(url).includes('history-capabilities')) return reply(historyCapabilities);
       if (String(url).includes('/events')) return new Response('');
       return held;
     });
     const observation = adapter.resumeRun('work');
-    await until(() => paths.some(path => path.endsWith('/runs/run')));
+    await until(() => paths.some(path => path.endsWith('/runs/run?responseProfile=history-v1')));
     const newer = { ...original, id: 'new-run' };
     if (replacement === 'identity') {
       adapter.clearIdentity();

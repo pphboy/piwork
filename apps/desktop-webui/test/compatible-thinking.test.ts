@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { chatReply } from './work-chat.js';
 const {DesktopAdapter}=await import(new URL('../browser/adapter.js',import.meta.url).href);
 
 test('version 5 known models select compatible levels independently of SDK options',async t=>{
@@ -37,7 +38,8 @@ test('compatible thinking keeps profile and level together through save and read
   return Response.json({sessionId:'session-1',modelRef:null,model,thinkingLevel:input.thinkingLevel,...(input.thinkingProfile?{thinkingProfile:input.thinkingProfile}:{}),availability:'available',checkedAt:new Date().toISOString()});
  });
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[],thinkingLevel:null}],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  for(const profile of ['messages-adaptive-v1','messages-budget-v1']) {
   adapter.selectThinking('work-1','session-1','high',profile);await adapter.saveModel('work-1','session-1');
@@ -57,7 +59,8 @@ test('lost compatible save is reconciled by readback and an older Agent rejects 
   return Response.json({sessionId:'session-1',modelRef:null,model,thinkingLevel:'high',thinkingProfile:'responses-effort-v1',availability:'available'});
  });
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[],thinkingLevel:null}],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  adapter.selectThinking('work-1','session-1','high','responses-effort-v1');
  await assert.rejects(adapter.saveModel('work-1','session-1'));
@@ -78,7 +81,8 @@ test('rapid changes serialize whole profile and level pairs; a new Session keeps
   return Response.json({sessionId:'session-1',modelRef:null,model,thinkingLevel:input.thinkingLevel,thinkingProfile:input.thinkingProfile,availability:'available'});
  });
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[],thinkingLevel:null}],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  adapter.selectThinking('work-1','','high','messages-adaptive-v1');assert.equal(bodies.length,0);assert.equal(adapter.modelReady('work-1',''),true);
  adapter.selectThinking('work-1','session-1','high','messages-adaptive-v1');
@@ -98,7 +102,8 @@ test('a compatible draft is applied to a newly created Session before sending',a
   return Response.json({sessionId:'session-new',modelRef:body.modelRef,model,thinkingLevel:body.thinkingLevel,thinkingProfile:body.thinkingProfile,availability:'available'});
  });
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[model],defaultModel:{...model,modelRef:null}});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[model],defaultModel:{...model,modelRef:null}});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  adapter.selectModel('work-1','',model.modelRef);adapter.selectThinking('work-1','','high','responses-effort-v1');
  const session=await adapter.newSession('work-1');await adapter.saveModel('work-1',session);
@@ -111,7 +116,8 @@ test('reselecting the current model preserves a saved profile even after SDK rec
  let writes=0;
  t.mock.method(globalThis,'fetch',async()=>{writes++;throw new Error('no write expected');});
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[],modelPreference:{...model,availability:'available'},thinkingLevel:'high',thinkingProfile:'responses-effort-v1'}],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  const before={...adapter.modelSelection('work-1','session-1')};
  adapter.selectModel('work-1','session-1',null);
@@ -129,7 +135,9 @@ test('model changes during a compatible save wait for an explicit Thinking choic
   return Response.json({sessionId:'session-1',modelRef:input.modelRef,model:input.modelRef===null?first:second,thinkingLevel:input.thinkingLevel,thinkingProfile:input.thinkingProfile,availability:'available'});
  });
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[],thinkingLevel:null}],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[second],defaultModel:first});adapter.chatCapabilities.set('work-1',4);adapter.activateChat('work-1','session-1');
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[second],defaultModel:first});
+ adapter.chatCapabilities.set('work-1',5);
+ adapter.activateChat('work-1','session-1');
  t.after(()=>{release();adapter.clearIdentity();});
  adapter.selectThinking('work-1','session-1','high','responses-effort-v1');
  const saving=adapter.saveModel('work-1','session-1');
@@ -148,7 +156,8 @@ test('a new-session draft cannot carry a compatible profile to another model wit
  const second={...first,modelRef:'model-second-00001',label:'Second',model:'unknown-second'};
  let requests=0;t.mock.method(globalThis,'fetch',async()=>{requests++;throw new Error('no request expected');});
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[second],defaultModel:first});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[second],defaultModel:first});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  adapter.selectThinking('work-1','','high','responses-effort-v1');adapter.selectModel('work-1','',second.modelRef);
  assert.equal(adapter.modelReady('work-1',''),false);await assert.rejects(adapter.newSession('work-1'));assert.equal(requests,0);
@@ -160,7 +169,8 @@ test('returning to the confirmed model restores its compatible setting without a
  const second={...first,modelRef:'model-second-00001',label:'Second',model:'unknown-second'};
  let requests=0;t.mock.method(globalThis,'fetch',async()=>{requests++;throw new Error('no request expected');});
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[],modelPreference:{...first,availability:'available'},thinkingLevel:'high',thinkingProfile:'responses-effort-v1'}],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[second],defaultModel:first});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[second],defaultModel:first});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  adapter.selectModel('work-1','session-1',second.modelRef);assert.equal(adapter.modelReady('work-1','session-1'),false);
  adapter.selectModel('work-1','session-1',null);
@@ -172,7 +182,8 @@ test('cross-protocol model changes cannot reuse the previous compatibility profi
  const first={modelRef:null,label:'First',provider:'openai',model:'unknown-first',thinkingAvailability:'unknown',thinkingLevels:[],defaultThinkingLevel:null,compatibleThinkingProfiles:[{profile:'responses-effort-v1',levels:['high']}]};
  const second={modelRef:'model-second-00001',label:'Second',provider:'anthropic',model:'unknown-second',thinkingAvailability:'unknown',thinkingLevels:[],defaultThinkingLevel:null,compatibleThinkingProfiles:[{profile:'messages-adaptive-v1',levels:['high']}]};
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[second],defaultModel:first});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[second],defaultModel:first});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  adapter.selectThinking('work-1','','high','responses-effort-v1');adapter.selectModel('work-1','',second.modelRef);
  assert.throws(()=>adapter.selectThinking('work-1','','high','responses-effort-v1'));
@@ -183,7 +194,8 @@ test('cross-protocol model changes cannot reuse the previous compatibility profi
 test('a draft stops being ready if a known model no longer offers its selected level',async t=>{
  const model={modelRef:null,label:'Known',provider:'openai',model:'known',thinkingLevels:['off','high'],defaultThinkingLevel:'off'};
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  adapter.selectThinking('work-1','','high');assert.equal(adapter.modelReady('work-1',''),true);
  model.thinkingLevels=['off'];assert.equal(adapter.modelReady('work-1',''),false);await assert.rejects(adapter.newSession('work-1'));
@@ -198,7 +210,8 @@ test('default Session uses live eligibility, skips Service Sessions and preserve
   return Response.json({sessionId,modelRef:null,model:{modelRef:null,provider:'fixture',model:'one',label:'One'},thinkingLevel:'off',availability:sessionId==='session-2'?'available':'unavailable'});
  });
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:['session-1','session-2','service-3'].map(id=>({id,title:id,messages:[],source:{kind:id==='service-3'?'service':'chat'}})),services:[]}];
- adapter.chatCapabilities.set('work-1',4);t.after(()=>adapter.clearIdentity());
+ adapter.chatCapabilities.set('work-1',5);
+ t.after(()=>adapter.clearIdentity());
  assert.equal(await adapter.defaultSession('work-1'),'session-2');assert.equal(requests.length,2);
  failing=true;assert.equal(await adapter.defaultSession('work-1'),'session-1');
  assert.ok(adapter.getWork('work-1')!.sessions.filter((s:{source?:{kind:string}})=>s.source?.kind==='chat').every((s:{chatAvailability?:string})=>s.chatAvailability==='unconfirmed'));
@@ -214,7 +227,8 @@ test('failed message retry requires the original compatible profile even at the 
  const model={modelRef:null,label:'Alias',provider:'anthropic',model:'unknown',thinkingAvailability:'unknown',thinkingLevels:[],defaultThinkingLevel:null,compatibleThinkingProfiles:[{profile:'messages-adaptive-v1',levels:['high']},{profile:'messages-budget-v1',levels:['high']}]};
  t.mock.method(globalThis,'fetch',async (_input:unknown,init?:RequestInit)=>{bodies.push(JSON.parse(String(init?.body)));return Response.json({code:'INVALID_REQUEST',message:'Rejected'}, {status:400});});
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[],modelPreference:{...model,availability:'available'},thinkingLevel:'high',thinkingProfile:'messages-adaptive-v1'}],services:[]}];
- adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});adapter.chatCapabilities.set('work-1',4);
+ adapter.models.set('work-1',{loading:false,confirmed:true,error:'',models:[],defaultModel:model});
+ adapter.chatCapabilities.set('work-1',5);
  t.after(()=>adapter.clearIdentity());
  await assert.rejects(adapter.send('work-1','session-1','Original message',false,'text'),{code:'INVALID_REQUEST'});
  const key=String(bodies[0]!.submissionKey),pair=adapter.modelSelection('work-1','session-1');
@@ -236,7 +250,7 @@ test('known model selection after a confirmed Thinking autosave persists the who
   adapter.state.signedIn = true;
   adapter.state.works = [{ id: 'work-1', status: 'Ready', desired: 'running', sessions: [{ id: 'session-1', title: 'One', messages: [], thinkingLevel: 'off' }], services: [] }];
   adapter.models.set('work-1', { loading: false, confirmed: true, error: '', models: [model('model-synthetic-1')], defaultModel: model(null) });
-  adapter.chatCapabilities.set('work-1', 4);
+  adapter.chatCapabilities.set('work-1', 5);
   t.after(() => adapter.clearIdentity());
   adapter.selectThinking('work-1', 'session-1', 'high');
   await adapter.saveModel('work-1', 'session-1');
@@ -323,4 +337,55 @@ test('same repaired level while saving does not schedule another write',async t=
  await pending;
  assert.equal(bodies.length,1);
  assert.equal(adapter.modelReady('work-1','session-1'),true);
+});
+
+test('invalid model catalog never authorizes a write or discards a draft', async t => {
+  const adapter = new DesktopAdapter();
+  adapter.state.signedIn = true;
+  adapter.state.works = [{ id: 'work-1', status: 'Ready', desired: 'running', sessions: [
+    { id: 'session-1', messages: [], thinkingLevel: 'off' },
+  ], services: [] }];
+  t.after(() => adapter.clearIdentity());
+  const catalog = chatReply('works/work-1/chat-models', 'GET')!;
+  let reply = catalog;
+  const writes: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    if (method !== 'GET') writes.push(method);
+    if (path.endsWith('/chat-capabilities')) return Response.json({ contractVersion: 5 });
+    if (path.endsWith('/chat-models')) return Response.json(reply);
+    if (path.endsWith('/commands')) return Response.json({ contractVersion: 1, commands: [] });
+    return Response.json({ code: 'INVALID_REQUEST' }, { status: 400 });
+  });
+  await adapter.loadModels('work-1');
+  assert.equal(adapter.modelReady('work-1', 'session-1'), true);
+  const draft = adapter.modelSelection('work-1', 'session-1');
+  const mapped = (profile: string, level: string) => ({
+    contractVersion: 5,
+    defaultModel: { ...catalog.defaultModel, compatibleThinkingProfiles: [{ profile, levels: [level] }] },
+  });
+  for (const bad of [
+    { contractVersion: 999 }, { defaultModel: {} }, { models: [null] },
+    { models: [{ ...catalog.models[0], modelRef: 'bad ref' }] },
+    { defaultModel: { ...catalog.defaultModel, modelRef: 'short' } },
+    mapped('unsupported-v999', 'high'),
+    mapped('messages-adaptive-v1', 'minimal'),
+    mapped('messages-budget-v1', 'max'),
+  ]) {
+    reply = { ...catalog, ...bad };
+    await assert.rejects(adapter.loadModels('work-1'), { code: 'INVALID_RESPONSE' });
+    assert.equal(adapter.modelReady('work-1', 'session-1'), false);
+    await assert.rejects(adapter.send('work-1', 'session-1', 'draft', false), { code: 'MODEL_NOT_CONFIRMED' });
+    Object.assign(draft, { ref: catalog.models[0].modelRef, phase: 'dirty' });
+    await assert.rejects(adapter.saveModel('work-1', 'session-1'));
+    assert.equal(adapter.modelSelection('work-1', 'session-1').ref, catalog.models[0].modelRef);
+  }
+  reply = { ...catalog, ...mapped('responses-effort-v1', 'high') };
+  await adapter.loadModels('work-1');
+  Object.assign(draft, { ref: null, thinking: 'high', profile: 'unsupported-v999', phase: 'dirty' });
+  await assert.rejects(adapter.saveModel('work-1', 'session-1'), { code: 'THINKING_LEVEL_UNSUPPORTED' });
+  reply = { ...catalog, defaultModel: null, models: [] };
+  await adapter.loadModels('work-1');
+  assert.equal(adapter.models.get('work-1').confirmed, true);
+  assert.deepEqual(writes, []);
 });

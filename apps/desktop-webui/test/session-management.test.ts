@@ -1,3 +1,4 @@
+import { historyCapabilities } from './work-chat.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 const { SessionManagementController } = await import(new URL('../browser/session-management.js', import.meta.url).href);
@@ -122,8 +123,9 @@ for (const kind of ['rename', 'delete'] as const) test(`stale list reads cannot 
     }
     if (url.endsWith('/sessions/session-1/name') && method === 'PATCH') return Response.json({ workId: 'work-1', sessionId: 'session-1', title: 'Renamed', titleSource: 'manual', revision: 1, manualLock: true, deletedAt: null, autoState: 'eligible' });
     if (url.endsWith('/sessions/session-1/delete') && method === 'POST') return Response.json({ workId: 'work-1', sessionId: 'session-1', title: null, titleSource: 'default', revision: 1, manualLock: false, deletedAt: '2026-11-08T00:00:00Z', autoState: 'eligible' });
-    if (url.endsWith('/history-capabilities') || url.endsWith('/chat-image-capabilities')) return Response.json({ code: 'UNSUPPORTED' }, { status: 501 });
-    if (url.endsWith('/sessions/session-1')) return Response.json({ session: { workId: 'work-1', sessionId: 'session-1' }, messages: [], runs: [] });
+    if (url.endsWith('/history-capabilities')) return Response.json(historyCapabilities);
+    if (url.endsWith('/chat-image-capabilities')) return Response.json({ code: 'UNSUPPORTED' }, { status: 501 });
+    if (url.includes('/sessions/session-1/history?')) return Response.json({ session: { workId: 'work-1', sessionId: 'session-1' }, contractVersion: 1, snapshotId: 'snapshot', segments: [], runs: [], hasMore: false });
     throw new Error(`Unexpected synthetic request: ${method} ${url}`);
   });
   const adapter = new DesktopAdapter();

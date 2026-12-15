@@ -20,7 +20,8 @@ export async function chatControlsAcceptance({page,coreUrl,token,api,waitFor,cli
   const makeSession=async key=>(await call('POST',path+'/sessions',{idempotencyKey:key},201)).sessionId;
   const submit=async(sessionId,prompt,key)=>(await call('POST',path+'/runs',{sessionId,prompt,submissionKey:key,inputMode:'text'},202)).run;
   const settled=async runId=>waitFor(async()=>{const run=await call('GET',path+'/runs/'+runId);return run.state>=4?run:false;},'actual Run settled',30000);
-  const file=async(name,method,body)=>{const response=await fetch(coreUrl+path+'/files/'+name,{method,headers:{Authorization:'Bearer '+token},body});assert.ok([200,201,204].includes(response.status),`${method} fixture file: ${response.status}`);};
+  const file=async(name,method,body)=>{const response=await fetch(coreUrl+path+'/files/'+name,{method,headers:{'X-Piwork-Core-Client':'2'},body});
+    assert.ok([200,201,204].includes(response.status),`${method} fixture file: ${response.status}`);};
   console.log('Chat controls: fixture ready');
   const main=await makeSession('chat-controls-main');await settled((await submit(main,'identify current model','chat-controls-initial')).runId);
   const serviceScript=String.raw`const fs=require('node:fs'),http=require('node:http'),https=require('node:https');
@@ -40,15 +41,24 @@ http.createServer((req,res)=>{
   await expect(page.locator('[data-action=service-requests]')).toHaveCount(0);
   await page.locator('#composer').fill('Keep Main draft');await page.evaluate(()=>{window.controlsFrame=document.querySelector('iframe');window.controlsLoads=0;window.controlsFrame.addEventListener('load',()=>window.controlsLoads++);});
   await frame.getByRole('button',{name:'Request Agent'}).click();
-  await expect(page.locator('[data-action=service-requests]')).toBeVisible({timeout:15000});
+  const openServiceRequests = async () => {
+    await page.locator('[data-action=agent-menu]').click();
+    await page.locator('[data-menu-scope=agent] [data-action=pi-requests]').click();
+    await page.locator('#pi-service-filter').selectOption('controls-service');
+  };
+  await waitFor(async () => (await call('GET', path + '/agent-requests?serviceName=controls-service&limit=25')).items.length > 0, 'Service request');
   const requests=await call('GET',path+'/agent-requests?serviceName=controls-service&limit=25');assert.equal(requests.items.length,1);const requestId=requests.items[0].requestId;
   await waitFor(async()=>(await call('GET',path+'/agent-requests/'+requestId)).request.state==='running','Service Run');
-  await page.locator('[data-action=service-requests]').click();await expect(page.locator('#pi-service-filter')).toHaveValue('controls-service');await page.locator('[data-action=pi-request-detail]').click();await expect(page.locator('#modal h2')).toHaveText('Agent request');
+  await openServiceRequests();
+  await expect(page.locator('#pi-service-filter')).toHaveValue('controls-service');
+  await page.locator('[data-action=pi-request-detail]').click();
+  await expect(page.locator('#modal h2')).toHaveText('Agent request');
   await expect(page.locator('#modal')).toContainText('wait for abort: requested report 1');
   await page.locator('[data-action=back-pi-requests]').click();await expect(page.locator('#pi-service-filter')).toHaveValue('controls-service');
   await page.locator(`[data-action=pi-request-detail][data-id="${requestId}"]`).click();await file('chat-controls-hold','PUT','hold');
   await page.locator('#modal [data-action=cancel-pi-request]').click();await expect(page.locator('#modal')).toContainText(/cancelling/i);
-  await waitFor(async()=>{const r=await fetch(coreUrl+path+'/files/chat-controls-shutdown',{headers:{Authorization:'Bearer '+token}});return r.ok;},'original request cancellation SDK shutdown held');
+  await waitFor(async()=>{const r=await fetch(coreUrl+path+'/files/chat-controls-shutdown',{headers:{'X-Piwork-Core-Client':'2'}});
+    return r.ok;},'original request cancellation SDK shutdown held');
   await file('chat-controls-hold','DELETE');
   await waitFor(async()=>(await call('GET',path+'/agent-requests/'+requestId)).request.state==='cancelled','cancelled Service request');
   await expect(page.locator('#modal')).toContainText(/cancelled/i,{timeout:15000});
@@ -89,7 +99,8 @@ http.createServer((req,res)=>{
   await frame.locator('body').evaluate(()=>fetch('/emit?quick=1').then(r=>r.json()));
   const answered=await waitFor(async()=>{const items=(await call('GET',path+'/agent-requests?serviceName=controls-service&limit=25')).items;return items.find(r=>!r.goal.includes('wait for abort')&&['completed','failed','needs_attention'].includes(r.state));},'automatic report result',30000);
   const answeredRun=await call('GET',path+'/runs/'+answered.runIds.at(-1));assert.ok(answeredRun.finalText);
-  await page.locator('[data-action=service-requests]').click();await page.locator(`[data-action=pi-request-detail][data-id="${answered.requestId}"]`).click();
+  await openServiceRequests();
+  await page.locator(`[data-action=pi-request-detail][data-id="${answered.requestId}"]`).click();
   await expect(page.locator('#modal')).toContainText(answeredRun.finalText);
   // Modern history adds a responseProfile query; match the resource identity
   // independently of its negotiated representation.
@@ -103,7 +114,8 @@ http.createServer((req,res)=>{
 
   // The Retry is accepted by the real Core/Agentd; only its local receipt is lost.
   assert.ok(['failed','needs_attention'].includes(answered.state));
-  await page.getByRole('button',{name:'Pi requests for this Work',exact:true}).click();await page.locator(`[data-action=pi-request-detail][data-id="${answered.requestId}"]`).click();
+  await openServiceRequests();
+  await page.locator(`[data-action=pi-request-detail][data-id="${answered.requestId}"]`).click();
   let retryKey='',retryPosts=0,retryGets=0;
   const retryPath=`**/_desktop/api/works/${id}/agent-requests/${answered.requestId}/retry`;
   page.on('request',request=>{if(new URL(request.url()).pathname.endsWith('/retry-submission'))retryGets++;});
@@ -145,6 +157,10 @@ http.createServer((req,res)=>{
   await expect(page.locator('[data-action=send-message]')).toHaveAttribute('data-cancel-run-id',background.runIds.at(-1),{timeout:15000});
   await expect(page.locator('.message-execution').filter({has:page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`)})).toContainText(failedResult.error.message);
   await expect(page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`)).toHaveAttribute('data-run-id',failedManual.runId);
+  // The earlier lost receipt leaves a dismissible notice. Dismiss the
+  // presentation before using the underlying message; its Run stays intact.
+  const notices = page.locator('.notice-host .notice-close:visible');
+  for (const close of (await notices.all()).reverse()) await close.click();
   await page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`).click();await expect(page.locator('#modal')).toContainText(failedManual.runId);
   await page.locator('#modal .modal-footer [data-action=close-modal]').click();
   // Expire only the browser event read. Original Run/Session data still comes
@@ -192,7 +208,8 @@ http.createServer((req,res)=>{
   // A real SDK extension deliberately holds shutdown after the model has returned.
 
   await file('chat-controls-hold','PUT','hold');const hanging=await submit(other,'identify current model','chat-controls-hanging');
-  await waitFor(async()=>{const r=await fetch(coreUrl+path+'/files/chat-controls-shutdown',{headers:{Authorization:'Bearer '+token}});return r.ok;},'SDK shutdown held');
+  await waitFor(async()=>{const r=await fetch(coreUrl+path+'/files/chat-controls-shutdown',{headers:{'X-Piwork-Core-Client':'2'}});
+    return r.ok;},'SDK shutdown held');
   await expect(page.locator('[data-action=send-message]')).toHaveAttribute('data-cancel-run-id',hanging.runId,{timeout:15000});await page.locator('#composer').fill('Timeout draft');await expect(page.getByRole('button',{name:'Stop and send',exact:true})).toBeEnabled();
   const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/runs') && r.request().method()==='POST'),start=Date.now();
   await page.getByRole('button',{name:'Stop and send',exact:true}).click();const timeout=await response,elapsed=Date.now()-start;
@@ -207,7 +224,9 @@ http.createServer((req,res)=>{
   const archive=join(fixtureRoot,'chat-controls.work');
   const exported=spawnSync(cliBinary,['--core',coreUrl,'work','export',id,'--output',archive,'--idempotency-key','chat-controls-export'],{encoding:'utf8',env:{...process.env,PATH:'/nonexistent',PIWORK_CONFIG_PATH:clientConfig}});assert.equal(exported.status,0,exported.stderr);
   const hash=createHash('sha256');for await(const chunk of createReadStream(archive))hash.update(chunk);
-  const uploadedResponse=await fetch(coreUrl+'/api/v1/work-packages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/vnd.piwork.work-package','Content-Length':String((await stat(archive)).size),'X-Piwork-SHA256':hash.digest('hex')},body:createReadStream(archive),duplex:'half'});assert.ok([200,201].includes(uploadedResponse.status));const uploaded=await uploadedResponse.json();
+  const uploadedResponse=await fetch(coreUrl+'/api/v1/work-packages',{method:'POST',headers:{'X-Piwork-Core-Client':'2','Content-Type':'application/vnd.piwork.work-package','Content-Length':String((await stat(archive)).size),'X-Piwork-SHA256':hash.digest('hex')},body:createReadStream(archive),duplex:'half'});
+  assert.ok([200,201].includes(uploadedResponse.status));
+  const uploaded=await uploadedResponse.json();
   const imported=await call('POST','/api/v1/work-imports',{packageId:uploaded.packageId,name:'Imported Chat controls',idempotencyKey:'chat-controls-import'},202);await operation(imported);
   const importedPath='/api/v1/works/'+imported.workId;assert.equal((await call('GET',importedPath)).observedState,'stopped');
   await operation(await call('POST',importedPath+'/start',{idempotencyKey:'chat-controls-import-start'},202));

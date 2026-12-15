@@ -76,12 +76,7 @@ export interface Message {
   /** Live tool boundary active when this text segment started; null means the
    * Run start and undefined means the origin was not observed. */
   origin?: string | null;
-  /** Derived live output; the original remains in the Session read model. */
-  historyLegacyProjection?: boolean;
   historyStored?: boolean;
-  historyLegacySnapshot?: string;
-  historyLegacyIndex?: number;
-  historyLegacyReplay?: boolean;
   historyIncomplete?: boolean;
   historyOrderUnconfirmed?: boolean;
   historyRecoveryUnconfirmed?: boolean;
@@ -116,7 +111,6 @@ export interface Session {
   id: string;
   title: string;
   messages: Message[];
-  legacy?: boolean;
   modelPreference?: (RunModel & { availability: "available" | "unavailable" }) | null;
   source?: { kind: "chat" | "service"; requestId?: string; serviceName?: string; phase?: string };
   runs?: Run[];

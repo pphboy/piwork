@@ -17,10 +17,6 @@ test('unknown model has one Normal and the same unique declared protocol levels'
   assert.equal(options.find((v:{level:string})=>v.level==='high').profile,'messages-adaptive-v1');
 });
 
-test('older capabilities do not invent mappings and saved legacy grade remains accessible once', () => {
-  assert.deepEqual(thinkingOptions(model,3).map((v:{level:string})=>v.level),['off','low','high']);
-  assert.deepEqual(thinkingOptions(model,4).map((v:{level:string})=>v.level),['off','low','high']);
-  const saved=thinkingOptions(model,4,{level:'max',profile:'messages-adaptive-v1'});
-  assert.deepEqual(saved.map((v:{level:string})=>v.level),['off','low','high','max']);
-  assert.deepEqual(thinkingOptions(model,0),[]);
+test('unsupported and unconfirmed contracts cannot offer settings', () => {
+  for (const capability of [0, 4, 6]) assert.deepEqual(thinkingOptions(model, capability), []);
 });

@@ -343,77 +343,6 @@ test('410 recovery with an empty saved result keeps the already observed reply',
  assert.equal(run.status,'cancelled');assert.equal(requests.filter(path=>path.endsWith('/events')).length,1);
 });
 
-test('legacy Agent 410 recovery retains already visible text and its original Run when history is empty',async t=>{
- const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.historySupport.set('work-1',false);
- const run:any={id:'run-1',sessionId:'session-1',status:'running',cursor:7,created:''};
- adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[{id:'run-1-text-1',runId:'run-1',role:'assistant',text:'Already seen'}]}],services:[],run}];
- const methods:string[]=[];
- t.mock.method(globalThis,'fetch',async(input:any,init:any)=>{
-  const path=new URL(String(input),'http://desktop.test').pathname;methods.push(init?.method??'GET');
-  if(path.endsWith('/events'))return Response.json({code:'CURSOR_EXPIRED'},{status:410});
-  if(path.endsWith('/runs/run-1'))return Response.json({workId:'work-1',sessionId:'session-1',runId:'run-1',state:6,finalText:''});
-  if(path.endsWith('/sessions/session-1'))return Response.json({messages:[]});
-  throw new Error(`Unexpected ${path}`);
- });
- t.after(()=>adapter.clearIdentity());await adapter.resumeRun('work-1');
- const messages=adapter.getWork('work-1').sessions[0].messages;
- assert.equal(run.status,'cancelled');assert.equal(messages.length,1);assert.equal(messages[0].text,'Already seen');
- assert.equal(messages[0].runId,'run-1');assert.equal(messages[0].historyRecoveryUnconfirmed,true);
- assert.ok(methods.every(method=>method==='GET'));
-});
-
-test('legacy final result retains the actual Run identity even when another Run has equal text',async t=>{
- const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.historySupport.set('work-1',false);
- const run:any={id:'run-1',sessionId:'session-1',status:'running',cursor:7,created:''};
- adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[]}],services:[],run}];
- t.mock.method(globalThis,'fetch',async(input:any)=>{
-  const path=new URL(String(input),'http://desktop.test').pathname;
-  if(path.endsWith('/events'))return Response.json({code:'CURSOR_EXPIRED'},{status:410});
-  if(path.endsWith('/runs/run-1'))return Response.json({workId:'work-1',sessionId:'session-1',runId:'run-1',state:6,finalText:'Equal'});
-  if(path.endsWith('/sessions/session-1'))return Response.json({messages:[{entryId:'old',runId:'old',role:'assistant',blocks:[{blockId:'old-0',type:'text',text:'Equal'}]}]});
-  throw new Error(`Unexpected ${path}`);
- });
- t.after(()=>adapter.clearIdentity());await adapter.resumeRun('work-1');
- const messages=adapter.getWork('work-1').sessions[0].messages;
- assert.deepEqual(messages.map((message:any)=>[message.runId,message.text]),[['old','Equal'],['run-1','Equal']]);
- assert.equal(messages[1].id,'run-1-final');
-});
-
-test('legacy active Run restoration keeps saved output when replay and history read fail',async t=>{
- const adapter=new DesktopAdapter();adapter.state.signedIn=true;
- adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[]}],services:[]}];
- let historyReads=0;
- t.mock.method(globalThis,'fetch',async(input:any)=>{
-  const path=new URL(String(input),'http://desktop.test').pathname;
-  if(path.endsWith('/history-capabilities'))return Response.json({code:'HISTORY_UNSUPPORTED'},{status:501});
-  if(path.endsWith('/chat-image-capabilities'))return Response.json({code:'UNSUPPORTED'},{status:501});
-  if(path.endsWith('/sessions/session-1')){historyReads++;return historyReads===1?Response.json({session:metadata,messages:[{entryId:'saved',runId:'run-1',role:'assistant',blocks:[{blockId:'saved-0',type:'text',text:'Already saved'}]}],runs:[{runId:'run-1',sessionId:'session-1',state:2}]}):Response.json({code:'CORE_UNAVAILABLE'},{status:503});}
-  if(path.endsWith('/events'))return Response.json({code:'CURSOR_EXPIRED'},{status:410});
-  if(path.endsWith('/runs/run-1'))return Response.json({runId:'run-1',sessionId:'session-1',state:2});
-  throw new Error(`Unexpected ${path}`);
- });
- t.after(()=>adapter.clearIdentity());await adapter.loadSession('work-1','session-1');
- for(let i=0;i<50&&historyReads<2;i++)await new Promise<void>(resolve=>setImmediate(resolve));
- assert.equal(historyReads,2);assert.ok(adapter.getWork('work-1').sessions[0].messages.some((message:any)=>message.text==='Already saved'));
-});
-
-test('legacy replay never appends new deltas into already saved assistant text',async t=>{
- const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.historySupport.set('work-1',false);
- const run:any={id:'run-1',sessionId:'session-1',status:'running',cursor:0,created:''};
- adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[{id:'sdk-text',runId:'run-1',role:'assistant',text:'Saved text',historyStored:true}]}],services:[],run}];
- const events=[{sequence:1,kind:{$case:'text',text:{delta:'New '}}},{sequence:2,kind:{$case:'text',text:{delta:'text'}}}].map(event=>JSON.stringify(event)).join('\n')+'\n';
- t.mock.method(globalThis,'fetch',async(input:any)=>{
-  const path=new URL(String(input),'http://desktop.test').pathname;
-  if(path.endsWith('/events'))return new Response(events);
-  if(path.endsWith('/runs/run-1'))return Response.json({runId:'run-1',sessionId:'session-1',state:2});
-  throw new Error(`Unexpected ${path}`);
- });
- t.after(()=>adapter.clearIdentity());await adapter.resumeRun('work-1');
- const messages=adapter.getWork('work-1').sessions[0].messages;
- assert.deepEqual(messages.map((message:any)=>message.text),['Saved text','New text']);
- assert.equal(messages[1].historyRecoveryUnconfirmed,true);
-});
-
 test('410 recovery failure preserves the original text and exposes the read failure',async t=>{
  const adapter=new DesktopAdapter();adapter.state.signedIn=true;
  const run={id:'run-1',sessionId:'session-1',status:'running',cursor:1,created:''};
@@ -537,68 +466,12 @@ test('two incomplete result representations keep the previously displayed ranges
  messages=projection.project(messages);assert.equal(messages.length,1);assert.equal(messages[0].text,'tail');assert.equal(messages[0].historyIncomplete,true);
 });
 
-test('old Agent capability notice survives a failed legacy read without clearing known messages',async t=>{
- let fail=false,reads=0;
- t.mock.method(globalThis,'fetch',async(input:any,init:any)=>{
-  assert.equal(init.method,'GET');const path=new URL(String(input),'http://desktop.test').pathname;
-  if(path.endsWith('/history-capabilities'))return Response.json({code:'HISTORY_UNSUPPORTED'},{status:501});
-  if(path.endsWith('/chat-image-capabilities'))return Response.json({code:'UNSUPPORTED'},{status:501});
-  assert.ok(path.endsWith('/sessions/session-1'));reads++;
-  return fail?Response.json({code:'RESPONSE_TOO_LARGE',message:'Legacy response is too large'},{status:502}):Response.json({session:metadata,messages:[{entryId:'known',role:'assistant',runId:'',blocks:[{blockId:'known-0',type:'text',text:'Known answer'}]}],runs:[]});
- });
- const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[]}],services:[]}];
- t.after(()=>adapter.clearIdentity());await adapter.loadSession('work-1','session-1');
- const session=adapter.getWork('work-1').sessions[0];assert.equal(session.messages[0].text,'Known answer');
- assert.match(adapter.historyNotice('work-1'),/size limits/);assert.match(adapter.historyNotice('work-1'),/explicitly Apply/);
- fail=true;await assert.rejects(adapter.loadSession('work-1','session-1'),{code:'RESPONSE_TOO_LARGE'});
- assert.equal(session.messages[0].text,'Known answer');assert.equal(reads,2);
- adapter.clearIdentity();assert.equal(adapter.historyNotice('work-1'),'');
-});
-
-test('old Agent capacity failures stop automatic whole-session recovery without cancelling the Run',async t=>{
- for(const [code,status]of [['RESPONSE_TOO_LARGE',502],['RATE_LIMITED',429],['HISTORY_UNSUPPORTED',501]] as const)await t.test(code,async t=>{
-  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.historySupport.set('work-1',false);
-  const run:any={id:'run-1',sessionId:'session-1',status:'running',cursor:7,created:''};
-  adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[{role:'assistant',text:'Known content'}]}],services:[],run}];
-  const requests:string[]=[];
-  t.mock.method(globalThis,'fetch',async(input:any,init:any)=>{
-   assert.equal(init?.method??'GET','GET');const path=new URL(String(input),'http://desktop.test').pathname;requests.push(path);
-   if(path.endsWith('/events'))return Response.json({code:'CURSOR_EXPIRED'},{status:410});
-   if(path.endsWith('/runs/run-1'))return Response.json({runId:'run-1',workId:'work-1',sessionId:'session-1',state:2});
-   assert.ok(path.endsWith('/sessions/session-1'));return Response.json({code,message:'Legacy history cannot be read'},{status});
-  });
-  t.after(()=>adapter.clearIdentity());await adapter.resumeRun('work-1');
-  assert.equal(run.status,'running');assert.equal(adapter.getWork('work-1').sessions[0].messages[0].text,'Known content');
-  assert.equal(adapter.reconnects.size,0);assert.equal(adapter.historyObservers.size,0);assert.equal(requests.length,3);
-  assert.match(String(run.error),/explicitly Apply/);
- });
-});
-
-test('old Agent event precheck limits stop reconnecting before any 410 recovery',async t=>{
- for(const [code,status]of [['RESPONSE_TOO_LARGE',503],['RESPONSE_TOO_LARGE',502],['RATE_LIMITED',429],['HISTORY_UNSUPPORTED',501]] as const)await t.test(`${code}/${status}`,async t=>{
-  t.mock.timers.enable({apis:['setTimeout']});
-  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.historySupport.set('work-1',false);
-  const run:any={id:'run-1',sessionId:'session-1',status:'running',cursor:7,created:''};
-  adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[{role:'assistant',text:'Known content'}]}],services:[],run}];
-  const requests:string[]=[];
-  t.mock.method(globalThis,'fetch',async(input:any,init:any)=>{
-   assert.equal(init?.method??'GET','GET');requests.push(String(input));
-   return Response.json({code,message:'Legacy history limit'},{status});
-  });
-  t.after(()=>adapter.clearIdentity());await adapter.resumeRun('work-1');
-  assert.equal(adapter.reconnects.size,0);assert.equal(adapter.historyObservers.size,0);
-  t.mock.timers.tick(60000);await new Promise<void>(resolve=>setImmediate(resolve));
-  assert.deepEqual(requests,['/_desktop/api/works/work-1/runs/run-1/events?after=7']);
-  assert.equal(run.status,'running');assert.equal(run.cursor,7);
-  assert.equal(adapter.getWork('work-1').sessions[0].messages[0].text,'Known content');
-  assert.match(String(run.error),/Legacy history limit/);assert.match(String(run.error),/explicitly Apply/);
- });
-});
-
-test('transient legacy event failures still reconnect to the same Run with backoff',async t=>{
+test('transient event failures still reconnect to the same Run with backoff',async t=>{
  for(const network of [false,true])await t.test(network?'network':'service unavailable',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
-  const adapter=new DesktopAdapter();adapter.state.signedIn=true;adapter.historySupport.set('work-1',false);
+  const adapter=new DesktopAdapter();
+  adapter.state.signedIn=true;
+  adapter.historySupport.set('work-1',true);
   const run:any={id:'run-1',sessionId:'session-1',status:'running',cursor:7,created:''};
   adapter.state.works=[{id:'work-1',status:'Ready',desired:'running',sessions:[{id:'session-1',title:'One',messages:[]}],services:[],run}];
   const requests:string[]=[];
@@ -711,4 +584,29 @@ for(const status of ['cancelled','failed','interrupted'])test(`long Run recovery
  assert.deepEqual(session.messages.map((m:any)=>[m.id,m.runId]),identities,'Repeated readback must not duplicate the reply');
  assert.equal(requests.filter(url=>url.searchParams.get('cursor')==='run-earlier').length,2);
  assert.equal(run.status,status);
+});
+
+test('missing or invalid capabilities cannot trigger a fallback or a write', async t => {
+  const adapter = new DesktopAdapter();
+  adapter.state.signedIn = true;
+  const session = { id: 'session-1', messages: [{ role: 'user', text: 'keep me' }] };
+  adapter.state.works = [{ id: 'work-1', status: 'Ready', desired: 'running', sessions: [session], services: [] }];
+  t.after(() => adapter.clearIdentity());
+  const calls: string[] = [];
+  let malformed = false;
+  t.mock.method(globalThis, 'fetch', async (input: unknown, init?: RequestInit) => {
+    const url = new URL(String(input), 'https://ui.invalid');
+    calls.push((init?.method ?? 'GET') + ' ' + url.pathname.split('/').at(-1));
+    if (malformed) return Response.json({contractVersion:'invalid'});
+    if (url.pathname.endsWith('/chat-capabilities')) return Response.json({ contractVersion: 4 });
+    return Response.json({ code: 'HISTORY_UNSUPPORTED' }, { status: 501 });
+  });
+  for (const invalid of [false,true]) {
+    malformed = invalid;
+    await assert.rejects(adapter.loadModels('work-1'), { code: invalid ? 'INVALID_RESPONSE' : 'CHAT_OPTIONS_UNSUPPORTED' });
+    await assert.rejects(adapter.loadSession('work-1', session.id), { code: invalid ? 'INVALID_RESPONSE' : 'HISTORY_UNSUPPORTED' });
+    assert.equal(adapter.modelReady('work-1',session.id), false);
+    assert.equal(session.messages[0]!.text,'keep me');
+    assert.deepEqual(calls.splice(0), ['GET chat-capabilities','GET history-capabilities']);
+  }
 });

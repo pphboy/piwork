@@ -1,8 +1,9 @@
+import { chatReply, historyPage } from './work-chat.ts';
 // Browser integration against built production Desktop assets and synthetic HTTP responses.
 // 4.3 evidence map (separate scenarios, not claims that every interaction runs in every cell):
 // - language-switch.test.ts: Service/Chat light/dark at 1440/360, iframe and drafts;
 //   the same scenario covers Tab/Shift+Tab, Escape, Home/End, arrows and outside click.
-// - feedback.test.ts: Session chooser keyboard switching, drafts, pending and retry states.
+// - feedback-sessions.test.ts: Session chooser keyboard switching, drafts, pending and retry states.
 // - private-entry.mjs: real Core setup, 1440/360 light/dark and stylesheet recovery.
 // These references retain their own run results and skips; this script does not run them.
 // Run after the Desktop build: PIWORK_TEST_BROWSER_BIN=/usr/bin/chromium-browser node apps/desktop-webui/test/ui-page-matrix.mjs
@@ -54,12 +55,12 @@ try {
       else if (p === 'works/work-1/configuration' || p === 'works/work-1/configuration/editor/read') json = { desired, active: desired, pendingApply: false, runtime: { state: 'ready' }, skillFiles: [], files: [] };
       else if (p.endsWith('/services')) json = { services: [] };
       else if (p.endsWith('/packages')) json = { packages: [] };
-      else if (p.endsWith('/models')) json = { models: [], defaultModel: null, availability: 'available' };
       else if (p.endsWith('/sessions')) json = { sessions: [{ sessionId: 'session-1' }] };
-      else if (p.endsWith('/sessions/session-1')) json = { session: { sessionId: 'session-1', workId: 'work-1', source: { kind: 'chat' } }, messages: [], runs: [] };
       else if (req.method() === 'PROPFIND') return route.fulfill({ status: 207, body: '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/_desktop/files/works/work-1/files/note.txt</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>14</d:getcontentlength><d:getlastmodified>Sat, 03 Oct 2026 01:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>' });
       else if (p.startsWith('/_desktop/files/') && req.method() === 'GET') return route.fulfill({ body: 'saved version\n', headers: { 'Content-Type': 'text/plain', 'Last-Modified': 'Sat, 03 Oct 2026 01:00:00 GMT' } });
       if (json) return route.fulfill({ json });
+      const chat = chatReply(p, req.method(), '');
+      if (chat) return route.fulfill({ json: historyPage(p, new URL(req.url()).search, chat) });
       return route.fulfill({ status: 404, json: { code: 'NOT_FOUND' } });
     });
     const action = name => page.locator(`[data-action="${name}"]:visible`).first();

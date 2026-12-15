@@ -1,3 +1,4 @@
+import { historyCapabilities } from './work-chat.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -11,13 +12,14 @@ for (const failFirstRead of [false, true]) test(`created Session history ${failF
       creates++;
       return Response.json({ workId: 'work-1', sessionId: 'session-new', thinkingLevel: 'off', modelPreference: null });
     }
-    if (url.endsWith('/history-capabilities') || url.endsWith('/chat-image-capabilities')) {
+    if (url.endsWith('/history-capabilities')) return Response.json(historyCapabilities);
+    if (url.endsWith('/chat-image-capabilities')) {
       return Response.json({ code: 'UNSUPPORTED' }, { status: 501 });
     }
-    if (url.includes('/sessions/session-new') && method === 'GET') {
+    if (url.includes('/sessions/session-new/history?') && method === 'GET') {
       reads++;
       if (failFirstRead && reads === 1) return Response.json({ code: 'UNAVAILABLE', message: 'Synthetic history error' }, { status: 503 });
-      return Response.json({ session: { workId: 'work-1', sessionId: 'session-new' }, messages: [], runs: [] });
+      return Response.json({ session: { workId: 'work-1', sessionId: 'session-new' }, contractVersion: 1, snapshotId: 'snapshot', segments: [], runs: [], hasMore: false });
     }
     throw new Error(`Unexpected synthetic request: ${method} ${url}`);
   });
@@ -51,8 +53,9 @@ test('lost creation response recovers and reads the original Session without ano
       throw new TypeError('Synthetic lost creation response');
     }
     if (url.includes('/sessions/submissions/')) return Response.json({ kind: 'session', key, status: 'accepted', session: { workId: 'work-1', sessionId: 'session-original', modelPreference: null, thinkingLevel: 'off' } });
-    if (url.endsWith('/history-capabilities') || url.endsWith('/chat-image-capabilities')) return Response.json({ code: 'UNSUPPORTED' }, { status: 501 });
-    if (url.includes('/sessions/session-original') && method === 'GET') return Response.json({ session: { workId: 'work-1', sessionId: 'session-original' }, messages: [], runs: [] });
+    if (url.endsWith('/history-capabilities')) return Response.json(historyCapabilities);
+    if (url.endsWith('/chat-image-capabilities')) return Response.json({ code: 'UNSUPPORTED' }, { status: 501 });
+    if (url.includes('/sessions/session-original/history?') && method === 'GET') return Response.json({ session: { workId: 'work-1', sessionId: 'session-original' }, contractVersion: 1, snapshotId: 'snapshot', segments: [], runs: [], hasMore: false });
     throw new Error(`Unexpected synthetic request: ${method} ${url}`);
   });
   const adapter = new DesktopAdapter();
@@ -171,6 +174,7 @@ test('new Session model drafts are checked independently of message admission', 
   const adapter = new DesktopAdapter();
   adapter.state.signedIn = true;
   adapter.state.works = [{ id: 'work-1', status: 'Ready', desired: 'running', sessions: [], services: [] }];
+  adapter.chatCapabilities.set('work-1', 5);
   adapter.models.set('work-1', { loading: false, confirmed: true, error: '', models: [], defaultModel: { modelRef: null, label: 'Synthetic model', provider: 'fixture', model: 'one', thinkingLevels: ['off'] } });
   Object.assign(adapter.modelSelection('work-1', ''), { ref: null, thinking: 'off', phase: 'dirty', revision: 1 });
   const message = { kind: 'run' as const, key: 'message-key', sessionId: 'existing', error: '' };
@@ -193,7 +197,7 @@ test('recovering an original Run leaves an independent Session creation pending'
     if (url.includes('/runs/submissions/')) {
       return Response.json({ kind: 'run', key: 'run-key', status: 'accepted', run: { workId: 'work-1', sessionId: 'existing', submissionKey: 'run-key', runId: 'original-run', state: 4 } });
     }
-    if (url.endsWith('/history-capabilities')) return Response.json({ code: 'UNSUPPORTED' }, { status: 501 });
+    if (url.endsWith('/history-capabilities')) return Response.json(historyCapabilities);
     throw new Error(`Unexpected request: ${url}`);
   });
   const adapter = new DesktopAdapter();
@@ -247,6 +251,7 @@ test('a late creation reply does not reapply a recovered model draft over later 
   const adapter = new DesktopAdapter();
   adapter.state.signedIn = true;
   adapter.state.works = [{ id: 'work-1', status: 'Ready', desired: 'running', sessions: [], services: [] }];
+  adapter.chatCapabilities.set('work-1', 5);
   adapter.models.set('work-1', { loading: false, confirmed: true, error: '', models: [], defaultModel: { modelRef: null, label: 'Synthetic model', provider: 'fixture', model: 'one', thinkingLevels: ['off'] } });
   Object.assign(adapter.modelSelection('work-1', ''), { ref: null, thinking: 'off', phase: 'dirty', revision: 1 });
   const saving = t.mock.method(adapter, 'saveModel', async () => undefined);
