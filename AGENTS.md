@@ -38,7 +38,7 @@
 - Service MCP、package-helper、file-helper、snapshot-helper 均由 cmd/ 中对应的 Go 程序实现，随 Agent 或 helper 镜像交付。
 - apps/agentd/ 是容器内完整的 TypeScript Pi Agent SDK harness，包含 RPC、Session/Run、历史、模型/工具执行与资源加载。
 - packages/contracts/、pi-adapter/、pi-package/、work-store/ 保留 Agent 所需的契约、SDK 适配、包加载和私有历史依赖，不能按“Core 已改 Go”整体删除。
-- apps/desktop-webui/ 提供生产浏览器 TypeScript；构建后的单套 Desktop 资源嵌入 Go 程序。旧 Console 素材仅供 v1 开发夹具使用。
+- apps/desktop-webui/ 提供生产浏览器 TypeScript；构建后的单套 Desktop 资源嵌入 Go 程序。Core 设置与 Quick Setup 共用该资源，不保留旧版浏览器应用或专属夹具。
 - Core、CLI 和 Go helper 关闭 CGo。宿主平台运行时不依赖 Node、npm、Python、Go 工具链、Docker CLI 或 OpenSSL；镜像内 harness/Pi 生态及用户 Service 的语言依赖按各自职责保留。
 - Core 使用本机 Docker Engine Unix API，仅部署在 Linux；Windows/Linux 浏览器可经本机或部署者授权的转发使用，原生 Core/CLI 仅支持 Linux amd64。私有安装使用单所有者，默认无业务环境变量，旧 ADMIN、模型与镜像初始化环境变量不再读取。托管 Service 使用同一浏览器 origin 的 /services/<workId>/<serviceId>/<port>/ 路径，应用须支持动态前缀并视为当前用户信任的同源应用；服务端响应 Cookie 分区保留，脚本 Cookie 不同步。独立 CLI Desktop 的本机 Host 入口保留。Agent 7172 mTLS 回连独立于浏览器/Core HTTP。构建工具依赖与用户运行依赖分开描述。
 - 当前生产入口使用 Go 平台。旧 TS Core 分支和提交历史保持现状，除非用户另有明确要求，不改写历史或继续处理旧分支。
@@ -80,7 +80,8 @@ make test
 
 - Go 或保留 TS 业务代码：执行对应单元/契约测试；涉及工作区或构建入口时核对基础构建流程。
 - CLI 平台适配：使用 make build-cli，以及有效 control-cli / cli-runtime-portability 规格和对应变更中的平台检查入口。
-- 浏览器资源：通过各 workspace 的构建与 Playwright 入口核对；资源嵌入 Go 程序，修改后需重新构建宿主程序。
+- 浏览器资源先运行 `make webui-assets`，变更交付前重新构建 Core 和 CLI。Desktop 的 `npm run test:unit -w @piwork/desktop-webui` 不启动浏览器。用 `npm run test:browser -w @piwork/desktop-webui -- settings` 定向验证，可并列传入范围或浏览器测试文件名（去掉 .test.ts）。无参数跑完整浏览器组。范围见 `apps/desktop-webui/scripts/run-tests.mjs`。私有入口由 `make test` 覆盖，真实 Core 另按集成职责验证。
+- 依 PM-007/008 选择风险对应的最小验证。纯后端内部变化不派生 UI 检查。共享导航失败先修复共同前提，再补跑失败和受阻组。相同候选和验证条件下已有通过结果直接引用。稳定候选、广泛共享变化或明确要求时跑完整适用集合。
 - Docker、Work 生命周期及真实 Core 交互：执行相关 integration 测试；入口由 Makefile、scripts/ 和对应 Spec/变更中的验证说明提供。
 - 平台源码边界：node scripts/check-native-boundary.mjs；镜像边界使用对应 image 检查入口。
 - 文档归属与路径：node scripts/check-repository-docs.mjs；检查根目录缺失、当前链接、生成输出和迁移清单，不把历史路径文字、外部官网或用户 Work 的同名目录当作本仓库依赖。
