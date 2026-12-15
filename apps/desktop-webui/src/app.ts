@@ -1733,6 +1733,13 @@ let coreSettings: typeof import('./core-settings/app.js') | undefined;
 let loadingCoreSettings: Promise<void> | undefined;
 let coreSettingsError = '';
 let coreReturn: { epoch: number; href: string } | undefined;
+root.addEventListener('click', event => {
+  if (!coreSettings?.isCoreSettingsOpen() || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const brandLink = (event.target as Element).closest<HTMLAnchorElement>('.desktop-sidebar-brand');
+  if (!brandLink || brandLink.closest('[inert]')) return;
+  event.preventDefault();
+  coreSettings.requestCoreSettingsExit('/#/works');
+});
 function syncCoreSettings() {
   if (!canOpenCoreSettings()) {
     coreSettings?.revokeCoreSettings();
@@ -5786,7 +5793,7 @@ function render() {
     const directory = r[0] === 'works' ? projectWorks(adapter.state.works) : undefined;
     const work = r[0] === 'work' ? current() : undefined;
     const sidebar = directory ? directoryFilters(view.worksFilter, directory.counts, directory.total) : work ? `<a href="#/works">${icon('work', ICON.inline)} ${esc(t('works.directoryTitle'))}</a><div class="work-sidebar-name" title="${esc(work.name)}">${esc(work.name)}</div>${btn(`${icon('nav-services', ICON.control)}<span>${esc(t('work.tabServices'))}</span>`, 'tab-Services', `work-sidebar-action${!r[2] && view.tab === 'Services' ? ' active' : ''}`)}${btn(`${icon('nav-files', ICON.control)}<span>${esc(t('work.tabFiles'))}</span>`, 'tab-Files', `work-sidebar-action${!r[2] && view.tab === 'Files' ? ' active' : ''}`)}${btn(`${icon('settings', ICON.control)}<span>${esc(t('work.settings'))}</span>`, 'settings', `work-sidebar-action${r[2] === 'settings' ? ' active' : ''}`)}` : undefined;
-    html = appShell(html, { navigation: t('shell.navigation'), open: t('shell.openSidebar'), close: t('shell.closeSidebar'), works: t('works.directoryTitle'), commands: t('globalCommands.title'), commandIcon: icon('search', ICON.control), panelIcon: icon('panel-left', ICON.control) }, shellExpanded, sidebar, work ? accountMenuMount : '');
+    html = appShell(html, { navigation: t('shell.navigation'), open: t('shell.openSidebar'), close: t('shell.closeSidebar'), works: t('works.directoryTitle'), brand: esc(t('shell.brandWorks')), commands: t('globalCommands.title'), commandIcon: icon('search', ICON.control), panelIcon: icon('panel-left', ICON.control) }, shellExpanded, sidebar, work ? accountMenuMount : '');
   }
   if (!gate.blocked && adapter.state.signedIn && ['work','app'].includes(r[0]) && current()) {
     lastAdmittedHTML = html;

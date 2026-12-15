@@ -5021,9 +5021,13 @@ html:has(.settings-task-dialog:modal) {
 .work-header:has(> .work-tabs) { display:flex; flex-wrap:nowrap; height:44px; min-height:44px; gap:6px; overflow-x:auto; }
 .work-header:has(> .work-tabs) .work-header-main { flex:1 1 auto; min-width:100px; }
 .work-header > .work-tabs { flex:none; }
+/* Keep the fixed-size mark even when the narrow title column is smaller. */
+.desktop-shell .work-header-main > .work-brand-logo { max-width:none; }
 .desktop-shell.is-expanded .work-header > .work-tabs,
 .desktop-shell.is-expanded .work-header-main > [data-action="back-works"],
-.desktop-shell.is-expanded .work-header-main > .header-divider { display:none; }
+.desktop-shell.is-expanded .work-header-main > .header-divider,
+.desktop-shell.is-expanded .work-header-main > .work-brand-logo,
+.desktop-shell.is-expanded .desktop-canvas > .topbar > .brand { display:none; }
 .work-header > .work-tabs > div { width:auto; }
 .service-header-controls { display:flex; align-items:center; flex:none; gap:3px; min-width:0; }
 .service-header-controls .service-trigger { display:flex; align-items:center; gap:5px; max-width:180px; }

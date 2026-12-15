@@ -345,7 +345,7 @@ test('identity switch through sign out and sign in rejects delivered old capabil
   const completed = f.completed(), before = f.requests.length;
   await enterSettings(f.page);
   await expect.poll(() => f.requests.slice(before).some(r => r.path.endsWith('/history-capabilities'))).toBe(true);
-  await f.page.locator('#desktop-sidebar a[href="#/works"]').click();
+  await f.page.locator('#desktop-sidebar-slot a[href="#/works"]').click();
   await action(f.page, 'account').click({ timeout: 4000 });
   await action(f.page, 'sign-out').click({ timeout: 4000 });
   await expect(f.page.locator('#auth-account')).toBeVisible();

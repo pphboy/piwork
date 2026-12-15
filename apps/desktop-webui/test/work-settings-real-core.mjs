@@ -188,7 +188,7 @@ try {
   const bytes = await readFile(archive);
   assert.equal(bytes.subarray(0, 8).toString(), 'PIWORK2\n');
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click();
-  await page.locator('#desktop-sidebar a[href="#/works"]:visible, [data-action="back-works"]:visible').first().click();
+  await page.locator('#desktop-sidebar-slot a[href="#/works"]:visible, .work-header [data-action="back-works"]:visible').click();
   await page.locator('.works-page').waitFor();
   await page.getByRole('button', { name: 'Import Work', exact: true }).click();
   await page.locator('#work-file-input').setInputFiles(archive);

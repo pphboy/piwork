@@ -2,7 +2,26 @@
 .desktop-sidebar { width:0; flex:none; overflow:hidden; background:var(--surface-subtle); }
 .desktop-shell.is-expanded .desktop-sidebar { width:232px; border-right:1px solid var(--border); }
 .desktop-sidebar-head { height:50px; display:flex; align-items:center; justify-content:space-between; padding:0 12px 0 18px; white-space:nowrap; }
-.desktop-sidebar-head strong { flex:1; font-size:16px; }
+.desktop-sidebar-brand {
+  display:flex;
+  flex:none;
+  align-items:center;
+  gap:6px;
+  height:38px;
+  margin-inline-end:auto;
+  padding-inline:4px;
+  border-radius:6px;
+  color:var(--ink);
+  text-decoration:none;
+}
+.desktop-sidebar-brand img { flex:none; }
+.desktop-sidebar-brand strong { font-size:16px; }
+.desktop-sidebar-brand:hover { background:var(--control-hover); }
+.desktop-sidebar-brand:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:-2px;
+}
+.desktop-shell:not(.is-expanded) .desktop-sidebar-brand { display:none; }
 .desktop-shell :is([data-shell-toggle], [data-global-commands]) { display:grid; place-items:center; cursor:pointer; color:var(--muted); width:34px; height:38px; flex:none; border-radius:6px; }
 .desktop-shell :is([data-shell-toggle], [data-global-commands]):hover { background:var(--control-hover); }
 .desktop-shell :is([data-shell-toggle], [data-global-commands]):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }

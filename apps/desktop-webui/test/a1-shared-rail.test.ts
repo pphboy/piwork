@@ -112,6 +112,80 @@ test('Work inspector preserves composer and mounted iframe', async t => {
   assert.deepEqual(await frame.evaluate(el => { const x = (window as any).__railFrame; const f = el as HTMLIFrameElement; return [f === x.f, x.parents.every((p: Element, i: number) => { let node: Element | null = f; for (let j = 0; j <= i; j++) node = node?.parentElement || null; return node === p; }), f.contentWindow === x.win, f.contentDocument === x.doc, x.loads]; }), [true,true,true,true,0]);
 });
 
+test('shared sidebar swaps the Work logo without reloading its Service', async t => {
+  const { page, requests } = await fixture(t);
+  await page.locator('.work-row .work-name').filter({ hasText: 'Notebook' }).click();
+  const frame = page.locator('iframe[data-service-key]');
+  await expect(frame.contentFrame().getByRole('heading', { name: 'Local Notes fixture' })).toBeVisible();
+  const documentRequests: string[] = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'document') documentRequests.push(request.url());
+  });
+  const original = await frame.evaluateHandle(el => ({ frame: el, document: (el as HTMLIFrameElement).contentDocument }));
+  const entryRequests = () => requests.filter(path => path === 'service-entries' || path.startsWith('service-entries/'));
+  const initialEntries = entryRequests();
+  assert.ok(initialEntries.includes('service-entries'));
+  const initialURL = page.url();
+  const sidebar = page.locator('#desktop-sidebar');
+  const head = sidebar.locator('.desktop-sidebar-head');
+  const brand = head.locator('.desktop-sidebar-brand');
+  const logo = page.locator('.work-header .work-brand-logo');
+  const logos = page.locator('img[src="/desktop/piwork-logo.svg"]:visible');
+  const collapse = head.locator('[data-shell-toggle]');
+  const expand = page.locator('#desktop-canvas [data-shell-toggle]');
+  const commands = head.locator('[data-global-commands]');
+  const account = head.getByRole('button', { name: 'owner account menu' });
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 360) {
+      await expect(sidebar).toHaveAttribute('inert', '');
+      await expect(logo).toBeVisible();
+      await expand.click();
+      await expect(collapse).toBeFocused();
+    }
+    await expect(logo).toBeHidden();
+    await expect(brand).toBeVisible();
+    await expect(logos).toHaveCount(1);
+    const boxes = await Promise.all([head, brand, account, commands, collapse].map(control => control.boundingBox()));
+    const [bar, ...controls] = boxes;
+    assert(bar);
+    let right = bar.x;
+    for (const rect of controls) {
+      assert(rect);
+      assert.ok(rect.x >= right && rect.x + rect.width <= bar.x + bar.width
+        && rect.y >= bar.y && rect.y + rect.height <= bar.y + bar.height, JSON.stringify(boxes));
+      right = rect.x + rect.width;
+    }
+    await account.click();
+    await expect(account).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(account).toHaveAttribute('aria-expanded', 'false');
+    await commands.click();
+    await expect(page.getByRole('combobox', { name: 'Search commands', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(commands).toBeFocused();
+    if (width === 360) {
+      await page.keyboard.press('Shift+Tab');
+      await expect(account).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(brand).toBeFocused();
+      await page.keyboard.press('Escape');
+    } else await collapse.click();
+    await expect(expand).toBeFocused();
+    await expect(sidebar).toHaveAttribute('inert', '');
+    await expect(brand).toBeHidden();
+    await expect(logo).toBeVisible();
+    await expect(logos).toHaveCount(1);
+    await expect(page).toHaveURL(initialURL);
+    assert.equal(await frame.evaluate((el, saved) => el === saved.frame
+      && (el as HTMLIFrameElement).contentDocument === saved.document, original), true);
+    assert.deepEqual(entryRequests(), initialEntries);
+    assert.deepEqual(documentRequests, []);
+    const box = await logo.boundingBox();
+    assert.deepEqual({ width: box?.width, height: box?.height }, { width: 28, height: 28 }, `Work title logo at ${width}px`);
+  }
+});
+
 test('Core outage makes the mounted canvas inert without remounting it; a later denial removes its document', async t => {
   const { page, setOnline, denyServices } = await fixture(t);
   await page.locator('.work-row .work-name').filter({ hasText: 'Notebook' }).click();

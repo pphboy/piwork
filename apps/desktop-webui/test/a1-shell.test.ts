@@ -33,8 +33,8 @@ test('A1 shares the production shell across hosts and releases actual canvas spa
   t.after(() => browser.close());
   const fixtures = [
     { mode: 'hosted', locale: 'zh-CN', colorScheme: 'dark', width: 1440, height: 900, touch: false },
-    { mode: 'cli', locale: 'en', colorScheme: 'light', width: 1200, height: 900, touch: false },
-    { mode: 'hosted', locale: 'en', colorScheme: 'light', width: 390, height: 844, touch: true },
+    { mode: 'cli', locale: 'en', colorScheme: 'light', width: 1440, height: 900, touch: false },
+    { mode: 'hosted', locale: 'en', colorScheme: 'light', width: 360, height: 844, touch: true },
     { mode: 'cli', locale: 'zh-CN', colorScheme: 'dark', width: 360, height: 640, touch: true },
   ] as const;
   for (const { mode, locale, colorScheme, width, height, touch } of fixtures) {
@@ -66,29 +66,66 @@ test('A1 shares the production shell across hosts and releases actual canvas spa
         return { sidebar: sidebar.getBoundingClientRect().width, canvas: canvas.getBoundingClientRect().width,
           document: document.documentElement.scrollWidth };
       });
-      const expand = page.locator('#desktop-canvas [data-shell-toggle]').first();
-      const collapse = page.locator('#desktop-sidebar [data-shell-toggle]').first();
+      const sidebar = page.locator('#desktop-sidebar');
+      const head = sidebar.locator('.desktop-sidebar-head');
+      const brandName = locale === 'zh-CN' ? 'Piwork — 返回工作区目录' : 'Piwork — Back to Works';
+      const brand = head.getByRole('link', { name: brandName, exact: true });
+      const collapsedBrand = head.locator('.desktop-sidebar-brand');
+      const expand = page.locator('#desktop-canvas [data-shell-toggle]');
+      const collapse = head.locator('[data-shell-toggle]');
+      const search = head.locator('[data-global-commands]');
       if (touch) {
         await expect(expand).toBeVisible();
         await expand.tap();
-        await expect(collapse).toBeVisible();
-        assert.equal((await measure()).document, width);
-        await page.keyboard.press('Escape');
-        await expect(expand).toBeFocused();
-        assert.equal((await measure()).canvas, width);
-      } else {
-        const open = await measure();
-        assert.ok(open.sidebar >= 220 && open.sidebar <= 240, JSON.stringify(open));
-        await collapse.focus();
-        await page.keyboard.press('Enter');
-        await expect(expand).toBeFocused();
-        const compact = await measure();
-        assert.ok(compact.canvas > open.canvas, JSON.stringify({ open, compact }));
-        assert.equal(compact.document, width);
-        await page.keyboard.press('Space');
         await expect(collapse).toBeFocused();
-        assert.deepEqual(await measure(), open);
       }
+      const open = await measure();
+      assert.equal(open.sidebar, 232);
+      assert.equal(open.document, width);
+      assert.equal((await head.boundingBox())?.height, 50);
+      await expect(head.getByRole('link')).toHaveCount(1);
+      await expect(brand).toHaveAttribute('href', '#/works');
+      await expect(brand).toHaveText('Piwork');
+      await expect(brand.getByRole('img')).toHaveCount(0);
+      const image = brand.locator('img');
+      await expect(image).toHaveAttribute('alt', '');
+      await expect(image).toHaveAttribute('src', '/desktop/piwork-logo.svg');
+      const dimensions = await image.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const { width, height } = img.getBoundingClientRect();
+        return { width, height, decoded: img.naturalWidth > 0 && img.naturalHeight > 0 };
+      });
+      assert.deepEqual(dimensions, { width: 24, height: 24, decoded: true });
+      await collapse.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(search).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(brand).toBeFocused();
+      await expect(brand).toHaveCSS('outline-style', 'solid');
+      await expect(brand).toHaveCSS('outline-width', '2px');
+      if (touch) await page.keyboard.press('Escape');
+      else {
+        await page.keyboard.press('Tab');
+        await expect(search).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(collapse).toBeFocused();
+        await page.keyboard.press('Enter');
+      }
+      await expect(expand).toBeFocused();
+      await expect(sidebar).toHaveAttribute('inert', '');
+      await expect(collapsedBrand).toBeHidden();
+      await expect(page.locator('img[src="/desktop/piwork-logo.svg"]:visible')).toHaveCount(0);
+      const compact = await measure();
+      assert.equal(compact.canvas, width);
+      assert.equal(compact.document, width);
+      if (!touch) assert.ok(compact.canvas > open.canvas, JSON.stringify({ open, compact }));
+      await page.keyboard.press('Tab');
+      await expect(page.locator('#desktop-canvas .desktop-shell-open [data-global-commands]')).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(expand).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(collapse).toBeFocused();
+      assert.deepEqual(await measure(), open);
       assert.ok(requests.every(request => request.startsWith('GET ')), requests.join('\n'));
       assert.ok(requests.every(request => !request.includes('/services')), requests.join('\n'));
     } finally {

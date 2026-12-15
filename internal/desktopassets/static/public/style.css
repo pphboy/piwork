@@ -9460,7 +9460,10 @@ html:has(.settings-task-dialog:modal) {
 .work-header > .work-tabs {
   flex: none;
 }
-.desktop-shell.is-expanded .work-header > .work-tabs, .desktop-shell.is-expanded .work-header-main > [data-action="back-works"], .desktop-shell.is-expanded .work-header-main > .header-divider {
+.desktop-shell .work-header-main > .work-brand-logo {
+  max-width: none;
+}
+.desktop-shell.is-expanded .work-header > .work-tabs, .desktop-shell.is-expanded .work-header-main > [data-action="back-works"], .desktop-shell.is-expanded .work-header-main > .header-divider, .desktop-shell.is-expanded .work-header-main > .work-brand-logo, .desktop-shell.is-expanded .desktop-canvas > .topbar > .brand {
   display: none;
 }
 .work-header > .work-tabs > div {
@@ -9571,9 +9574,33 @@ html:has(.settings-task-dialog:modal) {
   padding: 0 12px 0 18px;
   white-space: nowrap;
 }
-.desktop-sidebar-head strong {
-  flex: 1;
+.desktop-sidebar-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  margin-inline-end: auto;
+  padding-inline: 4px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.desktop-sidebar-brand img {
+  flex: none;
+}
+.desktop-sidebar-brand strong {
   font-size: 16px;
+}
+.desktop-sidebar-brand:hover {
+  background: var(--control-hover);
+}
+.desktop-sidebar-brand:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.desktop-shell:not(.is-expanded) .desktop-sidebar-brand {
+  display: none;
 }
 .desktop-shell :is([data-shell-toggle], [data-global-commands]) {
   display: grid;

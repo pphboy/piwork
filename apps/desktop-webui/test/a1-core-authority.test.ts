@@ -36,9 +36,18 @@ for (const mode of ['cli', 'hosted-user', 'hosted-admin'] as const) {
     const page = await browser.newPage();
     const requests: string[] = [];
     let blocked = false;
+    let agentsMd = '';
+    let releaseWrite!: () => void;
+    const writeResponse = new Promise<void>(resolve => { releaseWrite = resolve; });
+    t.after(() => releaseWrite());
     await page.route('**/_desktop/api/**', async route => {
       const path = new URL(route.request().url()).pathname.slice('/_desktop/api/'.length);
-      requests.push(`${route.request().method()} ${path}`);
+      const method = route.request().method();
+      requests.push(`${method} ${path}`);
+      if (method === 'PATCH' && path === 'core/admin/default-work') {
+        await writeResponse;
+        agentsMd = route.request().postDataJSON().agentsMd;
+      }
       const session = { state: 'authenticated', generation: 1, csrf: 'fixture', user: { id: 'owner', account: 'owner', role: mode === 'hosted-admin' ? 'admin' : 'user' }, coreUrl: 'http://127.0.0.1:17871' };
       const work = { id: 'work-source', name: 'Source Work', observedState: 'ready', desiredState: 'running' };
       const payload: Record<string, unknown> = {
@@ -49,6 +58,8 @@ for (const mode of ['cli', 'hosted-user', 'hosted-admin'] as const) {
         'works/work-source/models': { models: [], defaultModel: { modelRef: null, label: 'Fixture', provider: 'fixture', model: 'one' } },
         'core/session': { authenticated: true, user: { id: 'owner', account: 'owner' }, csrfToken: 'fixture' }, 'core/availability': { reachable: true },
         'core/admin/runtime': { runtime: {} }, 'core/admin/models': { models: [] },
+        'core/admin/default-work': { configuration: { skills: [], packages: [], agentsMd } },
+        'core/admin/skills': { skills: [] }, 'core/admin/packages': { packages: [] },
       };
       await route.fulfill({ json: payload[path] ?? {} });
     });
@@ -87,17 +98,77 @@ for (const mode of ['cli', 'hosted-user', 'hosted-admin'] as const) {
       const composer = page.locator('#composer');
       await composer.fill('draft stays with the source Work');
       const source = page.url();
-      await page.keyboard.press('Control+k');
-      await search.fill('core settings');
-      await command.click();
+      const openFromWork = async () => {
+        await page.keyboard.press('Control+k');
+        await search.fill('core settings');
+        await command.click();
+        await expect(workbench).toBeVisible();
+      };
       const nav = page.locator('#desktop-sidebar-slot');
-      await expect(nav.locator('[data-settings-return]')).toBeVisible();
+      const workbench = nav.locator('[data-settings-return]');
+      const brand = page.locator('.desktop-sidebar-head').getByRole('link', { name: 'Piwork — Back to Works' });
+      const discard = page.getByRole('dialog').filter({ has: page.locator('[data-discard-choice="discard"]') });
+      const save = page.locator('[data-action="save-defaults"]');
+      const editor = page.locator('#agentsMd');
+      const writeRequests = () => requests.filter(request => /^(POST|PUT|PATCH|DELETE) /.test(request));
+      const editImportedDefaults = async (draft: string) => {
+        await nav.getByRole('link', { name: 'New Work defaults' }).click();
+        await page.locator('[data-action="edit-defaults"][data-section="agentsMd"]').click();
+        await page.locator('#agents-file').setInputFiles({ name: 'AGENTS.md', mimeType: 'text/markdown', buffer: Buffer.from(draft) });
+        await expect(editor).toHaveValue(draft);
+      };
+
+      await openFromWork();
+      const settingsLogos = page.locator('img[src="/desktop/piwork-logo.svg"]:visible');
+      await expect(settingsLogos).toHaveCount(1);
+      await expect(brand.locator('img')).toBeVisible();
+      const collapse = page.locator('#desktop-sidebar [data-shell-toggle]');
+      const expand = page.locator('#desktop-canvas [data-shell-toggle]');
+      await collapse.click();
+      await expect(settingsLogos).toHaveCount(0);
+      await expect(expand).toBeFocused();
+      await expand.click();
+      await expect(settingsLogos).toHaveCount(1);
+      await expect(collapse).toBeFocused();
       const categories = await nav.locator('a[data-nav]').allTextContents();
       assert.deepEqual(categories.map(name => name.trim()), ['Runtime', 'Model library', 'Library', 'New Work defaults']);
-      await nav.locator('[data-settings-return]').click();
+      await editImportedDefaults('Unwritten settings draft');
+      const firstDefaults = page.url();
+      await brand.press('Enter');
+      await expect(discard).toBeVisible();
+      await discard.locator('[data-discard-choice="cancel"]').click();
+      await expect(brand).toBeFocused();
+      await expect(page).toHaveURL(firstDefaults);
+      await expect(editor).toHaveValue('Unwritten settings draft');
+      assert.deepEqual(writeRequests(), []);
+
+      await workbench.click();
+      await discard.locator('[data-discard-choice="discard"]').click();
       await expect(page).toHaveURL(source);
       await expect(composer).toHaveValue('draft stays with the source Work');
-      assert.deepEqual(requests.filter(request => /^(POST|PUT|PATCH|DELETE) /.test(request)), []);
+      assert.deepEqual(writeRequests(), []);
+
+      await openFromWork();
+      await editImportedDefaults('Explicitly saved draft');
+      const secondDefaults = page.url();
+      await save.click();
+      await expect.poll(writeRequests).toEqual(['PATCH core/admin/default-work']);
+      await brand.locator('img').click();
+      await expect(page).toHaveURL(secondDefaults);
+      await expect(discard).toHaveCount(0);
+      await expect(editor).toHaveValue('Explicitly saved draft');
+      assert.deepEqual(writeRequests(), ['PATCH core/admin/default-work']);
+      releaseWrite();
+      await expect(page.getByText('Defaults saved. Only future Work is affected.', { exact: true }).first()).toBeVisible();
+      await page.locator('#agents-file').setInputFiles({ name: 'replacement.md', mimeType: 'text/markdown', buffer: Buffer.from('Discard through brand') });
+      await expect(editor).toHaveValue('Discard through brand');
+      await brand.getByText('Piwork', { exact: true }).click();
+      await expect(discard).toBeVisible();
+      await expect(page).toHaveURL(secondDefaults);
+      await discard.locator('[data-discard-choice="discard"]').click();
+      await expect(page).toHaveURL(origin + '/#/works');
+      await expect(page.locator('.works-page')).toBeVisible();
+      assert.deepEqual(writeRequests(), ['PATCH core/admin/default-work']);
 
       blocked = true;
       await page.goto(origin + '/#/core/runtime');

@@ -159,7 +159,7 @@ test('Work direct edits: exact writes, composition, import, unknown and explicit
   await page.locator('[data-action="apply-config"]:visible').click();
   await expect.poll(() => applies().length).toBe(4);
   await expect.poll(() => !!releaseOperation, { timeout: 15000 }).toBe(true);
-  await page.locator('#desktop-sidebar a[href="#/works"]:visible').first().click();
+  await page.locator('#desktop-sidebar-slot a[href="#/works"]').click();
   await page.locator('[data-action="account"]').click();
   await page.locator('[data-action="sign-out"]').click();
   await page.locator('#auth-account').fill('other-owner');

@@ -82,6 +82,11 @@ test('A1 directory searches full identifiers, copies without navigating, and fil
   const stopped = filters.filter({ hasText: /stopped/i });
   await stopped.click();
   await expect(stopped).toHaveAttribute('aria-pressed', 'true');
+  const directoryURL = page.url();
+  const brand = page.locator('.desktop-sidebar-head').getByRole('link', { name: 'Piwork — Back to Works', exact: true });
+  await brand.getByText('Piwork', { exact: true }).click();
+  await expect(page).toHaveURL(directoryURL);
+  await expect(stopped).toHaveAttribute('aria-pressed', 'true');
   await expect(rows).toHaveCount(1);
   await expect(rows.first().locator('.work-name')).toContainText('Archive');
   await expect(rows.first().locator('.work-status')).toContainText(/stopped/i);
@@ -109,7 +114,7 @@ test('recent entries reflect real visits, do not prefetch unvisited services, an
   await expect(page.locator('iframe')).toBeVisible();
   await expect(page.frameLocator('iframe').getByText('Notes application')).toBeVisible();
   assert.ok(requests.includes('service-entries'));
-  const backToWorks = page.locator('#desktop-sidebar a[href="#/works"]:visible, .work-header [data-action=back-works]:visible');
+  const backToWorks = page.locator('#desktop-sidebar-slot a[href="#/works"]:visible, .work-header [data-action=back-works]:visible');
   await backToWorks.click();
   const recent = page.locator('.works-recent > .works-recent-items > a.works-recent-item');
   await expect(recent).toHaveCount(1);
@@ -133,7 +138,7 @@ test('only a successful directory refresh can prune a missing recent entry', req
   const recent = page.locator('.works-recent-item');
   await note.click();
   await expect(page.frameLocator('iframe').getByText('Notes application')).toBeVisible();
-  await page.locator('#desktop-sidebar a[href="#/works"]').click();
+  await page.locator('#desktop-sidebar-slot a[href="#/works"]').click();
   await expect(recent).toHaveCount(1);
   const refresh = async (status: number) => {
     const response = page.waitForResponse(r => new URL(r.url()).pathname === '/_desktop/api/works' && r.status() === status);

@@ -242,7 +242,7 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     // Leaving the Work may unmount the iframe; reopening must restore view-b,
     // not necessarily the old document. Check both recent and directory name.
     for (const link of ['.works-recent-item[title="Service view acceptance"]', '.work-row .work-name[title="Service view acceptance"]']) {
-      const backToWorks = target.locator('#desktop-sidebar a[href="#/works"]:visible, .work-header [data-action=back-works]:visible');
+      const backToWorks = target.locator('#desktop-sidebar-slot a[href="#/works"]:visible, .work-header [data-action=back-works]:visible');
       await expect(backToWorks).toHaveCount(1);
       await backToWorks.click();
       await expect(target.locator('.works-page')).toBeVisible();

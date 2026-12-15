@@ -55,20 +55,21 @@ async function checkBrand(page: Page): Promise<void> {
     await page.setViewportSize({width, height:900});
     if (changed) await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
     const sidebar = page.locator('#desktop-sidebar-slot');
-    await expect(page.locator('#desktop-shell .desktop-sidebar-head strong')).toHaveText('Piwork');
     if (await page.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert'))) {
       await page.locator('#desktop-canvas [data-shell-toggle]').click();
     }
-    const brand = sidebar.locator('[data-action=filter-works][data-filter=all]');
-    await expect(brand).toBeVisible();
+    const brand = page.locator('.desktop-sidebar-head').getByRole('link', { name: 'Piwork — Back to Works', exact: true });
+    await expect(brand).toHaveText('Piwork');
+    const allWorks = sidebar.locator('[data-action=filter-works][data-filter=all]');
+    await expect(allWorks).toBeVisible();
     const toggle = page.locator('#desktop-sidebar [data-shell-toggle]');
     await toggle.focus();
     await expect(toggle).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(brand).toBeFocused();
-    assert.equal(await brand.evaluate(el=>getComputedStyle(el).outlineStyle), 'solid');
+    await expect(allWorks).toBeFocused();
+    assert.equal(await allWorks.evaluate(el=>getComputedStyle(el).outlineStyle), 'solid');
     await page.keyboard.press('Enter');
-    await expect(brand).toHaveAttribute('aria-pressed', 'true');
+    await expect(allWorks).toHaveAttribute('aria-pressed', 'true');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
   }
   await page.setViewportSize({width:1440,height:900});
@@ -1098,7 +1099,7 @@ test("browser opens a running Work Service in an iframe and a separate local tab
         await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
         await page.locator('#desktop-canvas [data-shell-toggle]').click();
       }
-      const worksLink = page.locator('#desktop-sidebar a[href="#/works"]');
+      const worksLink = page.locator('#desktop-sidebar-slot a[href="#/works"]');
       await worksLink.click({ trial: true });
       if (width === 360) await page.locator('#desktop-sidebar [data-shell-toggle]').click();
       await expect(page.locator('.brand')).toHaveCount(0);
@@ -1106,6 +1107,19 @@ test("browser opens a running Work Service in an iframe and a separate local tab
       await page.screenshot({path:join(screenshots,`desktop-work-${width}.png`),fullPage:true});
     }
     await page.setViewportSize({width:1440,height:900});
+    const standalone = await context.newPage();
+    try {
+      await standalone.goto(new URL(`/#/app/${workId}/${serviceId}/80`, page.url()).href);
+      await expect(standalone.locator('.standalone-app').frameLocator('iframe').getByRole('heading', { name: 'Notes app' })).toBeVisible();
+      await expect(standalone.locator('#desktop-sidebar, .desktop-sidebar-brand')).toHaveCount(0);
+      const standaloneLogo = standalone.locator('.work-header .work-brand-logo');
+      await expect(standaloneLogo).toBeVisible();
+      await expect(standaloneLogo).toHaveAttribute('alt', '');
+      const size = await standaloneLogo.boundingBox();
+      assert.deepEqual({ width: size?.width, height: size?.height }, { width: 28, height: 28 });
+    } finally {
+      await standalone.close();
+    }
     assert(upstream.every(value => value === ''), 'Service received platform Authorization');
     await page.frameLocator('iframe').locator('body').evaluate(() => localStorage.setItem('service-state','notes'));
     const liveProtocols = await page.frameLocator("iframe").locator("body").evaluate(async () => {
@@ -1221,8 +1235,32 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     for (const width of [1440,390]) { await page.setViewportSize({width,height:900}); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
     await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
     await page.locator('#desktop-canvas [data-shell-toggle]').click();
-    await page.locator('#desktop-sidebar a[href="#/works"]').press('Enter');
+    await page.locator('#desktop-sidebar-slot a[href="#/works"]').press('Enter');
     await expect(page.locator('.works-page')).toBeVisible();
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.work-row .work-name').filter({ hasText: '笔记工作' }).click();
+    await page.getByRole('button', { name: 'Files', exact: true }).click();
+    await page.getByRole('button', { name: /^note.txt/ }).click();
+    const editor = page.getByLabel('Edit note.txt');
+    await editor.fill('unsaved draft before brand navigation');
+    const fileURL = page.url();
+    const filePuts = notePutCalls;
+    const brand = page.locator('.desktop-sidebar-head').getByRole('link', { name: 'Piwork — Back to Works', exact: true });
+    await brand.getByText('Piwork', { exact: true }).click();
+    await expect(dirtyDialog).toBeVisible();
+    await dirtyDialog.getByRole('button', { name: 'Keep editing', exact: true }).click();
+    await expect(dirtyDialog).toHaveCount(0);
+    await expect(page).toHaveURL(fileURL);
+    await expect(editor).toHaveValue('unsaved draft before brand navigation');
+    assert.equal(notePutCalls, filePuts, 'Cancelling brand navigation must not save the draft');
+    await brand.focus();
+    await page.keyboard.press('Enter');
+    await expect(dirtyDialog).toBeVisible();
+    await dirtyDialog.locator('[data-action=dirty-discard]').click();
+    await expect(page).toHaveURL(/#\/works$/);
+    await expect(page.locator('.works-page')).toBeVisible();
+    assert.equal(notePutCalls, filePuts, 'Discarding the draft must not issue a file PUT');
 
   } finally {
     releaseFinalRun();
