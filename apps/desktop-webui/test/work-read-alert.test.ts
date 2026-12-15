@@ -108,7 +108,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, options:
 const action = (page: Page, name: string) => page.locator(`[data-action="${name}"]:visible`).first();
 async function enterSettings(page: Page) {
   await action(page, 'work-menu').click();
-  await action(page, 'settings').click();
+  await page.getByRole('menu').locator('[data-action="settings"]').click();
 }
 
 for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) for (const dark of [false, true]) {
@@ -344,7 +344,7 @@ test('identity switch through sign out and sign in rejects delivered old capabil
   const completed = f.completed(), before = f.requests.length;
   await enterSettings(f.page);
   await expect.poll(() => f.requests.slice(before).some(r => r.path.endsWith('/history-capabilities'))).toBe(true);
-  await action(f.page, 'back-works').click({ timeout: 4000 });
+  await f.page.locator('#desktop-sidebar a[href="#/works"]').click();
   await action(f.page, 'account').click({ timeout: 4000 });
   await action(f.page, 'sign-out').click({ timeout: 4000 });
   await expect(f.page.locator('#auth-account')).toBeVisible();

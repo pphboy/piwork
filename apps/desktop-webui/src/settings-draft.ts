@@ -135,6 +135,36 @@ export function buildSettingsPatch(draft: SettingsDraft, baseline: SettingsFacts
   return patch;
 }
 
+export type SettingsAutoSaveTarget =
+  | { kind: 'agents' }
+  | { kind: 'skill-file'; skillName: string; path: string }
+  | { kind: 'package'; name: string };
+
+/** Project one explicitly tracked direct-edit source, never the whole draft.
+ * The caller must not pass an agents target for imported content or subsequent
+ * edits of that imported draft. `baseline` is the latest confirmed Core facts;
+ * the draft's own baseline remains the comparison point for local edits. */
+export function buildSettingsAutoSavePatch(draft: SettingsDraft, baseline: SettingsFacts, target: SettingsAutoSaveTarget): SettingsPatch {
+  const saved = draft.fieldBaseline ?? baseline;
+  if (target.kind === 'agents') {
+    return draft.agents === saved.agentsMd ? {} : { agentsMd: draft.agents };
+  }
+  if (target.kind === 'package') {
+    const original = saved.packages.find(item => item.name === target.name);
+    const installed = baseline.packages.some(item => item.name === target.name);
+    const current = draft.packages.find(item => item.name === target.name);
+    return original && installed && current && original.enabled !== current.enabled
+      ? { packageFlags: [{ name: current.name, enabled: current.enabled }] } : {};
+  }
+  const { skillName, path } = target;
+  if (!saved.skills.includes(skillName) || !baseline.skills.includes(skillName) || !draft.skills.includes(skillName)) return {};
+  if (!settingsListedFiles(draft, skillName)?.some(file => file.path === path && file.editable)) return {};
+  const text = settingsLoadedText(draft, skillName, path);
+  const original = settingsLoadedText(draft, skillName, path, true);
+  return text !== undefined && original !== undefined && text !== original
+    ? { skillFiles: [{ skillName, path, text }] } : {};
+}
+
 export function settingsPatchEmpty(patch: SettingsPatch): boolean {
   return !patch.addSkills?.length && !patch.removeSkills?.length && !patch.skillFiles?.length &&
     patch.agentsMd === undefined && !patch.packageFlags?.length;

@@ -30,7 +30,7 @@
 
 **Identifier:** DUL-002
 
-Desktop SHALL 以独立 Work 列表为首层；打开 Work SHALL 进入该 Work 专属面板，常规布局顶部持续显示 Work 名称、真实状态、返回列表和生命周期操作，侧边 SHALL 不列其他 Work。同一有效身份重新进入时 SHALL 优先恢复上次明确选择且仍有效的 Services/Files/Chat 区域及对象；首次进入或没有有效区域记录时，若有可访问 Service，默认 SHALL 优先显示上次选中且仍可用的 Service，否则显示一个已就绪的默认 Web 入口；其真实可交互页面为主区域，Agent 当前 Session 对话为可输入的辅助栏。首次进入或无可恢复区域，且没有可访问 Service、Work 对话准入成功时，Agent 对话 SHALL 成为主区域，Chat 不常驻显示 Service 空态或无可访问 Service 的 Alert；Service 状态和原因在所属 Services 上下文可查；Work 停止时 SHALL 显示启动与历史保留提示，不承诺读取 Session/Run。Desktop SHALL 不设置必须先经过的 Work 总览页。多个 Service SHALL 能在 Work 内切换并看到各自状态；聊天可聚焦为主区域，返回后恢复 Service/端口选择、当前 Session 及 Desktop 自己的阅读位置和非敏感草稿；任意 Service 网页内未保存表单、滚动和跨窗口同步 SHALL 不被外壳作通用保证。Service 可弹出独立窗口，Work 对话仍保留。Work 身份栏下 SHALL 有 Services / Files / Chat 同级入口及明确的 Settings，Workspace files 与设置 SHALL 在同一 Work 中打开；文件主区域可保持 Agent 辅助栏。Run、Operation 与日志按所属对象打开详情。
+Desktop SHALL 以独立 Work 列表为首层；打开 Work SHALL 进入该 Work 专属面板，常规布局用单行工作栏展示 Work 名称、真实状态、当前对象、Chat 显隐、信息与所属操作；侧栏提供返回 Works、应用、Files、Work 设置，不列其他 Work，折叠后仍可切换和返回。同一有效身份重新进入时 SHALL 优先恢复本页面会话上次明确选择且仍有效的应用/端口或文件位置；首次进入或没有有效区域记录时，若有可访问 Service，默认 SHALL 优先显示上次选中且仍可用的 Service，否则显示一个已就绪的默认 Web 入口；其真实可交互页面为主区域，Agent 当前 Session 对话为可输入的辅助栏。首次进入或无可恢复区域，且已确认没有可访问 Web 入口、Work 对话准入成功时，Agent 对话 SHALL 成为主区域，Chat 不常驻显示 Service 空态或无可访问 Service 的 Alert；Service 状态和原因在所属 Services 上下文可查；Work 停止时 SHALL 显示启动与历史保留提示，不承诺读取 Session/Run。Desktop SHALL 不设置必须先经过的 Work 总览页。多个 Service SHALL 能在 Work 内切换并看到各自状态；聊天可聚焦为主区域，返回后恢复 Service/端口选择、当前 Session 及 Desktop 自己的阅读位置和非敏感草稿；任意 Service 网页内未保存表单、滚动和跨窗口同步 SHALL 不被外壳作通用保证。Service 可弹出独立窗口，Work 对话仍保留。Files 与设置 SHALL 在同一 Work 中打开；应用和文件共用同一可调宽、可折叠、可全屏的 Agent Chat。信息临时替换 Chat，不并排开第二栏；无独立 Chat 页签、浮动 Agent 入口或第二层模块工具栏。Run、Operation 与日志按所属对象打开详情。
 
 各容器 SHALL 遵守以下职责与返回规则：
 
@@ -40,20 +40,20 @@ Desktop SHALL 以独立 Work 列表为首层；打开 Work SHALL 进入该 Work 
 | Service 工具栏与应用视口 | 前者展示服务名、状态、域名、选择器和浏览器访问动作；应用自己的导航、按钮和数据留在独立视口 |
 | Agent 辅助栏 / 聚焦 Chat | 同一份当前 Session、回复、执行反馈和输入；Focus chat 不复制会话或产生两个独立输入框 |
 | Files | 当前 Work 的路径、文件树/列表、选中项与动作；文件树是局部导航，返回保留 Work 上下文 |
-| Settings | Skills、Pi Packages、AGENTS.md、Advanced 与 Apply；Back to Work 返回原区域，未保存编辑先处理 |
+| Settings | Skills、Pi Packages、AGENTS.md 三个分类及保存/Apply；分类、对象与文件选择分层，Back to Work 返回原区域，未保存编辑先处理 |
 | 对象详情 | Service、Run、Operation、日志或身份诊断；Close/Back 返回来源，关闭只结束详情展示/观察，明确导出交付的协调观察按 DUL-009 继续；必要时放大为主区域 |
 | 输入与确认弹层 | 目标、字段/影响、提交与取消；取消不提交，成功返回来源并刷新，已接受操作不因关闭而取消 |
 
-Session 选择器 SHALL 仅列当前 Work 的 Sessions，并在顶部提供 New session。Chat Header 右上角 SHALL 是选择 Session 的唯一入口；当前 Session 名称可作为非交互身份显示，不再另设名称下拉或在更多菜单重复 Sessions/New session。Service Header 的选择 Pop SHALL 同时承接该 Work 的服务切换和管理子视图，不再经过独立的 Manage services 总列表；管理目标与当前应用选择分别表达，返回恢复原 Service/端口选择。既有独立 Service 外壳的 Back to Work 和关闭不停止服务的行为继续保留。
+Session 选择器 SHALL 仅列当前 Work 的 Sessions，并在顶部提供 New session。Chat Header 右上角 SHALL 是选择 Session 的唯一入口；当前 Session 名称可作为非交互身份显示，不再另设名称下拉或在更多菜单重复 Sessions/New session。常规 Service Header 及其工具栏合入单行工作栏，应用也可从侧栏切换。Service Header 的选择 Pop SHALL 同时承接该 Work 的服务切换和管理子视图，不再经过独立的 Manage services 总列表；管理目标与当前应用选择分别表达，返回恢复原 Service/端口选择。既有独立 Service 外壳的 Back to Work 和关闭不停止服务的行为继续保留。
 
-模型选择 SHALL 进入既有 Agent 辅助栏或聚焦 Chat；Service 处理记录与证据 SHALL 进入所属 Work 请求检查面板和对象详情；脑包编辑与候选状态 SHALL 进入 Files / Settings 的 Pi Packages。入口不得新增必须先经过的总览；选中 Services 时常规布局保持 Service 主区域；各区域继续保持 Services / Files / Chat 同级导航、单一 Session 输入上下文及返回规则。
+模型选择 SHALL 进入既有 Agent 辅助栏或聚焦 Chat；Service 处理记录与证据 SHALL 进入所属 Work 请求检查面板和对象详情；脑包编辑与候选状态 SHALL 进入 Files / Settings 的 Pi Packages。入口不得新增必须先经过的总览；选中 Services 时常规布局保持 Service 主区域；Chat 作为布局而非导航目的地，保留单一 Session 输入上下文及返回规则。
 
 Service 工具栏 SHALL 提供 Focus 进入当前 Work 的专注布局。专注布局 SHALL 隐藏常规 Work 身份栏、模块导航及全局低频动作，以紧凑工具栏保留当前对象身份、真实状态、Exit focus 和布局切换入口；仅 Chat 时由 Agent 头部承接可见退出动作；默认保留同一当前 Chat，Hide chat 进入仅 Service 视图。此布局是常规导航规则的明确例外，返回 SHALL 恢复原 Work、模块及对象选择。仅改变布局 SHALL 不改变应用 origin、不重载同一 Service/端口的 iframe、不创建 Session、不停止观察或执行；任意应用自身刷新、跨窗口同步和网络故障仍不属于外壳保存保证。Settings、Files 或其他模块导航 SHALL 先恢复常规布局，再沿原返回规则打开。
 Focus chat SHALL 从常规或 Service 专注布局放大同一 Session，Chat Header 只显示一个当前上下文适用的 Focus/恢复控件，不在更多菜单重复同一动作。仅 Chat 中由该控件恢复放大前区域或专注布局；恢复目标已是常规布局时不另显示等效 Exit focus。若先进入 Service 专注再放大 Chat，则先恢复原专注布局，再由恢复后可见的 Service Header 退出到最初常规区域。窄屏已占满内容区的 Chat 使用当前层级适用的退出/恢复动作，避免并排重复 Focus。各层始终存在可见退出路径，目标由来源确定，不固定跳往 Services；返回保留专注期间明确作出的对象选择，失效对象给真实原因与可用出口。
 
 当前 Work 的 Agent 请求 SHALL 折叠在 Chat Header 的辅助菜单中，使用唯一的全 Work 请求检查入口；Work 行、Work 更多菜单、Service 工具栏及 Service 更多菜单不再重复提供请求入口。入口不因暂时无记录而制造摘要条、计数或自动弹窗；首次读取未确认、读取失败和已确认空集合分别表达。
 
-Agent 请求 SHALL 复用同一请求检查面板，初始范围为当前 Work，可在其中显式按 Service 来源过滤，不按网页端口拆分。入口不是当前 Session 历史或第四个必经主区域。仅 Service 专注或 Chat 收起时，用户经现有 Show chat/模块导航进入同 Work Chat 后访问该菜单，不额外增加另一个请求按钮。打开、刷新、取消后的核对及关闭保持同一 Service iframe、当前用户 Session、草稿和阅读位置；返回及键盘焦点按 DUL-007 恢复，不创建第二个输入上下文。
+Agent 请求 SHALL 复用同一请求检查面板，初始范围为当前 Work，可在其中显式按 Service 来源过滤，不按网页端口拆分。入口不是当前 Session 历史或第四个必经主区域。仅 Service 专注或 Chat 收起时，用户经现有 Show chat 打开同 Work Chat 后访问该菜单，不额外增加另一个请求按钮。打开、刷新、取消后的核对及关闭保持同一 Service iframe、当前用户 Session、草稿和阅读位置；返回及键盘焦点按 DUL-007 恢复，不创建第二个输入上下文。
 
 请求详情读取失败时，Desktop SHALL 在原容器保留同一请求最后确认的回复与执行信息，并叠加读取失败及最后确认时间；首次没有取得内容与已有内容暂时无法刷新 SHALL 分开表达。列表取消中的记录 SHALL 在原列表或对应详情可见时核对真实收尾，更新原记录而不重置分页、过滤或阅读位置；关闭只停止观察，不改变远端取消。
 
@@ -130,7 +130,7 @@ Works、Open Work、Services与Chat SHALL 仅在所属内容首次未确认时�
 - **THEN** 证据正常追加，详情与列表仍显示 cancelled，原分页、过滤、焦点、阅读位置、Main Chat 草稿和同一 Service iframe 保持，不重新请求取消
 
 #### Scenario: 继续上次文件或聊天任务
-- **WHEN** 用户在 Files 子目录或 Chat 工作后离开并重进相同 Work
+- **WHEN** 用户在 Files 子目录或第二个应用中使用 Chat 后离开并重进相同 Work
 - **THEN** 优先恢复有效区域，不因为有 Ready Service 强制回 Services，读取和资源失效在目标区域解释
 
 #### Scenario: 完成动作有对象出口
@@ -267,7 +267,7 @@ Desktop SHALL 将选中 Service 仅视为对话身份上下文，SHALL 不自动
 
 **Identifier:** DUL-007
 
-托管 Desktop、CLI Desktop 及内嵌 Core 设置和首次配置在浅色偏好或无有效深色偏好时 SHALL 使用下表的 Misty Mint 语义角色。Work 列表 SHALL 占独立页面；Work 内 SHALL 让真实 Service 或当前文件/聚焦对话占主区域，Agent 辅助栏保持可用，Work 身份和 Service 状态/域名分别处于稳定且较低干扰的工具栏。Work 列表行 SHALL 以一个当前状态快捷动作及低频菜单组织生命周期入口，没有可见 Work 的创建、导入和已移除 Work 任务提示 SHALL 在 Works 列表按需出现，不占永久导航。Import 审核与 Export 进度 SHALL 保持步骤、私有包提醒和恢复动作的层级。应用视口与 Desktop 外壳 SHALL 清楚区分，普通消息和列表行 SHALL 以留白、对齐及细分隔组织。窄屏 SHALL 将 Service、Chat、Files 变成可达的同级切换或覆盖层，不强挤窄列；360px 宽屏 SHALL 无整页横向滚动。焦点 SHALL 可见，普通文字对比度至少 4.5:1、大字至少 3:1，并尊重减少动态效果设置。
+托管 Desktop、CLI Desktop 及内嵌 Core 设置和首次配置在浅色偏好或无有效深色偏好时 SHALL 使用下表的 Misty Mint 语义角色。Work 列表 SHALL 占独立页面；Work 内 SHALL 让真实 Service 或当前文件/聚焦对话占主区域，Agent 辅助栏保持可用，Work 身份与 Service 状态在同一稳定工作栏，域名可查。Work 列表行 SHALL 以一个当前状态快捷动作及低频菜单组织生命周期入口，没有可见 Work 的创建、导入和已移除 Work 任务提示 SHALL 在 Works 列表按需出现，不占永久导航。Import 审核与 Export 进度 SHALL 保持步骤、私有包提醒和恢复动作的层级。应用视口与 Desktop 外壳 SHALL 清楚区分，普通消息和列表行 SHALL 以留白、对齐及细分隔组织。窄屏 SHALL 让应用和文件可切换，Chat 和信息使用可退出的单面板或覆盖层，不强挤窄列；360px 宽屏 SHALL 无整页横向滚动。焦点 SHALL 可见，普通文字对比度至少 4.5:1、大字至少 3:1，并尊重减少动态效果设置。
 
 同类控件 SHALL 使用一致的样式与状态规则：共享视觉角色调整后，所有对应 Desktop 使用处 SHALL 一致变化，局部布局及 Service 应用内部样式 SHALL 保持独立。Work 列表 SHALL 以名称摘要、状态、快捷动作、菜单的顺序组织，状态圆点与文字成组，行内垂直居中、跨行同列对齐；动作控件 SHALL 不同时触发行导航。实现 SHALL 用实际字体、长内容、键盘与窄屏核验，静态坐标不得替代验证，已知错位、遮挡和不可读问题 SHALL 在交付前修正。
 
@@ -285,7 +285,7 @@ Desktop SHALL 随浏览器的系统配色偏好选择浅色或克制的中性蓝
 | 选中背景 / 文字 | `#E3F0EA` / `#243D33` | 区分选中、悬停和键盘焦点 |
 | 危险 / 警告 | `#9B2E37` / `#76561F` | 明确影响或问题，配文字 |
 
-宽屏 Desktop 顶栏以 44px 为基线，Work 身份与区域切换、Service／Files／Chat 局部工具栏保持方案 A 的紧凑层级；窄屏与长标签按需要换行。Agent 辅助栏默认约占 28–34%，保留可调整分隔，不把真实 Service 缩成预览卡。使用统一无衬线字族及中文回退；标题 14–15px/600、控件与菜单 12.5–13px/500、帮助 12px/400、meta 11–12px，长内容可读。仅有语义的文件名/路径、域名、ID、日志、代码与技术数值用等宽，普通计数可仅用等宽数字。列表行不叠四周大卡片；Agent 回复连贯，用户消息可用当前主题的低强调底色。
+宽屏 Desktop 工作栏以 44px 为基线，Work 身份与当前对象保持单行，Files 和 Chat 的专属操作留在面板内；窄屏收纳次要动作，长名称仍可读取。Agent 辅助栏默认约占 28–34%，保留可调整分隔，不把真实 Service 缩成预览卡。使用统一无衬线字族及中文回退；标题 14–15px/600、控件与菜单 12.5–13px/500、帮助 12px/400、meta 11–12px，长内容可读。仅有语义的文件名/路径、域名、ID、日志、代码与技术数值用等宽，普通计数可仅用等宽数字。列表行不叠四周大卡片；Agent 回复连贯，用户消息可用当前主题的低强调底色。
 
 图标、当前 Piwork Logo 和紧凑头部 SHALL 遵守 UIL-V13-CHROME-001；通知与固定槽遵守 UIL-NOTICE-001。
 
@@ -419,7 +419,7 @@ Chat 用户消息的发送中、明确失败和提交未知 SHALL 可用气泡�
 
 **Identifier:** DUL-008
 
-Desktop SHALL 在 Work 列表行与独立 Work 面板展示 Core 已确认的 observed 状态，并在 desired 目标与 observed 不一致时明确区分。列表整行 SHALL 可进入所属 Work，右侧仅给当前状态的一个快捷动作和低频菜单；ready/degraded 的 Work 可打开并停止，stopped 的 Work 可打开控制信息、配置和 Export 并启动，只有 desired=running 且启动/恢复失败的 Work 才能显示 `Retry Work` 快捷动作。desired=stopped 但停止失败时 SHALL 引导检查原 Stop Operation，不以 Work Retry 将目标改回 running。创建、启动、停止、重试和删除的接受响应 SHALL 显示稳定 Work/Operation ID、阶段与最后确认时间，完成前不得声称 Ready/Stopped/Deleted；被新目标取代的旧 Operation SHALL 显示 superseded。Delete SHALL 经明确确认，说明 Work 将移出列表且 Core 默认保留持久数据、Desktop 不提供撤销保证；即使列表在 Delete 接受后不再返回该 Work，已知 Operation 的进度入口仍 SHALL 可找回。Degraded Work 的 Agent 可用性与各 Service 错误 SHALL 分别表示。
+Desktop SHALL 在 Work 列表行与独立 Work 面板展示 Core 已确认的 observed 状态，并在 desired 目标与 observed 不一致时明确区分。列表行非操作区 SHALL 可进入所属 Work，提供独立完整 ID 复制、一个当前状态快捷动作和低频菜单；ready/degraded 的 Work 可打开并停止，stopped 的 Work 可打开控制信息、配置和 Export 并启动，只有 desired=running 且启动/恢复失败的 Work 才能显示 `Retry Work` 快捷动作。desired=stopped 但停止失败时 SHALL 引导检查原 Stop Operation，不以 Work Retry 将目标改回 running。创建、启动、停止、重试和删除的接受响应 SHALL 显示稳定 Work/Operation ID、阶段与最后确认时间，完成前不得声称 Ready/Stopped/Deleted；被新目标取代的旧 Operation SHALL 显示 superseded。Delete SHALL 经明确确认，说明 Work 将移出列表且 Core 默认保留持久数据、Desktop 不提供撤销保证；即使列表在 Delete 接受后不再返回该 Work，已知 Operation 的进度入口仍 SHALL 可找回。Degraded Work 的 Agent 可用性与各 Service 错误 SHALL 分别表示。
 
 Stop Work SHALL 确认具体 Work 及对当前执行、全部 Service 和文件访问的影响。完整 Work ID 与网络标识 SHALL 可在 Work 信息中查看与复制；名称和状态保留主要视觉位置。
 
@@ -515,7 +515,7 @@ Desktop 产品语言 SHALL 将首要用户定义为围绕具体任务、让 AI �
 | 持续使用 | 打开 Work、选择上次可用 Service、Agent 在旁 | 无需重新配置访问，Work/Service/Session 身份明确 |
 | 分析改进 | 用户操作 Service、明确提问、读取 workspace 或 API | 回复给出实际来源，执行可观察、取消与恢复 |
 | 管理资料 | Files 上传、编辑、移动或下载，再返回原工作区 | 操作结果可确认，失败定位路径，无需配置外部 WebDAV |
-| 调整能力 | Settings 编辑/安装、Save、Apply | 已保存、已生效与已加载可辨，失败可恢复 |
+| 调整能力 | Settings 编辑与保存、显式安装、Apply | 已保存、已生效与已加载可辨，失败可恢复 |
 | 保留迁移 | Stop、Export、Download；Inspect、Import、显式 Start | 操作与包可找回，新 Work 独立且默认停止 |
 
 平台账号管理、模型密钥与全局默认值 SHALL 保持 Serve 职责，不成为普通用户任务前置；首版不通过原型隐含增加团队协同、后台自主任务编排或通用 IDE。
@@ -534,7 +534,7 @@ MVP SHALL 以 DUL-016 能力矩阵的完整路径、正确状态与影响、有�
 
 #### Scenario: 新增技术设置
 - **WHEN** 功能需要修改 MCP 或资源策略
-- **THEN** 进入当前 Work Settings 的 Advanced，明确保存和 Apply；不在默认 Service 工作区增加永久技术表单或平台密钥输入
+- **THEN** 沿用现有 CLI/API 的完整配置能力；网页 Settings 仅保留 Skills、Pi Packages、AGENTS.md，不再提供 Advanced/完整 JSON；不在默认 Service 工作区增加技术表单或平台密钥输入
 
 ### Requirement: 连接、账号和创建具有完整基本流程
 
@@ -652,9 +652,9 @@ Service 详情 SHALL 展示身份、域名、公开端口、期望启用状态�
 
 **Identifier:** DUL-014
 
-Settings SHALL 覆盖配置 show/set、Skills 目录与 Work 选择、AGENTS 内容/文件编辑、Pi Package 目录/安装/更新/启停选择/移除和 Advanced 完整配置。In use、Saved changes、Not applied SHALL 分别映射 active、desired、pendingApply；runtime loaded/modelVisible SHALL 单独表示，不把历史 active 当成当前加载。目录只显示真实可读元数据。Advanced SHALL 覆盖 modelRef/mcpServers/resources/tools 等允许编辑的公开字段，JSON 编辑/导入可作为高级入口；网页不提供 agentImage 编辑，提交保留 Work 已加载 desired 基线的原镜像，显式不同镜像输入须在保存前定位错误。其他字段的完整保留、错误定位及不暴露平台 secret/内部 revision 的规则继续适用。
+Settings SHALL 提供 Skills、Pi Packages、AGENTS.md 三个分类，在统一外壳内保留分类导航、Work 对象列表及搜索、对象编辑区、紧凑工具栏和窄屏对象选择。Skills 标题旁 SHALL 常驻可点击的“添加 Skill”，Work 空态提供同一添加入口；打开选择弹窗，而不是把添加标题或常驻 Core 候选区当作动作。Skills 以 Work 自有副本为编辑对象，按 WCFG-EDIT-001—009 支持 Core 选择、本地目录导入及既有文本编辑；确认添加后立即创建已保存、待应用副本，不保存其他草稿。AGENTS.md 支持导入、编辑、保存与放弃；Package 目录、安装、来源更新、启停选择、移除与既有脑包详情保持。网页移除 Advanced、完整配置 JSON 编辑/导入和 Core Skill 副本替换动作，不新增替代技术分类。镜像、模型、MCP、工具、资源等未展示字段按 Work 最新 desired 保留，不以默认值或 active 替换；CLI/API 的现有完整能力保留。
 
-Settings SHALL 使用行与分隔组织能力项，状态条说明已保存未应用，Apply 为独立主动作；编辑页的 Save changes 与整体 Apply 不同时争夺主动作。Skills SHALL 支持查看、选择和清空，区分重选 Core 副本与保留 Work 副本；Core Package catalog 仅是可复制来源，不代表 Work 已安装。AGENTS.md SHALL 展示当前/待应用内容并支持文件导入、编辑、保存与放弃；目录数据不得编造说明、评分或当前加载状态。
+Settings SHALL 分别表达本地未保存、已保存 desired、待应用、Apply 与 Work/runtime 的实际观测，当前文件与整个 Skill 的保存状态也可不同。普通直接编辑原地自动保存，局部表达保存中、已保存、失败或待核对，不设常驻保存全部栏。独立提交与危险确认仍显式执行；只按 Core 确认的 `pendingApply` 显示紧凑待应用提示，显式 Apply 只采用已保存内容；一个任务不重复铺设等效主动作，普通一致状态仅用轻量文字。必要错误和结果未确认在所属对象可持续读取，不把历史 active、添加或保存成功当作 loaded/modelVisible。Skill 菜单绑定明确 Work/Skill，只提供详情与从此 Work 移除；清空选择可以通过移除所有项完成，不将目录复制来源混成 Work 已安装事实。目录只显示真实可读元数据，不编造说明、版本、评分或加载状态。
 
 Package 来源 SHALL 包含 Core、npm、Git、本地目录和 ZIP，本地使用选择器上传；Update 明确新来源或当前 Core 副本，普通配置选择不得隐式安装/刷新包。所有 Package 改动只影响 desired，移除不得声称当前 active/历史引用立即物理删除。Apply SHALL 独立显示接受、进度、成功/失败/被取代和恢复；Run busy 不暗中取消；失败保留 active，回退失败明确 Work 故障；接受后的新编辑继续待应用，stopped Work 验证后仍保持 stopped。
 
@@ -663,7 +663,7 @@ Package 来源 SHALL 包含 Core、npm、Git、本地目录和 ZIP，本地使�
 - **THEN** Settings 显示其 Saved/Not applied，当前运行 loaded 不凭安装成功改变，提供独立 Apply
 
 #### Scenario: 编辑配置并离开
-- **WHEN** 用户修改 AGENTS 或 Advanced 尚未保存并尝试返回
+- **WHEN** 用户修改 AGENTS 或 Skill 文件尚未保存并尝试返回
 - **THEN** 可 Save changes、Discard 或 Keep editing；保存只改变 desired，不暗中 Apply
 
 #### Scenario: Apply 失败和后续编辑
@@ -675,8 +675,20 @@ Package 来源 SHALL 包含 Core、npm、Git、本地目录和 ZIP，本地使�
 - **THEN** 目录来源、Work 已有副本和当前运行加载分别表达；可显式清空 Skills，AGENTS 可导入/编辑，选择不暗中安装、刷新或 Apply
 
 #### Scenario: 设置 JSON 的镜像边界
-- **WHEN** 用户在网页编辑或导入 Work 配置
-- **THEN** 可编辑 JSON 不出现 agentImage；其他公开字段仍可编辑；导入不同镜像时有字段错误且不提交，普通保存不把原镜像改成默认或 active 镜像
+- **WHEN** 用户查看网页设置与文件导入方式并保存普通编辑
+- **THEN** 网页没有完整配置 JSON 或镜像编辑入口；Work 原 desired 镜像及隐藏字段保留，原 CLI/API 完整配置能力继续有效
+
+#### Scenario: 添加即形成待应用副本
+- **WHEN** 用户明确添加一个可用 Skill
+- **THEN** 只提交新增项，确认后可直接编辑其 Work 文件；未保存编辑与新增待应用状态同时保留，运行内容不自动改变
+
+#### Scenario: 空态保留真实添加入口
+- **WHEN** 当前 Work 没有 Skill，Core 目录也为空
+- **THEN** 页面提供可点击的“添加 Skill”并可导入自己的目录，不出现“全部已添加”或仅要求选择不存在 Skill 的死路；不增加抢占正文的说明 Alert
+
+#### Scenario: 原型界面与真实业务边界分别验收
+- **WHEN** 检查统一外壳内的正式 Work Settings
+- **THEN** 核对导航、对象搜索、添加按钮和弹窗、文件选择、对象菜单及窄屏操作；允许真实元数据、统一等待组件及确认状态差异，不允许以原型使用示例数据为由省略基本入口
 
 ### Requirement: 文件表单、传输和外部客户端连接可完成任务
 
@@ -848,7 +860,7 @@ Desktop SHALL 使用 Dropdown 承载命令，Select／Radio 承载纯属性选�
 
 #### Scenario: Service Header原位切换Chat
 - **WHEN** 用户在宽屏或窄屏切换Show/Hide Chat
-- **THEN** 同一个Service Header控件原位显示正确状态，Work导航不重复该按钮，窄屏可恢复Service且不重建iframe或丢草稿
+- **THEN** 常规工作栏或专注时的 Service Header 只显示一个适用的显隐控件，窄屏可恢复Service且不重建iframe或丢草稿
 
 ### Requirement: Chat 以一体式圆角容器表达输入焦点
 
@@ -986,7 +998,7 @@ Desktop SHALL 将 Work、Service、Apply、Package 和导入导出的任务反�
 
 **Identifier:** DUL-NAVSCOPE-001
 
-托管 Desktop SHALL 在 Works 首页的全局 Desktop 菜单提供 Settings 命令。设置入口以该全局菜单命令呈现。Work 的行菜单和头部菜单仅承载该 Work 的命令。Quick setup 从缺配置入口及获准的设置或恢复流程可达。Work 请求只通过已打开 Work 的 Chat 辅助菜单进入并绑定该 Work，Service 过滤在同一检查器内显式选择。语言从全局菜单二级选择，不出现在 Work 局部菜单。
+托管 Desktop SHALL 在 Works 首页的全局 Desktop 菜单提供 Settings 命令。全局菜单、侧栏和获准的命令面板入口进入同一整页设置。Work 的行菜单和头部菜单仅承载该 Work 的命令。Quick setup 从缺配置入口及获准的设置或恢复流程可达。Work 请求只通过已打开 Work 的 Chat 辅助菜单进入并绑定该 Work，Service 过滤在同一检查器内显式选择。语言从全局菜单二级选择，不出现在 Work 局部菜单。
 
 行菜单与已打开 Work 头部菜单 SHALL 以显式上下文区分，不从全局选择或草稿推测目标；两者的共有命令、名称和顺序保持一致：设置、Work 信息、导出、当前适用的停止命令、删除，危险操作分组。Start/Retry 等原快捷动作及真实状态准入继续保留。Work 菜单不直接列 Operation history、Find a previous export、Requests 或语言，不删除原操作记录、快照恢复、危险确认或业务能力：低频记录与原导出找回从 Work 信息的底部动作条直接进入所属独立上下文，当前未决反馈仍在原对象/任务区域可达。打开/返回无生命周期或 Run 副作用，权限变化或晚回调不把旧命令带到新上下文。
 
@@ -999,8 +1011,8 @@ Desktop SHALL 将 Work、Service、Apply、Package 和导入导出的任务反�
 - **THEN** 只查询该Work及显式Service过滤，返回保留会话/草稿/阅读位置，账号和行菜单不会出现同入口
 
 #### Scenario: 管理与返回工作台
-- **WHEN** 有权用户从 Works 全局菜单选择 Settings，再关闭弹窗
-- **THEN** 进入原 Works 之上的设置弹窗，再恢复原列表和菜单触发器焦点。独立 CLI Desktop 不显示托管设置入口，私有接入边界照常校验
+- **WHEN** 有权用户从 Works 全局菜单选择 Settings，再返回应用
+- **THEN** 进入同壳整页设置，再恢复原列表和菜单触发器焦点。独立 CLI Desktop 不显示托管设置入口，私有接入边界照常校验
 
 #### Scenario: 语言与菜单作用域互不替代
 - **WHEN** 用户从全局账户菜单切换语言，或在 Work 列表行与已打开 Work 菜单间切换
@@ -1050,12 +1062,12 @@ Desktop SHALL 使用当前主题的共享语义令牌、字体、Piwork Logo 和
 
 **Identifier:** DUL-CONSISTENCY-002
 
-Work 列表 SHALL 支持 List 与 Grid 两种视图，切换仅改变呈现，保持同一身份、搜索、对象状态、目标 Work 及合法快捷动作，不重新提交业务操作。Work 身份图标与 Service 图标语义区分；列表/卡片中的打开入口明确是导航，不能暗中 Start。只有已确认整个 Work 集合为空时显示简单的首次创建引导：说明 Work 用途，主动作创建 Work，次动作导入已有 Work，二者在同一紧凑区域。首次未确认、读取失败、无匹配结果、Core 未准备以及无可见 Work 的未决任务各沿原状态与恢复呈现；不以营销插图、虚构对象或新向导填充空白。
+Works SHALL 采用最近打开图标和单一紧凑全量列表，两处都按 Work 而非 Service 打开。同一 Work 对应同一目的地，无网格切换。默认按名称浏览；支持真实状态筛选、名称或完整 ID 搜索。打开只导航，不暗中 Start。只有已确认整个 Work 集合为空时显示简单的首次创建引导：说明 Work 用途，沿用唯一的新建主动作和次级导入入口，不重复堆叠空态。首次未确认、读取失败、无匹配结果、Core 未准备以及无可见 Work 的未决任务各沿原状态与恢复呈现；不以营销插图、虚构对象或新向导填充空白。
 
-托管及 CLI Desktop 的 Grid 卡片 SHALL 紧凑分两行：标题行呈现 Work 图标、名称与标识，更多菜单占据固定的右侧槽；下行保留状态与独立快捷动作。List SHALL 保持紧凑呈现，状态、快捷动作与末尾菜单各自跨行对齐。长名称不得挤动动作；窄屏可调整排列，不重叠、不遮挡入口、不造成横向溢出。两个视图的共享菜单 SHALL 维持原 Work 目标、命令、准入及确认。
+托管及 CLI Desktop 的 Work 身份图标 SHALL 使用本地稳定标识或首字，区别于 Service。全量列表行高约 44 CSS px，状态、快捷动作与末尾菜单各自跨行对齐。长名称不得挤动动作；窄屏可调整排列，不重叠、不遮挡入口、不造成横向溢出。行菜单 SHALL 维持原 Work 目标、命令、准入及确认。
 
 #### Scenario: 切换布局保留同一对象与搜索
-- **WHEN** 用户搜索 Work 后在 List/Grid 之间切换，并打开某个结果的更多操作
+- **WHEN** 用户按状态筛选并搜索 Work，切换侧栏展开与收起，再打开某个结果的更多操作
 - **THEN** 过滤、真实状态和菜单目标一致，没有新的创建、启动或停止请求
 
 #### Scenario: 真正空集合有下一步
@@ -1067,15 +1079,19 @@ Work 列表 SHALL 支持 List 与 Grid 两种视图，切换仅改变呈现，�
 - **THEN** 分别保留清空搜索、所属骨架或原错误重试，不显示“创建第一个 Work”来掩盖事实
 
 #### Scenario: 网格菜单稳定在标题行右侧
-- **WHEN** Grid 在桌面和 360 CSS px 窄屏显示长短名称及不同状态的 Work
-- **THEN** 卡片的菜单按钮右边距一致，三点等距且在按钮内居中；名称在身份区域内截断，不挤动菜单；下行的状态与快捷动作清楚可见，页面不横向溢出
+- **WHEN** 在桌面和 360px 视口查看原先由网格提供的 Work 菜单入口
+- **THEN** 网格及切换器已移除，统一由紧凑列表的行末菜单承接，长名称和状态不挤动菜单，目标和权限仍准确
+
+#### Scenario: 最近图标不是应用目录
+- **WHEN** 当前页面有已访问的可用 Work 或处于搜索中
+- **THEN** 默认仅列最近访问的至多五个 Ready Work；搜索中或无有效记录时不占位，不提供按应用分组或行内应用启动器
 
 #### Scenario: 紧凑列表保留对齐与操作
 - **WHEN** 桌面或窄屏 List 显示有不同状态和长短名称的 Work
 - **THEN** 同一视口下各行的状态、快捷动作和末尾菜单分别对齐、可见且不重叠；Start、Retry 或打开菜单不会同时触发行导航
 
 #### Scenario: 键盘菜单保留目标与回焦
-- **WHEN** 用户在任一布局键盘打开某一 Work 的菜单，再按 Escape
+- **WHEN** 用户在列表用键盘打开某一 Work 的菜单，再按 Escape
 - **THEN** 只显示该 Work 的合法命令；Escape 关闭菜单并把焦点还给该触发器，不提交操作或导航
 
 ### Requirement: Files 使用单行文件身份与左侧返回
@@ -1100,19 +1116,29 @@ Files 列表和文件详情 SHALL 采用与 Work 局部工具栏一致的紧凑�
 
 **Identifier:** DUL-CONSISTENCY-004
 
-Work Settings SHALL 以清楚的同 Work 分类导航和编辑区组织 Skills、Pi Packages、AGENTS.md 与 Advanced，宽屏可用侧向导航，窄屏保持分类可达。能力名称、描述、版本、来源、选中/启用、loaded/modelVisible 和详情按真实数据分层展示，未提供不可被虚构。全部分类共享同一草稿，保留完整安装来源、导入、JSON、包/脑包详情及文件跳转；Save、待应用、Apply、失败、未知和当前生效事实继续分开。一个当前任务不重复铺设等效主动作，普通一致状态保持轻量；设置底部不再提供语言切换，必要错误和当前恢复不为紧凑而折叠隐藏。
+Work Settings SHALL 以分类导航、分类内对象选择和编辑区组织 Skills、Pi Packages、AGENTS.md；分类导航不混入 Skill 文件树，文件在所属编辑区选择。宽屏使用明确分栏，窄屏保持分类、对象、文件及动作可达，键盘焦点与实际选择分开。Skill 操作菜单标明目标，只提供详情和从此 Work 移除；单项 AGENTS 导入直接呈现。全部编辑共享草稿，现有包安装来源、详情、脑包检查和 Files 跳转完整可达；不再保留 Advanced、JSON 编辑/导入或 Core 副本替换入口，底层完整配置和未展示字段仍保留。
+
+状态与文案 SHALL 使用现有双语体系，动作名称与结果保持一致。当前文件保存、共享草稿的整体保存状态、配置应用和 Work/runtime 运行事实分别投影；未保存与待应用可同时存在，active=null 不冒充已应用。普通一致状态只显示轻量结果，常规等待由原控件/固定状态位承接，不重复铺设成功 Alert、说明卡或通用提示。一个当前任务保留明确主动作，必要错误和安全恢复不为紧凑而隐藏；明确解决的旧失败可以退出主要视界，未确认写入、读取失效和真实运行故障不得据此退休。
 
 #### Scenario: 保存不等于已应用
-- **WHEN** 用户修改 Skills/包/AGENTS 或有效 JSON 并保存
+- **WHEN** 用户修改 Skill 文件、包启停或 AGENTS 并保存
 - **THEN** 显示真实已保存待应用，只有明确 Apply 才观察生效；目录、副本、loaded 和行为核验不被合并为成功
 
 #### Scenario: 非法 JSON 与跨分类草稿
-- **WHEN** 用户在多个分类编辑同一配置，或输入非法 JSON
-- **THEN** 有效编辑共享，非法输入保留并按原规则阻止提交/分类转换；保存失败或未知保留草稿，不自动 Apply
+- **WHEN** 用户在三个设置分类编辑文本并切换，或保存响应结果未确认
+- **THEN** 不存在完整配置 JSON 输入及其解析切换阻塞；实际编辑共享同一草稿，失败或结果未确认保留内容与安全恢复，不自动 Apply 或重发
 
 #### Scenario: 原功能在新布局仍可达
 - **WHEN** 用户安装包、查看脑包候选或从设置打开源文件
 - **THEN** 原支持来源、详情字段、准入与未保存保护完整，进入同 Work 的原文件并能按原规则返回
+
+#### Scenario: 当前文件与整体状态各自真实
+- **WHEN** 当前文件已保存，同一 Skill 的其他文件未保存，另有已保存配置待应用
+- **THEN** 三种事实可以同时表达，不用一个全局状态覆盖其他含义，也不为说明差异常驻大型 Alert
+
+#### Scenario: 已解决提示不形成新的恢复系统
+- **WHEN** 当前确认读取和必要运行观测已证明某个已知失败不再影响当前任务，应用提示的退休另需 Core 确认 pendingApply=false
+- **THEN** 仅退休其呈现，原诊断和必要未知锁保持；复用既有状态核对，不引入自动重放、后台任务或新的持久草稿
 
 ### Requirement: 生产基础控件跨入口共享同类状态
 
@@ -1151,7 +1177,7 @@ Work Settings SHALL 以清楚的同 Work 分类导航和编辑区组织 Skills�
 托管与 CLI 共用的生产 Desktop、内嵌 Core Settings 和 Quick Setup 中的居中模态 Dialog（含既有入口）SHALL 使用统一的主题框体、遮罩、紧凑标题栏及正文分隔线，适用时使用共享具名关闭控件。桌面单行标题栏以 44 CSS px 为基准，360 CSS px 视口中关闭控件热区至少 44×44 CSS px；长标题可换行，正文可滚动且动作可达。宽度和正文布局按任务决定，footer 遵守 DUL-007。普通表单、Alert 和危险确认不互换角色；Sheet、Popover、菜单、Inspector 和非模态 Export 不因此成为居中模态。开关即时，不增加遮罩外关闭资格。
 
 #### Scenario: Core Settings 与 Work 读取 Alert 采用同一默认样式
-- **WHEN** 合法用户在托管 Desktop 打开 Core Settings，或生产 Desktop 显示当前 Work 的读取失败 Alert
+- **WHEN** 合法用户在托管 Desktop 的整页 Core Settings 打开添加模型对话框，或生产 Desktop 显示当前 Work 的读取失败 Alert
 - **THEN** 两者使用相同的框体、遮罩、标题栏、分隔和关闭控件样式，允许不同的内容宽度；桌面单行标题栏为 44 CSS px；360 CSS px 下关闭按钮热区至少 44×44 CSS px，长标题、可滚动正文与动作可达，不发生整页横向溢出，浅深主题和中英文都可用
 
 #### Scenario: 既有的输入、危险确认与测试共用紧凑外观
@@ -1166,10 +1192,10 @@ Work Settings SHALL 以清楚的同 Work 分类导航和编辑区组织 Skills�
 
 **Identifier:** DUL-WORKS-CHROME-001
 
-托管与 CLI 共用的 Works 目录 SHALL 以约 44 CSS px 的单行紧凑顶栏呈现品牌、独立 Core 状态图标及全局「更多」。顶栏内容 SHALL 与目录内容列同轴：宽屏时品牌左缘与目录标题左缘对齐在同一竖直参考线上，窄屏时按目录页的内边距贴边，不出现顶栏与内容分属两个系统的情况。非 Works 页面的顶栏不受此约束。Core 入口与浮层内的检查连接操作只显示图标，并提供中英文悬停和键盘聚焦提示及可访问名称。诊断 SHALL 复用 DUL-OVERLAY-ROLE-001 的锚定非模态 Popover，不推移列表；按 DUL-CONSISTENCY-001 保留真实地址、检查时间、独立能力结果和错误。Works 的「更多」SHALL 不重复显示 Core 地址，并保留现有身份信息、命令及权限边界。
+托管与 CLI 共用的 Works 目录 SHALL 采用可折叠的 220–240 CSS px 上下文侧栏与全宽主画布。品牌、全局命令、状态筛选、独立 Core 状态与账户菜单归侧栏，折叠或窄屏仍可展开访问。主画布顶栏与目录内容左缘对齐，不再叠加独立的居中品牌栏。Core 入口及检查连接操作以图标为识别线索，并提供中英文悬停和键盘聚焦提示及可访问名称。诊断 SHALL 复用 DUL-OVERLAY-ROLE-001 的锚定非模态 Popover，不推移列表；按 DUL-CONSISTENCY-001 保留真实地址、检查时间、独立能力结果和错误。Works 的「更多」SHALL 不重复显示 Core 地址，并保留现有身份信息、命令及权限边界。
 
 #### Scenario: 从紧凑顶栏查看诊断
-- **WHEN** 用户在 Works 用指针或键盘打开 Core 连接
+- **WHEN** 用户从原顶栏已迁入侧栏的 Core 连接入口用指针或键盘打开诊断
 - **THEN** 诊断锚定入口，不移动列表、不添加遮罩或焦点陷阱；外侧点击关闭且原目标动作生效，跨边界拖选不误关，Escape 关闭并回到仍有效的触发器；不显示内联诊断栏
 
 #### Scenario: 检查等待和失败不冒充新确认
@@ -1178,7 +1204,7 @@ Work Settings SHALL 以清楚的同 Work 分类导航和编辑区组织 Skills�
 
 #### Scenario: 顶栏与目录内容同轴
 - **WHEN** 用户在宽窗口或 360 CSS px 下打开 Works 目录
-- **THEN** 顶栏品牌与目录标题落在同一左缘参考线上，顶栏右侧图标从目录右缘向内对齐；顶栏仍为单行约 44 CSS px，品牌与 Core、更多图标在同一行居中且高度差不超过 2 CSS px
+- **THEN** 目录标题与列表同轴，工作栏紧凑；宽屏折叠释放画布空间，窄屏可打开和关闭侧栏，品牌、Core 与账户均可达
 
 #### Scenario: 两种语言和窄屏仍可操作
 - **WHEN** 用户在中英文和浅深主题下使用宽屏或 360 CSS px 的 Works 页面
@@ -1192,38 +1218,38 @@ Work Settings SHALL 以清楚的同 Work 分类导航和编辑区组织 Skills�
 
 **Identifier:** DUL-WORKS-CONTROLS-001
 
-托管与 CLI 共用的 Works 目录 SHALL 使用一致的语义图标、对齐和轻量反馈。目录头部 SHALL 是一条工具带，左侧呈现目录标题与 Work 计数，右侧依次为搜索、视图切换、刷新与目录动作，列表紧接其下，不再保留独立的标题行与工具栏行。Work 计数 SHALL 只在一处出现，不在页脚重复。新建使用加号语义并作为目录唯一的主样式；目录工具带中的新建 SHALL 使用带文字的紧凑主按钮，其可访问名称与可见文字一致，视图切换、刷新、导入、搜索框清空、顶栏／行菜单入口仍只呈现图标。空集合引导仍以文字解释用途，并在其紧凑区域内提供纯图标的新建和导入。每行按真实状态提供纯图标快捷动作，图标区分打开、启动、重试与检查。每个纯图标入口 SHALL 有当前界面语言的可访问名称与悬停、键盘聚焦提示。只改变目录呈现，继续遵守 DUL-007、DUL-CONSISTENCY-002、DUL-PRIMITIVES-001 与 DUL-WORKS-CHROME-001。
+托管与 CLI 共用的 Works 目录 SHALL 使用一致的语义图标、对齐和轻量反馈。目录头部 SHALL 是一条工具带，包含当前目录标题、搜索、刷新与目录动作，下面依次为有记录时的最近图标和结果列表；状态筛选显示所属计数，结果数跟随列表，未确认不报零。新建使用加号语义并作为目录唯一的主样式；目录工具带中的新建 SHALL 使用带文字的紧凑主按钮，其可访问名称与可见文字一致，刷新、导入、搜索框清空、行菜单使用图标。空集合解释用途并复用同一组入口。每行按真实状态提供低强调快捷动作，悬停、键盘聚焦或触屏都可用，打开、启动及重试可带简短文字，图标区分打开、启动、重试与检查。每个纯图标入口 SHALL 有当前界面语言的可访问名称与悬停、键盘聚焦提示。只改变目录呈现，继续遵守 DUL-007、DUL-CONSISTENCY-002、DUL-PRIMITIVES-001 与 DUL-WORKS-CHROME-001。
 
 #### Scenario: 常驻动作不与目录信息争抢注意力
 - **WHEN** 用户浏览宽屏或 360 CSS px 的 Works 目录、真正空集合或搜索结果
-- **THEN** 除工具带的新建主按钮外，常规图标动作没有并排文字；空集合仍以文字解释用途，并提供纯图标的新建和导入；搜索依旧是有占位、筛选和现有清空行为的具名输入框，输入和相邻控件等高对齐
-- **AND** List 的状态、快捷动作与更多菜单列对齐，Grid 仍将更多菜单放于固定标题行右侧；名称、标识、状态文字和页脚仍可读，长名称不挤压动作，页面不横向溢出
+- **THEN** 除工具带的新建主按钮外，操作保持低强调；空集合不重复创建按钮；搜索依旧是有占位、筛选和现有清空行为的具名输入框，输入和相邻控件等高对齐
+- **AND** 列表状态、快捷动作与更多菜单列对齐；名称、标识和状态文字可读，长名称不挤压动作，页面不横向溢出
 - **AND** 文字菜单、确认、空态引导和必要恢复说明保持文字，不被常驻图标规则替换
 
 #### Scenario: 单条工具带承载标题、搜索与目录动作
 - **WHEN** 用户在宽屏打开已有若干 Work 的 Works 目录
-- **THEN** 目录标题、Work 计数、搜索、视图切换、刷新、导入与新建处在同一条横向带内，相邻控件基线对齐，带高保持在目录页紧凑层级；标题与计数不发生折行，搜索在可用空间内伸展但不挤压缩小相邻动作
-- **AND** 列表首行与工具带之间只保留一处常规间距，页脚只呈现自身范围说明与当前账号，不重复 Work 计数
+- **THEN** 目录标题、搜索、刷新、导入与新建处在同一条横向带内，相邻控件基线对齐，带高保持在目录页紧凑层级；标题不折行，搜索在可用空间内伸展但不挤压缩小相邻动作
+- **AND** 没有近期记录时直接呈现结果，身份和范围可从侧栏及账户入口查阅
 
 #### Scenario: 窄屏工具带与列表行仍完整可操作
 - **WHEN** 用户在 360 CSS px 宽度浏览 Works 目录
-- **THEN** 工具带折为「标题 + 计数 + 导入／新建」与「搜索 + 视图工具」两行，搜索占满可用宽度且不被截断；列表行以名称／标识与状态上下堆叠，右侧快捷动作与行菜单保持可达且不覆盖名称、标识或状态文字，页面不横向溢出
+- **THEN** 工具带保留单行关键动作，搜索可展开，收纳的次要动作和过滤仍可达；列表行允许局部调整排列，右侧快捷动作与行菜单保持可达且不覆盖名称、标识或状态文字，页面不横向溢出
 
 #### Scenario: Hover 不掩盖焦点、选中或等待
-- **WHEN** 用户在中英文与浅深主题下悬停或使用 Tab 聚焦图标入口，切换 List/Grid、打开菜单，或等待已有操作完成
+- **WHEN** 用户在中英文与浅深主题下悬停或使用 Tab 聚焦图标入口，切换状态筛选、打开菜单，或等待已有操作完成
 - **THEN** 次要动作默认低强调；按钮 Hover 仅以淡底和必要的图标颜色反馈，行背景变化更弱，搜索 Hover 仅轻变边线；没有放大、抬升或布局跳动
 - **AND** 选中、已打开、不可用、等待与键盘焦点仍可辨；提示紧邻其触发控件，不替代可访问名称或点击入口；同一操作从普通态到等待态不推移相邻动作
 
 #### Scenario: 悬停提示锚定所属控件
-- **WHEN** 用户悬停或键盘聚焦 Works 目录与顶栏的任一纯图标入口，含工具带的视图切换、刷新、导入、新建、搜索清空与已移除 Work 任务入口，含行内打开、快捷动作与更多菜单，含顶栏 Core 状态与「更多」
-- **THEN** 提示出现在该控件自身旁侧并保持固定间隙：工具带入口在控件下方，行内动作、空集合动作与顶栏入口分别紧贴所属控件的旁侧或上方，不以整组工具带、行内动作组或顶栏作为定位基准
+- **WHEN** 用户悬停或键盘聚焦 Works 目录与侧栏的纯图标入口，包括刷新、导入、搜索清空、已移除 Work 任务入口、行内复制和菜单，以及折叠后的侧栏图标
+- **THEN** 提示出现在该控件自身旁侧并保持固定间隙：工具带入口在控件下方，行内动作与侧栏入口紧贴所属控件的旁侧或上方，不以整组工具带、行内动作组或顶栏作为定位基准
 - **AND** 提示与所属控件中心对齐或按所选旁侧自然对齐，偏移只用于避让视口边缘；仅当所选方向在视口内放不下时翻转到相反方向，不为了避让无关控件把提示移到远离触发控件的位置
 - **AND** 提示完整处于视口内，不覆盖自己的触发控件，不接收指针也不改变控件热区；滚动、缩放与菜单展开后提示的位置和可见性随之更新，不残留
 
 #### Scenario: 改为图标后仍只执行原意图
-- **WHEN** 用户用鼠标或键盘操作行快捷动作、搜索后切换布局，或打开／退出 Core 诊断与全局或行菜单
+- **WHEN** 用户用鼠标或键盘操作行快捷动作、搜索后折叠侧栏，或打开／退出 Core 诊断与全局或行菜单
 - **THEN** 打开 Work 仍为指向该 Work 的真实链接，不启动 Work；启动、重试、只读检查与菜单继续按原状态、权限、目标、确认、防重复与回焦规则工作，不同时触发导航
-- **AND** 切换布局保留查询和过滤结果、不提交业务命令；Core 诊断继续是锚定的非模态浮层，真实状态、权限与原菜单行为不变
+- **AND** 折叠侧栏保留查询和过滤结果、不提交业务命令；Core 诊断继续是锚定的非模态浮层，真实状态、权限与原菜单行为不变
 
 ### Requirement: 控件的悬停与按下反馈不改变几何
 

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { expect } from '@playwright/test';
 
 // Runs inside real-core.mjs's isolated installation and exact-label cleanup.
-export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, waitFor, image }) {
+export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, waitFor, image, screenshotDir }) {
+  const screenshot = (target, mode, view) => target.screenshot({ path: join(screenshotDir, `service-${mode}-${view}.png`), fullPage: true });
   const call = async (method, path, body, status = 200) => {
     const result = await api(coreUrl, token, method, path, body);
     assert.equal(result.status, status, JSON.stringify(result.data));
@@ -38,6 +40,7 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     await expect(target.frameLocator('iframe').getByRole('heading', { name: 'view-a', exact: true })).toBeVisible();
   };
   const documentId = target => target.frameLocator('iframe').locator('body').getAttribute('data-document');
+  const visibleFiles = target => target.locator('#desktop-sidebar [data-action=tab-Files]:visible, .work-tabs [data-action=tab-Files]:visible');
   const settled = runId => waitFor(async () => {
     const run = await call('GET', path + '/runs/' + runId);
     if (run.state < 4) return false;
@@ -67,19 +70,27 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
   const serviceShell = async (target, serviceId, mode) => {
     const frame = target.frameLocator('iframe');
     const frames = target.locator('iframe[data-service-key]');
-    const toggle = target.locator('.service-toolbar [data-action=toggle-workspace-chat]');
+    const toggle = target.locator('[data-action=toggle-workspace-chat]');
     const originalDoc = await documentId(target);
     const composerDraft = 'Keep the Piwork chat draft across the Service Header toggle';
     const applicationDraft = 'Keep the application draft across the Service Header toggle';
     await target.setViewportSize({ width: 1440, height: 900 });
-    await expect(target.locator('.work-tabs')).toBeVisible();
+    await expect(visibleFiles(target)).toHaveCount(1);
+    await expect(visibleFiles(target)).toBeVisible();
+    await expect(target.locator('[data-action=tab-Chat]')).toHaveCount(0);
     await expect(frames).toHaveCount(1);
     await expect(toggle).toHaveCount(1);
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute('aria-label', 'Hide chat');
     assert.equal(await target.locator('[data-action=toggle-workspace-chat]').count(), 1, 'Show/Hide Chat is owned by the Service Header only');
-    assert.equal(await target.locator('.work-header [data-action=toggle-workspace-chat], #workspace-chat [data-action=toggle-workspace-chat]').count(), 0, 'the Work header and chat panel must not duplicate the Service Header toggle');
-    await target.evaluate(() => { window.__piworkServiceFrame = document.querySelector('iframe[data-service-key]'); });
+    await target.evaluate(() => {
+      const frame = document.querySelector('iframe[data-service-key]');
+      window.__piworkServiceFrame = frame;
+      window.__piworkServiceWindow = frame.contentWindow;
+      window.__piworkServiceDocument = frame.contentDocument;
+      window.__piworkServiceAncestors = [];
+      for (let node = frame.parentElement; node; node = node.parentElement) window.__piworkServiceAncestors.push(node);
+    });
     const entry = await frames.getAttribute('src');
     await target.locator('#composer').fill(composerDraft);
     await frame.getByLabel('Application draft').fill(applicationDraft);
@@ -95,7 +106,12 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
       assert.equal(await target.locator('#workspace-chat').evaluate(node => node.inert), false);
     };
     const retained = async label => {
-      assert.equal(await target.evaluate(() => window.__piworkServiceFrame === document.querySelector('iframe[data-service-key]')), true, `${label}: the Service iframe node must not be replaced`);
+      assert.equal(await target.evaluate(() => {
+        const frame = document.querySelector('iframe[data-service-key]');
+        const ancestors = [];
+        for (let node = frame.parentElement; node; node = node.parentElement) ancestors.push(node);
+        return window.__piworkServiceFrame === frame && window.__piworkServiceWindow === frame.contentWindow && window.__piworkServiceDocument === frame.contentDocument && ancestors.length === window.__piworkServiceAncestors.length && ancestors.every ( (node, i) => node === window.__piworkServiceAncestors[i]);
+      }), true, `${label}: iframe, window, document and ancestors must survive layout changes`);
       await expect(frames).toHaveCount(1);
       assert.equal(await frames.getAttribute('src'), entry, `${label}: the Service entry URL must not change`);
       assert.equal(await documentId(target), originalDoc, `${label}: the Service document must not reload`);
@@ -105,12 +121,13 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     await toggle.click();
     await hidden();
     await retained('wide hidden');
-    await target.screenshot({ path: '/tmp/piwork-asvc-shell-wide-hidden.png', fullPage: true });
+    await screenshot(target, mode, 'wide-chat-hidden');
     await toggle.click();
     await shown();
     await retained('wide shown');
     // Narrow representative: the same header toggle restores the Service before the chat panel.
     await target.setViewportSize({ width: 360, height: 760 });
+    await expect(target.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
     await hidden();
     await retained('narrow hidden');
     await toggle.click();
@@ -118,14 +135,14 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     await expect(target.locator('.work-layout')).toHaveClass(/narrow-chat/);
     await expect(target.locator('.service-viewport')).toBeHidden();
     await retained('narrow shown');
-    await target.screenshot({ path: '/tmp/piwork-asvc-shell-narrow-chat.png', fullPage: true });
+    await screenshot(target, mode, 'narrow-chat');
     await toggle.click();
     await hidden();
     await retained('narrow restored');
     await target.setViewportSize({ width: 1440, height: 900 });
     await shown();
     // Production Service Header entry: the new tab keeps the safe local route.
-    const [shell] = await Promise.all([target.waitForEvent('popup'), target.locator('.service-toolbar [data-action=open-app]').click()]);
+    const [shell] = await Promise.all([target.waitForEvent('popup'), target.locator('[data-action=open-app]').click()]);
     try {
       await expect(shell.locator('.work-header')).toBeVisible({ timeout: 30000 });
       const url = new URL(shell.url());
@@ -141,22 +158,55 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
       const shellDocument = await shell.frameLocator('iframe[data-service-key]').locator('body').getAttribute('data-document');
       assert.ok(shellDocument, 'the independent tab must mount the Service document');
       assert.notEqual(shellDocument, originalDoc, 'the independent tab owns a separate Service document');
-      await shell.screenshot({ path: '/tmp/piwork-asvc-independent-wide.png', fullPage: true });
+      await screenshot(shell, mode, 'independent-wide');
       await retained('after opening the independent tab');
       // Narrow independent shell keeps the one-way Back to Work and no chat/split.
+      // Register before resize: matchMedia changes are delivered asynchronously.
+      await shell.evaluate(() => {
+        const media = matchMedia('(max-width: 760px)');
+        document.documentElement.dataset.testNarrowReady = String(media.matches);
+        media.addEventListener('change', event => { document.documentElement.dataset.testNarrowReady = String(event.matches); }, { once: true });
+      });
       await shell.setViewportSize({ width: 360, height: 760 });
+      await expect(shell.locator('html')).toHaveAttribute('data-test-narrow-ready', 'true');
       await expect(shell.locator('.work-tabs')).toHaveCount(0);
       await expect(shell.locator('#workspace-chat, #workspace-splitter, #composer')).toHaveCount(0);
       await expect(shell.frameLocator('iframe[data-service-key]').getByRole('heading', { name: 'view-b', exact: true })).toBeVisible();
       const back = shell.locator('[data-action=back-work]');
       await expect(back).toBeVisible();
       assert.ok(await back.boundingBox(), 'Back to Work must stay reachable at 360px');
-      await shell.screenshot({ path: '/tmp/piwork-asvc-independent-narrow.png', fullPage: true });
+      await screenshot(shell, mode, 'independent-narrow');
       await back.click();
       await expect(shell).toHaveURL(new RegExp(`#/work/${id}$`));
-      await expect(shell.locator('.work-tabs')).toBeVisible();
       await expect(shell.locator('.work-header h1')).toHaveText('Service view acceptance');
       await expect(shell.locator('#workspace-chat')).toHaveCount(1);
+      // At narrow widths the Work area controls are reached through the shell
+      // sidebar, not the hidden desktop work tabs. Exercise the real control.
+      const sidebar = shell.locator('#desktop-sidebar');
+      await expect(sidebar).toHaveAttribute('inert', '');
+      const openSidebar = shell.locator('#desktop-canvas [data-shell-toggle]');
+      const state = label => shell.evaluate(label => {
+        const sidebar = document.querySelector('#desktop-sidebar');
+        const files = sidebar?.querySelector('[data-action=tab-Files]');
+        const rect = files?.getBoundingClientRect();
+        const hit = rect && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return { label, route: location.href, narrow: matchMedia('(max-width: 760px)').matches, sidebarInert: sidebar?.inert, shellClass: document.querySelector('#desktop-shell')?.className, files: files?.outerHTML, hit: hit?.outerHTML?.slice(0, 500), chat: document.querySelector('#workspace-chat')?.outerHTML.slice(0, 400), toolbar: !!document.querySelector('.files-toolbar'), body: document.body.innerText.slice(0, 1200) };
+      }, label).then(value => console.log(JSON.stringify(value)));
+      await state('before sidebar');
+      if (await sidebar.getAttribute('inert') !== null) await openSidebar.click();
+      const files = sidebar.locator('[data-action=tab-Files]');
+      await expect(files).toBeVisible();
+      await state('before files');
+      await files.click();
+      await state('after files');
+      await expect(shell.locator('.files-toolbar')).toBeVisible();
+      await screenshot(shell, mode, 'files-after-click');
+      const closeSidebar = sidebar.locator('[data-shell-toggle]');
+      await expect(closeSidebar).toBeVisible();
+      await closeSidebar.click();
+      await expect(sidebar).toHaveAttribute('inert', '');
+      await expect(openSidebar).toBeVisible();
+      await expect(shell.locator('.files-toolbar')).toBeVisible();
       console.log(JSON.stringify({ result: 'Independent Service shell entry passed', mode, route: url.pathname, opener: null, chatSplitRemoved: true, backToWork: true, narrow: true, sameFrameNode: true, sameDocument: true, draftsRetained: true, englishWideAndNarrow: true }));
     } finally { await shell.close(); }
     await retained('after closing the independent tab');
@@ -196,6 +246,34 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     }, { id, run: foreign.runId });
     assert.equal(await documentId(target), refreshed);
     await serviceShell(target, b, mode);
+    // Leaving the Work may unmount the iframe; reopening must restore view-b,
+    // not necessarily the old document. Check both recent and directory name.
+    for (const link of ['.works-recent-item[title="Service view acceptance"]', '.work-row .work-name[title="Service view acceptance"]']) {
+      const backToWorks = target.locator('#desktop-sidebar a[href="#/works"]:visible, .work-header [data-action=back-works]:visible');
+      await expect(backToWorks).toHaveCount(1);
+      await backToWorks.click();
+      await expect(target.locator('.works-page')).toBeVisible();
+      await target.locator(link).click();
+      await expect(target.locator('#service-select')).toHaveAttribute('data-service-id', b);
+      await expect(target.frameLocator('iframe[data-service-key]').getByRole('heading', { name: 'view-b', exact: true })).toBeVisible();
+    }
+    // A1 inspector temporarily replaces the same chat, preserving selection and focus.
+    const composer = target.locator('#composer');
+    await composer.fill('Draft before information');
+    await composer.evaluate(node => { node.focus(); node.setSelectionRange(6, 6); });
+    await target.evaluate(() => { window.__copiedWorkId = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async value => { window.__copiedWorkId = value; } } }); });
+    await target.locator('[data-work-command="header"] [data-action=work-menu]').click();
+    await target.locator('[role=menu][data-menu-scope="work-header"] [data-action=work-info]').click();
+    const inspector = target.locator('.work-inspector');
+    await expect(inspector).toBeVisible();
+    await inspector.locator(`[data-action=copy][data-copy="${id}"]`).click();
+    assert.equal(await target.evaluate(() => window.__copiedWorkId), id);
+    await target.keyboard.press('Escape');
+    await expect(inspector).toBeHidden();
+    await expect(composer).toBeFocused();
+    assert.equal(await composer.evaluate(node => node.selectionStart), 6);
+    await target.keyboard.type(' continued');
+    await expect(composer).toHaveValue('Draft  continuedbefore information');
     const filePath = path + '/files/ui-consistency.txt';
     const original = '\nOriginal UI verification file.\n';
     const createdFile = await fetch(coreUrl + filePath, {
@@ -203,7 +281,7 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     });
     // The other browser mode exercises the same retained Work and file.
     assert.ok([201, 204, 412].includes(createdFile.status), 'real file creation must be confirmed or already present');
-    await target.locator('[data-action=tab-Files]').click();
+    await visibleFiles(target).click();
     await expect(target.locator('.files-toolbar')).toHaveCSS('height', '44px');
     await target.locator('[data-action=open-file][data-path="/ui-consistency.txt"]').click();
     const editor = target.locator('#file-editor');
@@ -220,13 +298,15 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     const savedFile = await fetch(coreUrl + filePath, { headers: { 'X-Piwork-Core-Client': '2' } });
     assert.equal(savedFile.status, 200);
     assert.equal(await savedFile.text(), edited);
-    await target.locator('[data-action=work-menu]').click();
+    await target.locator('[data-work-command="header"] [data-action=work-menu]').click();
     await target.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
     await target.locator('[data-action=settings-section][data-tab="AGENTS.md"]').click();
     const agents = target.locator('#agents-editor');
     const savedAgents = await agents.inputValue();
     const draftAgents = savedAgents + '\nUI verification draft.\n';
-    await agents.fill(draftAgents);
+    // An imported draft requires explicit saving and cannot race auto-save.
+    await target.locator('#agents-input').setInputFiles({ name: 'AGENTS.md', mimeType: 'text/markdown', buffer: Buffer.from(draftAgents) });
+    await expect(agents).toHaveValue(draftAgents);
     await target.locator('[data-action=settings-section][data-tab="Skills"]').click();
     await target.locator('[data-action=settings-section][data-tab="AGENTS.md"]').click();
     await expect(agents).toHaveValue(draftAgents);
@@ -245,7 +325,7 @@ export async function serviceViewAcceptance({ page, coreUrl, uiUrl, token, api, 
     }
     const documentResponse = await target.request.get(new URL('/', target.url()).href);
     assert.match(documentResponse.headers()['content-security-policy'], /script-src/);
-    await target.screenshot({ path: `/tmp/piwork-asvc-${mode}-success.png`, fullPage: true });
+    await screenshot(target, mode, 'file-settings-return');
     console.log(JSON.stringify({ result: 'Service view real SDK/Core/browser passed', mode, twoPages: true, exactTarget: true, repeatedSelectPreserved: true, refreshChangedDocument: true, foreignRunIgnored: true }));
     console.log(JSON.stringify({ result: 'Compact Files/Settings and static resources passed', mode, fileSavedThroughUI: true, dirtyGuards: true, sharedConfigurationDraft: true, staticMIME: true, csp: true }));
   };

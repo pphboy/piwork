@@ -18,7 +18,7 @@ const root = process.env.PIWORK_DESKTOP_DIST
   : new URL('../dist/', import.meta.url);
 const server = createServer(async (req, res) => {
   const asset = req.url?.endsWith('/piwork-logo.svg') ? 'piwork-logo.svg' : req.url?.endsWith('/piwork-favicon.png') ? 'piwork-favicon.png' : '';
-  const path = req.url?.startsWith('/desktop/browser/') ? `browser/${req.url.slice('/desktop/browser/'.length)}` : req.url === '/style.css' ? 'public/style.css' : asset ? `public/${asset}` : 'public/index.html';
+  const path = req.url?.startsWith('/desktop/browser/') ? `browser/${req.url.slice('/desktop/browser/'.length)}` : req.url?.match(/^\/[\w-]+\.css$/) ? `public${req.url}` : asset ? `public/${asset}` : 'public/index.html';
   try {
     const data = await readFile(new URL(path, root));
     res.setHeader('Content-Type', path.endsWith('.js') ? 'application/javascript' : path.endsWith('.css') ? 'text/css' : path.endsWith('.svg') ? 'image/svg+xml' : path.endsWith('.png') ? 'image/png' : 'text/html');
@@ -98,47 +98,66 @@ try {
     }
     await page.goto(base + '/#/work/work-1');
     await expect(page.getByRole('heading', { name: workName, exact: true })).toBeVisible();
-    await action('back-works').click();
+    async function openSidebar() {
+      const sidebar = page.locator('#desktop-sidebar');
+      if (await sidebar.evaluate(el => el.hasAttribute('inert'))) {
+        await page.locator('.desktop-shell-open [data-shell-toggle][aria-expanded="false"]').click();
+        await expect(sidebar).not.toHaveAttribute('inert', '');
+      }
+    }
+    await openSidebar();
+    await page.locator('#desktop-sidebar a[href="#/works"]').click();
     await expect(page.locator('[data-action="open-work"][data-id="work-1"]').first()).toBeVisible();
-    await themeCheck('Works icon', '.work-icon', 'color');
-    const grid = page.locator('[data-action=works-layout][data-id=grid]');
-    const list = page.locator('[data-action=works-layout][data-id=list]');
+    await themeCheck('Works icon', '.work-row .works-initial', 'color');
+    await openSidebar();
+    const all = page.locator('[data-action=filter-works][data-filter=all]');
+    const ready = page.locator('[data-action=filter-works][data-filter=Ready]');
     const search = page.locator('#search');
     await search.fill('deliberately long searchable');
     for (const scheme of ['light', 'dark']) {
       await page.emulateMedia({ colorScheme: scheme });
-      await grid.click();
-      await expect(grid).toHaveAttribute('aria-pressed', 'true');
-      await expect(list).toHaveAttribute('aria-pressed', 'false');
-      await expect(page.locator('.work-grid .work-row')).toHaveCount(1);
-      const selected = await grid.evaluate(el => getComputedStyle(el).backgroundColor);
-      const unselected = await list.evaluate(el => getComputedStyle(el).backgroundColor);
-      assert.notEqual(selected, unselected, `selected layout styling ${width} ${scheme}`);
+      await ready.click();
+      await openSidebar();
+      await expect(ready).toHaveAttribute('aria-pressed', 'true');
+      await expect(all).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('.work-row')).toHaveCount(1);
+      const selected = await ready.evaluate(el => getComputedStyle(el).backgroundColor);
+      const unselected = await all.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(selected, unselected, `selected filter styling ${width} ${scheme}`);
       await expect(page.locator('.work-name')).toHaveAttribute('href', '#/work/work-1');
-      await list.focus();
+      await all.focus();
       await page.keyboard.press('Tab');
       await page.keyboard.press('Shift+Tab');
-      await expect(list).toBeFocused();
+      await expect(all).toBeFocused();
       await page.keyboard.press('Enter');
-      await expect(list).toHaveAttribute('aria-pressed', 'true');
-      await expect(grid).toHaveAttribute('aria-pressed', 'false');
-      await expect(page.locator('.work-table:not(.work-grid) .work-row')).toHaveCount(1);
+      await openSidebar();
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
+      await expect(ready).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('.work-row')).toHaveCount(1);
       await expect(page.locator('.work-name')).toHaveAttribute('href', '#/work/work-1');
       await expect(search).toHaveValue('deliberately long searchable');
-      console.log(JSON.stringify({ width, scheme, label: 'Works List/Grid', selected, unselected, work: 'work-1' }));
+      console.log(JSON.stringify({ width, scheme, label: 'Works filters', selected, unselected, work: 'work-1' }));
     }
     await search.fill('no such workspace');
     await expect(page.getByRole('heading', { name: 'No matching Works' })).toBeVisible();
     await expect(page.locator('.work-row')).toHaveCount(0);
     await action('clear-search').click();
     await expect(page.locator('.work-row')).toHaveCount(1);
-    assert.ok(requests.every(method => method === 'GET'), 'layout and search do not mutate Work');
+    assert.ok(requests.every(method => method === 'GET'), 'filters and search do not mutate Work');
+    if (width < 768 && !(await page.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert')))) {
+      await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+      await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+    }
     await page.locator('[data-action="open-work"][data-id="work-1"]').first().click();
     await expect(page).toHaveURL(/#\/work\/work-1$/);
     await expect(page.getByRole('heading', { name: workName, exact: true })).toBeVisible();
     await expect(page.locator('.works-page')).toHaveCount(0);
-    await expect(page.locator('.work-tabs')).toBeVisible();
-    await action('tab-Files').click();
+    await openSidebar();
+    await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
+    if (width < 768 && !(await page.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert')))) {
+      await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+      await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+    }
     if (width === 1440) await themeCheck('Files header', '.file-head');
     await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
     const editor = page.locator('#file-editor'); await expect(editor).toBeVisible(); await editor.fill('matrix unsaved draft');
@@ -171,7 +190,7 @@ try {
     await expect(editor).toHaveValue('matrix unsaved draft');
     // Avoid leaving a dirty editor while navigating to settings.
     await editor.fill('saved version\n');
-    const trigger = page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]');
+    const trigger = page.locator('[data-action="work-menu"][data-menu-scope="work-header"]');
     const menu = page.locator('[role="menu"][data-menu-scope="work-header"]');
     for (const reducedMotion of ['no-preference', 'reduce']) {
       await page.emulateMedia({ reducedMotion });

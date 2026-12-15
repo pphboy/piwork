@@ -46,24 +46,23 @@ const browserLaunchOptions = process.env.PIWORK_TEST_BROWSER_BIN
   ? { headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN }
   : { headless: true, channel: "chromium" as const };
 
-async function checkBrand(page: Page, name: string): Promise<void> {
-  const directory = fileURLToPath(new URL("../../../../dist/logo-title-style", import.meta.url));
-  await mkdir(directory, {recursive:true});
+async function checkBrand(page: Page): Promise<void> {
   for (const width of [1440, 360]) {
     await page.setViewportSize({width, height:900});
-    const brand = page.getByRole('link', {name:'Piwork Works', exact:true});
-    await expect(brand).toHaveText('Piwork');
-    await expect(brand.locator('.works-brand-name')).toHaveText('Piwork');
-    await expect(brand).toHaveAttribute('href','#/works');
-    await expect(brand.locator('img')).toHaveAttribute('alt','');
-    await expect.poll(()=>brand.locator('img').evaluate(image=>(image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0)).toBe(true);
-    await brand.focus();
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Shift+Tab");
+    const sidebar = page.locator('#desktop-sidebar-slot');
+    await expect(page.locator('#desktop-shell .desktop-sidebar-head strong')).toHaveText('Piwork');
+    if (await page.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert'))) {
+      await page.locator('#desktop-canvas [data-shell-toggle]').click();
+    }
+    const brand = sidebar.locator('[data-action=filter-works][data-filter=all]');
+    await expect(brand).toBeVisible();
+    await page.locator('#desktop-sidebar [data-shell-toggle]').focus();
+    await page.keyboard.press('Tab');
     await expect(brand).toBeFocused();
     assert.equal(await brand.evaluate(el=>getComputedStyle(el).outlineStyle), 'solid');
+    await page.keyboard.press('Enter');
+    await expect(brand).toHaveAttribute('aria-pressed', 'true');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
-    await page.screenshot({path:join(directory,`desktop-${name}-${width}.png`),fullPage:true});
   }
   await page.setViewportSize({width:1440,height:900});
 }
@@ -168,7 +167,7 @@ test("browser connects without login and preserves Work checks without sending s
     const page = await context.newPage();
     await page.goto(launchUrl);
     await page.locator('.works-page').waitFor();
-    await checkBrand(page, 'works');
+    await checkBrand(page);
     await page.keyboard.press('Enter');
     await expect(page.locator('.works-page')).toBeVisible();
     assert.doesNotMatch(await page.locator('body').innerText(), /browser-private-core-token/);
@@ -332,7 +331,7 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     await expect(rowTrigger).toBeFocused();
     await page.keyboard.press('Enter');
     await rowMenu.locator('[data-action=work-info]').click();
-    const rowInfo = page.locator('#modal.work-info-popover');
+    const rowInfo = page.locator('.work-inspector');
     await expect(rowInfo).toBeVisible();
     await expect(rowInfo.locator('.work-info-name')).toHaveText('Lifecycle Work');
     await expect(rowInfo.locator('details')).toHaveCount(0);
@@ -343,7 +342,12 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     await expect(rowInfo.locator('[data-action=work-history]')).toHaveAttribute('data-id', workId);
     await expect(rowInfo.locator('[data-action=find-previous-export]')).toHaveAttribute('data-id', workId);
     await expect(rowInfo.locator('[data-action=find-work-task]')).toHaveAttribute('data-id', workId);
-    await expect(rowInfo.locator('.work-info-properties code').first()).toHaveText(workId);
+    await expect(rowInfo.locator('.work-inspector-properties code').first()).toHaveText(workId);
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    const directoryUrl = page.url();
+    await rowInfo.locator(`[data-action=copy][data-copy="${workId}"]`).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(workId);
+    assert.equal(page.url(), directoryUrl, 'copying the ID must not navigate');
     await page.keyboard.press('Escape');
     await expect(rowTrigger).toBeFocused();
     await page.locator('[data-action=open-work]').filter({hasText:'Lifecycle Work'}).click();
@@ -395,7 +399,7 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     await page.getByRole('button',{name:'Close dialog'}).click();
     await page.getByRole('button',{name:'Work options'}).click();
     await page.locator('[role=menu] [data-action=work-info]').click();
-    const headerInfo = page.locator('#modal.work-info-popover');
+    const headerInfo = page.locator('.work-inspector');
     await expect(headerInfo).toBeVisible();
     await expect(headerInfo.locator('details')).toHaveCount(0);
     await expect(headerInfo.locator('.work-info-actions > button')).toHaveCount(3);
@@ -403,12 +407,12 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     await expect(headerInfo.locator('.work-info-actions [data-action=find-previous-export]')).toBeVisible();
     await expect(headerInfo.locator('.work-info-actions [data-action=find-work-task]')).toBeVisible();
     await expect(headerInfo.locator('[data-action=find-previous-export]')).toHaveAttribute('data-id', workId);
-    await expect(headerInfo.locator('.work-info-properties code').first()).toHaveText(workId);
+    await expect(headerInfo.locator('.work-inspector-properties code').first()).toHaveText(workId);
     await page.keyboard.press('Escape');
     await expect(headerTrigger).toBeFocused();
     await headerTrigger.click();
     await page.locator('[role=menu] [data-action=work-info]').click();
-    await page.locator('#modal [data-action=find-previous-export]').click();
+    await page.locator('.work-inspector [data-action=find-previous-export]').click();
     const originalStop = page.locator('#modal [data-action="operation"][data-id="stop-failed-1234"]');
     await expect(originalStop).toBeVisible();
     assert.equal(exportCalls, 0, 'failed original Stop must never advance to Export');
@@ -417,7 +421,8 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     await expect(page.locator('#modal .phase-track')).toContainText('failed');
     await expect(page.locator('#modal')).toContainText('Stop failed');
     await expect(page.locator('#modal')).toContainText('stop-failed-1234');
-    await page.getByRole('button',{name:'Close dialog'}).click();
+    await page.locator('#modal').getByRole('button',{name:'Close dialog'}).click();
+    await page.keyboard.press('Escape');
     assert.equal(await page.getByRole('button',{name:'Retry Work',exact:true}).count(), 0, 'failed Stop offered a Start retry');
     assert.deepEqual(submitted, ['start','stop']);
     await page.getByRole('button',{name:'Work options'}).click();
@@ -528,7 +533,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
     await page.locator(".works-page").waitFor();
     const rows = page.locator(".work-row");
     await expect(rows).toHaveCount(4);
-    const row = (id: string) => page.locator(`.work-row:has(> [data-work-command="row"][data-work-id="${id}"])`);
+    const row = (id: string) => page.locator(`.work-row:has([data-work-command="row"][data-work-id="${id}"])`);
     const menuFor = (id: string) => page.locator(`[role="menu"][data-menu-scope="work-row"][data-menu-work="${id}"]`);
     // The directory renders icon-only controls; the accessible name is what stays stable.
     const expected: Record<string, { status: string; action: string; command: string; href?: string; canStop: boolean }> = {
@@ -537,164 +542,23 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
       [checking.id]: { status: "Work status not confirmed", action: "Check status", command: "check-work", canStop: false },
       [failed.id]: { status: "Failed", action: "Retry Work", command: "start-work", canStop: false },
     };
-    const setLayout = async (layout: "list" | "grid") => {
-      await page.locator(`[data-action="works-layout"][data-layout="${layout}"]`).click();
-      await expect(page.locator(`[data-action="works-layout"][data-layout="${layout}"]`)).toHaveAttribute("aria-pressed", "true");
-      if (layout === "grid") await expect(page.locator(".work-table")).toHaveClass(/work-grid/);
-      else await expect(page.locator(".work-table")).not.toHaveClass(/work-grid/);
-    };
-    const readGeometry = () => page.evaluate(() => {
-      const rect = (element: Element) => {
-        const box = element.getBoundingClientRect();
-        return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height,
-          centerX: box.left + box.width / 2, centerY: box.top + box.height / 2 };
-      };
-      return [...document.querySelectorAll(".work-row")].map(card => {
-        const title = card.querySelector(".work-name")!;
-        const name = card.querySelector(".work-name strong") as HTMLElement;
-        const identifier = card.querySelector(".work-name small") as HTMLElement;
-        const status = card.querySelector(".work-status")!;
-        const statusLabel = card.querySelector(".work-status .status")!;
-        const quick = card.children[2]!;
-        const action = quick.querySelector(".button") ?? quick;
-        const actionIcon = action.querySelector("svg");
-        const mount = card.querySelector('[data-work-command="row"]')!;
-        const trigger = mount.querySelector('[data-action="work-menu"]')!;
-        const icon = trigger.querySelector("svg")!;
-        const nameStyle = getComputedStyle(name);
-        const dots = [...icon.querySelectorAll("circle")].map(circle => {
-          const box = rect(circle);
-          return { x: box.centerX, y: box.centerY };
-        });
-        return {
-          id: mount.getAttribute("data-work-id"), card: rect(card), title: rect(title),
-          status: rect(status), quick: rect(quick), action: rect(action), actionIcon: actionIcon ? rect(actionIcon) : undefined,
-          trigger: rect(trigger), dots,
-          text: { id: identifier.textContent?.trim() ?? "", status: statusLabel.textContent?.trim() ?? "" },
-          actionName: action.getAttribute("aria-label")?.replace(/\s+/g, " ").trim() ?? "",
-          actionText: action.textContent?.replace(/\s+/g, " ").trim() ?? "",
-          actionTip: action.getAttribute("data-ui-tip")?.replace(/\s+/g, " ").trim() ?? "",
-          actionCommand: action.getAttribute("data-action") ?? "",
-          actionTarget: action.getAttribute("data-id"),
-          actionTag: action.tagName.toLowerCase(),
-          actionHref: action.getAttribute("href"),
-          style: { identifierDisplay: getComputedStyle(identifier).display, overflow: nameStyle.overflow,
-            textOverflow: nameStyle.textOverflow, whiteSpace: nameStyle.whiteSpace,
-            cardOverflowX: card.scrollWidth - card.clientWidth, nameClipped: name.scrollWidth > name.clientWidth + 1 },
-        };
-      });
-    });
-    const overlaps = (a: { left: number; right: number; top: number; bottom: number }, b: { left: number; right: number; top: number; bottom: number }) =>
-      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
-    const assertGeometry = async (layout: "list" | "grid", width: number) => {
-      const geometry = await readGeometry();
-      assert.equal(geometry.length, 4);
-      const rightMargins = geometry.map(value => value.card.right - value.trigger.right);
-      const statusLefts = geometry.map(value => value.status.left - value.card.left);
-      const actionRights = geometry.map(value => value.card.right - value.quick.right);
-      const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
-      assert.ok(spread(rightMargins) <= 0.75, `${layout} ${width}: menu right margins differ: ${JSON.stringify(rightMargins)}`);
-      assert.ok(spread(statusLefts) <= 0.75, `${layout} ${width}: status slots differ: ${JSON.stringify(statusLefts)}`);
-      assert.ok(spread(actionRights) <= 0.75, `${layout} ${width}: quick action slots differ: ${JSON.stringify(actionRights)}`);
-      assert.ok(rightMargins.every(value => value > 8), `${layout} ${width}: menu lost its fixed edge`);
-      const cardLefts = new Set(geometry.map(value => Math.round(value.card.left)));
-      if (layout === "grid" && width === 1440) assert.ok(cardLefts.size > 1, "desktop grid did not form multiple columns");
-      if (width === 360) assert.equal(cardLefts.size, 1, `${layout} 360: expected one card column`);
-      for (const value of geometry) {
-        assert.ok(value.trigger.width >= 39.5 && value.trigger.width <= 40.5, `${layout} ${width}: menu hit area is not 40px`);
-        assert.ok(value.trigger.height >= 39.5 && value.trigger.height <= 40.5, `${layout} ${width}: menu hit area height is not 40px`);
-        assert.equal(value.dots.length, 3, `${layout} ${width}: menu icon does not have three dots`);
-        const [left, middle, right] = value.dots;
-        const gapA = middle!.x - left!.x;
-        const gapB = right!.x - middle!.x;
-        assert.ok(gapA > 0 && Math.abs(gapA - gapB) <= 0.1, `${layout} ${width}: menu dots are not equally spaced`);
-        assert.ok(Math.abs(middle!.x - value.trigger.centerX) <= 0.75, `${layout} ${width}: menu dots are not horizontally centered`);
-        assert.ok(value.dots.every(dot => Math.abs(dot.y - value.trigger.centerY) <= 0.75), `${layout} ${width}: menu dots are not vertically centered`);
-        const wanted = expected[value.id!]!;
-        assert.equal(value.text.id, value.id, `${layout} ${width}: Work identifier changed`);
-        assert.equal(value.text.status, wanted.status, `${layout} ${width}: status label changed`);
-        assert.equal(value.actionName, wanted.action, `${layout} ${width}: quick action accessible name changed`);
-        assert.equal(value.actionText, "", `${layout} ${width}: quick action is not icon-only`);
-        assert.equal(value.actionTip, wanted.action, `${layout} ${width}: quick action hover/focus tip changed`);
-        assert.equal(value.actionCommand, wanted.command, `${layout} ${width}: quick action command changed`);
-        assert.equal(value.actionTarget, value.id, `${layout} ${width}: quick action targets another Work`);
-        assert.ok(value.actionIcon, `${layout} ${width}: quick action lost its icon`);
-        if (wanted.href) {
-          assert.equal(value.actionTag, "a", `${layout} ${width}: Open Work is not a real link`);
-          assert.equal(value.actionHref, wanted.href, `${layout} ${width}: Open Work link no longer opens its Work`);
-        } else {
-          assert.equal(value.actionTag, "button", `${layout} ${width}: ${wanted.action} is not a button`);
-          assert.equal(value.actionHref, null, `${layout} ${width}: ${wanted.action} is a link`);
-        }
-        assert.ok(value.actionIcon!.left >= value.action.left - 0.5 && value.actionIcon!.right <= value.action.right + 0.5
-          && value.actionIcon!.top >= value.action.top - 0.5 && value.actionIcon!.bottom <= value.action.bottom + 0.5,
-          `${layout} ${width}: quick action icon is clipped`);
-        assert.ok(value.style.cardOverflowX <= 1, `${layout} ${width}: row overflows horizontally`);
-        assert.ok(!overlaps(value.title, value.trigger), `${layout} ${width}: title overlaps the menu`);
-        assert.ok(!overlaps(value.status, value.trigger), `${layout} ${width}: status overlaps the menu`);
-        assert.ok(!overlaps(value.action, value.trigger), `${layout} ${width}: quick action overlaps the menu`);
-        if (layout === "grid") {
-          assert.ok(value.title.right <= value.trigger.left + 0.75, "grid title does not stop before the menu slot");
-          assert.ok(value.status.top >= value.title.bottom - 0.75, "grid status is not on the lower row");
-          assert.ok(value.action.top >= value.title.bottom - 0.75, "grid quick action is not on the lower row");
-          assert.ok(value.status.right <= value.action.left + 0.75, "grid status overlaps the quick action");
-          assert.ok(Math.abs(value.trigger.centerY - value.title.centerY) <= 0.75, "grid menu is not centered on the title row");
-          assert.ok(Math.abs(value.action.right - value.trigger.right) <= 0.75, "grid quick action and menu do not share the fixed edge");
-          assert.equal(value.style.identifierDisplay, "block", "grid hides the Work identifier");
-          assert.equal(value.style.overflow, "hidden", "grid name does not clip");
-          assert.equal(value.style.textOverflow, "ellipsis", "grid name does not ellipsize");
-          assert.equal(value.style.whiteSpace, "nowrap", "grid name wraps instead of truncating");
-        } else {
-          assert.ok(Math.abs(value.trigger.centerY - value.quick.centerY) <= 1.5, "list menu is not aligned with the quick action row");
-          assert.ok(!overlaps(value.title, value.status), "list title overlaps status");
-          assert.ok(!overlaps(value.title, value.action), "list title overlaps the quick action");
-          assert.ok(!overlaps(value.status, value.action), "list status overlaps the quick action");
-          if (width === 360) assert.ok(value.status.top >= value.title.bottom - 0.75, "narrow list status is not on the lower row");
-          assert.equal(value.style.identifierDisplay, "block", `${width}px list hides the Work identifier`);
-        }
-      }
-      if (layout === "grid" || width === 360) {
-        assert.equal(geometry.find(value => value.id === ready.id)?.style.nameClipped, true,
-          `${layout} ${width}: the long Work name was not truncated`);
-      }
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.body.scrollWidth <= innerWidth + 1), true,
-        `${layout} ${width}: page overflows horizontally`);
-    };
-    const assertToolbarIconControls = async (layout: "list" | "grid", width: number) => {
-      const controls = await page.evaluate(() =>
-        [".works-toolbar .actions > [data-action=\"import\"]", ".works-toolbar [data-action=\"works-layout\"]", ".works-toolbar [data-action=\"retry-works\"]"]
-          .flatMap(selector => [...document.querySelectorAll<HTMLElement>(selector)])
-          .map(element => ({ action: element.getAttribute("data-action") ?? "",
-            name: element.getAttribute("aria-label")?.replace(/\s+/g, " ").trim() ?? "",
-            tip: element.getAttribute("data-ui-tip")?.replace(/\s+/g, " ").trim() ?? "",
-            text: element.textContent?.replace(/\s+/g, " ").trim() ?? "" })));
-      assert.ok(controls.length >= 4, `${layout} ${width}: directory toolbar controls are missing`);
-      for (const control of controls) {
-        assert.ok(control.name.length > 0, `${layout} ${width}: ${control.action} has no accessible name`);
-        assert.equal(control.tip, control.name, `${layout} ${width}: ${control.action} hover/focus tip changed`);
-        assert.equal(control.text, "", `${layout} ${width}: ${control.action} is not icon-only`);
-      }
-      const newWork = page.locator('.works-toolbar [data-action="new-work"]');
-      await expect(newWork).toHaveCount(1);
-      const newWorkName = await newWork.getAttribute("aria-label");
-      assert.ok(newWorkName, `${layout} ${width}: new-work has no accessible name`);
-      assert.equal((await newWork.innerText()).replace(/\s+/g, " ").trim(), newWorkName, `${layout} ${width}: new-work visible text differs from its accessible name`);
-      assert.equal(await newWork.getAttribute("data-ui-tip"), newWorkName, `${layout} ${width}: new-work tip changed`);
-      assert.equal(await newWork.locator("svg").count(), 1, `${layout} ${width}: new-work lost its plus icon`);
-      assert.equal(await newWork.evaluate(node => node.classList.contains("icon-button")), false, `${layout} ${width}: new-work is still icon-only`);
-      assert.equal(await newWork.evaluate(node => node.classList.contains("primary")), true, `${layout} ${width}: new-work is not the primary action`);
-    };
-    const screenshot = async (layout: "list" | "grid", width: number, scheme: "light" | "dark") => {
-      await page.screenshot({ path: join(screenshotDirectory, `works-${layout}-${width}-${scheme}.png`), fullPage: true });
-    };
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      for (const layout of ["list", "grid"] as const) for (const width of [1440, 360]) {
+      for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        await setLayout(layout);
-        await assertGeometry(layout, width);
-        await assertToolbarIconControls(layout, width);
-        await screenshot(layout, width, scheme);
+        await expect(rows).toHaveCount(4);
+        for (const work of works) {
+          const item = row(work.id);
+          await expect(item.locator('.work-row-id code')).toHaveText(work.id);
+          await expect(item.locator('.work-status')).toContainText(expected[work.id]!.status);
+          const action = item.getByRole(expected[work.id]!.href ? 'link' : 'button', { name: expected[work.id]!.action, exact: true });
+          await expect(action).toHaveAttribute('data-action', expected[work.id]!.command);
+          await expect(action).toHaveAttribute('data-id', work.id);
+          if (expected[work.id]!.href) await expect(action).toHaveAttribute('href', expected[work.id]!.href!);
+        }
+        await expect(page.locator('[data-action="new-work"]')).toHaveCount(1);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        await page.screenshot({ path: join(screenshotDirectory, `works-${width}-${scheme}.png`), fullPage: true });
       }
     }
     await page.emulateMedia({ colorScheme: "light" });
@@ -717,56 +581,37 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
       assert.equal(page.url(), url, `${context}: closing the menu navigated`);
       assert.equal(mutations.length, 0, `${context}: menu open/close wrote to Core`);
     };
-    const assertFilteredWork = async (layout: "list" | "grid") => {
-      await expect(rows).toHaveCount(1);
-      const filtered = (await readGeometry()).find(value => value.id === failed.id);
-      assert.ok(filtered, `${layout}: the searched Work row is missing`);
-      assert.equal(filtered.text.status, expected[failed.id]!.status, `${layout}: searched status changed`);
-      assert.equal(filtered.actionName, expected[failed.id]!.action, `${layout}: searched quick action changed`);
-      const clear = page.locator('.works-toolbar [data-action="clear-search"]');
-      await expect(clear).toHaveAttribute("aria-label", "Clear search");
-      await expect(clear).toHaveAttribute("data-ui-tip", "Clear search");
-      assert.equal((await clear.textContent())?.trim(), "", `${layout}: clear search is not icon-only`);
-      const { trigger, menu } = await openMenu(failed.id);
-      assert.deepEqual(await menu.locator('[role="menuitem"]').evaluateAll(items => items.map(item => item.getAttribute("data-action"))),
-        ["settings", "work-info", "export", "delete-work"], `${layout}: searched Work commands changed`);
-      await closeMenu(trigger, menu, `${layout} search`);
-    };
-    const openAndCloseMenu = async (layout: "list" | "grid", width: number) => {
-      await setLayout(layout);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
       for (const id of [ready.id, stopped.id]) {
         const { trigger, menu } = await openMenu(id);
         await expect(menu.locator('[data-action="work-info"]')).toBeVisible();
-        assert.equal(await menu.locator('[data-action="stop-work"]').count(), expected[id]!.canStop ? 1 : 0, `${layout} ${width}: ${id} stop admission changed`);
-        await closeMenu(trigger, menu, `${layout} ${width}`);
+        assert.equal(await menu.locator('[data-action="stop-work"]').count(), expected[id]!.canStop ? 1 : 0);
+        await closeMenu(trigger, menu, `${width}`);
       }
-    };
-    for (const layout of ["list", "grid"] as const) for (const width of [1440, 360]) {
-      await page.setViewportSize({ width, height: 900 });
-      await openAndCloseMenu(layout, width);
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await setLayout("grid");
     await expect(row(checking.id).getByRole("button", { name: "Check status", exact: true })).toBeVisible();
     const searchUrl = page.url();
     await page.locator("#search").fill("Runtime recovery");
-    await assertFilteredWork("grid");
-    await setLayout("list");
-    await assertFilteredWork("list");
-    assert.equal(await page.locator("#search").inputValue(), "Runtime recovery");
-    await setLayout("grid");
-    await assertFilteredWork("grid");
-    assert.equal(mutations.length, 0, "search or layout switching wrote to Core");
-    assert.equal(page.url(), searchUrl, "search or layout switching navigated");
+    await page.locator('[data-action="filter-works"][data-filter="Failed"]').click();
+    await expect(rows).toHaveCount(1);
+    await expect(row(failed.id)).toBeVisible();
+    const { trigger, menu } = await openMenu(failed.id);
+    assert.deepEqual(await menu.locator('[role="menuitem"]').evaluateAll(items => items.map(item => item.getAttribute("data-action"))),
+      ["settings", "work-info", "export", "delete-work"]);
+    await closeMenu(trigger, menu, "filtered search");
+    await page.locator('[data-action="filter-works"][data-filter="all"]').click();
+    await expect(page.locator('#search')).toHaveValue('Runtime recovery');
+    assert.equal(mutations.length, 0, "search or filtering wrote to Core");
+    assert.equal(page.url(), searchUrl, "search or filtering navigated");
     await page.locator("#search").fill("");
     await expect(rows).toHaveCount(4);
-    await page.setViewportSize({ width: 360, height: 900 });
-    await setLayout("list");
+    await page.setViewportSize({ width: 390, height: 900 });
     await row(stopped.id).getByRole("button", { name: "Start Work", exact: true }).click();
     await expect.poll(() => mutations.filter(value => value.path === `/api/v1/works/${stopped.id}/start`).length).toBe(1);
     assert.equal(page.url().includes("#/work/"), false, "Start Work navigated to the Work");
     await expect(page.locator(".works-page")).toBeVisible();
-    await setLayout("grid");
     await row(failed.id).getByRole("button", { name: "Retry Work", exact: true }).click();
     await expect.poll(() => mutations.filter(value => value.path === `/api/v1/works/${failed.id}/retry`).length).toBe(1);
     assert.equal(page.url().includes("#/work/"), false, "Retry Work navigated to the Work");
@@ -776,7 +621,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
       `/api/v1/works/${failed.id}/retry`,
     ]);
     // Open Work stays a real link to the original Work and never runs a lifecycle action.
-    const openQuick = page.locator(`.work-row:has(> [data-work-command="row"][data-work-id="${ready.id}"]) [data-action="open-work"].work-open`);
+    const openQuick = page.locator(`.work-row:has([data-work-command="row"][data-work-id="${ready.id}"]) [data-action="open-work"].work-open`);
     await expect(openQuick).toHaveAttribute("href", `#/work/${encodeURIComponent(ready.id)}`);
     await expect(openQuick).toHaveAttribute("aria-label", "Open Work");
     await openQuick.click();
@@ -1238,7 +1083,13 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     for (const width of [1440,360]) {
       await page.setViewportSize({width,height:900});
       await expect(page.locator('.work-header h1')).toHaveText('笔记工作');
-      await expect(page.getByRole('button',{name:'Back to Works',exact:true})).toBeVisible();
+      if (width === 360) {
+        await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+        await page.locator('#desktop-canvas [data-shell-toggle]').click();
+      }
+      const worksLink = page.locator('#desktop-sidebar a[href="#/works"]');
+      await worksLink.click({ trial: true });
+      if (width === 360) await page.locator('#desktop-sidebar [data-shell-toggle]').click();
       await expect(page.locator('.brand')).toHaveCount(0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
       await page.screenshot({path:join(screenshots,`desktop-work-${width}.png`),fullPage:true});
@@ -1357,8 +1208,9 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     assert.equal(await page.locator('#messages').evaluate(element => element.scrollTop), readingPosition);
     assert.equal(appRootLoads, roots, 'Request inspector reloaded the Service iframe');
     for (const width of [1440,390]) { await page.setViewportSize({width,height:900}); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
-    await page.getByRole('button',{name:'Back to Works',exact:true}).focus();
-    await page.keyboard.press('Enter');
+    await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+    await page.locator('#desktop-canvas [data-shell-toggle]').click();
+    await page.locator('#desktop-sidebar a[href="#/works"]').press('Enter');
     await expect(page.locator('.works-page')).toBeVisible();
 
   } finally {
@@ -1522,12 +1374,12 @@ for (const ordering of ['document-after-probe', 'unmounted-before-entry', 'old-p
       await page.getByRole('button',{name:'Start Work',exact:true}).first().click();
       if (ordering === 'unmounted-before-entry') {
         await observeServiceBarrier(entryGate, 'entryGate');
-        await page.getByRole('button',{name:'Chat',exact:true}).click();
+        await page.locator('#desktop-sidebar-slot [data-action="tab-Files"]').click();
         await expect(page.locator('iframe')).toHaveCount(0);
         entryGate.release();
         await observeServiceBarrier(newProbe, 'newProbe');
         assert.equal(redeems,initialRedeems,'no iframe mounted, so new ticket is still unredeemed');
-        await page.getByRole('button',{name:'Services',exact:true}).click();
+        await page.locator('#desktop-sidebar-slot [data-action="tab-Services"]').click();
       } else if (ordering === 'document-after-probe') {
         await observeServiceBarrier(documentGate, 'documentGate');
         await observeServiceBarrier(newProbe, 'newProbe');

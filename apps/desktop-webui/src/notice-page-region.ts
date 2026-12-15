@@ -1,6 +1,6 @@
 /** Feature-local DOM wiring only. Shared notices owns visibility, clipping and placement. */
 export function desktopNoticePageRegion(root: Pick<ParentNode, 'querySelector' | 'querySelectorAll'>) {
-  const header = root.querySelector<HTMLElement>('.work-header, .topbar-works');
+  const header = root.querySelector<HTMLElement>('.work-header, .works-toolbar');
   const toolbars = [...root.querySelectorAll<HTMLElement>([
     '#workspace-main > .files-toolbar',
     '#workspace-main > .service-toolbar',

@@ -17,12 +17,9 @@ export function canSubmitName(context) {
         !context.composing && !context.isComposing && context.enabled && !context.busy && !context.blocked &&
         !context.overwrite && validLocalName(context.name);
 }
-/** Unknown or newly added modal names are deliberately ineligible. Recheck at pointerup. */
-export function canDismissLightModal(context) {
-    if (context.modal === 'account')
-        return true; // No local editor or submit action belongs to this menu.
-    return context.modal === 'work-info' &&
-        !context.busy && !context.dirty && !context.unknown;
+/** The account menu has no editor or submit action. No other dialog gets backdrop dismissal. */
+export function canDismissLightModal(modal) {
+    return modal === 'account';
 }
 /** Edges count as inside. Invalid/empty geometry must never qualify for dismissal. */
 export function pointOutsideDialog(point, rect) {
@@ -34,9 +31,5 @@ export function pointOutsideDialog(point, rect) {
 export function canCancelPiRequest(request, usable) {
     return usable && request?.disposition === 'live' &&
         ['pending', 'running', 'waiting_result', 'waiting_apply'].includes(request.state || '');
-}
-/** A modal follows its target's in-flight/unknown action even after route navigation. */
-export function modalActionRelevant(record, route, targetWork) {
-    return record.view === route || !!targetWork && record.work === targetWork;
 }
 //# sourceMappingURL=control-rules.js.map

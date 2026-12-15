@@ -212,8 +212,16 @@ func nativeApplyFixtureMode(t *testing.T, mcp, private bool, models ...RuntimeIn
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
 	for !a.Status().Ready {
+		preparation := a.Preparation()
+		for name, component := range preparation.Components {
+			if component.State == "failed" {
+				detail, _ := json.Marshal(preparation)
+				t.Fatalf("fixture runtime preparation failed: component=%s preparation=%s", name, detail)
+			}
+		}
 		if ctx.Err() != nil {
-			t.Fatal("fixture runtime preparation", ctx.Err(), a.Status(), a.Preparation())
+			detail, _ := json.Marshal(preparation)
+			t.Fatalf("fixture runtime preparation: %v preparation=%s", ctx.Err(), detail)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

@@ -1,5 +1,6 @@
-import { checkboxClass, cn, fieldClass, mountAccountMenu, mountCommandMenu, mountStopConfirmation, mountWorksLayout, registerUiTips, provideDialogIcons } from './ui/index.js';
-let worksLayoutMount: { node: Element; control: ReturnType<typeof mountWorksLayout> } | undefined;
+import { checkboxClass, cn, fieldClass, mountAccountMenu, mountCommandMenu, mountCommandPalette, mountStopConfirmation, registerUiTips, repositionUiTip, provideDialogIcons } from './ui/index.js';
+import { createRecentWorks, projectWorks, type DirectoryFilter } from './works-directory.js';
+import { directoryFilters, directoryRow, recentWorkLinks } from './works-directory-view.js';
 let stopConfirmationMount: { node: Element; dialog: ReturnType<typeof mountStopConfirmation> } | undefined;
 const fileCommandMounts = new Map<Element, { key: string; menu: ReturnType<typeof mountCommandMenu> }>();
 const workCommandMounts = new Map<Element, { key: string; menu: ReturnType<typeof mountCommandMenu> }>();
@@ -7,6 +8,8 @@ const accountCommandMounts = new Map<Element, { epoch: number; menu: ReturnType<
 let serviceCommandMount: { node: Element; key: string; menu: ReturnType<typeof mountCommandMenu> } | undefined;
 let agentCommandMount: { node: Element; key: string; menu: ReturnType<typeof mountCommandMenu> } | undefined;
 import { settingsHref, settingsLocation } from './settings-navigation.js';
+import { desktopDestination } from './desktop-navigation.js';
+import { appShell } from './app-shell.js';
 import { resolveServiceViewTarget, type ServiceViewAttempt } from "./service-view-controls.js";
 import { sessionLabel } from './session-label.js';
 import { thinkingName } from './chat-model-labels.js';
@@ -34,12 +37,13 @@ import { preferenceFeedback, sessionFeedback, signInFeedback, signInActionFeedba
 import { ChatRunFeedback, type ChatRunTarget } from './chat-run-feedback.js';
 import { menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToolbarModel } from './work-chrome.js';
 import { renderChatMarkdown } from './chat-markdown.js';
+import { workInspector } from './work-inspector.js';
 import { chatFormMessage, readChatForm, renderChatForm, type ChatForm, type ChatFormAnswers } from './chat-form.js';
 import { overlayRole, anchoredOverlay, overlayAnchorBounds, overlayPlacement, menuDestination, overlayForAction } from './overlay-role.js';
 import { WorkspacePanelsStore, splitGeometry, keyboardSplit, executionAnchors } from './workspace-layout.js';
 import { workCompletionReady, serviceCompletionReady, importCanStart } from './completion-exits.js';
-import { restoreSelection, initialWorkArea, parentDirectory, missingFileTarget, type WorkSelection } from './work-navigation.js';
-import { renameField, validLocalName, canSubmitName, canDismissLightModal, pointOutsideDialog, canCancelPiRequest, modalActionRelevant } from './control-rules.js';
+import { restoreSelection, chooseWorkEntry, parentDirectory, missingFileTarget, type WorkSelection } from './work-navigation.js';
+import { renameField, validLocalName, canSubmitName, canDismissLightModal, pointOutsideDialog, canCancelPiRequest } from './control-rules.js';
 import { NewWorkDraftRevision, hasUnsentDrafts, createSubmissionBlocked } from './draft-revision.js';
 import { FileMutationResults, UnknownFileLocks, uploadReview, fileActionResource, confirmedDirectorySelection, type FileMutationTarget } from './file-results.js';
 import { droppedFiles, sameFileDropTarget, type FileDropTarget } from './file-drop.js';
@@ -53,9 +57,9 @@ import { operationCauseStatus } from './operation-diagnostics.js';
 import { activityGroups, messageReadingSource, readingFragmentsChanged } from './chat-projection.js';
 import { ImageDrafts, type DraftImage, type HistoryImage } from './images.js';
 import {
-  buildSettingsPatch, confirmSettingsPatch, editSettingsFile, rebaseSettingsDraft,
+  buildSettingsPatch, buildSettingsAutoSavePatch, confirmSettingsPatch, editSettingsFile, rebaseSettingsDraft,
   settingsDraftDirty, settingsFileDirty, settingsPatchEmpty, settingsSkillDirty, settingsPatchMatchesRead, settingsPatchTargetsWithdrawn, settingsListedFiles, settingsLoadedText,
-  type SettingsDraft, type SettingsFacts, type SettingsPatch, type SettingsReadback,
+  type SettingsDraft, type SettingsFacts, type SettingsPatch, type SettingsReadback, type SettingsAutoSaveTarget,
 } from './settings-draft.js';
 import { ActionState, renderActionStates, positionSlowStatus, pruneSlowStatuses, type ActionIntent, type ActionKind, type ActionRecord } from './action-state.js';
 import { adapter, DesktopError, describeError, fileVersion, type RouteHistoryCapabilityObservation, type TransferResult } from "./adapter.js";
@@ -70,9 +74,108 @@ import {
   type Session,
 } from "./models.js";
 import { filesDeepLink, filesRouteTarget, isFilesRoute } from "./file-reference.js";
-import { t, stateText, onLocaleChange, chooseLocale, languageChoices, currentLocale, applyDocumentTitle, LocalizedMessage, formatTime, formatDateTime, formatNumber, formatBytes, formatPercent } from './locale.js';
+import { t, stateText, onLocaleChange, chooseLocale, languageChoices, applyDocumentTitle, LocalizedMessage, formatTime, formatDateTime, formatNumber, formatBytes, formatPercent } from './locale.js';
 
 const root = document.querySelector<HTMLDivElement>("#app")!;
+const narrowShell = matchMedia('(max-width: 760px)');
+let desktopSidebarExpanded = true;
+let shellExpanded = !narrowShell.matches;
+function setShellExpanded(expanded: boolean, restoreFocus = true) {
+  shellExpanded = expanded;
+  if (!narrowShell.matches) desktopSidebarExpanded = expanded;
+  const shell = root.querySelector<HTMLElement>('#desktop-shell');
+  shell?.classList.toggle('is-expanded', expanded);
+  shell?.querySelector<HTMLElement>('#desktop-sidebar')?.toggleAttribute('inert', !expanded);
+  shell?.querySelectorAll('[data-shell-toggle]').forEach(button => button.setAttribute('aria-expanded', String(expanded)));
+  if (restoreFocus) shell?.querySelector<HTMLElement>(expanded ? '.desktop-shell-toggle' : '.desktop-shell-open [data-shell-toggle]')?.focus({ preventScroll: true });
+}
+narrowShell.addEventListener('change', () => {
+  const wasInNavigation = !!document.activeElement?.closest('#desktop-sidebar, .desktop-shell-open');
+  setShellExpanded(!narrowShell.matches && desktopSidebarExpanded, wasInNavigation);
+});
+root.addEventListener('click', event => {
+  if ((event.target as Element).closest('[data-shell-toggle]')) setShellExpanded(!shellExpanded);
+});
+root.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && shellExpanded && narrowShell.matches && (event.target as Element).closest('#desktop-sidebar')) {
+    event.preventDefault(); event.stopPropagation(); setShellExpanded(false);
+  }
+});
+// The palette only projects controls already admitted by the current page. Selection
+// resolves the control again so stale identity, route, disabled state or write locks
+// cannot be bypassed by keeping the dialog open.
+let globalPalette: ReturnType<typeof mountCommandPalette> | undefined;
+let globalPaletteHost: HTMLElement | undefined;
+let globalPaletteFocus: HTMLElement | null = null;
+let globalPaletteOwner: ReturnType<typeof paletteOwner> | undefined;
+const paletteActions = ['new-work', 'import', 'tab-Services', 'tab-Files', 'settings', 'refresh-files'];
+function paletteOwner() {
+  return { epoch: adapter.identityEpoch, href: location.href, context: viewKey() };
+}
+function ownsPalette() {
+  const owner = globalPaletteOwner, now = paletteOwner();
+  return owner?.epoch === now.epoch && owner.href === now.href && owner.context === now.context;
+}
+function paletteAvailable() {
+  return adapter.state.signedIn && !adapter.coreGate.blocked && !!root.querySelector('#desktop-shell') &&
+    !view.modal && !document.querySelector('dialog:modal, [role="menu"][data-state="open"]');
+}
+function paletteControls() {
+  if (!paletteAvailable()) return [];
+  const work = current(), area = route()[0];
+  const commands = paletteActions.flatMap(action => {
+    const control = [...root.querySelectorAll<HTMLElement>(`[data-action="${action}"]`)].find(el =>
+      !el.closest('[inert], #modal, #core-settings-slot') && el.getClientRects().length > 0 &&
+      !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true');
+    if (!control) return [];
+    const intent = actionIntent(control);
+    if (intent && actions.conflict(intent)) return [];
+    const label = control.getAttribute('aria-label') || control.textContent?.trim();
+    return label ? [{ id: action, label, control, context: area === 'work' ? work?.name : undefined }] : [];
+  });
+  if (canOpenCoreSettings() && (area === 'works' || area === 'work' && work && !work.accessRevoked)) {
+    // The account menu is closed here. Use the same scoped navigation action
+    // rather than opening a hidden menu or issuing management requests.
+    const control = document.createElement('button');
+    control.dataset.action = 'open-core-settings';
+    commands.push({ id: 'open-core-settings', label: t('globalCommands.coreSettings'), control, context: undefined });
+  }
+  return commands;
+}
+function closeGlobalPalette(restore = true) {
+  const focus = globalPaletteFocus;
+  globalPalette?.dispose(); globalPalette = undefined;
+  globalPaletteHost?.remove(); globalPaletteHost = undefined;
+  globalPaletteOwner = undefined;
+  globalPaletteFocus = null;
+  if (restore && focus?.isConnected && !focus.closest('[inert]') && focus.getClientRects().length) focus.focus({ preventScroll: true });
+}
+function openGlobalPalette() {
+  if (globalPalette || !paletteAvailable()) return false;
+  globalPaletteOwner = paletteOwner();
+  globalPaletteFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  globalPaletteHost = document.createElement('div');
+  document.body.append(globalPaletteHost);
+  globalPalette = mountCommandPalette(globalPaletteHost);
+  globalPalette.render({ commands: paletteControls(), title: t('globalCommands.title'), searchLabel: t('globalCommands.search'), emptyLabel: t('globalCommands.empty'),
+    onClose: () => closeGlobalPalette(ownsPalette()),
+    onSelect: id => {
+      const sameOwner = ownsPalette();
+      const control = sameOwner ? paletteControls().find(item => item.id === id)?.control : undefined;
+      closeGlobalPalette(sameOwner);
+      if (control) void dispatchAction(control).catch(error => toast(() => describeError(error), 'error')).finally(render);
+    },
+  });
+  return true;
+}
+root.addEventListener('click', event => {
+  if ((event.target as Element).closest('[data-global-commands]')) openGlobalPalette();
+});
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !event.isComposing && event.key.toLowerCase() === 'k' && openGlobalPalette()) {
+    event.preventDefault();
+  }
+});
 onLocaleChange(render);
 const pendingAges = new Map<HTMLElement, { label: string; started: number }>();
 let lastAdmittedHTML = '', lastAdmittedView = '', coreWasBlocked = true, routeDeferredByCore = false;
@@ -120,6 +223,7 @@ const iconPaths: Record<string, string> = {
     arrow: '<path d="m10 5-7 7 7 7M3 12h18"/>',
     reset: '<path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6"/>',
     'panel-right': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
+    'panel-left': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
     edit: '<path d="m16 3 5 5M4 20l4-1L21 6l-5-5L3 14l-1 8Z"/>',
     move: '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v3M3 7v12a2 2 0 0 0 2 2h7M14 17h8m-3-3 3 3-3 3"/>',
     chevron: '<path d="m9 5 7 7-7 7"/>',
@@ -186,8 +290,8 @@ const badge = (status: string, label?: string) =>
   `<span class="status ${status.toLowerCase().replaceAll(" ", "-")}"><i></i>${esc(label ?? stateText(status))}</span>`;
 const feedback = (text: string, tone = "info", action = "") =>
   `<div class="feedback owner-recovery ${tone}" role="status">${icon(tone === "success" ? "check" : "info", ICON.inline)}<div>${text}</div>${action}</div>`;
-const empty = (symbol: string, title: string, body: string, action = "") =>
-  `<div class="empty">${icon(symbol, ICON.display)}<h2>${title}</h2><p>${body}</p>${action}</div>`;
+const empty = (symbol: string, title: string, body: string, action = "", extraClass = "") =>
+  `<div class="empty${extraClass ? ` ${extraClass}` : ''}">${icon(symbol, ICON.display)}<h2>${title}</h2><p>${body}</p>${action}</div>`;
 type WorkspaceLayout = 'workspace' | 'service-chat' | 'service-only' | 'chat-only';
 type LayoutReturn = { workId: string; tab: string; layout: Exclude<WorkspaceLayout, 'chat-only'>; anchor: HTMLElement | null; selector: string | null };
 const pendingStatus = (label: string, ownedActions = '') => `<span class="pending-status" role="status" aria-busy="true" data-pending-label="${esc(label)}" ${ownedActions ? `data-pending-action="${ownedActions}"` : ''}>${pendingDots()}<span>${esc(label)}</span></span>`;
@@ -208,7 +312,7 @@ const readFailure = (label: string, error: string, action: string, busy = false)
 const expandedComposerDrafts = new Set<string>();
 let view = {
   search: "",
-  listLayout: "list" as "list" | "grid",
+  worksFilter: 'all' as DirectoryFilter,
   deleteConfirmed: false,
   modal: "",
   data: {} as Record<string, string>,
@@ -241,7 +345,6 @@ let view = {
   config: null as Configuration | null,
   configWorkId: "",
   configDirty: false,
-  agentOpen: false,
   note: "note-1",
   noteTitle: "",
   noteBody: "",
@@ -748,8 +851,10 @@ async function dispatchAction(el: HTMLElement, perform?: (record?: ActionRecord)
     if (record.work && actions.current(record) && ['files', 'configuration'].includes(record.kind)) adapter.uploadProgress.delete(record.work);
     // A read lock can blur its button. Restore only the still-selected original navigation.
     if(navigationFocus && focusEpoch===adapter.identityEpoch && actions.current(record) && current()?.id===record.work && !view.modal) {
-      const active=document.activeElement,button=root.querySelector<HTMLButtonElement>(`.work-tabs [data-action="${action}"].active`);
-      if(button && !button.disabled && (active===document.body || active===root))button.focus({preventScroll:true});
+      const active = document.activeElement;
+      const button = [...root.querySelectorAll<HTMLButtonElement>(`#desktop-sidebar [data-action="${action}"].active, .work-tabs [data-action="${action}"].active`)]
+        .find(candidate => !candidate.disabled && !candidate.closest('[inert]') && candidate.getClientRects().length > 0);
+      if (button && (active === document.body || active === root)) button.focus({ preventScroll: true });
     }
   }
 }
@@ -1326,13 +1431,8 @@ let fileSourceReturn: { epoch: number; workId: string; path: string; tab: string
 let composition = false;
 let lastRoute = "";
 const route = () => {
-  if (adapter.hosted && (settingsLocation(new URL(location.href)) || coreSettings?.isCoreSettingsOpen())) return ['works'];
-  if (location.hash && !location.hash.includes("ticket=")) {
-    try { return location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); }
-    catch { return ["works"]; }
-  }
-  const match = /^\/works\/([^/]+)(?:\/services\/([^/]+))?/.exec(location.pathname);
-  return match ? match[2] ? ["app", decodeURIComponent(match[1]), decodeURIComponent(match[2]), new URLSearchParams(location.search).get("port") || ""] : ["work", decodeURIComponent(match[1])] : ["works"];
+  const destination = desktopDestination(new URL(location.href));
+  return destination.kind === 'core' && destination.pathname !== '/setup' ? ['core'] : destination.kind === 'route' ? destination.parts : ['works'];
 };
 const current = () => adapter.getWork(route()[1] || "");
 const activeService = (w: Work) =>
@@ -1623,14 +1723,16 @@ function closeModal(restoreFocus = true) {
 }
 const phase = (op: Operation) => `<div class="phase-track" role="status" aria-busy="${operationBusy(op)}"><div>${operationBusy(op) ? pendingStatus(t('phase.current', { phase: stateText(op.phase || op.state) })) : `<span>${op.state === 'succeeded' ? icon('check', ICON.inline) : icon('clock', ICON.inline)}</span>${t('phase.current', { phase: esc(stateText(op.phase || op.state)) })}`}</div></div>`;
 function scenarioBar() { return ""; }
-function brand(directory = false) {
-  return `<a href="#/works" class="brand" aria-label="${esc(t('brand.worksAria'))}"><img class="brand-logo" src="/desktop/piwork-logo.svg" alt="" width="40" height="40">${directory ? '<strong class="works-brand-name">Piwork</strong>' : '<span class="brand-product">Desktop</span>'}</a>`;
+function brand() {
+  return `<a href="#/works" class="brand" aria-label="${esc(t('brand.worksAria'))}"><img class="brand-logo" src="/desktop/piwork-logo.svg" alt="" width="40" height="40"><span class="brand-product">Desktop</span></a>`;
 }
 function canOpenCoreSettings() {
   return adapter.hosted && adapter.state.signedIn && adapter.state.core.role === 'admin';
 }
 let coreSettings: typeof import('./core-settings/app.js') | undefined;
 let loadingCoreSettings: Promise<void> | undefined;
+let coreSettingsError = '';
+let coreReturn: { epoch: number; href: string } | undefined;
 function syncCoreSettings() {
   if (!canOpenCoreSettings()) {
     coreSettings?.revokeCoreSettings();
@@ -1638,17 +1740,26 @@ function syncCoreSettings() {
   }
   const target = settingsLocation(new URL(location.href));
   if (!target || target.pathname === '/setup') return;
+  const host = root.querySelector<HTMLElement>('#core-settings-mount');
+  const nav = root.querySelector<HTMLElement>('#desktop-sidebar-slot');
+  if (!host || !nav) return;
   if (coreSettings) {
-    coreSettings.openCoreSettings(languageChoices().find(choice => choice.selected)?.id);
-  } else if (!loadingCoreSettings) {
+    coreSettings.mountCoreSettings(host, { locale: languageChoices().find(choice => choice.selected)?.id, onReturn: (href, historyLeave) => {
+      const fallback = coreReturn?.epoch === adapter.identityEpoch ? coreReturn.href : '/#/works';
+      coreReturn = undefined;
+      if (!historyLeave) history.pushState(null, '', href || fallback);
+      lastRoute = location.hash;
+      void loadRoute().catch(error => toast(() => describeError(error), 'error'));
+      render();
+    } });
+    coreSettings.mountCoreSettingsNavigation(nav);
+  } else if (!loadingCoreSettings && !coreSettingsError) {
     loadingCoreSettings = import('./core-settings/app.js').then(module => {
       coreSettings = module;
       syncCoreSettings();
     }).catch(error => {
-      if (!settingsLocation(new URL(location.href))) return;
-      history.replaceState(null, '', '#/works');
-      handleRouteNavigation();
-      toast(() => describeError(error), 'error');
+      coreSettingsError = describeError(error);
+      render();
     }).finally(() => { loadingCoreSettings = undefined; });
   }
 }
@@ -1656,9 +1767,8 @@ function quickSetupLink() {
   if (!canOpenCoreSettings()) return '';
   return `<a class="button quiet small" href="${settingsHref('/setup')}">${icon('settings', ICON.control)}<span>${esc(t('account.quickSetup'))}</span></a>`;
 }
-function topbar(directory = false) {
+function topbar() {
   if (adapter.state.sessionState !== "ready") return `<header class="topbar">${brand()}<div class="topbar-right">${languageTrigger()}</div></header>`;
-  if (directory) return `<header class="topbar topbar-works"><div class="topbar-inner">${brand(true)}<div class="topbar-right">${worksConnectionTrigger()}<span id="account-command-mount" data-ui-leaf></span></div></div></header>`;
   return `<header class="topbar">${brand()}${view.modal !== 'connection' && route()[0] !== 'works' ? coreConnectionStatus() : ''}<div class="topbar-right">${!adapter.state.signedIn ? languageTrigger() : ''}<span id="account-command-mount" data-ui-leaf></span></div></header>`;
 }
 function defaultCorePreferences() {
@@ -1759,6 +1869,7 @@ function coreStartupPage() {
   return `${topbar()}<main class="core-startup-page"><section class="core-startup-state" aria-labelledby="core-startup-title"><div class="core-startup-symbol ${starting ? 'is-starting' : ''}">${starting ? '<span class="core-startup-blocks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' : icon(checking ? 'clock' : 'info', ICON.display)}</div><h1 id="core-startup-title">${t('coreGate.title.' + phase)}</h1><p>${t('coreGate.body.' + phase)}</p>${starting ? `<p class="core-startup-wait" role="status"><i class="core-starting-spinner" aria-hidden="true"></i>${t('coreGate.autoChecking')}</p>` : checking ? `<p role="status">${pendingDots()} ${t('conn.checking')}</p>` : `<p class="core-startup-reason">${esc(adapter.connectionCheck.error || adapter.status.readiness?.error || adapter.status.health?.error || adapter.status.readiness?.value?.reason || '')}</p>`}<div class="core-startup-actions">${!starting && !checking ? btn(t('coreGate.checkAgain'),'check-connection','primary') : ''}${btn(t('coreGate.viewStatus'),'connection','text-button')}${gate.phase === 'unconfigured' ? quickSetupLink() : ''}</div><p class="core-startup-hint">${t('coreGate.hint')}</p></section></main>`;
 }
 function coreSafeAction(action: string) {
+  if (action === 'retry-core-settings') return canOpenCoreSettings() && route()[0] === 'core';
   return ['account','connection','check-connection','retry-known-operations','retry-session','retry-sign-in','sign-out','switch-core','confirm-switch-core','read-default-core','save-default-core','clear-default-core','close-modal','back-works','back-work','language','choose-language','copy','log-export','check-log-export','download-log-export','operation','check-operation','work-history','work-current-tasks','history-filter','find-work-task','check-work','check-work-progress','check-task-operation','cancel-navigation','discard-navigation','dirty-discard','dirty-config-discard','copy-local','open-core-settings','about-piwork','refresh-about','export-logs','export-logs-again','retry-log-export'].includes(action) || action.startsWith('locale-');
 }
 function coreRecoveryHTML() {
@@ -1784,19 +1895,78 @@ function worksRefreshButton() {
   const label = pending ? t('works.reading') : t('works.refresh');
   return btn(pending && (!!adapter.worksChecked || !!adapter.worksError || adapter.state.works.length > 0) ? pendingDots() : icon('refresh'), 'retry-works', `icon-button quiet ${pending ? 'is-reading' : ''}`, `aria-label="${esc(label)}" ${pending ? 'disabled aria-busy="true" data-read-busy="true"' : ''} data-ui-tip="${esc(label)}"`);
 }
-function worksToolbar() {
-  const confirmed = !!adapter.worksChecked || adapter.state.works.length > 0;
-  const count = confirmed ? t('works.count', { count: adapter.state.works.length }) : t('works.countUnread');
-  return `<div class="list-controls works-toolbar"><div class="directory-heading"><h1>${esc(t('works.directoryTitle'))}</h1><span class="work-count">${esc(count)}</span></div><div class="works-band-tools"><div class="search-box">${icon("search", ICON.inline)}<input id="search" class="${fieldClass}" value="${esc(view.search)}" placeholder="${esc(t('works.searchPlaceholder'))}" aria-label="${esc(t('works.searchAria'))}">${view.search ? btn(icon("close", ICON.control), "clear-search", "icon-button quiet", `aria-label="${esc(t('works.clearSearch'))}" data-ui-tip="${esc(t('works.clearSearch'))}"`) : ""}</div><span id="works-layout-mount" data-ui-leaf></span>${orphanTasksEntry()}${worksRefreshButton()}</div><div class="actions">${btn(icon("upload", ICON.control), "import", "icon-button quiet", `aria-label="${esc(t('works.import'))}" data-ui-tip="${esc(t('works.import'))}"`)}${btn(`${icon("plus", ICON.inline)}<span>${esc(t('works.newWork'))}</span>`, "new-work", "primary works-new-work", `aria-label="${esc(t('works.newWork'))}" data-ui-tip="${esc(t('works.newWork'))}"`)}</div></div>`;
+const recentWorks = createRecentWorks();
+let recordedVisit = '', recentDirectoryRead = '', recentIdentity = -1;
+function updateRecentWorks(): void {
+  if (recentIdentity !== adapter.identityEpoch) { recentIdentity = adapter.identityEpoch; recordedVisit = ''; recentDirectoryRead = ''; }
+  const target = route(), work = current();
+  if (adapter.worksChecked && adapter.worksChecked !== recentDirectoryRead && !adapter.worksError) {
+    recentDirectoryRead = adapter.worksChecked;
+    recentWorks.prune(new Set(adapter.state.works.filter(w => !w.accessRevoked).map(w => w.id)));
+  }
+  for (const item of adapter.state.works) if (item.accessRevoked) recentWorks.remove(item.id);
+  if (target[0] !== 'work' || target[2] === 'settings' || !work || recordedVisit !== work.id) recordedVisit = '';
+  if (target[0] !== 'work' || target[2] === 'settings' || !work || work.accessRevoked || recordedVisit || !adapter.state.signedIn || adapter.coreGate.blocked || !adapter.project(work).usable || workAreaPending(work.id)) return;
+  const picked = activeService(work);
+  const opened = view.tab === 'Files' ? !!adapter.directories.get(`${work.id}:${view.path}`)?.checkedAt
+    : view.tab === 'Chat' ? !!work.resourceChecked?.agent && !work.resourceErrors?.agent
+    : !!picked && adapter.canRetainServiceFrame(work.id, picked.id, view.port);
+  if (opened) { recordedVisit = work.id; recentWorks.record(work.id); }
+}
+function worksToolbar(count: string) {
+  return `<header class="works-toolbar"><div class="directory-heading"><h1>${esc(t('works.directoryTitle'))}</h1><span class="work-count">${esc(count)}</span></div>
+    <div class="works-band-tools"><div class="search-box">${icon('search', ICON.inline)}<input id="search" type="search" class="${fieldClass}" value="${esc(view.search)}" placeholder="${esc(t('works.searchPlaceholder'))}" aria-label="${esc(t('works.searchAria'))}">${view.search ? btn(icon('close', ICON.control), 'clear-search', 'icon-button quiet', `aria-label="${esc(t('works.clearSearch'))}" data-ui-tip="${esc(t('works.clearSearch'))}"`) : ''}</div>${orphanTasksEntry()}${worksRefreshButton()}</div>
+    <div class="actions">${btn(icon('upload', ICON.control), 'import', 'icon-button quiet', `aria-label="${esc(t('works.import'))}" data-ui-tip="${esc(t('works.import'))}"`)}${worksConnectionTrigger()}<span id="account-command-mount" data-ui-leaf></span>${btn(`${icon('plus', ICON.inline)}<span>${esc(t('works.newWork'))}</span>`, 'new-work', 'primary works-new-work')}</div></header>`;
+}
+type ComposerSelection = { draft: string; range: [number, number] };
+let inspector: { id: string; route: string; launcher: string; selection?: ComposerSelection } | undefined;
+let composerSelection: ComposerSelection | undefined;
+function rememberComposerSelection(event: Event) {
+  const input = event.target;
+  if (input instanceof HTMLTextAreaElement && input.id === 'composer' && input.dataset.draftKey) {
+    composerSelection = { draft: input.dataset.draftKey, range: [input.selectionStart, input.selectionEnd] };
+  }
+}
+root.addEventListener('select', rememberComposerSelection, true);
+root.addEventListener('focusout', rememberComposerSelection);
+function closeWorkInspector() {
+  const previous = inspector; inspector = undefined;
+  render();
+  if (!previous) return;
+  const composer = root.querySelector<HTMLTextAreaElement>('#composer');
+  const selection = previous.selection;
+  if (composer && selection && selection.draft === composer.dataset.draftKey && composer.getClientRects().length) {
+    composer.focus({ preventScroll: true }); composer.setSelectionRange(...selection.range);
+  } else root.querySelector<HTMLElement>(previous.launcher)?.focus({ preventScroll: true });
+}
+function inspectorMarkup(work: Work) {
+  const state = adapter.project(work);
+  const needsCheck = [...actions.records.values()].some(record => record.blocked && record.kind === 'lifecycle' && record.work === work.id);
+  const id = esc(work.id);
+  return workInspector({ name: work.name, desired: work.desired, id: work.id, network: work.network || '', account: adapter.state.core.account }, {
+    icon: icon('info', ICON.control), close: btn(icon('close', ICON.control), 'close-work-inspector', 'icon-button quiet', `aria-label="${esc(t('modal.closeDialog'))}"`),
+    status: `${badge(state.label)}${state.explanation ? `<small>${esc(state.explanation)}</small>` : ''}`,
+    copyId: btn(icon('copy', ICON.control), 'copy', 'icon-button quiet', `data-copy="${id}" aria-label="${esc(t('workInfo.copyId'))}"`),
+    copyNetwork: btn(icon('copy', ICON.control), 'copy', 'icon-button quiet', `data-copy="${esc(work.network || '')}" aria-label="${esc(t('workInfo.copyNetwork'))}"`),
+    recovery: needsCheck ? `<div class="work-info-recovery">${btn(`${icon('refresh', ICON.inline)} ${t('workInfo.checkOriginal')}`, 'check-work', 'quiet small', `data-id="${id}"`)}</div>` : '',
+    actions: `${btn(`${icon('clock', ICON.inline)} ${t('history.title')}`, 'work-history', 'quiet small', `data-id="${id}"`)}${btn(`${icon('download', ICON.inline)} ${t('recovery.previousExport')}`, 'find-previous-export', 'quiet small', `data-id="${id}"`)}${btn(`${icon('search', ICON.inline)} ${t('recovery.findWorkTask')}`, 'find-work-task', 'quiet small', `data-id="${id}"`)}`,
+  });
 }
 function works() {
-  applyDocumentTitle(t('doc.works'));
-  const s = adapter.state.scenario;
-  const confirmed = !!adapter.worksChecked || adapter.state.works.length > 0;
-  const all = adapter.state.works.filter((w) =>
-    w.name.toLowerCase().includes(view.search.toLowerCase()),
-  );
-  return `${topbar(true)}<main class="works-page" data-role="workspace-directory">${worksToolbar()}${confirmed && adapter.worksError ? feedback(t('works.refreshFailed', { error: esc(adapter.worksError) }), 'warning', btn(t('works.retryLoading'), 'retry-works', 'small')) : ''}${s === "core-offline" ? feedback(t('works.coreOffline', { time: esc(adapter.state.lastChecked) }), "warning", btn(t('works.checkConnection'), "check-connection", "small")) : ""}${s === "env-not-ready" && !coreRecovering() ? feedback(adapter.status?.readiness?.available && !adapter.connectionCheck.error ? t(coreRuntimeUnavailable() ? 'works.runtimeUnavailable' : 'works.runtimeNotReady') : t('works.readinessUnconfirmed'), "warning", btn(t('works.checkReadiness'), "check-connection", "small")) : ""}${(!confirmed && !adapter.worksError && (s === "loading" || adapter.worksLoading || adapter.connectionCheck.checking)) ? `<div class="loading-list" role="status" aria-label="${esc(t('works.loadingAria'))}" aria-busy="true">${[1, 2, 3].map(() => '<div class="skeleton" aria-hidden="true"><i class="skeleton-fill"></i><span class="skeleton-fill"></span><span class="skeleton-fill"></span></div>').join("")}</div>` : !confirmed && (s === "list-error" || adapter.worksError) ? empty("refresh", t('works.loadFailed'), `${adapter.worksError ? `<span class="works-error-cause">${esc(adapter.worksError)}</span>` : ""}${t('works.loadFailedBody')}`, btn(t('works.retryLoading'), "retry-works", "primary")) : !confirmed ? empty("grid", t('works.notReadTitle'), t('works.notReadBody'), btn(t('works.read'), "retry-works", "primary")) : !adapter.state.works.length ? `<section class="works-empty"><span class="works-empty-icon">${icon('work', ICON.display)}</span><h2>${t('works.emptyTitle')}</h2><p>${t('works.emptyBody')}</p><div class="actions">${btn(icon('plus', ICON.control), 'new-work', 'icon-button primary', `aria-label="${esc(t('works.newWork'))}" data-ui-tip="${esc(t('works.newWork'))}"`)}${btn(icon('upload', ICON.control), 'import', 'icon-button quiet', `aria-label="${esc(t('works.import'))}" data-ui-tip="${esc(t('works.import'))}"`)}</div></section>` : all.length ? `<div class="work-table ${view.listLayout === 'grid' ? 'work-grid' : ''}"><div class="work-table-head"><span>${t('works.colName')}</span><span>${t('works.colStatus')}</span><span class="sr-only">${t('works.colQuick')}</span><span aria-hidden="true"></span></div>${all.map((w) => `<div class="work-row"><a class="work-name" data-action="open-work" data-id="${esc(w.id)}" href="#/work/${encodeURIComponent(w.id)}"><span class="work-icon ${w.color}">${icon("work", ICON.display)}</span><span><strong>${esc(w.name)}</strong><small>${esc(w.description)}</small></span></a><div class="work-status">${workStatus(w)}${workRowControl(w, workControl(w))}</div><div>${quickAction(w, true)}</div><span id="work-command-row-${esc(w.id)}" data-ui-leaf data-work-command="row" data-work-id="${esc(w.id)}"></span></div>`).join("")}</div>` : empty("search", t('works.noMatchTitle'), t('works.noMatchBody'), btn(t('works.clearSearch'), "clear-search"))}<div class="works-footer"><span>${icon("lock", ICON.inline)} ${t('works.ownOnly')}</span><span>${esc(adapter.state.core.account)}</span></div></main>`;
+  const { items, total } = projectWorks(adapter.state.works, view.search, view.worksFilter);
+  const confirmed = !!adapter.worksChecked || total > 0;
+  const problem = adapter.worksError;
+  const refresh = () => btn(t('works.retryLoading'), 'retry-works', 'small');
+  let content: string;
+  if (!confirmed && problem) content = empty('refresh', t('works.loadFailed'), `<span class="works-error-cause">${esc(problem)}</span>${t('works.loadFailedBody')}`, refresh());
+  else if (!confirmed && (adapter.state.scenario === 'loading' || adapter.worksLoading || adapter.connectionCheck.checking)) content = `<div class="loading-list" role="status" aria-label="${esc(t('works.loadingAria'))}" aria-busy="true">${[1, 2, 3].map(() => '<div class="skeleton" aria-hidden="true"><i class="skeleton-fill"></i><span class="skeleton-fill"></span><span class="skeleton-fill"></span></div>').join('')}</div>`;
+  else if (!confirmed) content = empty('grid', t('works.notReadTitle'), t('works.notReadBody'), btn(t('works.read'), 'retry-works', 'small'));
+  else if (!total) content = empty('work', t('works.emptyTitle'), t('works.emptyBody'), '', 'works-empty');
+  else if (!items.length) content = empty('search', t('works.noMatchTitle'), t('works.noMatchBody'), btn(t('works.resetFilters'), 'reset-work-filters', 'quiet'), 'works-empty works-search-empty');
+  else content = `<div class="work-table"><div class="work-table-head"><span>${t('works.colName')}</span><span>${t('works.colStatus')}</span><span>${t('workInfo.id')}</span><span class="sr-only">${t('works.colQuick')}</span></div>${items.map(work => directoryRow(work, workStatus(work) + workRowControl(work, workControl(work)), btn(icon('copy', ICON.control), 'copy', 'icon-button quiet', `data-id="${esc(work.id)}" data-copy="${esc(work.id)}" aria-label="${esc(t('workInfo.copyId'))}" data-ui-tip="${esc(t('workInfo.copyId'))}"`), quickAction(work, true))).join('')}</div>`;
+  const recent = view.worksFilter === 'all' ? recentWorkLinks(recentWorks.select(adapter.state.works, view.search)) : '';
+  const inspected = inspector && adapter.getWork(inspector.id);
+  return `<div class="directory-with-inspector"><main class="works-page" data-role="workspace-directory">${worksToolbar(confirmed ? t('works.count', { count: total }) : t('works.countUnread'))}${confirmed && problem ? feedback(t('works.refreshFailed', { error: esc(problem) }), 'warning', refresh()) : ''}${recent}${content}<div class="works-footer"><span>${icon('lock', ICON.inline)} ${t('works.ownOnly')}</span><span>${esc(adapter.state.core.account)}</span></div></main>${inspected ? `<aside class="directory-inspector">${inspectorMarkup(inspected)}</aside>` : ''}</div>`;
 }
 function quickAction(w: Work, directory = route()[0] === 'works') {
   const onWorks = route()[0] === 'works';
@@ -1831,19 +2001,43 @@ function workHeader(w: Work, standalone = false, navigation = '') {
   });
   const status = presentation === 'control' ? controlMarkup(control, true)
     : badge(adapter.project(w).label);
-  return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", ICON.control), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}" data-ui-tip="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.svg" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}<div class="actions header-actions">${quickAction(w)}<span id="work-command-header-${esc(w.id)}" data-ui-leaf data-work-command="header" data-work-id="${esc(w.id)}"></span></div></header>`;
+  const serviceChrome = !standalone && navigation && route()[2] !== 'settings' && adapter.project(w).retainWorkspace ? view.tab === 'Services' ? serviceHeaderControls(w) : `<div class="service-header-controls"><div class="actions focus-actions">${workspaceChatToggle(w)}${focusControls(w, true)}</div></div>` : '';
+  return `<header class="work-header"><div class="work-header-main">${btn(icon("arrow", ICON.control), model.backAction, "icon-button quiet", `aria-label="${esc(t(model.backLabelKey))}" data-ui-tip="${esc(t(model.backLabelKey))}"`)}<span class="header-divider"></span><img class="work-brand-logo" src="/desktop/piwork-logo.svg" alt="" width="28" height="28"><h1 title="${esc(w.name)}">${esc(w.name)}</h1><span class="work-header-status" role="group" aria-label="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}" title="${esc(t('service.observed'))}: ${esc(stateText(adapter.project(w).label))}">${status}</span>${workRouteFeedback(w)}<span class="header-read-slot" ${presentation === 'reading' ? `role="status" aria-busy="true" aria-label="${esc(t('work.reading'))}"` : 'aria-hidden="true"'}>${presentation === 'reading' ? '<i class="skeleton-fill"></i>' : ''}</span>${view.modal !== "connection" ? coreConnectionStatus() : ""}</div>${navigation}${serviceChrome}<div class="actions header-actions">${quickAction(w)}<span id="work-command-header-${esc(w.id)}" data-ui-leaf data-work-command="header" data-work-id="${esc(w.id)}"></span></div></header>`;
 }
 function workTabs(settings: boolean, pending = false) {
-  return `<nav class="work-tabs" aria-label="${esc(t('work.areasAria'))}"><div>${([['Services', t('work.tabServices')], ['Files', t('work.tabFiles')], ['Chat', t('work.tabChat')]] as const).map(([value, label]) => btn(`${icon(`nav-${value.toLowerCase()}`, ICON.control)}<span>${label}</span>`, `tab-${value}`, !settings && !pending && view.tab === value ? "tab active" : "tab")).join("")}</div></nav>`;
+  return `<nav class="work-tabs" aria-label="${esc(t('work.areasAria'))}"><div>${([['Services', t('work.tabServices')], ['Files', t('work.tabFiles')]] as const).map(([value, label]) => btn(`${icon(`nav-${value.toLowerCase()}`, ICON.control)}<span>${label}</span>`, `tab-${value}`, !settings && !pending && view.tab === value ? "tab active" : "tab")).join("")}</div></nav>`;
+}
+let observedCanvas: HTMLElement | null = null;
+let observedCanvasNarrow: boolean | undefined;
+const canvasObserver = new ResizeObserver(entries => {
+  const entry = entries[0]; if (!entry || entry.target !== observedCanvas) return;
+  const narrow = entry.contentRect.width < 900;
+  if (observedCanvasNarrow !== undefined && narrow !== observedCanvasNarrow) render();
+  observedCanvasNarrow = narrow;
+});
+function workspaceIsNarrow() {
+  const canvas = root.querySelector<HTMLElement>('.desktop-canvas');
+  const sidebar = root.querySelector<HTMLElement>('#desktop-sidebar');
+  return (canvas?.clientWidth || innerWidth - (sidebar?.getBoundingClientRect().width || 0)) < 900;
+}
+function observeCanvas() {
+  const canvas = root.querySelector<HTMLElement>('.desktop-canvas');
+  if (canvas === observedCanvas) return;
+  canvasObserver.disconnect(); observedCanvas = canvas; observedCanvasNarrow = undefined;
+  if (canvas) canvasObserver.observe(canvas);
 }
 function workPage(w: Work) {
   const settings = route()[2] === "settings", panels = workspacePanels.get(w.id);
   const pending = workAreaPending(w.id);
-  if (pending) return `${workHeader(w, false, workTabs(settings, true))}<main class="work-loading">${readPlaceholder(t('work.loading'), 'service')}</main>`;
-  const serviceArea = view.tab === 'Services', narrow = innerWidth < 900;
-  const hiddenChat = view.layout === 'service-only' || serviceArea && view.layout === 'workspace' && (narrow ? !panels.narrowChat : panels.collapsed);
+  if (pending) {
+    const loading = `<main class="work-loading">${readPlaceholder(t('work.loading'), 'service')}</main>`;
+    return `${workHeader(w, false, workTabs(settings, true))}${inspector?.id === w.id ? `<div class="directory-with-inspector">${loading}<aside class="directory-inspector">${inspectorMarkup(w)}</aside></div>` : loading}`;
+  }
+  const serviceArea = view.tab === 'Services' || view.tab === 'Files', narrow = workspaceIsNarrow();
+  const inspecting = inspector?.id === w.id;
+  const hiddenChat = !inspecting && (view.layout === 'service-only' || serviceArea && view.layout === 'workspace' && (narrow ? !panels.narrowChat : panels.collapsed));
   const narrowChat = serviceArea && narrow && !hiddenChat && view.layout !== 'chat-only';
-  return `${workHeader(w, false, workTabs(settings))}${serviceNotice(w)}${!settings && adapter.project(w).retainWorkspace && !adapter.project(w).usable ? feedback(t('work.statusUnconfirmed'), "warning", btn(t('work.checkWork'), "check-work", "small", `data-id="${esc(w.id)}"`)) : ""}${settings ? settingsPage(w) : !adapter.project(w).retainWorkspace ? `${view.layout !== "workspace" ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ""}${workState(w)}` : `<div class="work-layout ${view.agentOpen ? "agent-open" : ""} ${view.tab === "Chat" || view.layout === "chat-only" ? "chat-main" : ""} ${hiddenChat ? "chat-hidden" : ""} ${serviceArea ? "service-workspace" : ""} ${narrowChat ? "narrow-chat" : ""}"><section id="workspace-main" class="main-panel" ${view.layout === "chat-only" ? "inert" : ""}>${view.tab === "Files" ? files(w) : view.tab === "Chat" ? "" : services(w)}</section><div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="${esc(t('work.resizeAria'))}" aria-controls="workspace-main workspace-chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" title="${esc(t('work.resizeTitle'))}" tabindex="${serviceArea && !narrow && !hiddenChat && view.layout !== 'chat-only' ? 0 : -1}"></div><aside id="workspace-chat" class="agent-side" ${hiddenChat ? "inert" : ""}>${agent(w, view.tab === "Chat" || view.layout === "chat-only")}</aside>${btn(`${icon("chat", ICON.inline)} Agent`, "toggle-agent", "floating-agent")}</div>`}`;
+  return `${workHeader(w, false, workTabs(settings))}${serviceNotice(w)}${!settings && adapter.project(w).retainWorkspace && !adapter.project(w).usable ? feedback(t('work.statusUnconfirmed'), "warning", btn(t('work.checkWork'), "check-work", "small", `data-id="${esc(w.id)}"`)) : ""}${settings ? inspecting ? `<div class="directory-with-inspector">${settingsPage(w)}<aside class="directory-inspector">${inspectorMarkup(w)}</aside></div>` : settingsPage(w) : !adapter.project(w).retainWorkspace ? `${view.layout !== "workspace" ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ""}${inspecting ? `<div class="directory-with-inspector">${workState(w)}<aside class="directory-inspector">${inspectorMarkup(w)}</aside></div>` : workState(w)}` : `<div class="work-layout ${view.tab === "Chat" || view.layout === "chat-only" ? "chat-main" : ""} ${hiddenChat ? "chat-hidden" : ""} ${serviceArea ? "service-workspace" : ""} ${narrowChat ? "narrow-chat" : ""} ${narrow ? "canvas-narrow" : "canvas-wide"} ${inspecting ? "inspecting" : ""}"><section id="workspace-main" class="main-panel" ${view.layout === "chat-only" ? "inert" : ""}>${view.tab === "Files" ? files(w) : view.tab === "Chat" ? "" : services(w)}</section><div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="${esc(t('work.resizeAria'))}" aria-controls="workspace-main workspace-chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" title="${esc(t('work.resizeTitle'))}" tabindex="${serviceArea && !narrow && !hiddenChat && view.layout !== 'chat-only' ? 0 : -1}"></div><aside id="workspace-chat" class="agent-side" ${hiddenChat ? "inert" : ""}><div class="shared-chat" ${inspecting ? 'hidden inert' : ''}>${agent(w, view.tab === "Chat" || view.layout === "chat-only")}</div><div class="shared-inspector" ${inspecting ? '' : 'hidden inert'}>${inspecting ? inspectorMarkup(w) : ''}</div></aside></div>`}`;
 }
 function workState(w: Work) {
   const state = adapter.project(w);
@@ -1921,8 +2115,14 @@ function serviceStatePlaceholder(w: Work, s: Service) {
   if (serviceStartupConfirmed(w, s)) return serviceStartupPlaceholder(s, btn(t('service.manage'), 'manage-services'));
   return empty('grid', `${esc(t('service.stateName', { name: s.name, state: stateText(s.observed.toLowerCase()) }))}`, esc(serviceUnavailableReason(s)), btn(t('service.manage'), 'manage-services', 'primary'));
 }
+function serviceHeaderControls(w: Work) {
+  const s = route()[0] === 'app' ? w.services.find(service => service.id === route()[2]) : activeService(w);
+  const toolbar = s && serviceToolbarModel({ workId: w.id, serviceId: s.id, name: s.name, enabled: s.enabled, observed: s.observed, hasRequests: !!adapter.requestPresence.get(`${w.id}:${s.name}`)?.hasRecords });
+  const picker = w.services.length ? btn(`${icon('grid', ICON.control)}<span class="service-name">${esc(toolbar?.name || t('work.tabServices'))}</span>${icon('down', ICON.inline)}`, 'service-picker', 'quiet service-trigger', `id="service-select" ${s ? `data-service-id="${esc(s.id)}"` : ''} aria-label="${esc(s ? t('service.pickerAria', { name: s.name }) : t('service.switch'))}" aria-haspopup="dialog" title="${esc(t('service.switch'))}"`) : '';
+  return `<div class="service-header-controls"><span class="service-selector">${picker}</span><div class="actions focus-actions">${workspaceChatToggle(w)}${focusControls(w, true, view.layout === 'service-chat' && innerWidth < 900)}${s ? btn(icon('external', ICON.control), 'open-app', 'icon-button quiet', `aria-label="${esc(t('service.openNewTab'))}" data-ui-tip="${esc(t('service.openNewTab'))}"`) + '<span id="service-command-mount" data-ui-leaf></span>' : ''}</div></div>`;
+}
 function serviceFallbackHeader(w: Work) {
-  return `<div class="service-toolbar"><span class="service-selector">${w.services.length ? btn(`${icon('grid', ICON.control)}<span class="service-name">${t('work.tabServices')}</span>${icon('down', ICON.inline)}`, 'service-picker', 'quiet service-trigger', `id="service-select" aria-label="${esc(t('service.switch'))}" aria-haspopup="dialog"`) : t('work.tabServices')}</span><div class="actions focus-actions">${workspaceChatToggle(w)}${focusControls(w, true, view.layout === 'service-chat' && innerWidth < 900)}</div></div>`;
+  return route()[0] === 'app' ? `<div class="service-toolbar">${serviceHeaderControls(w)}</div>` : '';
 }
 function serviceViewport(w: Work, service: Service) {
   const key = `${w.id}:${service.id}:${view.port}`, url = adapter.serviceEntryUrl(w.id, service.id, view.port);
@@ -2009,14 +2209,14 @@ function services(w: Work) {
       "grid",
       t('service.noneReady'),
       t('service.noneReadyBody'),
-      btn(t('service.focusChat'), "tab-Chat", "primary"),
+      route()[0] === 'work' && adapter.project(w).usable ? btn(t('service.focusChat'), 'focus-chat', 'primary') : '',
     );
-  const toolbar = serviceToolbarModel({ workId: w.id, serviceId: s.id, name: s.name, enabled: s.enabled, observed: s.observed, hasRequests: !!adapter.requestPresence.get(`${w.id}:${s.name}`)?.hasRecords });
+
   const serviceKey = `${w.id}:${s.id}:${view.port}`;
   const keepStartingFrame = s.observed === 'Starting' && s.enabled && s.ports.includes(view.port) && w.desired === 'running'
     && (w.status === 'Ready' || w.status === 'Degraded')
     && [...root.querySelectorAll<HTMLIFrameElement>('iframe[data-service-key]')].some(frame => frame.dataset.serviceKey === serviceKey);
-  return `${w.resourceErrors?.services?feedback(`${t('service.availabilityUnconfirmed')} ${esc(w.resourceErrors.services)}`,"warning",btn(t('service.retry'),"retry-services","small")):""}<div class="service-toolbar"><div class="service-selector">${btn(`${icon('grid', ICON.control)}<span class="service-name">${esc(toolbar.name)}</span>${badge(toolbar.status, toolbar.observed === 'Ready' && toolbar.enabled ? t('stateLabel.running') : undefined)}${icon('down', ICON.inline)}`, 'service-picker', 'quiet service-trigger', `id="service-select" data-service-id="${esc(s.id)}" aria-label="${esc(t('service.pickerAria', { name: s.name }))}" aria-haspopup="dialog" title="${esc(t('service.switch'))}"`)}</div><div class="actions focus-actions">${workspaceChatToggle(w)}${focusControls(w, true, view.layout === 'service-chat' && innerWidth < 900)}${btn(icon("external", ICON.control), "open-app", "icon-button quiet", `aria-label="${esc(t('service.openNewTab'))}" data-ui-tip="${esc(t('service.openNewTab'))}"`)}<span id="service-command-mount" data-ui-leaf></span></div></div>${view.serviceOpenError ? feedback(esc(view.serviceOpenError), "warning", btn(adapter.hosted ? t('service.copyAccessLink') : t('service.copyLocalLink'), "copy-local", "small")) : ""}${s.enabled && s.observed === "Ready" && adapter.serviceEmbed(w.id, s.id, view.port) === "denied" ? empty("external", t('service.opensOwnTab'), t('service.embedDenied'), btn(`${icon("external", ICON.inline)} ${t('service.openApplicationTab')}`, "open-app", "primary")) : (!s.enabled || s.observed !== "Ready") && !keepStartingFrame ? serviceStatePlaceholder(w, s) : adapter.serviceEntryError(w.id, s.id, view.port) ? empty("grid", t('service.entryUnavailable'), esc(adapter.serviceEntryError(w.id, s.id, view.port)), btn(t('common.retry'), "retry-service-entry", "primary")) : adapter.serviceEntryUrl(w.id, s.id, view.port) ? serviceViewport(w, s) : (adapter.serviceEntryPending(w.id, s.id, view.port) || adapter.project(w).usable && s.enabled && s.observed === 'Ready' && s.ports.includes(view.port)) ? readPlaceholder(t('service.opening', { name: s.name }), 'service') : empty("grid", t('service.entryNotConfirmed'), s.ports.includes(view.port) ? t('service.entryCheckStatus') : t('service.portNotDeclared'), btn(t('common.retry'), "retry-service-entry", "primary", s.ports.includes(view.port) ? "" : "disabled"))}${adapter.servicePreviewUnconfirmed(w.id, s.id, view.port) ? feedback(esc(adapter.servicePreviewError(w.id, s.id, view.port) || t('service.previewUnconfirmed')), "warning", btn(t('service.checkPreview'), "check-preview", "small") + btn(t('service.openNewTab'), "open-app", "small")) : ""}<div class="service-bottom"><span>${icon("lock", ICON.inline)} ${t('service.privateConnection')} ${w.resourceChecked?.services?` · ${t('service.retrieved', { time: esc(formatTime(w.resourceChecked.services)) })}`:""}</span><span class="domain" title="${esc(s.domain)}">${esc(s.domain)}</span></div>`;
+  return `${w.resourceErrors?.services?feedback(`${t('service.availabilityUnconfirmed')} ${esc(w.resourceErrors.services)}`,"warning",btn(t('service.retry'),"retry-services","small")):""}${route()[0] === 'app' ? `<div class="service-toolbar">${serviceHeaderControls(w)}</div>` : ''}${view.serviceOpenError ? feedback(esc(view.serviceOpenError), "warning", btn(adapter.hosted ? t('service.copyAccessLink') : t('service.copyLocalLink'), "copy-local", "small")) : ""}${s.enabled && s.observed === "Ready" && adapter.serviceEmbed(w.id, s.id, view.port) === "denied" ? empty("external", t('service.opensOwnTab'), t('service.embedDenied'), btn(`${icon("external", ICON.inline)} ${t('service.openApplicationTab')}`, "open-app", "primary")) : (!s.enabled || s.observed !== "Ready") && !keepStartingFrame ? serviceStatePlaceholder(w, s) : adapter.serviceEntryError(w.id, s.id, view.port) ? empty("grid", t('service.entryUnavailable'), esc(adapter.serviceEntryError(w.id, s.id, view.port)), btn(t('common.retry'), "retry-service-entry", "primary")) : adapter.serviceEntryUrl(w.id, s.id, view.port) ? serviceViewport(w, s) : (adapter.serviceEntryPending(w.id, s.id, view.port) || adapter.project(w).usable && s.enabled && s.observed === 'Ready' && s.ports.includes(view.port)) ? readPlaceholder(t('service.opening', { name: s.name }), 'service') : empty("grid", t('service.entryNotConfirmed'), s.ports.includes(view.port) ? t('service.entryCheckStatus') : t('service.portNotDeclared'), btn(t('common.retry'), "retry-service-entry", "primary", s.ports.includes(view.port) ? "" : "disabled"))}${adapter.servicePreviewUnconfirmed(w.id, s.id, view.port) ? feedback(esc(adapter.servicePreviewError(w.id, s.id, view.port) || t('service.previewUnconfirmed')), "warning", btn(t('service.checkPreview'), "check-preview", "small") + btn(t('service.openNewTab'), "open-app", "small")) : ""}<div class="service-bottom"><span>${icon("lock", ICON.inline)} ${t('service.privateConnection')} ${w.resourceChecked?.services?` · ${t('service.retrieved', { time: esc(formatTime(w.resourceChecked.services)) })}`:""}</span><span class="domain" title="${esc(s.domain)}">${esc(s.domain)}</span></div>`;
 }
 function conversationHistoryControls(w:Work,session:Work['sessions'][number]) {
   const state=session.history;
@@ -2098,7 +2298,7 @@ function agent(w: Work, focus: boolean) {
   // A reply status belongs to the last message of its own Run. A Run with
   // no messages yet gets a standalone slot in the conversation.
   const replySlot = replyRun && session && !session.messages.some(message => message.runId === replyRun.id) ? replyStatusMarkup(w,session.id,replyRun) : '';
-  return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', ICON.control)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", ICON.control), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" data-ui-tip="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout==="chat-only" || view.layout==='service-chat' && innerWidth<900) && view.fullscreenError?feedback(esc(view.fullscreenError),"warning"):""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w,session?.id || ""))}">${conversationError?readFailure(t('agent.conversationReadFailed'),conversationLimit?`${conversationError} ${conversationLimit}`:conversationError,'retry-conversation',readingConversation):''}${session ? conversationHistoryControls(w,session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", ICON.display)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", ICON.inline)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", ICON.inline)}</button></div>` : messageMarkup(w,session.id,session.messages,replyRun,messageFormRenderer(w,session))}${replySlot}${session ? unmatchedExecutions(w,session.id,session.messages) : ""}${view.tab === "Chat" && view.layout === "workspace" && w.services.some(s => s.observed === "Ready" && s.ports.length) ? btn(`${icon("grid", ICON.inline)} ${t('chat.openService')}`, "tab-Services", "service-shortcut") : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", ICON.inline)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase==='failed'?feedback(t('sessions.replacementFailed'),'warning',btn(t('sessions.newCompact'),'new-session','small')):''}${deleting?feedback(t('sessions.deleteChecking'),"warning"):""}${session?.legacy ? feedback(`${t('chat.legacyContext')} ${t('chat.sessionsHint')}`, 'warning') : ''}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", `data-run-id="${esc(activeRun.id)}"`)) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w,draftKey(w,session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}" ${session?.legacy ? 'aria-describedby="composer-help"' : ""}>${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand", ICON.control),"toggle-composer-editor","icon-button quiet composer-expand",`data-ui-tip="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment", ICON.control),"add-chat-images","icon-button quiet",`data-ui-tip="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w,session?.id || "")}</div><div class="composer-actions">${btn(icon("more", ICON.control),"chat-input-options","icon-button quiet chat-input-options",`data-ui-tip="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal==='chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', ICON.control) : checkingActive ? pendingDots() : icon("send", ICON.control), "send-message", `send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" data-ui-tip="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w,draft)}</div></div>${modelFeedback(w,session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/")?btn(view.literalSlash?t('chat.commandMode'):t('chat.sendAsText'),"toggle-slash-mode","text-button",`aria-pressed="${view.literalSlash}"`):""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
+  return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', ICON.control)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", ICON.control), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" data-ui-tip="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout==="chat-only" || view.layout==='service-chat' && innerWidth<900) && view.fullscreenError?feedback(esc(view.fullscreenError),"warning"):""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w,session?.id || ""))}">${conversationError?readFailure(t('agent.conversationReadFailed'),conversationLimit?`${conversationError} ${conversationLimit}`:conversationError,'retry-conversation',readingConversation):''}${session ? conversationHistoryControls(w,session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", ICON.display)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", ICON.inline)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", ICON.inline)}</button></div>` : messageMarkup(w,session.id,session.messages,replyRun,messageFormRenderer(w,session))}${replySlot}${session ? unmatchedExecutions(w,session.id,session.messages) : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", ICON.inline)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase==='failed'?feedback(t('sessions.replacementFailed'),'warning',btn(t('sessions.newCompact'),'new-session','small')):''}${deleting?feedback(t('sessions.deleteChecking'),"warning"):""}${session?.legacy ? feedback(`${t('chat.legacyContext')} ${t('chat.sessionsHint')}`, 'warning') : ''}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", `data-run-id="${esc(activeRun.id)}"`)) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w,draftKey(w,session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}" ${session?.legacy ? 'aria-describedby="composer-help"' : ""}>${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand", ICON.control),"toggle-composer-editor","icon-button quiet composer-expand",`data-ui-tip="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment", ICON.control),"add-chat-images","icon-button quiet",`data-ui-tip="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w,session?.id || "")}</div><div class="composer-actions">${btn(icon("more", ICON.control),"chat-input-options","icon-button quiet chat-input-options",`data-ui-tip="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal==='chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', ICON.control) : checkingActive ? pendingDots() : icon("send", ICON.control), "send-message", `send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" data-ui-tip="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w,draft)}</div></div>${modelFeedback(w,session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/")?btn(view.literalSlash?t('chat.commandMode'):t('chat.sendAsText'),"toggle-slash-mode","text-button",`aria-pressed="${view.literalSlash}"`):""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
 }
 function modelComposer(w: Work, sessionId: string) {
   const { name, thinking, state, initialLoading } = chatSettings(w, sessionId);
@@ -2293,8 +2493,8 @@ function unmatchedExecutions(w: Work, sessionId: string, messages: import('./mod
   return `<div class="unmatched-executions">${current.map(run=>executionMarkup(w,sessionId,run.id)).join('')}${history.length?`<details><summary>${t('execution.sessionExecutions', { count: history.length })}</summary>${history.map(run=>executionMarkup(w,sessionId,run.id)).join('')}</details>`:''}</div>`;
 }
 function workspaceChatToggle(w: Work) {
-  if(route()[0]==='app' || view.layout!=='workspace' || view.tab!=='Services')return '';
-  const panels=workspacePanels.get(w.id),hidden=innerWidth<900?!panels.narrowChat:panels.collapsed;
+  if(route()[0]==='app' || view.layout!=='workspace' || !['Services', 'Files'].includes(view.tab))return '';
+  const panels=workspacePanels.get(w.id),hidden=workspaceIsNarrow()?!panels.narrowChat:panels.collapsed;
   return layoutButton('panel-right', hidden ? t('focus.showChat') : t('focus.hideChat'), 'toggle-workspace-chat', `aria-expanded="${!hidden}" aria-controls="workspace-chat"`);
 }
 let preserveChatReading = false;
@@ -2641,7 +2841,7 @@ function settingsPage(w: Work) {
   const projection = adapter.project(w);
   const failedSettled = w.status === 'Failed' && !w.statusError && !w.accessRevoked && projection.operationIds.every(id => ['succeeded', 'failed', 'superseded'].includes(adapter.getOperation(id)?.state ?? 'unknown'));
   const canApply = status.canApply && (projection.usable || projection.exportable || failedSettled);
-  const statusActions = `${btn(icon('refresh', ICON.control), 'refresh-config', 'icon-button quiet', `aria-label="${esc(t(saveUnknown ? 'settings.checkSavedState' : 'settings.refreshStatus'))}" data-ui-tip="${esc(t(saveUnknown ? 'settings.checkSavedState' : 'settings.refreshStatus'))}"`)}${btn(t('settings.discardChanges'), 'discard-config', 'small quiet', view.configDirty && !saving && !saveUnknown ? '' : 'disabled')}${btn(t('settings.saveChanges'), 'save-config', 'small primary', view.configDirty && !saving && !saveUnknown ? '' : 'disabled')}${btn(t('settings.applyChanges'), 'apply-config', 'small', canApply ? '' : `disabled title="${esc(t(view.configDirty ? 'settings.saveDraftBeforeApply' : saveUnknown ? 'settings.checkOriginalSave' : 'settings.applyDisabledTitle'))}"`)}`;
+  const statusActions = `${btn(icon('refresh', ICON.control), 'refresh-config', 'icon-button quiet', `aria-label="${esc(t(saveUnknown ? 'settings.checkSavedState' : 'settings.refreshStatus'))}" data-ui-tip="${esc(t(saveUnknown ? 'settings.checkSavedState' : 'settings.refreshStatus'))}"`)}${btn(t('settings.discardChanges'), 'discard-config', 'small quiet', view.configDirty && !saving && !saveUnknown ? '' : 'disabled')}${btn(t('settings.saveChanges'), 'save-config', 'small primary', view.configDirty && !saving && !saveUnknown ? '' : 'disabled')}${pending && !configurationError && w.resourceChecked?.configuration ? btn(t('settings.applyChanges'), 'apply-config', 'small', canApply ? '' : `disabled title="${esc(t(view.configDirty ? 'settings.saveDraftBeforeApply' : saveUnknown ? 'settings.checkOriginalSave' : 'settings.applyDisabledTitle'))}"`) : ''}`;
   const originalApply = applyOperation && (applying || unknown || applyError) ? `<div class="settings-operation-link">${btn(t('quick.checkStatus'), 'check-task-operation', 'quiet small', `data-id="${esc(applyOperation.id)}"`)}${btn(t('common.details'), 'operation', 'quiet small', `data-id="${esc(applyOperation.id)}"`)}</div>` : '';
   const otherApplyTasks = settingsTaskRows(applyOperations.filter(item => item.id !== applyOperation?.id), retiredApply);
   const agentsDirty = c.agents !== w.config.agents;
@@ -2885,17 +3085,6 @@ function modalMarkup() {
       title = t('recovery.pendingTasks');
       body = `${records.error ? `<p class="action-recovery" role="status">${esc(records.error)}</p>` : ''}${orphanTaskList() || (!records.error && records.receipt ? `<p class="muted">${t('recovery.noWorkTasks')}</p>` : '')}`;
       footer = `${close()}${recovery ? btn(t('recovery.findWorkTask'), 'find-work-task', 'quiet', 'data-recovery-scope="original-task"') : ''}${records.error ? btn(`<span class="button-pending-content${records.reading ? ' is-pending' : ''}"><span>${t('common.retry')}</span>${records.reading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'retry-known-operations', 'quiet', records.reading ? 'disabled aria-busy="true"' : '') : ''}`;
-      break;
-    }
-    case "work-info": {
-      if (!target) break;
-      title = t('workMenu.info');
-      const state = adapter.project(target);
-      const needsCheck = [...actions.records.values()].some(record => record.blocked && record.kind === 'lifecycle' && record.work === target.id);
-      body = `<dl class="work-summary" aria-label="${esc(t('workInfo.summary'))}"><div><dt class="sr-only">${t('workInfo.name')}</dt><dd class="work-info-name">${esc(target.name)}</dd></div><div><dt class="sr-only">${t('workInfo.status')}</dt><dd class="work-info-state">${badge(state.label)}${state.explanation ? `<small>${esc(state.explanation)}</small>` : ''}</dd></div></dl>`;
-      body += `<dl class="property-list work-info-properties"><dt>${t('workInfo.desired')}</dt><dd>${esc(target.desired)}</dd><dt>${t('workInfo.id')}</dt><dd class="property-value-action"><code>${esc(target.id)}</code>${btn(icon("copy", ICON.control), "copy", "icon-button quiet", `data-copy="${esc(target.id)}" aria-label="${esc(t('workInfo.copyId'))}" data-ui-tip="${esc(t('workInfo.copyId'))}"`)}</dd><dt>${t('workInfo.network')}</dt><dd class="property-value-action"><code>${esc(target.network || t('text.notProvided'))}</code>${target.network ? btn(icon("copy", ICON.control), "copy", "icon-button quiet", `data-copy="${esc(target.network)}" aria-label="${esc(t('workInfo.copyNetwork'))}"`) : ''}</dd><dt>${t('workInfo.owner')}</dt><dd>${esc(adapter.state.core.account)}</dd></dl>`;
-      body += `${needsCheck ? `<div class="work-info-recovery">${btn(`${icon('refresh', ICON.inline)} ${t('workInfo.checkOriginal')}`, 'check-work', 'quiet small', `data-id="${esc(target.id)}"`)}</div>` : ''}<div class="work-info-actions" role="group" aria-label="${esc(t('workInfo.actions'))}">${btn(`${icon('clock', ICON.inline)} ${t('history.title')}`, 'work-history', 'quiet small', `data-id="${esc(target.id)}"`)}${btn(`${icon('download', ICON.inline)} ${t('recovery.previousExport')}`, 'find-previous-export', 'quiet small', `data-id="${esc(target.id)}"`)}${btn(`${icon('search', ICON.inline)} ${t('recovery.findWorkTask')}`, 'find-work-task', 'quiet small', `data-id="${esc(target.id)}"`)}</div>`;
-      footer = close();
       break;
     }
     case "new-work":
@@ -3312,7 +3501,7 @@ function modalMarkup() {
   const centeredDialog = role === 'modal' && !nonmodalDialog() && !isRequestInspector() && view.modal !== 'package-detail';
   const compact = (name: string) => centeredDialog ? ` desktop-dialog-${name}` : '';
   const serviceFromPicker = view.modal === 'service-details' && view.data.fromPicker === 'true';
-  return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role==='popover'?'anchored-overlay selection-popover':role==='drawer'?'inspector-drawer':''} ${view.modal === 'work-info' ? 'work-info-popover' : ''} ${view.modal === 'operations' ? 'operation-list-inspector' : view.modal === 'operation' ? 'operation-detail-inspector' : view.modal === 'export-recovery' ? 'export-recovery-panel' : ''} ${isRequestInspector() ? 'request-inspector' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal==='new-folder' || view.modal==='file-transfer' && view.data.transfer==='rename' ? 'modal-name' : ''} ${view.modal==="new-work"?"modal-create":""} ${view.modal==='chat-response-settings'?'chat-response-settings':''} ${view.modal==='sessions'?'session-picker':''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${serviceFromPicker ? 'service-inspector-split' : ''} ${['chat-submission','chat-history-status'].includes(view.modal)?'chat-submission-popover':''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${serviceFromPicker ? btn(`${icon('arrow', ICON.control)}<span class="sr-only">${t('service.backToServices')}</span>`, 'back-service-list', 'quiet service-detail-back', `aria-label="${esc(t('service.backToServices'))}" data-ui-tip="${esc(t('service.backToServices'))}"`) : ''}${view.modal === 'pi-request-detail' && requestNavigationCurrent() ? btn(`${icon('arrow', ICON.inline)} ${t('pi.back')}`, 'back-pi-requests', 'quiet inspector-back') : ''}<h2 id="modal-title" class="${compact('title').trim()}" ${view.modal === 'service-details' ? 'tabindex="-1"' : ''}>${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", ICON.inline)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", ICON.control), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" data-ui-tip="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError!==submissionError && view.modal!=="new-work" && !(view.modal==='sessions' && view.modalError===target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal==="new-work"?"create-action-status":""}" data-action-status-slot>${view.modal==="new-work" && view.modalError?feedback(esc(view.modalError),"warning"):""}</div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
+  return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role==='popover'?'anchored-overlay selection-popover':role==='drawer'?'inspector-drawer':''} ${view.modal === 'operations' ? 'operation-list-inspector' : view.modal === 'operation' ? 'operation-detail-inspector' : view.modal === 'export-recovery' ? 'export-recovery-panel' : ''} ${isRequestInspector() ? 'request-inspector' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal==='new-folder' || view.modal==='file-transfer' && view.data.transfer==='rename' ? 'modal-name' : ''} ${view.modal==="new-work"?"modal-create":""} ${view.modal==='chat-response-settings'?'chat-response-settings':''} ${view.modal==='sessions'?'session-picker':''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${serviceFromPicker ? 'service-inspector-split' : ''} ${['chat-submission','chat-history-status'].includes(view.modal)?'chat-submission-popover':''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${serviceFromPicker ? btn(`${icon('arrow', ICON.control)}<span class="sr-only">${t('service.backToServices')}</span>`, 'back-service-list', 'quiet service-detail-back', `aria-label="${esc(t('service.backToServices'))}" data-ui-tip="${esc(t('service.backToServices'))}"`) : ''}${view.modal === 'pi-request-detail' && requestNavigationCurrent() ? btn(`${icon('arrow', ICON.inline)} ${t('pi.back')}`, 'back-pi-requests', 'quiet inspector-back') : ''}<h2 id="modal-title" class="${compact('title').trim()}" ${view.modal === 'service-details' ? 'tabindex="-1"' : ''}>${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", ICON.inline)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", ICON.control), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" data-ui-tip="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError!==submissionError && view.modal!=="new-work" && !(view.modal==='sessions' && view.modalError===target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal==="new-work"?"create-action-status":""}" data-action-status-slot>${view.modal==="new-work" && view.modalError?feedback(esc(view.modalError),"warning"):""}</div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
 }
 function importExitButtons(op: Operation) {
   const work = adapter.getWork(op.workId), start = importStarts.get(op.id);
@@ -3680,7 +3869,8 @@ async function checkUnknownSettings(w: Work): Promise<boolean> {
   render();
   return true;
 }
-async function saveConfig(record?: ActionRecord) {
+const importedAgentsDrafts = new WeakSet<object>();
+async function saveConfig(record?: ActionRecord, target?: SettingsAutoSaveTarget) {
   const w = current();
   if (!w || !view.config) return false;
   if (settingsWriteRecords(w.id).some(item => item.blocked)) {
@@ -3688,9 +3878,9 @@ async function saveConfig(record?: ActionRecord) {
     return false;
   }
   rebaseSettingsConfiguration(w);
-  const patch = buildSettingsPatch(settingsDraft(view.config), settingsFacts(w.config));
+  const patch = target ? buildSettingsAutoSavePatch(settingsDraft(view.config), settingsFacts(w.config), target) : buildSettingsPatch(settingsDraft(view.config), settingsFacts(w.config));
   if (settingsPatchEmpty(patch)) {
-    view.configDirty = false;
+    view.configDirty = settingsDraftDirty(settingsDraft(view.config), settingsFacts(w.config));
     render();
     return true;
   }
@@ -3700,6 +3890,7 @@ async function saveConfig(record?: ActionRecord) {
   if (epoch !== adapter.identityEpoch || current()?.id !== w.id || view.configWorkId !== w.id || !view.config) throw new ViewChanged();
   const draft = confirmSettingsPatch(settingsDraft(view.config), patch);
   applySettingsDraft(view.config, draft);
+  if (!target && patch.agentsMd !== undefined && view.config.agents === patch.agentsMd) importedAgentsDrafts.delete(view.config);
   rebaseSettingsConfiguration(w);
   if (record) {
     record.successFeedback = 'owner';
@@ -3710,6 +3901,50 @@ async function saveConfig(record?: ActionRecord) {
   if (key !== location.hash) throw new ViewChanged();
   if (!record) toast(new LocalizedMessage('save.changesSaved'));
   return true;
+}
+// Queue individual direct-edit sources, serializing through the existing action lock.
+// Never retry a rejected or uncertain write without an explicit user action.
+const autoSettingsQueue = new Map<string, { target: SettingsAutoSaveTarget; work: string; epoch: number; draft: object }>();
+let autoSettingsTimer: ReturnType<typeof setTimeout> | undefined;
+let autoSettingsRunning = false;
+function scheduleSettingsAutoSave(target: SettingsAutoSaveTarget) {
+  const w = current(), draft = view.config;
+  if (!w || !draft || target.kind === 'agents' && importedAgentsDrafts.has(draft)) return;
+  autoSettingsQueue.set(JSON.stringify([w.id, target]), { target, work: w.id, epoch: adapter.identityEpoch, draft });
+  clearTimeout(autoSettingsTimer);
+  autoSettingsTimer = setTimeout(() => void drainSettingsAutoSave(), 600);
+}
+async function drainSettingsAutoSave() {
+  if (autoSettingsRunning || composition) return;
+  const entry = autoSettingsQueue.entries().next().value;
+  if (!entry) return;
+  const [key, item] = entry;
+  if (item.epoch !== adapter.identityEpoch || current()?.id !== item.work || view.config !== item.draft) {
+    autoSettingsQueue.delete(key);
+    void drainSettingsAutoSave();
+    return;
+  }
+  if (settingsWriteRecords(item.work).some(record => record.blocked)) { autoSettingsQueue.clear(); return; }
+  const trigger = root.querySelector<HTMLElement>('[data-action="save-config"]');
+  if (!trigger) { autoSettingsQueue.clear(); return; }
+  const intent = actionIntent(trigger, 'save-config');
+  if (!intent) return;
+  if (actions.conflict(intent)) {
+    autoSettingsTimer = setTimeout(() => void drainSettingsAutoSave(), 600);
+    return;
+  }
+  autoSettingsQueue.delete(key);
+  autoSettingsRunning = true;
+  try {
+    await dispatchAction(trigger, async record => { await saveConfig(record, item.target); }, intent);
+  } catch {
+    // Input during the failed request remains a draft; do not replay it.
+    autoSettingsQueue.delete(key);
+  } finally {
+    autoSettingsRunning = false;
+    render();
+    if (autoSettingsQueue.size) autoSettingsTimer = setTimeout(() => void drainSettingsAutoSave(), 600);
+  }
 }
 function validateConfigDraft() {
   return !!view.config;
@@ -3806,9 +4041,16 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
   const s = currentWork ? activeService(currentWork) : undefined;
   if (currentWork && !adapter.project(currentWork).usable && ['new-session', 'retry-chat-submission', 'send-message', 'apply-config', 'service-action', 'confirm-service-control', 'save-file', 'dirty-save', 'confirm-upload-overwrite', 'confirm-folder', 'confirm-transfer', 'confirm-file-delete', 'retry-selected-files', 'cancel-pi-request', 'retry-pi-request'].includes(action)) throw new Error(t('fileResults.notReadyRuntime'));
   switch (action) {
-    case 'works-layout':
-      view.listLayout = el.dataset.layout === 'grid' ? 'grid' : 'list';
+    case 'filter-works': {
+      const key = el.dataset.filter as DirectoryFilter;
+      if (route()[0] === 'works' && (key === 'all' || Object.hasOwn(projectWorks(adapter.state.works).counts, key))) {
+        view.worksFilter = key;
+        if (shellExpanded && narrowShell.matches) setShellExpanded(false);
+        render();
+      }
       break;
+    }
+    case 'reset-work-filters': view.worksFilter = 'all'; view.search = ''; render(); root.querySelector<HTMLInputElement>('#search')?.focus({preventScroll:true}); break;
     case 'language': {
       const key = el.dataset.languageTrigger || 'topbar';
       const trigger = root.querySelector<HTMLElement>(`[data-language-trigger="${key}"]`) || el;
@@ -3895,9 +4137,9 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     }
     case 'toggle-workspace-chat': {
-      if (!currentWork || view.tab !== 'Services' || view.layout !== 'workspace') break;
+      if (!currentWork || !['Services', 'Files'].includes(view.tab) || view.layout !== 'workspace') break;
       const panels = workspacePanels.get(currentWork.id);
-      if (innerWidth < 900) panels.narrowChat = !panels.narrowChat; else panels.collapsed = !panels.collapsed;
+      if (workspaceIsNarrow()) panels.narrowChat = !panels.narrowChat; else panels.collapsed = !panels.collapsed;
       render(); [...root.querySelectorAll<HTMLElement>('[data-action="toggle-workspace-chat"]')].find(node=>node.getClientRects().length)?.focus({preventScroll:true}); break;
     }
     case 'reset-workspace-split': if(currentWork && route()[0] === 'work' && route()[2] !== 'settings'){workspacePanels.get(currentWork.id).ratio=.7;closeModal();render();root.querySelector<HTMLElement>('#workspace-splitter')?.focus();} break;
@@ -4012,13 +4254,13 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       if (!view.modal && w && currentWorkReadFailure(w)) openModal(action, { workId: w.id }, workMenuLauncher(w.id));
       break;
     case "work-info": {
-      // Radix menu items live in a portal and disappear after selection. Anchor
-      // the inspector to the persistent trigger for the explicitly scoped Work.
-      const scope = el.dataset.menuScope;
-      const launcher = scope && w ? root.querySelector<HTMLElement>(`[data-work-command="${scope === 'work-header' ? 'header' : 'row'}"][data-work-id="${CSS.escape(w.id)}"] [data-action="work-menu"]`) : undefined;
-      openModal(action, { id: w?.id || "" }, launcher || undefined);
+      if (!w) break;
+      rememberChatPosition();
+      inspector = { id: w.id, route: location.hash, launcher: `[data-work-command="${el.dataset.menuScope === 'work-header' ? 'header' : 'row'}"][data-work-id="${CSS.escape(w.id)}"] button`, selection: route()[0] === 'work' && currentWork?.id === w.id ? composerSelection : undefined };
+      render(); root.querySelector<HTMLElement>('#work-inspector-title')?.focus({ preventScroll: true });
       break;
     }
+    case 'close-work-inspector': closeWorkInspector(); break;
     case "delete-work":
     case "stop-work":
       openModal(action, { id: w?.id || "" });
@@ -4341,7 +4583,6 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
     }
     case "tab-Services":
     case "tab-Files":
-    case "tab-Chat":
       if (!await exitWorkspaceFocus()) break;
       await guard(async () => {
         areaChoice++; fileChoice++; filesRestoreNotice = ""; fileListReturn = undefined;
@@ -4371,10 +4612,6 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     case "focus-chat":
       if (route()[0] === 'work' && route()[2] !== 'settings') enterWorkspaceFocus('chat-only', el);
-      break;
-    case "toggle-agent":
-      view.agentOpen = !view.agentOpen;
-      render();
       break;
     case "select-session":
       sessionChoice++;
@@ -4479,11 +4716,13 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     }
     case 'open-core-settings':
-      if (canOpenCoreSettings() && route()[0] === 'works') {
-        closeModal();
+      if (canOpenCoreSettings() && (route()[0] === 'works' || route()[0] === 'work' && currentWork && !currentWork.accessRevoked)) {
+        coreReturn = { epoch: adapter.identityEpoch, href: location.pathname + location.search + location.hash };
+        if (view.modal) closeModal();
         navigate('#/core/runtime');
       }
       break;
+    case 'retry-core-settings': coreSettingsError = ''; render(); break;
     case "about-piwork":openModal('about-piwork');adapter.loadAbout();break;
     case "refresh-about":adapter.loadAbout();break;
     case "check-image-support":if(currentWork)await stay(adapter.refreshImageCapabilities(currentWork.id));break;
@@ -5051,7 +5290,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     case "apply-config":
       if (currentWork) {
-        if (!configurationReadAllowsApply(currentWork.resourceErrors?.configuration)) throw new Error(t('common.notConfirmed'));
+        if (!currentWork.resourceChecked?.configuration || currentWork.config.pendingApply !== true || !configurationReadAllowsApply(currentWork.resourceErrors?.configuration)) throw new Error(t('common.notConfirmed'));
         const origin=ownedView(),epoch=adapter.identityEpoch;
         const op=await adapter.applyConfiguration(currentWork.id);
         if(epoch!==adapter.identityEpoch || record && !actions.current(record))throw new ViewChanged();
@@ -5127,7 +5366,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
     case "toggle-package":
       if (view.config) {
         const p = view.config.packages.find((p) => p.name === el.dataset.id);
-        if (p) p.enabled = !p.enabled;
+        if (p) { p.enabled = !p.enabled; scheduleSettingsAutoSave({ kind: 'package', name: p.name }); }
         view.configDirty = true;
         render();
       }
@@ -5471,7 +5710,7 @@ function observeCurrentPage() {
   const settings=route()[2]==='settings';
   const showService=area==='app' || area==='work' && !settings && view.tab==='Services' && view.layout!=='chat-only';
   const panels=w?workspacePanels.get(w.id):undefined;
-  const showChat=area==='work' && !settings && view.layout!=='service-only' && (view.layout==='chat-only' || view.tab==='Chat' || view.tab==='Services' ? view.layout==='chat-only' || view.tab==='Chat' || (innerWidth<900 ? !!panels?.narrowChat || view.layout==='service-chat' : view.layout==='service-chat' || !panels?.collapsed) : innerWidth>1050 || view.agentOpen);
+  const showChat=area==='work' && !settings && view.layout!=='service-only' && (view.layout==='chat-only' || view.tab==='Chat' || (workspaceIsNarrow() ? !!panels?.narrowChat || view.layout==='service-chat' : view.layout==='service-chat' || !panels?.collapsed));
   adapter.observePage(id || '',document.visibilityState==='visible',showChat,showService&&w?activeService(w)?.name || '':'',view.modal==='pi-request-detail'?view.data.requestId || '':'',view.modal==='pi-requests',view.modal==='pi-requests'?view.data.serviceName || '':'',area==='works');
 }
 let fileActionsContext = '';
@@ -5484,6 +5723,7 @@ function closeFileActions(restore = false) {
   if(restore)root.querySelector<HTMLElement>('#file-add-trigger')?.focus({preventScroll:true});
 }
 function render() {
+  if (globalPalette && (!ownsPalette() || !paletteAvailable())) closeGlobalPalette(false);
   // Keep the neutral placeholder under a newly opened overlay, then resolve it
   // when the overlay closes rather than changing the area beneath the user.
   if (!view.modal && pendingWorkArea?.resume) {
@@ -5491,7 +5731,6 @@ function render() {
     pendingWorkArea.resume = undefined;
     resume();
   }
-  syncCoreSettings();
   if (view.modal === 'work-read-alert' && (view.data.workId !== current()?.id || !currentWorkReadFailure(current()))) {
     view.modal = ''; lastFocus = null; modalChoice++;
   }
@@ -5512,6 +5751,8 @@ function render() {
   const modalScroll =
     root.querySelector<HTMLElement>(".modal-body")?.scrollTop || 0;
   const r = route();
+  if (inspector && (inspector.route !== location.hash || !adapter.state.signedIn)) inspector = undefined;
+  updateRecentWorks();
   // One place decides the browser title (and <html lang>) from the current route.
   const titleWork = (r[0] === 'work' || r[0] === 'app') ? adapter.getWork(r[1]) : undefined;
   if (!adapter.state.signedIn || adapter.state.scenario === "cli-closed") applyDocumentTitle(t('doc.connect'));
@@ -5537,7 +5778,7 @@ function render() {
     !adapter.state.signedIn
   )
     html = signIn();
-  else if (gate.blocked) html = retainedCoreView ? coreRecoveryHTML() : coreStartupPage();
+  else if (gate.blocked && !(r[0] === 'core' && canOpenCoreSettings())) html = retainedCoreView ? coreRecoveryHTML() : coreStartupPage();
   else if (r[0] === "app") {
     const w = adapter.getWork(r[1]);
     if (w) {
@@ -5545,14 +5786,14 @@ function render() {
       view.port = Number(r[3]);
       html = `${workHeader(w, true)}<div class="standalone-label">${t('standalone.windowNote')}</div><main class="standalone-app">${!adapter.project(w).retainWorkspace ? `${view.layout !== 'workspace' ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ''}${workState(w)}` : services(w)}</main>`;
     } else html = standaloneWorkUnavailable(r);
+  } else if (r[0] === 'core') {
+    html = canOpenCoreSettings() ? `<div id="core-settings-slot"><div id="core-settings-mount" data-ui-leaf></div>${coreSettingsError ? `<p role="alert">${esc(coreSettingsError)}</p>${btn(t('common.retry'), 'retry-core-settings', 'small')}` : ''}</div>` : `${topbar()}<main class="auth-main">${empty('lock', t('work.unavailableTitle'), '', '')}</main>`;
   } else if (r[0] === "work") {
     const w = adapter.getWork(r[1]);
     html = w
       ? workPage(w)
       : workReadPending(r[1]) ? `${topbar()}<main class="work-loading">${readPlaceholder(t('work.loading'), 'service')}${btn(t('work.backToWorks'), 'back-works')}</main>` : `${topbar()}${empty("grid", workReadErrors.get(r[1])?.missing ? t('work.notFoundTitle') : t('work.unavailableTitle'), esc(workReadErrors.get(r[1])?.message || adapter.worksError || t('work.readAgainHint')), btn(t('common.retry'), "retry-work-read", "primary") + btn(t('work.backToWorks'), "back-works"))}`;
   } else html = works();
-  if (!gate.blocked && adapter.state.signedIn && ['work','app'].includes(r[0]) && current()) { lastAdmittedHTML = html; lastAdmittedView = `${adapter.identityEpoch}:${location.hash}`; }
-  if (retainedCoreView) html += `<aside id="core-recovery-banner" class="core-recovery-banner" role="status"><span>${t('coreGate.title.' + gate.phase)} · ${t('coreGate.workspacePaused')}</span>${btn(t('coreGate.viewStatus'),'connection','small')}${gate.phase !== 'recovering' ? btn(t('coreGate.checkAgain'),'check-connection','small') : ''}${btn(t('work.backToWorks'),'back-works','small')}<span id="recovery-account-command-mount" data-ui-leaf></span></aside>`;
   if(!gate.blocked && view.modal==='chat-response-settings' && (!chatSettingsContextCurrent() || !html.includes('id="composer"'))) {
     if(pendingWebCommand && !pendingWebCommand.pair && ['model','thinking'].includes(pendingWebCommand.kind)) pendingWebCommand=undefined;
     view.modal='';view.modalError='';view.modalNameError=null;focusReturn='';lastFocus=null;modalChoice++;
@@ -5561,8 +5802,21 @@ function render() {
   // The Import dialog renders its own cleanup retries so they stay actionable
   // above the modal backdrop; the page-level banner covers every other view.
   const pageCleanup = view.modal === 'import' ? '' : [...adapter.cleanupPending].map(([id, pending]) => feedback(`${esc(pending.message)} <code>${esc(id)}</code>`, "warning", btn(t('standalone.retryCleanup'), "retry-inspection-cleanup", "small", `data-id="${esc(id)}"`))).join('');
+  const useShell = adapter.state.signedIn && adapter.state.scenario !== 'cli-closed' && !startupSessionVisible() && (!gate.blocked || (r[0] === 'core' && canOpenCoreSettings())) && r[0] !== 'app';
+  if (useShell) {
+    const directory = r[0] === 'works' ? projectWorks(adapter.state.works) : undefined;
+    const work = r[0] === 'work' ? current() : undefined;
+    const sidebar = directory ? directoryFilters(view.worksFilter, directory.counts, directory.total) : work ? `<a href="#/works">${icon('work', ICON.inline)} ${esc(t('works.directoryTitle'))}</a><div class="work-sidebar-name" title="${esc(work.name)}">${esc(work.name)}</div>${btn(`${icon('nav-services', ICON.control)}<span>${esc(t('work.tabServices'))}</span>`, 'tab-Services', `work-sidebar-action${!r[2] && view.tab === 'Services' ? ' active' : ''}`)}${btn(`${icon('nav-files', ICON.control)}<span>${esc(t('work.tabFiles'))}</span>`, 'tab-Files', `work-sidebar-action${!r[2] && view.tab === 'Files' ? ' active' : ''}`)}${btn(`${icon('settings', ICON.control)}<span>${esc(t('work.settings'))}</span>`, 'settings', `work-sidebar-action${r[2] === 'settings' ? ' active' : ''}`)}` : undefined;
+    html = appShell(html, { navigation: t('shell.navigation'), open: t('shell.openSidebar'), close: t('shell.closeSidebar'), works: t('works.directoryTitle'), commands: t('globalCommands.title'), commandIcon: icon('search', ICON.control), panelIcon: icon('panel-left', ICON.control) }, shellExpanded, sidebar);
+  }
+  if (!gate.blocked && adapter.state.signedIn && ['work','app'].includes(r[0]) && current()) {
+    lastAdmittedHTML = html;
+    lastAdmittedView = `${adapter.identityEpoch}:${location.hash}`;
+  }
+  if (retainedCoreView) html += `<aside id="core-recovery-banner" class="core-recovery-banner" role="status"><span>${t('coreGate.title.' + gate.phase)} · ${t('coreGate.workspacePaused')}</span>${btn(t('coreGate.viewStatus'),'connection','small')}${gate.phase !== 'recovering' ? btn(t('coreGate.checkAgain'),'check-connection','small') : ''}${btn(t('work.backToWorks'),'back-works','small')}<span id="recovery-account-command-mount" data-ui-leaf></span></aside>`;
   reconcileHTML(root, `${html}${pageCleanup}${view.modal === 'stop-work' && !gate.blocked ? '<div id="stop-confirmation-mount" data-ui-leaf></div>' : view.modal && (!gate.blocked || ["connection","switch-core","operation","operations","log-export","dirty-file","dirty-settings","about-piwork"].includes(view.modal)) ? modalMarkup() : ""}<input type="file" id="chat-image-input" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" id="upload-input" multiple hidden><input type="file" id="agents-input" accept=".md,.txt" hidden><input type="file" id="create-agents-input" accept=".md,.txt" hidden><input type="file" id="work-file-input" accept=".work" hidden><input type="file" id="package-zip-input" accept=".zip" hidden><input type="file" id="package-directory-input" webkitdirectory multiple hidden><input type="file" id="skill-directory-input" webkitdirectory multiple hidden>`);
-  syncWorksLayout(!gate.blocked);
+  observeCanvas();
+  syncCoreSettings();
   syncServiceCommandMenu(!gate.blocked);
   syncAgentCommandMenu(!gate.blocked);
   syncWorkCommandMenus(!gate.blocked);
@@ -5591,6 +5845,9 @@ function render() {
     if(view.modal===name && focusKey(trigger)===overlayAnchor)trigger.setAttribute('aria-controls','modal');
     else trigger.removeAttribute('aria-controls');
   }
+  // Reconciliation replaces transient placement styles; a focused or hovered
+  // trigger must stay anchored even if a background read caused this render.
+  repositionUiTip();
   const dialog = root.querySelector<HTMLDialogElement>("#modal");
   if (dialog instanceof HTMLDialogElement) {
     syncDialogPresentation(dialog, nonmodalDialog());
@@ -5737,16 +5994,10 @@ root.addEventListener('keydown',event=>{
 });
 window.addEventListener('resize',()=>{if(splitDrag)finishSplitDrag(true);preserveChatReading=true;try{render();}finally{preserveChatReading=false;}});
 let outsideModalPointer: { pointer: number; choice: number; epoch: number; dialog: HTMLDialogElement } | undefined;
-function lightModalDismissible() {
-  const target = view.data.id || current()?.id;
-  const records = [...actions.records.values()].filter(record => modalActionRelevant(record, location.hash, target));
-  return canDismissLightModal({ modal: view.modal, dirty: dirty() || view.configDirty,
-    busy: records.some(record => record.pending), unknown: records.some(record => record.blocked) });
-}
 root.addEventListener('pointerdown', event => {
   outsideModalPointer = undefined;
   const dialog = root.querySelector<HTMLDialogElement>('#modal');
-  if (anchoredOverlay(view.modal) || event.button !== 0 || !event.isPrimary || !dialog?.open || !lightModalDismissible() ||
+  if (anchoredOverlay(view.modal) || event.button !== 0 || !event.isPrimary || !dialog?.open || !canDismissLightModal(view.modal) ||
       !pointOutsideDialog({ x: event.clientX, y: event.clientY }, dialog.getBoundingClientRect())) return;
   outsideModalPointer = { pointer: event.pointerId, choice: modalChoice, epoch: adapter.identityEpoch, dialog };
 });
@@ -5754,7 +6005,7 @@ root.addEventListener('pointercancel', () => { outsideModalPointer = undefined; 
 root.addEventListener('pointerup', event => {
   const down = outsideModalPointer; outsideModalPointer = undefined;
   if (!down || down.pointer !== event.pointerId || down.choice !== modalChoice || down.epoch !== adapter.identityEpoch ||
-      !down.dialog.isConnected || !down.dialog.open || !lightModalDismissible() ||
+      !down.dialog.isConnected || !down.dialog.open || !canDismissLightModal(view.modal) ||
       !pointOutsideDialog({ x: event.clientX, y: event.clientY }, down.dialog.getBoundingClientRect())) return;
   closeModal();
 });
@@ -5852,6 +6103,7 @@ root.addEventListener('toggle', event => {
 }, true);
 root.addEventListener("click", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
+  if (el?.closest('#core-settings-mount') || (el?.closest('#desktop-sidebar-slot') && !['filter-works', 'tab-Services', 'tab-Files', 'settings'].includes(el.dataset.action || ''))) return;
   if (el?.closest('#account-command-mount, #recovery-account-command-mount, #service-command-mount, #agent-command-mount, #stop-confirmation-mount, [data-work-command]')) return;
   if (!el || el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true" || el.closest('[inert]')) return;
   if(el instanceof HTMLAnchorElement && el.dataset.action==='open-work') {
@@ -5939,6 +6191,7 @@ root.addEventListener('submit', event => {
   }, actionIntent(button, 'send-message')).catch(() => undefined).finally(render);
 });
 root.addEventListener("input", (e) => {
+  if ((e.target as HTMLElement).closest('#core-settings-slot, #desktop-sidebar-slot')) return;
   const input = e.target as HTMLInputElement | HTMLTextAreaElement;
   const form = input.closest<HTMLFormElement>('[data-chat-form]');
   const formSource = renderedChatForm?.source;
@@ -5996,6 +6249,7 @@ root.addEventListener("input", (e) => {
     case "agents-editor":
       if (view.config) {
         view.config.agents = value;
+        scheduleSettingsAutoSave({ kind: 'agents' });
         view.configDirty = settingsDraftDirty(settingsDraft(view.config), settingsFacts(current()?.config ?? view.config));
         render();
       }
@@ -6004,6 +6258,7 @@ root.addEventListener("input", (e) => {
       if (view.config) {
         const skillName = settingsSkillName(view.config), path = settingsFilePath(view.config, skillName);
         applySettingsDraft(view.config, editSettingsFile(settingsDraft(view.config), skillName, path, value));
+        scheduleSettingsAutoSave({ kind: 'skill-file', skillName, path });
         view.configDirty = settingsDraftDirty(settingsDraft(view.config), settingsFacts(current()?.config ?? view.config));
         render();
       }
@@ -6022,6 +6277,7 @@ root.addEventListener("input", (e) => {
   }
 });
 root.addEventListener("change", (e) => {
+  if ((e.target as HTMLElement).closest('#core-settings-slot, #desktop-sidebar-slot')) return;
   const input = e.target as HTMLInputElement | HTMLSelectElement;
   // Chat images have their own validation and identity-bound draft handler.
   if (input.id === 'chat-image-input') return;
@@ -6230,6 +6486,8 @@ async function handleFiles(input: HTMLInputElement, record?: ActionRecord) {
     if (input.id === "create-agents-input") { createDraft.edit(); view.createAgents = text; }
     else if (view.config) {
       view.config.agents = text;
+      importedAgentsDrafts.add(view.config);
+      for (const [key, item] of autoSettingsQueue) if (item.draft === view.config && item.target.kind === 'agents') autoSettingsQueue.delete(key);
       view.configDirty = true;
     }
     render();
@@ -6240,8 +6498,10 @@ root.addEventListener("compositionstart", () => {
 });
 root.addEventListener("compositionend", () => {
   composition = false;
+  if (autoSettingsQueue.size) { clearTimeout(autoSettingsTimer); autoSettingsTimer = setTimeout(() => void drainSettingsAutoSave(), 600); }
 });
 root.addEventListener("keydown", (e) => {
+  if ((e.target as HTMLElement).closest('#core-settings-slot, #desktop-sidebar-slot')) return;
   const dialog = root.querySelector<HTMLDialogElement>("#modal");
   const sessionMenu=(e.target as HTMLElement).closest<HTMLElement>('.session-row-menu');
   if(dialog?.open && sessionMenu) {
@@ -6286,6 +6546,7 @@ root.addEventListener("keydown", (e) => {
   }
   if (e.isComposing || composition) { if(e.key==='Enter')e.preventDefault();return; }
   if(dialog?.open && (anchoredOverlay(view.modal) || !nonmodalDialog() || dialog.contains(e.target as Node)) && e.key==='Escape') {e.preventDefault();e.stopPropagation();closeModal();return;}
+  if (inspector && e.key === 'Escape' && !dialog?.open) { e.preventDefault(); e.stopPropagation(); closeWorkInspector(); return; }
 
   if ((!dialog?.open || nonmodalDialog()) && e.key === 'Escape' && (e.target as HTMLElement).id === 'composer') {
     const input = e.target as HTMLTextAreaElement;
@@ -6325,6 +6586,7 @@ root.addEventListener("keydown", (e) => {
     if (root.querySelector('.command-palette')) { e.preventDefault(); view.commandDismissed=draft; render(); return; }
     if (document.fullscreenElement) return;
     if (view.layout === 'chat-only') { e.preventDefault(); restoreChatLayout(); return; }
+    if (view.layout === 'workspace' && work && workspaceIsNarrow() && workspacePanels.get(work.id).narrowChat) { e.preventDefault(); workspacePanels.get(work.id).narrowChat = false; render(); root.querySelector<HTMLElement>('[data-action="toggle-workspace-chat"]')?.focus({preventScroll:true}); return; }
     if (view.layout === 'service-chat' && innerWidth < 900) { e.preventDefault(); view.layout='service-only';render();restoreLayoutFocus();return; }
     if (view.layout !== 'workspace') { e.preventDefault();void exitWorkspaceFocus();return; }
   }
@@ -6417,6 +6679,7 @@ function handleRouteNavigation() {
     return;
   }
   if (lastRoute === location.hash) return;
+  if (narrowShell.matches && shellExpanded) setShellExpanded(false, !!document.activeElement?.closest('#desktop-sidebar'));
   sessionReplacement = undefined;
   lastRoute = location.hash; view.modal = ""; modalChoice++;
   void loadRoute(intent?.destination === lastRoute && intent.epoch === adapter.identityEpoch ? intent : undefined).catch(error => toast(() => describeError(error), 'error'));
@@ -6424,10 +6687,6 @@ function handleRouteNavigation() {
 }
 window.addEventListener("hashchange", () => languagePicker.close());
 window.addEventListener("hashchange", handleRouteNavigation);
-document.addEventListener('piwork:core-settings-closed', () => {
-  handleRouteNavigation();
-  root.querySelector<HTMLElement>('[data-action="account"]')?.focus({ preventScroll: true });
-});
 window.addEventListener("pagehide", () => { adapter.cancelInitialization(); actions.clear(); adapter.stopDownloadObservers(); adapter.stopRunObservers(); adapter.abandonInspectionOnUnload(); adapter.stopFileReads(); });
 window.addEventListener("beforeunload", (e) => {
   if (dirty() || view.configDirty || hasUnsentDrafts({ texts: Object.values(view.drafts), imageGroups: imageDrafts.groups(), pending: pendingImageSubmissions.values() })) {
@@ -6456,7 +6715,13 @@ async function restoreRuntimePanel(work: Work) {
 adapter.subscribe(() => {
   exportFlows.update();
   if (lastIdentity !== adapter.identityEpoch) {
+    coreSettings?.revokeCoreSettings();
+    coreReturn = undefined;
+    coreSettingsError = '';
     lastIdentity = adapter.identityEpoch;
+    recentWorks.clear();
+    recordedVisit = ''; recentDirectoryRead = '';
+    view.search = ''; view.worksFilter = 'all';
     fileListReturn = undefined;
     chatFormDrafts.clear();
     lastAdmittedHTML = '';
@@ -6486,7 +6751,7 @@ adapter.subscribe(() => {
     view.serviceOpenError = "";
     view.snapshotQuery = '';
     expandedComposerDrafts.clear();
-    view.config = null; view.configDirty = false; view.drafts = {};textDraftRevisions.clear();imageDrafts.clear();pendingImageSubmissions.clear();chatDraftSnapshots.clear();imageDraftErrors.clear();resetWorkspaceFocus();workspacePanels.clear();chatReading.clear();expandedActivity.clear();activityLayouts.clear();pendingWebCommand=undefined; fileSelections.clear(); runtimeAvailability.clear(); fileSourceReturn = undefined; clearFileTarget();
+    inspector = undefined; composerSelection = undefined; view.config = null; view.configDirty = false; view.drafts = {};textDraftRevisions.clear();imageDrafts.clear();pendingImageSubmissions.clear();chatDraftSnapshots.clear();imageDraftErrors.clear();resetWorkspaceFocus();workspacePanels.clear();chatReading.clear();expandedActivity.clear();activityLayouts.clear();pendingWebCommand=undefined; fileSelections.clear(); runtimeAvailability.clear(); fileSourceReturn = undefined; clearFileTarget();
     // Name and file identity are cleared where a transfer is actually abandoned
     // (closing the dialog or replacing the package). The adapter owns the
     // exception that keeps an anonymous inspection across the same Core's first
@@ -6577,11 +6842,12 @@ async function loadRoute(intent?: RouteReadIntent) {
   }
   const entering = selectionWorkId !== r[1] || !['work', 'app'].includes(r[0]);
   if (entering || filesRoute || r[2] === 'settings') fileListReturn = undefined;
+  if (r[0] === 'core') { selectionWorkId = ''; render(); return; }
   if (!['work', 'app'].includes(r[0]) || !r[1]) { selectionWorkId = ''; render(); await adapter.listWorks().catch(() => undefined); return; }
   const savedSelection = workSelections.get(r[1]);
   const previous = restoreSelection(savedSelection);
   if (r[0] !== 'work' || r[2]) pendingWorkArea = undefined;
-  else if (!savedSelection && (entering || !pendingWorkArea)) pendingWorkArea = { workId: r[1], choice: areaChoice };
+  else if (entering || !pendingWorkArea) pendingWorkArea = { workId: r[1], choice: areaChoice };
   if (entering) {
     selectionWorkId = r[1]; fileChoice++; filesRestoreNotice = ''; fileSourceReturn = undefined;
     view.tab = filesRoute ? 'Files' : previous.area; view.path = filesRoute && filesTarget ? parentDirectory(filesTarget.path) : previous.path;
@@ -6604,28 +6870,32 @@ async function loadRoute(intent?: RouteReadIntent) {
         pendingWorkArea.resume = () => { void decide(work, stage).catch(() => undefined); };
         return;
       }
-      const service = work.services.find(item => item.enabled && item.observed === 'Ready' && item.ports.length);
-      const hasService = !!service;
-      if (service && choices.service === serviceChoice) { view.service = service.id; view.port = service.ports[0] || 0; }
-      if (stage === 'services' && !hasService && !work.resourceErrors?.services && adapter.project(work).usable) return;
-      if (stage === 'agent' && choices.session === sessionChoice) {
+      if (choices.service !== serviceChoice || choices.file !== fileChoice) { pendingWorkArea = undefined; return; }
+      const usable = adapter.project(work).usable;
+      const choice = chooseWorkEntry({
+        admission: usable ? 'allowed' : 'stopped',
+        services: work.resourceErrors?.services ? { state: 'failed' } : work.resourceChecked?.services ? { state: 'confirmed', items: work.services } : { state: 'waiting' },
+        files: previous.area === 'Files',
+        previousService: previous.service ? { service: previous.service, port: previous.port } : undefined,
+        chat: stage === 'services' ? 'waiting' : work.resourceErrors?.agent ? 'failed' : 'available',
+      });
+      if (choice.kind === 'waiting' || choice.kind === 'no-entry' && choice.chat === 'waiting') return;
+      if (choice.kind === 'service') { view.tab = 'Services'; view.service = choice.service; view.port = choice.port; }
+      else if (choice.kind === 'files') view.tab = 'Files';
+      else if (choice.kind === 'no-entry' && choice.chat === 'available') {
         const preferred = work.sessions.find(s => s.id === requestedSession)?.id ?? await adapter.defaultSession(work.id);
-        if (!valid() || pendingWorkArea?.workId !== work.id || pendingWorkArea.choice !== areaChoice) return;
-        if (view.modal && choices.modal !== modalChoice) {
-          pendingWorkArea.resume = () => { void decide(work, stage).catch(() => undefined); };
-          return;
-        }
-        if (choices.session === sessionChoice) view.session = preferred;
-      }
-      view.tab = initialWorkArea(savedSelection, work, adapter.project(work).usable, adapter.modelReady(work.id, view.session));
+        if (!valid() || pendingWorkArea?.workId !== work.id || pendingWorkArea.choice !== areaChoice || choices.session !== sessionChoice || choices.service !== serviceChoice) return;
+        view.session = preferred;
+        view.tab = adapter.modelReady(work.id, preferred) ? 'Chat' : 'Services';
+      } else view.tab = 'Services';
       pendingWorkArea = undefined;
       render();
     };
     const work = await adapter.loadWork(r[1], r[0] !== 'app', decide); if (!valid()) return; workReadErrors.delete(r[1]);
     const serviceId = r[0] === 'app' ? r[2] : view.service;
     const port = r[0] === 'app' ? Number(r[3]) : view.port;
-    const service = work.services.find(s => s.id === serviceId) ?? work.services.find(s => s.enabled && s.observed === 'Ready' && s.ports.length);
-    if (choices.service === serviceChoice) {
+    const service = work.services.find(s => s.id === serviceId && s.enabled && s.observed === 'Ready' && s.ports.length) ?? work.services.find(s => s.enabled && s.observed === 'Ready' && s.ports.length);
+    if (choices.service === serviceChoice && !work.resourceErrors?.services) {
       view.service = r[0] === 'app' ? r[2] : service?.id ?? '';
       view.port = r[0] === 'app' ? port : service?.ports.includes(port) ? port : service?.ports[0] ?? 0;
     }
@@ -6697,19 +6967,6 @@ async function loadRoute(intent?: RouteReadIntent) {
   }
 }
 window.addEventListener('popstate', handleRouteNavigation);
-
-function syncWorksLayout(admitted: boolean) {
-  const node = admitted ? root.querySelector('#works-layout-mount') : null;
-  if (worksLayoutMount && worksLayoutMount.node !== node) {
-    worksLayoutMount.control.dispose(); worksLayoutMount = undefined;
-  }
-  if (!node) return;
-  if (!worksLayoutMount) worksLayoutMount = { node, control: mountWorksLayout(node) };
-  worksLayoutMount.control.render({
-    label: t('works.layout'), selected: view.listLayout,
-    options: (['list', 'grid'] as const).map(id => ({ id, label: t(`works.layout.${id}`), icon: icon(`view-${id}`) })),
-  });
-}
 
 function syncStopConfirmation(admitted: boolean) {
   const node = admitted && view.modal === 'stop-work' ? root.querySelector('#stop-confirmation-mount') : null;
@@ -6783,7 +7040,7 @@ function syncAccountCommandMenu() {
   if (!adapter.privateAccess) items.push({ action: 'sign-out', label: t('account.signOut'), icon: icon('logout'), danger: true, separatorBefore: true, pendingLabel: signOut ? actions.message(signOut) : undefined });
   for (const node of nodes) {
     const recovery = node.id === 'recovery-account-command-mount';
-    const directory = !!node.closest('.topbar-works');
+    const directory = !!node.closest('.works-toolbar');
     const context = adapter.privateAccess ? [] : [t('account.roleLine', { role: adapter.state.core.role === 'admin' ? t('account.administrator') : adapter.state.core.role })];
     if (!directory) context.push(t('account.coreLine', { address: adapter.state.core.address }));
     else if (!adapter.privateAccess && adapter.state.core.account) context.unshift(adapter.state.core.account);
@@ -6868,7 +7125,7 @@ function reconcileHTML(parent: Element, html: string) {
     if(node.hasAttribute('data-service-key'))return `frame:${node.getAttribute('data-service-key')}`;
     if(node.id)return `id:${node.id}`;
     // Removing Cancel must not turn the original Check status node into Close.
-    if(node.matches('button[data-action]'))return `action:${['action','id','skill','path','run-id','cancel-run-id','run','session','index','tab','control','kind','option-value','command','copy'].map(name=>node.getAttribute(`data-${name}`) ?? '').join(':')}`;
+    if(node.matches('button[data-action]'))return `action:${['action','id','skill','path','run-id','cancel-run-id','run','session','index','tab','control','kind','option-value','command','copy','filter'].map(name=>node.getAttribute(`data-${name}`) ?? '').join(':')}`;
     return `${node.tagName}:${node.getAttribute('class')?.split(' ')[0] ?? ''}`;
   };
   const patch = (target: Node, incoming: Node) => {

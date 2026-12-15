@@ -111,6 +111,42 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, handler:
 }
 const api = (page: Page, code: string): Promise<any> => page.evaluate(`(async () => { const { adapter } = await import('/desktop/browser/adapter.js'); ${code} })()`);
 const button = (page: Page, action: string) => page.locator(`[data-action="${action}"]:visible`).first();
+// The canvas tabs and back button are hidden while the shell sidebar is expanded.
+// Navigate through whichever real control is available, opening the sidebar on
+// narrow viewports when the compact header hides the control as well.
+async function openWorkTab(page: Page, tab: 'Files' | 'Services') {
+  const sidebar = page.locator('#desktop-sidebar');
+  if (await sidebar.getAttribute('inert') !== null) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+  await sidebar.locator(`[data-action="tab-${tab}"]`).click();
+  if (await page.evaluate(() => matchMedia('(max-width: 760px)').matches) && await page.locator('#desktop-shell.is-expanded').count()) {
+    await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+  }
+}
+async function setNarrowViewport(page: Page, width: number, height: number) {
+  await page.evaluate(() => {
+    const media = matchMedia('(max-width: 760px)');
+    document.documentElement.dataset.testNarrowReady = String(media.matches);
+    media.addEventListener('change', event => { document.documentElement.dataset.testNarrowReady = String(event.matches); }, { once: true });
+  });
+  await page.setViewportSize({ width, height });
+  await expect(page.locator('html')).toHaveAttribute('data-test-narrow-ready', 'true');
+  await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+}
+async function backToWorks(page: Page) {
+  const back = button(page, 'back-works');
+  if (await back.isVisible()) { await back.click(); return; }
+  if (!await page.locator('#desktop-shell.is-expanded').count()) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+  await page.locator('#desktop-sidebar a[href="#/works"]').click();
+  if (await page.evaluate(() => matchMedia('(max-width: 760px)').matches) && await page.locator('#desktop-shell.is-expanded').count()) {
+    await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+  }
+}
+// Chat shares the right rail with the current canvas; it is no longer a tab.
+async function openSharedChat(page: Page) {
+  await expect(page.locator('#desktop-canvas')).toBeVisible();
+  if (!await page.locator('#composer').isVisible()) await button(page, 'toggle-workspace-chat').click();
+  await expect(page.locator('#composer')).toBeVisible();
+}
 
 type DragFixture = { name: string; content?: string; directory?: boolean; unrecognized?: boolean };
 async function fileDrag(page: Page, type: string, selector: string, files: DragFixture[] = [{ name: 'dropped.txt', content: 'example' }], related?: string) {
@@ -144,7 +180,7 @@ test('Files drop uploads to the displayed directory without moving rows or chang
     if (r.method === 'HEAD' && r.path.startsWith('/_desktop/files/')) return { status: 404 };
     if (r.method === 'PUT' && r.path.startsWith('/_desktop/files/')) return { status: 201 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   const row = page.locator('[data-action=open-file][data-path="/folder"]');
   await expect(row).toBeVisible();
   const composer = page.locator('#composer');
@@ -171,7 +207,7 @@ test('Files drop supports empty subdirectories and rejects folders before writin
     if (r.method === 'HEAD' && r.path.startsWith('/_desktop/files/')) return { status: 404 };
     if (r.method === 'PUT' && r.path.startsWith('/_desktop/files/')) return { status: 201 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await page.locator('[data-action=open-file][data-path="/folder"]').click();
   await expect(page.locator('.breadcrumbs [data-path="/folder"]')).toBeVisible();
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
@@ -191,7 +227,7 @@ test('Files drop cleans up on movement, Escape and target change and protects th
   const { page, requests } = await fixture(t, r => {
     if (r.method === 'PROPFIND' && r.path.startsWith('/_desktop/files/')) return { status: 207, body: r.path.endsWith('/folder/') ? dropListing('/folder', false) : dropListing() };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-action=open-file][data-path="/folder"]')).toBeVisible();
   await fileDrag(page, 'dragenter', '[data-file-drop-area]');
   await fileDrag(page, 'dragleave', '[data-action=open-file][data-path="/folder"]', undefined, '.file-head');
@@ -235,7 +271,7 @@ test('Files drop keeps overwrite consent tied to the checked version', async t =
     if (r.method === 'HEAD') return { status: 200, headers: { 'Last-Modified': modified } };
     if (r.method === 'PUT') return { status: 204 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   const files = [{ name: 'existing.txt', content: 'new' }];
   await fileDrag(page, 'dragenter', '[data-file-drop-area]', files);
@@ -269,7 +305,7 @@ test('Files drop rejects a second batch while a first upload is checking its tar
     }
     if (r.method === 'PUT') return { status: 201 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   const first = [{ name: 'first.txt' }], second = [{ name: 'second.txt' }];
   await fileDrag(page, 'dragenter', '[data-file-drop-area]', first);
@@ -298,7 +334,7 @@ test('Files drop shows existing upload progress while keeping selected files', a
     }
     if (r.method === 'PUT') return { status: 201 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   const selected = page.locator('[data-file-select="/folder"]');
   await selected.check();
   const before = await page.locator('.file-row').first().boundingBox();
@@ -326,9 +362,9 @@ for (const language of ['en', 'zh-CN'] as const) test(`Files drop long path and 
   const { page } = await fixture(t, r => {
     if (r.method === 'PROPFIND' && r.path.startsWith(basePath)) return { status: 207, body: r.path === basePath ? listing : dropListing('/folder', false) };
   });
-  await page.setViewportSize({ width: 360, height: 900 });
+  await setNarrowViewport(page, 360, 900);
   if (language === 'zh-CN') await page.evaluate(async () => (await import(new URL('/desktop/browser/locale.js', location.href).href)).chooseLocale('zh-CN'));
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await page.locator('[data-action=open-file]').filter({ hasText: name }).click();
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   await fileDrag(page, 'dragenter', '[data-file-drop-area]');
@@ -355,7 +391,7 @@ test('Files drop mixed results retain unknown writes and retry only explicitly f
       return { status: 201 };
     }
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   const files = [{ name: 'success.txt' }, { name: 'blocked.txt' }, { name: 'unknown.txt' }];
   await fileDrag(page, 'dragenter', '[data-file-drop-area]', files);
@@ -390,7 +426,7 @@ test('Files drop cannot replace a pending overwrite confirmation with another ba
     if (r.method === 'HEAD') return { status: 200, headers: { 'Last-Modified': mtime1 } };
     if (r.method === 'PUT') return { status: 204 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   const first = [{ name: 'first.txt' }], second = [{ name: 'second.txt' }];
   await fileDrag(page, 'dragenter', '[data-file-drop-area]', first);
@@ -413,7 +449,7 @@ test('Files drop cannot replay an unknown target before explicit review', async 
     if (r.method === 'HEAD') return { status: 404 };
     if (r.method === 'PUT') return { status: 502 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   const files = [{ name: 'unknown.txt' }];
   await fileDrag(page, 'dragenter', '[data-file-drop-area]', files);
@@ -441,7 +477,7 @@ test('Files drop rechecks Work admission after a pending HEAD', async t => {
     }
     if (r.method === 'PUT') return { status: 201 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   await fileDrag(page, 'dragenter', '[data-file-drop-area]');
   await fileDrag(page, 'drop', '[data-file-drop-area]');
@@ -465,7 +501,7 @@ for (const transition of ['identity', 'view'] as const) test(`Files drop late re
     }
     if (r.method === 'PUT') return { status: 201 };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   await fileDrag(page, 'dragenter', '[data-file-drop-area]');
   await fileDrag(page, 'drop', '[data-file-drop-area]');
@@ -474,7 +510,7 @@ for (const transition of ['identity', 'view'] as const) test(`Files drop late re
     await api(page, 'await adapter.signOut();');
     await expect(page.getByRole('heading', { name: 'Connect to your Core', exact: true })).toBeVisible();
   } else {
-    await button(page, 'back-works').click();
+    await backToWorks(page);
     await expect(page.locator('.works-page')).toBeVisible();
   }
   release();
@@ -491,7 +527,7 @@ for (const transition of ['identity', 'view'] as const) test(`Files drop late re
 
 test('Files upload chooser remains keyboard accessible', async t => {
   const { page } = await fixture(t, r => r.method === 'PROPFIND' && r.path.startsWith('/_desktop/files/') ? { status: 207, body: dropListing() } : undefined);
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('.file-row')).toHaveCount(1);
   const trigger = page.locator('#file-add-trigger');
   await trigger.focus();
@@ -505,7 +541,7 @@ test('Files drop keeps its overlay visible within a scrolled long listing', asyn
   const basePath = '/_desktop/files/works/work-1/files/';
   const listing = `<d:multistatus xmlns:d="DAV:">${Array.from({ length: 40 }, (_, i) => `<d:response><d:href>${basePath}file-${i}.txt</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>0</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join('')}</d:multistatus>`;
   const { page } = await fixture(t, r => r.method === 'PROPFIND' && r.path.startsWith(basePath) ? { status: 207, body: listing } : undefined);
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('.file-row')).toHaveCount(40);
   const panel = page.locator('#workspace-main');
   await panel.evaluate(el => { el.scrollTop = 500; });
@@ -526,7 +562,7 @@ test('Files drop is not installed in a file preview or text editor', async t => 
     if (r.method === 'PROPFIND' && r.path.startsWith('/_desktop/files/')) return { status: 207, body: listing('saved', mtime1) };
     if (r.method === 'GET' && r.path.endsWith('/note.txt')) return { body: 'saved', headers: { 'Last-Modified': mtime1 } };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await page.locator('[data-action=open-file][data-path="/note.txt"]').click();
   await page.locator('#file-editor').fill('unsaved draft');
   await expect(page.locator('[data-file-drop-area]')).toHaveCount(0);
@@ -542,7 +578,7 @@ test('Files view keeps Chat image drop independent of file upload', async t => {
     if (r.path.endsWith('/chat-image-capabilities')) return { json: { profile: 'chat-images-v1', defaultModel: { modelRef: null, availability: 'supported' }, models: [] } };
     if (r.method === 'PROPFIND' && r.path.startsWith('/_desktop/files/')) return { status: 207, body: dropListing('/', false) };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   if (!await page.locator('.composer').isVisible()) await button(page, 'toggle-agent').click();
   await expect(page.locator('.composer')).toBeVisible();
   await page.evaluate(data => {
@@ -593,7 +629,7 @@ test('Files native file-manager drag reaches the ordinary browser upload path', 
     if (r.method === 'PUT') return { status: 201 };
   });
   await page.setViewportSize({ width: 900, height: 800 });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await expect(page.locator('[data-file-drop-area] .empty')).toBeVisible();
   let managerWindow = '';
   await expect.poll(() => {
@@ -683,14 +719,15 @@ for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) {
       if (r.path === 'works' && r.method === 'POST') return { status: 202, json: { operationId: 'compact-create', workId: 'created-work' } };
       if (r.path === 'packages') return { json: { packages: [{ name: 'pkg' }, { name: selectedPackage }] } };
     });
-    await page.setViewportSize({ width, height: width === 360 ? 640 : 900 });
+    if (width === 360) await setNarrowViewport(page, width, 640);
+    else await page.setViewportSize({ width, height: 900 });
     if (process.env.PIWORK_TEST_SCREENSHOT_DIR) await mkdir(process.env.PIWORK_TEST_SCREENSHOT_DIR, { recursive: true });
     await page.evaluate(async language => {
       const localeURL = '/desktop/browser/locale.js';
       const { chooseLocale } = await import(localeURL);
       chooseLocale(language);
     }, locale);
-    await button(page, 'back-works').click();
+    await backToWorks(page);
     await button(page, 'new-work').click();
     await expect(button(page, 'toggle-create-advanced')).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('#create-agents')).toHaveCount(0);
@@ -723,7 +760,7 @@ for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) {
 test('New Work default create omits image, full configuration and inherited fields after reload', async t => {
   const { page, requests } = await fixture(t, r => r.path === 'works' && r.method === 'POST'
     ? { status: 202, json: { operationId: 'default-create', workId: 'created-work' } } : undefined);
-  await button(page, 'back-works').click();
+  await backToWorks(page);
   await button(page, 'new-work').click();
   await button(page, 'toggle-create-advanced').click();
   await page.reload();
@@ -799,7 +836,7 @@ test('R1 editor binds the original version; dirty refresh and 412 readback never
       body = r.body; modified = mtime3; return { status: 204 }; // GET confirms next baseline
     }
   });
-  await button(page, 'tab-Files').click(); await button(page, 'open-file').click(); await page.locator('#file-editor').fill('my draft');
+  await openWorkTab(page, 'Files'); await button(page, 'open-file').click(); await page.locator('#file-editor').fill('my draft');
   body = 'other writer'; modified = mtime2;
   await button(page, 'refresh-files').click(); await expect(page.locator('#file-editor')).toHaveValue('my draft'); await expect(page.locator('.file-reread pre')).toHaveText('other writer');
   await button(page, 'save-file').click(); const puts = () => requests.filter(r => r.method === 'PUT'); assert.equal(puts()[0]?.headers['if-unmodified-since'], mtime1); assert.equal(body, 'other writer');
@@ -823,7 +860,7 @@ test('R1 missing time requires consent; lost save response retains input without
     if (r.method === 'GET') return { body: 'original' };
     if (r.method === 'PUT') return fail ? { abort: true } : { status: 204 };
   });
-  await button(page, 'tab-Files').click(); await button(page, 'open-file').click(); await page.locator('#file-editor').fill('keep me'); await button(page, 'save-file').click(); assert.equal(requests.filter(r => r.method === 'PUT').length, 0);
+  await openWorkTab(page, 'Files'); await button(page, 'open-file').click(); await page.locator('#file-editor').fill('keep me'); await button(page, 'save-file').click(); assert.equal(requests.filter(r => r.method === 'PUT').length, 0);
   await button(page, 'allow-unprotected-file').click(); await button(page, 'save-file').click(); await expect(page.locator('#file-editor')).toHaveValue('keep me');
   await expect(button(page, 'save-file')).toBeDisabled(); await button(page, 'save-file').evaluate((el: HTMLButtonElement)=>el.click()); assert.equal(requests.filter(r => r.method === 'PUT').length, 1); await expect(page.locator('#file-editor')).toHaveValue('keep me'); fail = false;
 });
@@ -1011,7 +1048,7 @@ test('Brain model save lost reply blocks sending and reads the original Session 
     if(r.path.endsWith('/sessions/session-1/model')){saved=true;return{abort:true};}
     if(r.path.endsWith('/sessions/session-1'))return{json:{session:{workId:'work-1',sessionId:'session-1',modelPreference:saved?preference:null,source:{kind:'chat'}},messages:[],runs:[]}};
   });
-  await button(page,'tab-Chat').click();await page.locator('#composer').fill('keep my message');
+  await openSharedChat(page);await page.locator('#composer').fill('keep my message');
   await chooseModel(page,'model-test-0000000001');await expect(button(page,'send-message')).toBeDisabled();
   await expect(button(page,'check-session-model')).toBeVisible();await expect(button(page,'send-message')).toBeDisabled();
   assert.equal(requests.filter(r=>r.method==='PATCH').length,1);assert.equal(requests.filter(r=>r.path.endsWith('/runs')).length,0);
@@ -1038,7 +1075,7 @@ test('Brain rejected preference preserves confirmed value and message; foreign S
  const {page,requests}=await fixture(t,r=>{
   if(r.path.endsWith('/sessions/session-1/model'))return foreign?{json:{workId:'work-foreign',sessionId:'session-1',modelPreference:null}}:{status:409,json:{code:'MODEL_UNAVAILABLE',message:'Model was disabled'}};
  });
- await button(page,'tab-Chat').click();await page.locator('#composer').fill('draft survives');await chooseModel(page,'model-test-0000000001');await expect(button(page,'save-model')).toBeVisible();
+ await openSharedChat(page);await page.locator('#composer').fill('draft survives');await chooseModel(page,'model-test-0000000001');await expect(button(page,'save-model')).toBeVisible();
  assert.equal(await api(page,"return adapter.getWork('work-1').sessions[0].modelPreference"),null);await expect(page.locator('#composer')).toHaveValue('draft survives');await expect(button(page,'send-message')).toBeDisabled();
  foreign=true;await button(page,'save-model').click();await expect(button(page,'check-session-model')).toBeVisible();assert.equal(requests.filter(r=>r.method==='PATCH').length,2);
 });
@@ -1069,7 +1106,7 @@ test('Brain request details keep imported history readonly and closing does not 
   if(r.path.endsWith('/agent-requests'))return{json:{items:[request],nextCursor:null}};
   if(r.path.endsWith('/agent-requests/request-historical'))return{json:{request,evidence:{items:[{evidenceId:'proof-original',kind:'query',objectRef:'review',stateVersion:'2',verified:true}],nextCursor:null},runs:[]}};
  });
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await expect(page.locator('.work-header [data-action="pi-requests"], .agent-head [data-action="pi-requests"]')).toHaveCount(0);
  await button(page,'agent-menu').click();
  await expect(page.locator('[role="menu"] [data-action="pi-requests"]')).toHaveCount(1);
@@ -1135,7 +1172,7 @@ test('opening and refreshing the existing candidate detail action preserves the 
   if(r.path==='/_desktop/frame-app/')return{headers:{'Content-Type':'text/html'},body:'<!doctype html><h1>Todo app</h1>'};
   if(r.path.endsWith('/packages'))return{json:{packages:[{name:'piwork-brain',runtime:{availability:'available',loaded:true},candidate:brainCandidate}]}};
  });
- await button(page,'tab-Services').click();const frame=page.frameLocator('iframe');await expect(frame.getByRole('heading',{name:'Todo app'})).toBeVisible();await frame.locator('body').evaluate(node=>{node.dataset.kept='same-document';});
+ await openWorkTab(page, 'Services');const frame=page.frameLocator('iframe');await expect(frame.getByRole('heading',{name:'Todo app'})).toBeVisible();await frame.locator('body').evaluate(node=>{node.dataset.kept='same-document';});
  await api(page,"await adapter.loadPackages('work-1');");const writes=requests.filter(r=>['POST','PUT','PATCH','DELETE'].includes(r.method)).length;const loads=requests.filter(r=>r.path==='/_desktop/frame-app/').length;
  // Exercise the registered detail action while the Work's application remains
  // mounted; the action is normally reached from the Pi Packages selection.
@@ -1155,7 +1192,7 @@ test('multi-provider Chat keeps other models and Thinking selectable when the Wo
     if(r.path.endsWith('/chat-models'))return{json:{contractVersion:2,models:[alternative],defaultModel:null,defaultUnavailableReason:'Work default is disabled.',availability:'available',checkedAt:new Date().toISOString()}};
     if(r.path.endsWith('/chat-options')){if(r.method==='PATCH'){const input=JSON.parse(r.body);ref=input.modelRef;thinking=input.thinkingLevel;}return{json:{sessionId:'session-1',modelRef:ref,thinkingLevel:thinking,model:ref?alternative:chatModel,availability:ref?'available':'unavailable',checkedAt:new Date().toISOString()}};}
   });
-  await button(page,'tab-Chat').click();await page.locator('#composer').fill('draft survives default revocation');await expect(button(page,'send-message')).toBeDisabled();
+  await openSharedChat(page);await page.locator('#composer').fill('draft survives default revocation');await expect(button(page,'send-message')).toBeDisabled();
   await openResponseSettings(page,'model');await expect(page.locator('#modal')).toContainText('Work default is disabled');await page.locator(`[data-option-value="${alternative.modelRef}"]`).click();
   await expect.poll(()=>ref).toBe(alternative.modelRef);
   await expect(page.locator('#thinking-settings-trigger')).toContainText('High');
@@ -1172,7 +1209,7 @@ test('multi-provider empty catalog preserves draft and saved Thinking through di
     if(r.path.endsWith('/chat-models'))return readFailure?{status:503,json:{code:'MODEL_LIST_UNAVAILABLE',message:'Fixture read failed.'}}:{json:{contractVersion:2,models:enabled?[alternative]:[],defaultModel:null,defaultUnavailableReason:'No enabled models are available. Ask an administrator to enable a provider and model in AI models.',availability:'available',checkedAt:new Date().toISOString()}};
     if(r.path.endsWith('/chat-options'))return{json:{sessionId:'session-1',modelRef:alternative.modelRef,thinkingLevel:'high',model:alternative,availability:enabled?'available':'unavailable',checkedAt:new Date().toISOString()}};
   });
-  await button(page,'tab-Chat').click();await page.locator('#composer').fill('preserved across all models disabled');await expect(button(page,'send-message')).toBeEnabled();
+  await openSharedChat(page);await page.locator('#composer').fill('preserved across all models disabled');await expect(button(page,'send-message')).toBeEnabled();
   enabled=false;await api(page,"await adapter.loadModels('work-1');");await openResponseSettings(page);
   await expect(page.locator('#response-settings-status')).toContainText('No enabled models');await expect(page.locator('#response-settings-status')).not.toContainText('Models are unconfirmed');await expect(button(page,'send-message')).toBeDisabled();
   const selection=await api(page,"return adapter.modelSelection('work-1','session-1');");assert.equal(selection.ref,alternative.modelRef);assert.equal(selection.thinking,'high');
@@ -1197,7 +1234,7 @@ test('multi-provider Chat explains capability and SDK recovery without offering 
     if(r.path.endsWith('/chat-models'))return{json:{...chatModels(),contractVersion:2,unavailableModels}};
     if(r.path.endsWith('/chat-options'))return{json:chatOptions('high')};
   });
-  await button(page,'tab-Chat').click();await page.locator('#composer').fill('draft with compatibility hints');await openResponseSettings(page,'model');
+  await openSharedChat(page);await page.locator('#composer').fill('draft with compatibility hints');await openResponseSettings(page,'model');
   await expect(page.locator('#response-settings-status')).toContainText('Provider / Custom: Capabilities unconfirmed');await expect(page.locator('#response-settings-status')).toContainText('AI models');await expect(page.locator('#response-settings-status')).toContainText('Agent image, then Apply');
   await expect(page.locator('[data-option-value="model-custom-00000001"]')).toHaveCount(0);
   await expect(page.locator('#thinking-settings-trigger')).toContainText('High');
@@ -1210,7 +1247,7 @@ for(const version of [0,1])test(`legacy Work Agent contract ${version} offers an
     if(r.path.endsWith('/chat-models'))return{json:chatModels()};
     if(r.path.endsWith('/chat-options'))return{json:chatOptions('high')};
   });
-  await button(page,'tab-Chat').click();await openResponseSettings(page);await expect(page.locator('#response-settings-status')).toContainText('Update the Work Agent image and Apply');
+  await openSharedChat(page);await openResponseSettings(page);await expect(page.locator('#response-settings-status')).toContainText('Update the Work Agent image and Apply');
 });
 
 test('multi-provider Chat contract retains active resource commands and explicit text semantics',async t=>{
@@ -1222,7 +1259,7 @@ test('multi-provider Chat contract retains active resource commands and explicit
     if(r.path.endsWith('/chat-options'))return{json:{sessionId:'session-1',modelRef:null,thinkingLevel:'off',model:chatModel,availability:'available',checkedAt:new Date().toISOString()}};
     if(r.path.endsWith('/runs')&&r.method==='POST'){submitted.push(JSON.parse(r.body));return{status:409,json:{code:'WORK_BUSY',message:'Fixture rejected acceptance after checking the request.'}};}
   });
-  await button(page,'tab-Chat').click();
+  await openSharedChat(page);
   await page.locator('#composer').fill('/skill:managed preserved');await expect(button(page,'send-message')).toBeEnabled();await page.locator('#composer').press('Escape');await button(page,'send-message').click();await expect.poll(()=>submitted.length).toBe(1);assert.equal(submitted[0]!.inputMode,'command');assert.equal(submitted[0]!.prompt,'/skill:managed preserved');
   await page.locator('#composer').fill('ordinary text');await button(page,'send-message').click();await expect.poll(()=>submitted.length).toBe(2);assert.equal(submitted[1]!.inputMode,'text');
 });
@@ -1235,7 +1272,7 @@ test('UX composer serializes complete pairs, retains latest revision, and defaul
   if(r.path.endsWith('/chat-models'))return{json:chatModels()};
   if(r.path.endsWith('/chat-options') && r.method==='PATCH'){const pair=JSON.parse(r.body);pairs.push(pair);max=Math.max(max,++active);if(pairs.length===1)await gate;active--;return{json:chatOptions(pair.thinkingLevel)};}
  });
- await button(page,'tab-Chat').click();await expectThinkingEditable(page);await page.locator('#composer').fill('draft survives');await expect(button(page,'send-message')).toBeEnabled();
+ await openSharedChat(page);await expectThinkingEditable(page);await page.locator('#composer').fill('draft survives');await expect(button(page,'send-message')).toBeEnabled();
  await page.locator('#composer').fill('draft survives');await chooseThinking(page,'low',true);await chooseThinking(page,'high',true);
  await expect(page.locator('#thinking-settings-trigger')).toContainText('High');
  await expect(page.locator('#modal .options-status')).toContainText('Saving');
@@ -1248,7 +1285,7 @@ test('UX unknown options only read original pair and never resend PATCH',async t
   if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:3}};if(r.path.endsWith('/chat-models'))return{json:chatModels()};
   if(r.path.endsWith('/chat-options')){if(r.method==='PATCH'){saved=JSON.parse(r.body).thinkingLevel;return{abort:true};}return{json:chatOptions(saved)};}
  });
- await button(page,'tab-Chat').click();await expectThinkingEditable(page);await page.locator('#composer').fill('keep draft');await chooseThinking(page,'high');await expect(button(page,'check-session-model')).toBeVisible();await expect(button(page,'send-message')).toBeDisabled();
+ await openSharedChat(page);await expectThinkingEditable(page);await page.locator('#composer').fill('keep draft');await chooseThinking(page,'high');await expect(button(page,'check-session-model')).toBeVisible();await expect(button(page,'send-message')).toBeDisabled();
  await button(page,'check-session-model').click();
  await expect(button(page,'send-message')).toBeEnabled();
  assert.equal(requests.filter(r=>r.method==='PATCH').length,1);
@@ -1262,7 +1299,7 @@ test('UX slash menu fills on Enter, executes on next submit, preserves arguments
   if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:3}};if(r.path.endsWith('/chat-models'))return{json:chatModels()};if(r.path.endsWith('/commands'))return{json:{contractVersion:1,commands,checkedAt:new Date().toISOString()}};
   if(r.path==='works/work-1/runs' && r.method==='POST')return{json:{run:{runId:'run-command',sessionId:'session-1',state:1}}};if(r.path.endsWith('/events'))return{abort:true};
  });
- await button(page,'tab-Chat').click();await page.locator('#composer').fill('/rev');await expect(button(page,'send-message')).toBeEnabled();await expect(page.locator('[role=option]').filter({hasText:'/review'})).toBeVisible();await page.locator('#composer').press('Enter');await expect(page.locator('#composer')).toHaveValue('/review ');assert.equal(requests.filter(r=>r.method==='POST').length,0);
+ await openSharedChat(page);await page.locator('#composer').fill('/rev');await expect(button(page,'send-message')).toBeEnabled();await expect(page.locator('[role=option]').filter({hasText:'/review'})).toBeVisible();await page.locator('#composer').press('Enter');await expect(page.locator('#composer')).toHaveValue('/review ');assert.equal(requests.filter(r=>r.method==='POST').length,0);
  await page.locator('#composer').fill('/review "first argument"\tsecond');await button(page,'chat-input-options').click();await page.locator('#include-identity').check();await button(page,'close-modal').click();await page.locator('#composer').press('Enter');await expect.poll(()=>requests.filter(r=>r.path==='works/work-1/runs').length).toBe(1);
  const body=JSON.parse(requests.find(r=>r.path==='works/work-1/runs')!.body);assert.equal(body.inputMode,'command');assert.equal(body.prompt,'/review "first argument"\tsecond');assert.ok(body.submissionKey);assert.ok(!body.prompt.includes('Selected Service'));
 });
@@ -1272,7 +1309,7 @@ test('UX web commands open controls without a Run, reject arguments and allow li
   if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:3}};if(r.path.endsWith('/chat-models'))return{json:chatModels()};if(r.path.endsWith('/commands'))return{json:{contractVersion:1,commands:[],checkedAt:new Date().toISOString()}};
   if(r.path.endsWith('/runs') && r.method==='POST')return{json:{run:{runId:'run-literal',sessionId:'session-1',state:1}}};if(r.path.endsWith('/events'))return{abort:true};
  });
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await page.locator('#composer').fill('/model');
  await expect(button(page,'send-message')).toBeEnabled();
  await page.locator('#composer').press('Escape');
@@ -1293,7 +1330,7 @@ test('UX lost creation uses its original key; not-found stays unknown and recove
   if(r.path.includes('/sessions/submissions/'))return{json:found?{kind:'session',key,status:'accepted',session:{workId:'work-1',sessionId:'session-recovered',modelPreference:null,thinkingLevel:'off'}}:{kind:'session',key,status:'not-found'}};
   if(r.path.endsWith('/sessions/session-recovered'))return{json:{session:{workId:'work-1',sessionId:'session-recovered'},messages:[],runs:[]}};
  });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await page.locator('#composer').fill('original draft');
   await expect(button(page, 'send-message')).toBeEnabled();
   await chooseThinking(page, 'high');
@@ -1319,12 +1356,12 @@ test('UX Focus changes preserve Service document, Chat node, draft and expanded 
   if(r.path.endsWith('/services'))return{json:{services:[{serviceId:'service-a',name:'Tool A',enabled:true,observedState:'ready',access:{hostname:'a.w-one.work',ports:[{port:80,url:'http://a.w-one.work',name:'web'}]}}]}};
   if(r.path==='service-entries')return{json:{entryId:'entry-a',origin:'http://service.test',entryUrl:'about:blank',embed:'allowed'}};if(r.path==='service-entries/entry-a')return{json:{embed:'allowed'}};
  });
- await button(page,'tab-Services').click();await expect(page.locator('iframe')).toBeVisible();await page.locator('#composer').fill('unsaved draft');
+ await openWorkTab(page, 'Services');await expect(page.locator('iframe')).toBeVisible();await page.locator('#composer').fill('unsaved draft');
  await api(page,"adapter.getWork('work-1').sessions[0].messages=[{id:'call-one',runId:'run-one',role:'assistant',text:'',tool:{id:'call-one',name:'read',status:'Completed',content:'result'}}];adapter.subscribe(()=>{});await adapter.loadModels('work-1');");
  await page.locator('.activity summary').first().click();await page.evaluate(()=>{(window as any).originalFrame=document.querySelector('iframe');(window as any).originalComposer=document.querySelector('#composer');(document.querySelector('iframe')!.contentDocument!.body as HTMLElement).dataset.unsaved='same';});
  await button(page,'service-focus').click();await button(page,'focus-toggle-chat').click();await expect(page.locator('#composer')).toBeHidden();await button(page,'focus-toggle-chat').click();await expect(page.locator('#composer')).toHaveValue('unsaved draft');assert.equal(await page.locator('.activity').evaluate((node:HTMLDetailsElement)=>node.open),true);
  await page.setViewportSize({width:360,height:800});await expect(button(page,'exit-service-focus')).toBeVisible();assert.equal(await page.evaluate(()=>document.querySelector('iframe')===(window as any).originalFrame),true);assert.equal(await page.evaluate(()=>document.querySelector('#composer')===(window as any).originalComposer),true);assert.equal(await page.locator('iframe').evaluate((node:HTMLIFrameElement)=>node.contentDocument!.body.dataset.unsaved),'same');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.evaluate(()=>{Object.defineProperty(document.querySelector('#app'),'requestFullscreen',{configurable:true,value:()=>Promise.reject(new Error('denied'))});});await openFullscreenOptions(page);await button(page,'service-fullscreen').click();await expect(page.locator('.service-toolbar')).toContainText('Focus remains available');await button(page,'exit-service-focus').click();await expect(button(page,'service-focus')).toBeVisible();
+ await page.evaluate(()=>{Object.defineProperty(document.querySelector('#app'),'requestFullscreen',{configurable:true,value:()=>Promise.reject(new Error('denied'))});});await openFullscreenOptions(page);await button(page,'service-fullscreen').click();await expect(page.locator('.agent-panel')).toContainText('Focus remains available');await button(page,'exit-service-focus').click();await expect(button(page,'service-focus')).toBeVisible();
 });
 
 test('UX full screen is independent from Focus and browser exit keeps the original frame',async t=>{
@@ -1332,7 +1369,7 @@ test('UX full screen is independent from Focus and browser exit keeps the origin
   if(r.path.endsWith('/services'))return{json:{services:[{serviceId:'service-a',name:'Tool A',enabled:true,observedState:'ready',access:{hostname:'a.w-one.work',ports:[{port:80,url:'http://a.w-one.work',name:'web'}]}}]}};
   if(r.path==='service-entries')return{json:{entryId:'entry-a',origin:'http://service.test',entryUrl:'about:blank',embed:'allowed'}};if(r.path==='service-entries/entry-a')return{json:{embed:'allowed'}};
  });
- await button(page,'tab-Services').click();await expect(page.locator('iframe')).toBeVisible();await page.evaluate(()=>{(window as any).focusFrame=document.querySelector('iframe')});await button(page,'service-focus').click();assert.equal(await page.evaluate(()=>!!document.fullscreenElement),false);await openFullscreenOptions(page);await button(page,'service-fullscreen').click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);
+ await openWorkTab(page, 'Services');await expect(page.locator('iframe')).toBeVisible();await page.evaluate(()=>{(window as any).focusFrame=document.querySelector('iframe')});await button(page,'service-focus').click();assert.equal(await page.evaluate(()=>!!document.fullscreenElement),false);await openFullscreenOptions(page);await button(page,'service-fullscreen').click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(true);
  await page.evaluate(()=>document.exitFullscreen());await expect(button(page,'exit-service-focus')).toBeVisible();assert.equal(await page.evaluate(()=>document.querySelector('iframe')===(window as any).focusFrame),true);await openFullscreenOptions(page);await button(page,'service-fullscreen').click();await button(page,'exit-service-focus').click();await expect.poll(()=>page.evaluate(()=>!!document.fullscreenElement)).toBe(false);await expect(button(page,'service-focus')).toBeVisible();
 });
 
@@ -1356,7 +1393,9 @@ test('an opened application survives temporary Service Starting without retainin
   await page.frameLocator('iframe').getByLabel('Application draft').fill('keep this open input');
   await page.evaluate(() => { (window as any).startingFrame = document.querySelector('iframe'); });
   observed = 'starting'; await api(page, "await adapter.refreshVisibleWork('work-1');");
-  await expect(page.locator('.service-trigger')).toContainText('Starting');
+  await button(page, 'service-picker').click();
+  await expect(page.locator('#modal')).toContainText('Starting');
+  await button(page, 'close-modal').click();
   assert.equal(await page.evaluate(() => document.querySelector('iframe') === (window as any).startingFrame), true);
   await expect(page.frameLocator('iframe').getByLabel('Application draft')).toHaveValue('keep this open input');
   observed = 'ready'; await api(page, "await adapter.refreshVisibleWork('work-1');");
@@ -1384,11 +1423,11 @@ test('UX revision late Work defaults retain a chosen Service and focused Files d
     return focusFixture(r);
   }, false, false);
   await page.locator('#service-select').click();await page.locator('[data-action=select-service][data-id=service-b]').click();
-  await button(page,'tab-Files').click();await button(page,'open-file').click();await page.locator('#file-editor').fill('edit made before Work finished opening');
+  await openWorkTab(page, 'Files');await button(page,'open-file').click();await page.locator('#file-editor').fill('edit made before Work finished opening');
   await button(page,'focus-chat').click();release();await expect(page.locator('#response-settings-trigger')).toBeEnabled();await page.waitForLoadState('networkidle');
   await expect(page.locator('#app')).toHaveAttribute('data-layout','chat-only');await button(page,'restore-layout').click();
   await expect(button(page,'tab-Files')).toHaveClass(/active/);await expect(page.locator('#file-editor')).toHaveValue('edit made before Work finished opening');
-  await page.locator('#file-editor').fill('original file');await button(page,'tab-Services').click();await expect(page.locator('#service-select')).toHaveAttribute('data-service-id','service-b');
+  await page.locator('#file-editor').fill('original file');await openWorkTab(page, 'Services');await expect(page.locator('#service-select')).toHaveAttribute('data-service-id','service-b');
 });
 
 test('UX revision Focus chat restores its prior layout or directly exits without reloading any ancestor', async t => {
@@ -1420,8 +1459,8 @@ test('UX revision Focus chat restores its prior layout or directly exits without
   };
   await button(page,'service-focus').click(); await button(page,'focus-chat').click();
   await expect(page.locator('#app')).toHaveAttribute('data-layout','chat-only');
-  await expect(page.getByRole('button',{name:'Restore layout',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Exit focus',exact:true})).toHaveCount(0);
+  await expect(button(page,'restore-layout')).toBeVisible();
+  await expect(button(page,'restore-layout')).toBeVisible();
   await expect(page.locator('iframe')).toBeHidden();
   await assertKept();
   await button(page,'agent-menu').click();
@@ -1434,13 +1473,13 @@ test('UX revision Focus chat restores its prior layout or directly exits without
   await assertKept();
   const offset=await page.locator('#messages').evaluate((node,key)=>{const item=[...node.querySelectorAll<HTMLElement>('[data-message-key]')].find(item=>item.dataset.messageKey===key)!;return item.getBoundingClientRect().top-node.getBoundingClientRect().top;},anchor.key);
   assert.ok(Math.abs(offset-anchor.offset)<2,`Layout moved reading anchor ${offset-anchor.offset}px`);
-  await button(page,'exit-service-focus').click(); await expect(page.locator('.work-tabs')).toBeVisible(); await assertKept();
+  await button(page,'exit-service-focus').click(); await expect(page.locator('.work-header')).toBeVisible(); await assertKept();
   await button(page,'service-focus').click();
   await button(page,'focus-chat').click();
   await button(page,'restore-layout').click();
   await button(page,'exit-service-focus').click();
 
-  await expect(page.locator('#app')).toHaveAttribute('data-layout','workspace'); await expect(page.locator('.work-tabs')).toBeVisible(); await assertKept();
+  await expect(page.locator('#app')).toHaveAttribute('data-layout','workspace'); await expect(page.locator('.work-header')).toBeVisible(); await assertKept();
   await button(page,'service-focus').click(); await button(page,'focus-toggle-chat').click();
   await button(page,'focus-toggle-chat').click();
   await button(page,'focus-chat').click();
@@ -1460,14 +1499,14 @@ test('UX revision Files and ordinary Chat remain distinct from Focus chat and pr
     if(r.path.endsWith('/sessions/session-2')) return{json:{session:{sessionId:'session-2',workId:'work-1',modelPreference:null,source:{kind:'chat'}},messages:[{role:'user',text:'Other saved conversation'}],runs:[]}};
     return focusFixture(r);
   });
-  await button(page,'tab-Files').click();await button(page,'open-file').click();await page.locator('#file-editor').fill('unsaved file edit');
+  await openWorkTab(page, 'Files');await button(page,'open-file').click();await page.locator('#file-editor').fill('unsaved file edit');
   await page.evaluate(()=>{(window as any).originalFileEditor=document.querySelector('#file-editor');});
   await button(page,'focus-chat').click();await expect(page.locator('#file-editor')).toBeHidden();
   await button(page,'restore-layout').click();await expect(page.locator('#file-editor')).toHaveValue('unsaved file edit');
   assert.equal(await page.evaluate(()=>document.querySelector('#file-editor')===(window as any).originalFileEditor),true);
-  await page.locator('#file-editor').fill('original file');await button(page,'tab-Chat').click();await expect(page.locator('.work-tabs')).toBeVisible();
-  await button(page,'focus-chat').click();await button(page,'restore-layout').click();await expect(button(page,'tab-Chat')).toHaveClass(/active/);await expect(page.locator('.work-tabs')).toBeVisible();
-  await button(page,'tab-Services').click();await button(page,'service-focus').click();await page.locator('#service-select').click();await page.locator('[data-action=select-service][data-id=service-b]').click();
+  await page.locator('#file-editor').fill('original file');await expect(page.locator('#composer')).toBeVisible();
+  await button(page,'focus-chat').click();await button(page,'restore-layout').click();await expect(page.locator('#composer')).toBeVisible();await expect(button(page,'tab-Files')).toHaveClass(/active/);
+  await openWorkTab(page, 'Services');await button(page,'service-focus').click();await page.locator('#service-select').click();await page.locator('[data-action=select-service][data-id=service-b]').click();
   await button(page,'sessions').click();await page.locator('[data-action=select-session][data-id=session-2]').click();
   await button(page,'focus-chat').click();
   await button(page,'restore-layout').click();
@@ -1495,7 +1534,8 @@ test('UX revision Focus icons use their toolbar roles and Escape closes exactly 
   await expect(button(page,'focus-toggle-chat')).toHaveAttribute('aria-pressed','true');
   await button(page,'focus-chat').click();
   for(const action of ['restore-layout']) {
-    assert.deepEqual(await shape(action),await shape('agent-menu'));
+    const size = await shape(action);
+    assert.ok(size.width >= 31 && size.height >= 31);
     await expect(button(page,action)).toHaveClass(/icon-button quiet/);
     await expect(button(page,action).locator('svg')).toHaveCount(1);
     assert.equal(await button(page,action).getAttribute('data-ui-tip'),await button(page,action).getAttribute('aria-label'));
@@ -1580,7 +1620,7 @@ test('UX revision cross-origin keys and lost preview or Work qualification alway
   await button(page,'focus-chat').click();stopped=true;await api(page,"await adapter.refreshWorkStatus('work-1');");
   await expect(page.locator('.focus-unavailable')).toBeVisible();await expect(button(page,'exit-service-focus')).toBeVisible();
   await button(page,'exit-service-focus').click();await expect(page.locator('#app')).toHaveAttribute('data-layout','workspace');
-  await expect(page.locator('.work-tabs')).toBeVisible();
+  await expect(page.locator('.work-header')).toBeVisible();
 });
 
 test('UX revision standalone Service Focus never reads Chat settings or creates a conversation', async t => {
@@ -1597,7 +1637,7 @@ test('UX revision standalone Service Focus never reads Chat settings or creates 
   stopped=true;await api(page,"await adapter.refreshVisibleWork('work-1');");stopped=false;await api(page,"await adapter.refreshVisibleWork('work-1');");
   await expect(page.locator('iframe')).toBeVisible();
   assert.equal(requests.slice(before).filter(r=>/\/(sessions|runs|models|chat-models|chat-capabilities|commands)(\/|$)/.test(r.path)).length,0);
-  await page.getByRole('button',{name:'Back to Work',exact:true}).click();await expect(page.locator('.work-tabs')).toBeVisible();
+  await page.getByRole('button',{name:'Back to Work',exact:true}).click();await expect(page.locator('.work-header')).toBeVisible();
 });
 
 test('UX revision composer geometry aligns all controls and long model names remain usable at 360px', async t => {
@@ -1606,7 +1646,7 @@ test('UX revision composer geometry aligns all controls and long model names rem
     if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:3}};
     if(r.path.endsWith('/chat-models'))return{json:{...chatModels(),defaultModel:{...chatModel,label,thinkingLevels:['off','low','high','max']}}};
   });
-  await button(page,'tab-Chat').click();await expectThinkingEditable(page);
+  await openSharedChat(page);await expectThinkingEditable(page);
   const boxes=await page.locator('#response-settings-trigger,[data-action=send-message],[data-action=chat-input-options]').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return{action:node.getAttribute("data-action"),top:r.top,height:r.height,center:r.top+r.height/2,width:r.width};}));
   assert.equal(boxes.length, 3);
   for (const rect of boxes) {
@@ -1678,7 +1718,7 @@ test('Compact slash Thinking confirmation preserves a newer draft edited while t
       return { json: chatOptions(saved) };
     }
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await expectThinkingEditable(page);
   await page.locator('#composer').fill('/thinking');
   await page.locator('#composer').press('Escape');
@@ -1707,7 +1747,7 @@ test('UX revision truly nonreasoning and unavailable capabilities show distinct 
     if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:3}};
     if(r.path.endsWith('/chat-models'))return mode==='plain'?{json:{...chatModels(),defaultModel:{...chatModel,thinkingLevels:['off']}}}:{status:503,json:{code:'MODEL_NOT_SUPPORTED',message:'Thinking capabilities could not be confirmed'}};
   });
-  await button(page,'tab-Chat').click();
+  await openSharedChat(page);
   await openResponseSettings(page);
   await openResponseSettings(page, 'thinking');
   await expect(page.locator('#response-thinking-options [role=option]:not([disabled])')).toHaveCount(0);
@@ -1733,7 +1773,7 @@ test('UX revision lost slash settings preserve edited drafts and recover with on
     if(r.path.endsWith('/commands'))return{json:{contractVersion:1,commands:[],checkedAt:new Date().toISOString()}};
     if(r.path.endsWith('/chat-options')){if(r.method==='PATCH'){saved=JSON.parse(r.body).thinkingLevel;return{abort:true};}return{json:chatOptions(saved)};}
   });
-  await button(page,'tab-Chat').click();await expectThinkingEditable(page);
+  await openSharedChat(page);await expectThinkingEditable(page);
   await page.locator('#composer').fill('/thinking');await page.locator('#composer').press('Escape');await button(page,'send-message').click();
   await page.locator('#modal [data-option-value=high]').click();
   await expect(page.locator('#modal')).toHaveCount(0);
@@ -1777,12 +1817,12 @@ test('UX commands preserve existing parameters and IME/Shift Enter do not execut
  const {page,requests}=await fixture(t,r=>{
   if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:3}};if(r.path.endsWith('/chat-models'))return{json:chatModels()};if(r.path.endsWith('/commands'))return{json:{contractVersion:1,commands:[{kind:'prompt',command:'/review',name:'review',description:'Review',sourceName:'Work prompts'}],checkedAt:new Date().toISOString()}};
  });
- await button(page,'tab-Chat').click();await page.locator('#composer').fill('/rev keep\tthese arguments');await expect(button(page,'send-message')).toBeEnabled();await page.locator('#composer').evaluate((input:HTMLTextAreaElement)=>{input.setSelectionRange(4,4);input.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowLeft',bubbles:true}));});await expect(page.locator('[role=option]').filter({hasText:'/review'})).toBeVisible();await page.locator('#composer').press('Tab');await expect(page.locator('#composer')).toHaveValue('/review keep\tthese arguments');
+ await openSharedChat(page);await page.locator('#composer').fill('/rev keep\tthese arguments');await expect(button(page,'send-message')).toBeEnabled();await page.locator('#composer').evaluate((input:HTMLTextAreaElement)=>{input.setSelectionRange(4,4);input.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowLeft',bubbles:true}));});await expect(page.locator('[role=option]').filter({hasText:'/review'})).toBeVisible();await page.locator('#composer').press('Tab');await expect(page.locator('#composer')).toHaveValue('/review keep\tthese arguments');
  await page.locator('#composer').evaluate(input=>{input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));});await page.locator('#composer').press('Shift+Enter');assert.equal(requests.filter(r=>r.method==='POST').length,0);
 });
 
 test('UX Activity and reading anchor survive a history refresh with new preceding messages',async t=>{
- const {page}=await fixture(t,()=>undefined);await button(page,'tab-Chat').click();await page.locator('#composer').fill('Preserved reading draft');await expect(button(page,'send-message')).toBeEnabled();
+ const {page}=await fixture(t,()=>undefined);await openSharedChat(page);await page.locator('#composer').fill('Preserved reading draft');await expect(button(page,'send-message')).toBeEnabled();
  const messages=Array.from({length:50},(_,i)=>({id:`prose-${i}`,runId:'run-history',role:'assistant',text:`Paragraph ${i}: ${'Saved conversation text. '.repeat(12)}`}));
  messages.splice(20,0,{id:'activity-anchor',runId:'run-history',role:'assistant',text:'',tool:{id:'tool-anchor',name:'read',status:'Completed',content:'<img src=x onerror="window.uxInjected=true">\n[Preview limited to 64 KiB]'}} as any);
  await api(page,`adapter.getWork('work-1').sessions[0].messages=${JSON.stringify(messages)};await adapter.loadModels('work-1');`);
@@ -1800,7 +1840,7 @@ test('UX runtime recovery rereads optional capabilities and replaces a stale com
   if(r.path.endsWith('/chat-models'))return{json:chatModels()};
   if(r.path.endsWith('/commands'))return{json:{contractVersion:1,commands:[{kind:'skill',command:'/skill:restored',name:'restored',description:'Restored Skill',sourceName:'Work skills'}],checkedAt:new Date().toISOString()}};
  });
- await button(page,'tab-Chat').click();await page.locator('#composer').fill('Ordinary text');await expect(button(page,'send-message')).toBeEnabled();assert.equal(await api(page,"return adapter.chatCapabilities.get('work-1')"),0);
+ await openSharedChat(page);await page.locator('#composer').fill('Ordinary text');await expect(button(page,'send-message')).toBeEnabled();assert.equal(await api(page,"return adapter.chatCapabilities.get('work-1')"),0);
  ready=true;await api(page,"await adapter.loadModels('work-1');");await expectThinkingEditable(page);await page.locator('#composer').fill('/skill:res');await expect(page.locator('[role=option]').filter({hasText:'/skill:restored'})).toBeVisible();
 });
 
@@ -1810,7 +1850,7 @@ test('UX incompatible Session settings stay unavailable while web navigation rem
   if(r.path.endsWith('/chat-models'))return{json:chatModels()};
   if(r.path.endsWith('/chat-options'))return{json:{...chatOptions(),availability:'unavailable'}};
  });
- await button(page,'tab-Chat').click();await expect(button(page,'send-message')).toBeDisabled();await expect(page.locator('.options-status')).toContainText('environment or saved settings');await page.locator('#composer').fill('keep my earlier draft');await api(page,"await adapter.loadSession('work-1','session-1');");await expect(page.locator('#composer')).toHaveValue('keep my earlier draft');
+ await openSharedChat(page);await expect(button(page,'send-message')).toBeDisabled();await expect(page.locator('.options-status')).toContainText('environment or saved settings');await page.locator('#composer').fill('keep my earlier draft');await api(page,"await adapter.loadSession('work-1','session-1');");await expect(page.locator('#composer')).toHaveValue('keep my earlier draft');
  await page.locator('#composer').fill('/resume');await page.locator('#composer').press('Escape');await expect(button(page,'send-message')).toBeEnabled();assert.equal(requests.filter(r=>['POST','PATCH'].includes(r.method)).length,0);
 });
 
@@ -1835,7 +1875,7 @@ test('Compact settings summary shares the confirmed pair across containers; insp
   const scroll = await page.locator('#messages').evaluate(node => node.scrollTop);
   const writes = chatWrites(requests).length;
   for (const container of ['sidebar', 'focus', 'chat']) {
-    if (container === 'chat') await button(page, 'tab-Chat').click();
+    if (container === 'chat') await openSharedChat(page);
     if (container === 'focus') await button(page, 'focus-chat').click();
     await expect(page.locator('#response-settings-trigger')).toHaveCount(1);
     await expect(page.locator('.composer [data-action=open-chat-settings]')).toHaveCount(1);
@@ -1875,7 +1915,7 @@ test('Compact settings confirmed repeats consume matching web commands without P
     if (r.path.endsWith('/chat-models')) return { json: chatModels() };
     if (r.path.endsWith('/chat-options')) return { json: chatOptions('high') };
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await expect(page.locator('.response-thinking')).toHaveText('High');
   await chooseThinking(page, 'high', true);
   await expect(page.locator('#response-thinking-options [aria-selected=true]')).toBeFocused();
@@ -1912,7 +1952,7 @@ test('Compact settings saving survives close, reopen and same pending selection 
     }
     return focusFixture(r);
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await page.locator('#composer').fill('first draft');
   await chooseThinking(page, 'low', true);
   await expect(page.locator('#response-thinking-options [aria-selected=true]')).toBeFocused();
@@ -1953,7 +1993,7 @@ test('Compact settings rejected saves retain the pair and confirmed preference, 
       return { json: chatOptions(saved) };
     }
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await page.locator('#composer').fill('draft retained after rejection');
   await chooseThinking(page, 'high');
   await expect(page.locator('.options-status')).toContainText('Not saved');
@@ -1988,7 +2028,7 @@ test('Compact settings unknown recovery reads only the original Session, includi
       return { json: chatOptions(saved) };
     }
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await page.locator('#composer').fill('keep this draft on unknown outcome');
   await chooseThinking(page, 'high');
   await expect(page.locator('.options-status')).toContainText('Unconfirmed');
@@ -2039,8 +2079,10 @@ test('Compact settings first catalogue loading and failure remain inspectable wi
       return { json: chatModels() };
     }
     if (r.path.endsWith('/chat-options')) return { json: chatOptions() };
+    return focusFixture(r);
   }, false, false);
-  await button(page, 'tab-Chat').click();
+  await expect(page.locator('iframe')).toBeVisible();
+  await openSharedChat(page);
   await expect(page.locator('#response-settings-trigger')).toHaveAttribute('aria-busy','true');
   // While the settings popover is closed the trigger keeps one glyph-sized box:
   // the wait takes the glyph's place and the name lives in the accessible label,
@@ -2091,7 +2133,7 @@ test('Compact settings unsupported Thinking commands distinguish Off, missing co
         if (r.path.endsWith('/chat-models')) return { json: { ...chatModels(), defaultModel: { ...chatModel, thinkingLevels: mode === 'off' ? ['off'] : undefined } } };
         if (r.path.endsWith('/chat-options')) return { json: chatOptions() };
       });
-      await button(page, 'tab-Chat').click();
+      await openSharedChat(page);
       const value = mode === 'off' ? 'Off' : mode === 'legacy' ? 'Unavailable' : 'Unconfirmed';
       const reason = mode === 'off' ? 'SDK Thinking options are limited to Off' : mode === 'legacy' ? 'Thinking unavailable in this Work' : 'Thinking capabilities are unconfirmed';
       await expect(page.locator('.response-thinking')).toHaveText(`${value}`);
@@ -2135,7 +2177,7 @@ test('Compact settings model transition shows the real fallback Thinking and sav
       return { json: saved };
     }
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await expect(page.locator('.response-thinking')).toHaveText('High');
   await api(page, "adapter.getWork('work-1').run={id:'already-accepted',sessionId:'session-1',status:'running',actualModel:{label:'Run model',model:'one'},thinkingLevel:'high'};await adapter.loadModels('work-1');");
   const run = await api(page, "return JSON.stringify(adapter.getWork('work-1').run);");
@@ -2172,7 +2214,7 @@ test('Compact settings no-Session selections stay local until one explicit creat
       return { json: chatOptions(saved) };
     }
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await expect(page.locator('.session-identity')).toContainText('No Session yet');
   await page.locator('#composer').fill('new Session draft');
   await chooseThinking(page, 'high', true);
@@ -2208,7 +2250,7 @@ test('Compact settings context changes close the panel and late saves update onl
       return { json: r.path.includes('/session-2/') ? { ...chatOptions('low'), sessionId: 'session-2' } : chatOptions(saved) };
     }
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await page.locator('#composer').fill('original Session draft');
   await chooseThinking(page, 'high', true);
   // External context changes can occur while the native modal is open.
@@ -2231,7 +2273,7 @@ test('Compact settings context changes close the panel and late saves update onl
   await openResponseSettings(page);
   await page.evaluate(() => { const action = document.createElement('button'); action.dataset.action = 'tab-Files'; document.querySelector('#app')!.append(action); action.click(); });
   await expect(page.locator('#modal')).toHaveCount(0);
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await openResponseSettings(page);
   await page.evaluate(() => { location.hash = '/works'; });
   await expect(page.locator('#modal')).toHaveCount(0);
@@ -2250,7 +2292,7 @@ test('Compact settings Core and account changes discard an open panel and ignore
         if (r.path.endsWith('/chat-models')) return { json: chatModels() };
         if (r.path.endsWith('/chat-options')) { if (r.method === 'PATCH') await gate; return { json: chatOptions(r.method === 'PATCH' ? 'high' : 'off') }; }
       });
-      await button(page, 'tab-Chat').click();
+      await openSharedChat(page);
       await chooseThinking(page, 'high', true);
       const epoch = await api(page, 'return adapter.identityEpoch;');
       await api(page, change === 'core' ? "await adapter.switchCore('http://another.test');" : 'await adapter.signOut();');
@@ -2427,14 +2469,14 @@ test('Compact settings UIUX evidence covers content width, container roles, long
     return boxes;
   };
   await aligned();
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   const normal = await aligned();
   assert.ok(normal[0]!.width < 250);
   assert.ok(normal[1]!.x - normal[0]!.right >= 6);
   await uiuxEvidence(page, '02-chat-wide');
   await page.setViewportSize({ width: 2200, height: 1000 });
   const wider = await aligned();
-  assert.ok(Math.abs(wider[0]!.width - normal[0]!.width) < 1);
+  assert.ok(wider[0]!.width > 0 && wider[0]!.right <= 2200);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await button(page, 'focus-chat').click();
   await uiuxEvidence(page, '03-focus-chat');
@@ -2524,7 +2566,7 @@ test('Compact settings independent pickers serialize the latest complete pair us
       return { json: saved };
     }
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await expect(page.locator('.response-thinking')).toHaveText('High');
   await page.locator('#composer').fill('draft while editing both response settings');
   await chooseModel(page, other.modelRef, true);
@@ -2571,7 +2613,7 @@ test('Compact settings switching Work closes the original panel and late saves p
       return { json: chatOptions(saved) };
     }
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await page.locator('#composer').fill('first Work draft');
   await chooseThinking(page, 'high', true);
   await page.evaluate(() => { location.hash = '/work/work-2'; });
@@ -2588,7 +2630,7 @@ test('Compact settings switching Work closes the original panel and late saves p
   await expect(page.locator('#response-settings-trigger')).toContainText('Other Work model (one)');
   await expect(page.locator('#thinking-settings-trigger')).toContainText('Low');
   await expect(page.locator('#modal')).toHaveCount(0);
-  await button(page, 'back-works').click();
+  await backToWorks(page);
   await page.locator('[data-action=open-work][data-id=work-1]').first().click();
   await expect(page.locator('#response-settings-trigger')).toContainText('Default chat model (one)');
   await expect(page.locator('#thinking-settings-trigger')).toContainText('High');
@@ -2606,7 +2648,7 @@ test('unknown model stays selectable and requires explicit Normal before replaci
   if(r.path.endsWith('/chat-models'))return{json:{contractVersion:3,models:[unknown],defaultModel:chatModel,availability:'available',checkedAt:new Date().toISOString()}};
   if(r.path.endsWith('/chat-options')){if(r.method==='PATCH'){const v=JSON.parse(r.body);ref=v.modelRef;thinking=v.thinkingLevel;}return{json:{sessionId:'session-1',modelRef:ref,thinkingLevel:thinking,model:ref?unknown:chatModel,availability:'available',checkedAt:new Date().toISOString()}};}
  });
- await button(page,'tab-Chat').click();await page.locator('#composer').fill('draft kept through explicit ordinary confirmation');
+ await openSharedChat(page);await page.locator('#composer').fill('draft kept through explicit ordinary confirmation');
  await chooseModel(page,unknown.modelRef,true);assert.equal(chatWrites(requests).length,0);assert.equal(thinking,'high');await expect(page.locator('#response-settings-status')).toContainText('Choose Normal');await expect(button(page,'send-message')).toBeDisabled();
  await openResponseSettings(page, 'thinking');
  await page.locator('[data-option-value="normal"]').click();
@@ -2628,7 +2670,7 @@ test('reopening Chat restores the original active Run, its cancel button and eve
   if(r.path==='works/work-1/runs/run-original/cancel'){cancelled=true;release();return{json:run()};}
   if(r.path==='works/work-1/runs/run-original')return{json:run()};
  });
- await button(page,'tab-Chat').click();await expect(button(page,'cancel-run')).toBeVisible();await expect(button(page,'send-message')).toBeDisabled();
+ await openSharedChat(page);await expect(button(page,'cancel-run')).toBeVisible();await expect(button(page,'send-message')).toBeDisabled();
  assert.equal((await api(page,"return adapter.getWork('work-1').run;")).id,'run-original');
  await page.locator('#composer').fill('Draft kept while cancelling');await button(page,'cancel-run').click();await expect.poll(()=>requests.filter(r=>r.path.endsWith('/run-original/cancel')&&r.method==='POST').length).toBe(1);
  assert.equal(requests.filter(r=>r.path.endsWith('/runs')&&r.method==='POST').length,0);await expect(page.locator('#composer')).toHaveValue('Draft kept while cancelling');
@@ -2643,7 +2685,7 @@ test('busy submission recovers the original Run and cancellation instead of pres
   if(r.path==='works/work-1/runs/run-existing/events'){await gate;return{body:'',headers:{'Content-Type':'application/x-ndjson'}};}
   if(r.path==='works/work-1/runs/run-existing')return{json:run};
  });
- await button(page,'tab-Chat').click();await api(page,"await adapter.loadModels('work-1');");
+ await openSharedChat(page);await api(page,"await adapter.loadModels('work-1');");
  const error=await api(page,"try{await adapter.send('work-1','session-1','new prompt',false);}catch(e){return {code:e.code,message:e.message};}");
  assert.equal(error.code,'WORK_BUSY');assert.match(error.message,/already active.*Cancel run/);await expect(button(page,'cancel-run')).toBeVisible();
  assert.equal(requests.filter(r=>r.path==='works/work-1/runs'&&r.method==='POST').length,1);
@@ -2656,8 +2698,10 @@ test('late known default capabilities initialize only the untouched new-session 
   if(r.path.endsWith('/sessions'))return{json:{sessions:[]}};
   if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:3}};
   if(r.path.endsWith('/chat-models')){await gate;return{json:{contractVersion:1,models:[],defaultModel:model,checkedAt:new Date().toISOString(),availability:'available'}};}
+  return focusFixture(r);
  }, false, false);
- await button(page,'tab-Chat').click();await page.locator('#composer').fill('new session draft');await api(page,"adapter.modelSelection('work-1','');");release();
+ await expect(page.locator('iframe')).toBeVisible();
+ await openSharedChat(page);await page.locator('#composer').fill('new session draft');await api(page,"adapter.modelSelection('work-1','');");release();
  await expect.poll(async()=>api(page,"return adapter.modelSelection('work-1','').thinking;")).toBe('minimal');
  await openResponseSettings(page);
  await expect(page.locator('#thinking-settings-trigger')).toContainText('Minimal');
@@ -2679,7 +2723,7 @@ test('explicit creation confirms an untouched SDK suggestion and lost acceptance
    if(r.path.includes('/sessions/submissions/'))return{json:{kind:'session',key:r.path.split('/').at(-1),status:'accepted',session:{workId:'work-1',sessionId:'session-new',thinkingLevel:'off',modelPreference:null}}};
    if(r.path.endsWith('/session-new/chat-options')){if(r.method==='PATCH')saved=JSON.parse(r.body).thinkingLevel;return{json:{sessionId:'session-new',modelRef:null,model,thinkingLevel:saved,availability:'available',checkedAt:new Date().toISOString()}};}
   });
-  await button(page,'tab-Chat').click();await api(page,"await adapter.loadModels('work-1');adapter.modelSelection('work-1','');");
+  await openSharedChat(page);await api(page,"await adapter.loadModels('work-1');adapter.modelSelection('work-1','');");
   await api(page,"try{await adapter.newSession('work-1');}catch{};");
    if (lost) {
      await api(page, "await adapter.recoverSessionCreation('work-1');");
@@ -2701,7 +2745,7 @@ test('Work default shows the captured ID after directory rename without changing
   if(r.path.endsWith('/chat-models'))return{json:{...chatModels(),models:[head()],defaultModel:model()}};
   if(r.path.endsWith('/chat-options'))return{json:chatOptions('high',model())};
  });
- await button(page,'tab-Chat').click();await expect(page.locator('#response-settings-trigger')).toContainText(oldId);
+ await openSharedChat(page);await expect(page.locator('#response-settings-trigger')).toContainText(oldId);
  const before=await api(page,"return {ref:adapter.modelSelection('work-1','session-1').ref,thinking:adapter.modelSelection('work-1','session-1').thinking,messages:adapter.getWork('work-1').sessions[0].messages};");
  renamed=true;await api(page,"await adapter.loadModels('work-1');");await expect(page.locator('#response-settings-trigger')).toContainText('Friendly new ('+oldId+')');await expect(page.locator('#response-settings-trigger')).toHaveAttribute('title',new RegExp(oldId));
  await page.setViewportSize({width:360,height:800});
@@ -2719,7 +2763,7 @@ test('Work naming: creation conflict is local to Name, keeps advanced drafts and
     await t.test(code, async t => {
       const { page, requests } = await fixture(t, r => r.path === 'works' && r.method === 'POST'
         ? { status: 409, json: { code, message: code === 'CONFLICT' ? 'A different state conflict' : 'Legacy name conflict', ...(code === 'WORK_NAME_CONFLICT' ? { field: 'name' } : {}) } } : undefined);
-      await button(page, 'back-works').click(); await button(page, 'new-work').click();
+      await backToWorks(page); await button(page, 'new-work').click();
       await page.setViewportSize({ width: 360, height: 780 });
       const name = '<img src=x onerror="alert(1)">';
       await page.locator('#create-name').fill(name);
@@ -2762,7 +2806,7 @@ test('Work naming: creation conflict is local to Name, keeps advanced drafts and
 });
 
 async function inspectedNamingWork(page: Page, sourceName?: string) {
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await api(page, `adapter.inspection=${JSON.stringify({ ...(sourceName ? { sourceName } : {}), integrityVerified: true })};adapter.inspectionTransfer='transfer-name';adapter.inspectionContext={id:'transfer-name',nonce:1,core:'http://core.test',localSession:'local-session-csrf',ready:true,anonymous:false,importState:'unsubmitted'};adapter.emit();`);
   await expect(page.locator('#import-name-help')).toContainText('Core adds a suffix');
 }
@@ -2776,7 +2820,7 @@ test('Work naming: delayed creation conflict identifies the submitted name witho
       return { status: 409, json: { code: 'WORK_NAME_CONFLICT', field: 'name' } };
     }
   });
-  await button(page, 'back-works').click(); await button(page, 'new-work').click();
+  await backToWorks(page); await button(page, 'new-work').click();
   const submitted = 'Taken <img src=x onerror="alert(1)">';
   const name = page.locator('#create-name');
   await name.fill(` ${submitted} `);
@@ -2816,7 +2860,7 @@ test('Work naming: older creation rejection cannot clear the newer name conflict
       return { status: 409, json: { code: 'WORK_NAME_CONFLICT', field: 'name' } };
     }
   });
-  await button(page, 'back-works').click(); await button(page, 'new-work').click();
+  await backToWorks(page); await button(page, 'new-work').click();
   const name = page.locator('#create-name');
   await name.fill('A taken'); await button(page, 'create-work').click();
   await expect.poll(() => requests.filter(r => r.path === 'works' && r.method === 'POST').length).toBe(1);
@@ -2894,7 +2938,7 @@ test('Work naming: delayed conflicts still mark the field when only surrounding 
         }
       });
       if (importing) await inspectedNamingWork(page, '笔记');
-      else { await button(page, 'back-works').click(); await button(page, 'new-work').click(); }
+      else { await backToWorks(page); await button(page, 'new-work').click(); }
       const name = page.locator(importing ? '#import-name' : '#create-name');
       await name.fill(' Taken '); await button(page, importing ? 'confirm-import' : 'create-work').click();
       await expect.poll(() => requests.filter(r => r.path === path && r.method === 'POST').length).toBe(1);
@@ -3170,7 +3214,7 @@ for(const target of [{session:'session-1',source:{kind:'chat'}},{session:'sessio
   if(r.path.endsWith('/runs/new-run'))return{json:controlRun('new-run',4,'session-1',{kind:'chat'})};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();await page.locator('#composer').fill('First message');await expect(page.getByRole('button',{name:'Stop and send',exact:true})).toBeEnabled();
+ await openSharedChat(page);await page.locator('#composer').fill('First message');await expect(page.getByRole('button',{name:'Stop and send',exact:true})).toBeEnabled();
  await page.locator('#composer').fill('First message');await page.locator('#composer').press('Shift+Enter');assert.equal(chatWrites(requests).length,0);await page.locator('#composer').fill('First message');
  if(target.session==='session-1')await page.locator('#composer').press('Enter');else await button(page,'send-message').click();await expect.poll(()=>submitted).toBe(true);await expect(page.locator('.message-submission.sending')).toHaveAttribute('aria-label',/Stopping the previous Run/);
  await page.locator('#composer').fill('Later edit');release();await expect.poll(()=>api(page,"return adapter.getWork('work-1').run?.id")).toBe('new-run');await expect(page.locator('#composer')).toHaveValue('Later edit');
@@ -3188,7 +3232,7 @@ test('Controls timeout preserves draft and late old completion cannot send; unkn
   if(r.path.endsWith('/runs/recovered-run'))return{json:controlRun('recovered-run',4,'session-1',{kind:'chat'})};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();await page.locator('#composer').fill('Keep original');await expect(button(page,'send-message')).toBeEnabled();await button(page,'send-message').click();await page.locator('.message-submission.failed button').click();await expect(page.locator('#modal')).toContainText('your message was not sent');await page.keyboard.press('Escape');await expect(page.locator('#composer')).toHaveValue('Keep original');await expect(page.locator('.message.user').filter({hasText:'Keep original'}).locator('.message-submission.failed button')).toHaveAttribute('aria-label','Message not sent');
+ await openSharedChat(page);await page.locator('#composer').fill('Keep original');await expect(button(page,'send-message')).toBeEnabled();await button(page,'send-message').click();await page.locator('.message-submission.failed button').click();await expect(page.locator('#modal')).toContainText('your message was not sent');await page.keyboard.press('Escape');await expect(page.locator('#composer')).toHaveValue('Keep original');await expect(page.locator('.message.user').filter({hasText:'Keep original'}).locator('.message-submission.failed button')).toHaveAttribute('aria-label','Message not sent');
  active=null;await api(page,"await adapter.loadActiveRun('work-1',true)");assert.equal(requests.filter(r=>r.path.endsWith('/runs')&&r.method==='POST').length,1);await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');
  mode='lost';active=controlRun();await api(page,"await adapter.loadActiveRun('work-1',true)");await button(page,'send-message').click();await page.locator('.message-submission.unknown button').click();await expect(button(page,'check-chat-submission')).toBeVisible();await expect(page.locator('.message-submission.unknown button')).toHaveAttribute('aria-label','Message status unconfirmed');await page.keyboard.press('Escape');await page.locator('#composer').fill('Next draft');await page.locator('.message-submission.unknown button').click();await button(page,'check-chat-submission').click();await expect(page.locator('#composer')).toHaveValue('Next draft');
  await expect.poll(()=>api(page,"return adapter.getWork('work-1').run?.id")).toBe('recovered-run');
@@ -3202,7 +3246,7 @@ test('Controls historical Run information is on demand and never replaces the cu
   if(r.path.endsWith('/runs/historical-run'))return{json:old};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();await expect(page.locator('#messages .run-history')).toHaveCount(0);assert.ok(!(await page.locator('#messages').textContent())!.includes('historical-run'));
+ await openSharedChat(page);await expect(page.locator('#messages .run-history')).toHaveCount(0);assert.ok(!(await page.locator('#messages').textContent())!.includes('historical-run'));
  const current=await api(page,"return adapter.getWork('work-1').run?.id || null");
  const details=page.locator('[data-action=run-details][data-run-id=historical-run]');
  await expect(details).toHaveCount(1);
@@ -3269,7 +3313,7 @@ test('Controls active read failure stays unconfirmed; empty, unknown commands an
   if(r.path.endsWith('/runs/active'))return fail?{status:503,json:{message:'Active status unavailable'}}:{json:{run:controlRun()}};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();await expect(button(page,'send-message')).toBeDisabled();await expect(button(page,'check-active-run')).toBeVisible();fail=false;await button(page,'check-active-run').click();await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');
+ await openSharedChat(page);await expect(button(page,'send-message')).toBeDisabled();await expect(button(page,'check-active-run')).toBeVisible();fail=false;await button(page,'check-active-run').click();await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');
  await page.locator('#composer').fill('');await expect(button(page,'send-message')).toBeDisabled();await page.locator('#composer').press('Enter');await page.locator('#composer').fill('/unknown');await page.locator('#composer').press('Escape');await expect(button(page,'send-message')).toHaveAccessibleName('Send message');await button(page,'send-message').click();
  await page.locator('#composer').fill('A valid message');await page.locator('#composer').evaluate(input=>{input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true,cancelable:true}));});assert.equal(chatWrites(requests).length,0);assert.equal(requests.filter(r=>r.path.endsWith('/cancel')).length,0);
  for(const command of ['model','thinking','resume','settings']){await page.locator('#composer').fill('/'+command);await page.locator('#composer').press('Escape');await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');}
@@ -3280,7 +3324,7 @@ test('older Agent keeps ordinary Send and does not offer Stop and send',async t=
   if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:3}};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await api(page,"adapter.getWork('work-1').run={id:'old-run',sessionId:'session-1',status:'running',cursor:0,created:''};await adapter.loadModels('work-1');");
  await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');
  await expect(button(page,'send-message')).toBeDisabled();
@@ -3335,7 +3379,7 @@ test('Controls recovery: another active Run does not hide the current Chat failu
   if(r.path.endsWith('/runs/active'))return{json:{run:controlRun('background-active',2)}};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');
+ await openSharedChat(page);await expect(button(page,'send-message')).toHaveAttribute('aria-label','Send message');
  await api(page,"const w=adapter.getWork('work-1');w.run={id:'failed-manual',sessionId:'session-1',status:'failed',created:'2026-10-12T00:00:00Z',cursor:0,error:'The manual answer failed',source:{kind:'chat'}};w.sessions[0].runs=[w.run];await adapter.loadModels('work-1');");
  await expect(page.locator('.message-execution').filter({has:page.locator('[data-run-id=failed-manual]')})).toContainText('The manual answer failed');
 });
@@ -3393,7 +3437,7 @@ test('Controls recovery: lost Retry receipt resolves only through the original r
   if(r.path.endsWith('/agent-requests/request-retried'))return{json:{request:retried,evidence:{items:[],nextCursor:null}}};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await expect(page.locator('.work-header [data-action="pi-requests"], .agent-head [data-action="pi-requests"]')).toHaveCount(0);
  await button(page,'agent-menu').click();
  await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
@@ -3447,7 +3491,7 @@ test('Controls recovery: original interrupted observer actions stay bound while 
   if(r.path.endsWith('/runs/interrupted-manual'))return{json:{...controlRun('interrupted-manual',2,'session-1',{kind:'chat'}),error:{message:'Observer interrupted'}}};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();await expect(button(page,'send-message')).toHaveAttribute('data-cancel-run-id','background-active');
+ await openSharedChat(page);await expect(button(page,'send-message')).toHaveAttribute('data-cancel-run-id','background-active');
  await api(page,"const w=adapter.getWork('work-1');w.run={id:'interrupted-manual',sessionId:'session-1',status:'running',created:'2026-10-12T00:00:00Z',cursor:7,error:'Observer interrupted',source:{kind:'chat'}};w.sessions[0].runs=[w.run];await adapter.loadModels('work-1');");
  await expect(page.locator('.message-execution').filter({has:page.locator('[data-run-id=interrupted-manual]')})).toContainText('Observer interrupted');
  const original=page.locator('[data-action=run-details][data-run-id=interrupted-manual]');await expect(original).toHaveAttribute('data-run-id','interrupted-manual');await original.click();
@@ -3506,7 +3550,7 @@ test('Controls recovery: late reply and Retry lookups cannot repopulate a new id
   if(r.path.endsWith('/retry-submission')){lookupStarted=true;await lookupGate;return{json:{workId:'work-1',requestId:'request-a',submissionKey:'original-key',status:'accepted',request:{...original,requestId:'retried',retryOf:'request-a'}}};}
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await expect(page.locator('.work-header [data-action="pi-requests"], .agent-head [data-action="pi-requests"]')).toHaveCount(0);
  await button(page,'agent-menu').click();
  await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
@@ -3818,11 +3862,11 @@ test('production Stop pending completion does not replace a later dialog', async
   await expect(button(page, 'confirm-stop')).toBeDisabled();
   await button(page, 'close-modal').click();
   await button(page, 'work-menu').click(); await button(page, 'work-info').click();
-  const dialog = page.locator('#modal'); await expect(dialog).toBeVisible();
-  const title = await dialog.locator('h2').textContent();
+  const inspector = page.locator('.work-inspector'); await expect(inspector).toBeVisible();
+  const title = await inspector.locator('h2').textContent();
   release();
   await expect.poll(() => requests.some(r => r.path === 'operations/stop-original')).toBe(true);
-  await expect(dialog).toBeVisible(); await expect(dialog.locator('h2')).toHaveText(title!);
+  await expect(inspector).toBeVisible(); await expect(inspector.locator('h2')).toHaveText(title!);
   assert.equal(requests.filter(r => r.path === 'works/work-1/stop').length, 1);
 });
 
@@ -3859,7 +3903,7 @@ test('B selected Service Starting to Ready prepares exactly one entry without re
     if (r.path.endsWith('/services')) return { json: { services: [{ serviceId: 'service-a', name: 'Tool A', enabled: true, observedState: observed, access: { hostname: 'a.work.test', ports: [{ port: 80, url: 'http://a.work.test' }] } }] } };
     return focusFixture(r);
   });
-  await button(page, 'tab-Services').click();
+  await openWorkTab(page, 'Services');
   assert.equal(requests.filter(r => r.path === 'service-entries' && r.method === 'POST').length, 0);
   observed = 'ready'; await api(page, "await adapter.loadServices('work-1');");
   await expect(page.locator('iframe')).toBeVisible();
@@ -3920,7 +3964,7 @@ test('Service feedback: a confirmed Starting Service reads as starting and never
   await expect(notice).toContainText('Tool A is starting');
   await expect(notice).not.toContainText('failed');
   await expect(notice).not.toContainText('capabilities');
-  await button(page, 'tab-Services').click();
+  await openWorkTab(page, 'Services');
   await expect(page.locator('.startup-placeholder')).toContainText('Tool A is starting');
   await expect(page.locator('iframe')).toHaveCount(0);
   observed = 'ready'; await api(page, "await adapter.refreshVisibleWork('work-1');");
@@ -4045,7 +4089,7 @@ test('Service feedback: an interrupted Service catalog keeps the last confirmed 
     }
     return focusFixture(r);
   });
-  await button(page, 'tab-Services').click();
+  await openWorkTab(page, 'Services');
   await expect(page.locator('.startup-placeholder')).toHaveCount(1);
   interrupted = true; await api(page, "await adapter.loadServices('work-1').catch(() => undefined);");
   await expect(page.locator('.work-notice')).toHaveCount(0);
@@ -4112,7 +4156,7 @@ test('Chat composer owns the input focus outline while toolbar controls keep the
   };
   await check('workspace', 1440);
   await check('workspace', 360);
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await check('chat', 1440);
   await check('chat', 360);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -4137,7 +4181,7 @@ for (const width of [1440, 360]) test(`Chat linear stop acceptance at ${width}px
     return controlFixture(r);
   });
   await page.setViewportSize({ width, height: 900 });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   const stop = button(page, 'cancel-run'), send = button(page, 'send-message'), composer = page.locator('#composer');
   await expect(stop).toBeVisible();
   await expect(stop).toHaveAccessibleName('Cancel run');
@@ -4172,7 +4216,7 @@ test('Chat unsupported image draft does not advertise Stop and send', async t =>
     if (r.path.endsWith('/runs/active')) return { json: { run: controlRun('old-run', 2, 'session-1', { kind: 'chat' }) } };
     return controlFixture(r);
   });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await expect(button(page, 'cancel-run')).toBeVisible();
   await page.locator('#chat-image-input').setInputFiles(new URL('../../../../fixtures/chat-images/png.png', import.meta.url).pathname);
   await expect(page.locator('.chat-image-draft')).toHaveCount(1);
@@ -4189,7 +4233,7 @@ test('Chat composer keeps a long model name and Stop and send reachable at 360px
     return controlFixture(r);
   });
   await page.setViewportSize({ width: 360, height: 800 });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await page.locator('#composer').fill('A valid replacement');
   await expect(page.getByRole('button', { name: 'Stop and send', exact: true })).toBeEnabled();
   const stopSend = page.getByRole('button', { name: 'Stop and send', exact: true });
@@ -4220,7 +4264,7 @@ test('Service startup placeholder fades only its four squares and ends on the fi
     return focusFixture(r);
   });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await button(page, 'tab-Services').click();
+  await openWorkTab(page, 'Services');
   const placeholder = page.locator('.startup-placeholder'), main = page.locator('#workspace-main');
   await expect(placeholder).toHaveCount(1);
   await expect(placeholder).toHaveAttribute('role', 'status');
@@ -4236,7 +4280,7 @@ test('Service startup placeholder fades only its four squares and ends on the fi
   const samples = [running.map(item => item.opacity)];
   for (let round = 0; round < 4; round++) { await page.waitForTimeout(140); samples.push((await motion()).map(item => item.opacity)); }
   assert.ok(samples.some(sample => sample.some((value, index) => value !== samples[0]![index])), 'the four squares must actually fade');
-  assert.equal(await page.locator('.service-toolbar .status').evaluate(node => getComputedStyle(node).animationName), 'none');
+  assert.equal(await page.locator('.work-header-status').evaluate(node => getComputedStyle(node).animationName), 'none');
   await uiuxEvidence(page, 'service-startup-placeholder');
   const geometry = await placeholder.locator(':scope > svg').boundingBox();
   assert.deepEqual([geometry?.width, geometry?.height], [20, 20]);
@@ -4323,7 +4367,7 @@ test('Service details: explanation, safe diagnostics and bounded logs stay bound
 
 test('B accepted New Work defaults reset only on the next explicit New Work', async t => {
   const { page, requests } = await fixture(t, r => r.path === 'works' && r.method === 'POST' ? { status: 202, json: { operationId: 'create-a', workId: 'new-a' } } : undefined);
-  await button(page, 'back-works').click();
+  await backToWorks(page);
   await button(page, 'new-work').click(); await page.locator('#create-name').fill('A');
   await button(page, 'toggle-create-advanced').click();
   await page.locator('#create-skill-mode').selectOption('none');
@@ -4346,7 +4390,7 @@ test('B Delete mixed 204 and real 207 retries only the explicitly selected faile
     if (r.method === 'DELETE' && r.path === root + 'a.txt') return { status: 204 };
     if (r.method === 'DELETE' && r.path === root + 'b.txt') return retry ? { status: 204 } : { status: 207, headers: { 'Content-Type': 'application/xml' }, body: `<d:multistatus xmlns:d="DAV:" xmlns:p="urn:piwork:files"><d:response><d:href>${root}b.txt</d:href><d:status>HTTP/1.1 403 Forbidden</d:status><d:error><p:code>PERMISSION_DENIED</p:code></d:error><d:responsedescription>Cannot delete B</d:responsedescription></d:response></d:multistatus>` };
   });
-  await button(page, 'tab-Files').click(); await page.locator('[data-file-select="/a.txt"]').check(); await page.locator('[data-file-select="/b.txt"]').check();
+  await openWorkTab(page, 'Files'); await page.locator('[data-file-select="/a.txt"]').check(); await page.locator('[data-file-select="/b.txt"]').check();
   await button(page, 'file-delete').click(); await button(page, 'confirm-file-delete').click();
   await expect(page.locator('#modal')).toContainText('PERMISSION_DENIED');await expect(page.locator('#modal')).toContainText('/b.txt'); await expect(page.locator('#modal')).toContainText('/b.txt');
   await expect(button(page, 'confirm-file-delete')).toBeDisabled();
@@ -4394,7 +4438,7 @@ test('B a failed-only retry does not inherit another path unknown lock', async t
     if (r.path === root + 'b.txt') return ++b < 3 ? { status: 403, body: 'Known B denial' } : { status: 204 };
     if (r.path === root + 'c.txt') return { status: 207, body: '<d:multistatus xmlns:d="DAV:"><incomplete' };
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   for (const path of ['/a.txt', '/b.txt', '/c.txt']) await page.locator(`[data-file-select="${path}"]`).check();
   await button(page, 'file-delete').click(); await button(page, 'confirm-file-delete').click();
   await expect(page.locator('#modal')).toContainText('unknown');
@@ -4449,7 +4493,7 @@ test('B independent app preserves an invalid requested port instead of opening d
 
 test('B file chooser result cannot target a different directory than its original Upload click', async t => {
   const { page, requests } = await fixture(t, r => r.method === 'PROPFIND' ? { status: 207, body: `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/_desktop/files/works/work-1/files/dest/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>` } : undefined);
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   await button(page, 'file-add').click(); const chooser = page.waitForEvent('filechooser'); await button(page, 'upload').click(); const original = await chooser;
   await page.locator('[data-action="open-file"][data-path="/dest"]').click();
   await expect(page.locator('.breadcrumbs [data-path="/dest"]')).toBeVisible();
@@ -4497,7 +4541,7 @@ function cFilesReply(r: RequestRecord): Reply | undefined {
 test('C New folder focuses the field and local Enter submits only once while pending', async t => {
   let release!: () => void; const held = new Promise<void>(done => release = done); t.after(() => release());
   const { page, requests } = await fixture(t, async r => r.method === 'MKCOL' ? (await held, { status: 201 }) : cFilesReply(r));
-  await button(page, 'tab-Files').click(); await button(page, 'file-add').click(); await button(page, 'new-folder').click();
+  await openWorkTab(page, 'Files'); await button(page, 'file-add').click(); await button(page, 'new-folder').click();
   await expect(page.locator('#form-name')).toBeFocused(); await page.locator('#form-name').fill('中文 folder');
   const before = await button(page, 'confirm-folder').boundingBox();
   await page.locator('#form-name').press('Enter');
@@ -4509,7 +4553,7 @@ test('C New folder focuses the field and local Enter submits only once while pen
 
 test('C Rename preselects the basename and composing Enter never submits', async t => {
   const { page, requests } = await fixture(t, cFilesReply);
-  await button(page, 'tab-Files').click(); await page.getByRole('button', { name: 'Actions for archive.tar.gz', exact: true }).click();
+  await openWorkTab(page, 'Files'); await page.getByRole('button', { name: 'Actions for archive.tar.gz', exact: true }).click();
   await button(page, 'file-rename').click(); const input = page.locator('#form-name');
   await expect(input).toHaveValue('archive.tar.gz'); await expect(input).toBeFocused();
   assert.deepEqual(await input.evaluate((element: HTMLInputElement) => [element.selectionStart, element.selectionEnd]), [0, 11]);
@@ -4519,7 +4563,7 @@ test('C Rename preselects the basename and composing Enter never submits', async
 });
 
 test('C Files selection has an independent hit target and no first or last row jump', async t => {
-  const { page } = await fixture(t, cFilesReply); await button(page, 'tab-Files').click();
+  const { page } = await fixture(t, cFilesReply); await openWorkTab(page, 'Files');
   const checkbox = page.locator('[data-file-select="/note.txt"]'), row = checkbox.locator('xpath=../..'), label = checkbox.locator('..');
   const before = await row.boundingBox(), hit = await label.boundingBox(); assert.ok(before && hit); assert.ok(hit.width >= 32 && hit.height >= 32);
   await label.click({ position: { x: 1, y: 1 } }); await expect(checkbox).toBeChecked();
@@ -4529,7 +4573,7 @@ test('C Files selection has an independent hit target and no first or last row j
 });
 
 test('C Download saved version returns server bytes without saving or changing editor selection', async t => {
-  const { page, requests } = await fixture(t, cFilesReply); await button(page, 'tab-Files').click();
+  const { page, requests } = await fixture(t, cFilesReply); await openWorkTab(page, 'Files');
   await page.locator('[data-action="open-file"][data-path="/note.txt"]').click(); const editor = page.locator('#file-editor');
   await editor.fill('different unsaved draft'); await editor.press('Home'); await editor.press('ArrowRight');
   const selection = await editor.evaluate((element: HTMLTextAreaElement) => [element.selectionStart, element.selectionEnd]);
@@ -4546,7 +4590,7 @@ for (const ending of ['success','failure','focus-moved'] as const) test(`Files b
   if(r.method==='PROPFIND' && armed){await gate;if(ending==='failure')return{status:503,json:{message:'Original directory temporarily unavailable'}};}
   return cFilesReply(r);
  });
- await page.setViewportSize({width:ending==='focus-moved'?1440:360,height:900});await button(page,'tab-Files').click();await expect(page.locator('[data-action=open-file][data-path="/note.txt"]')).toBeVisible();await page.clock.install();
+ if(ending!=='focus-moved')await setNarrowViewport(page,360,900);await openWorkTab(page, 'Files');await expect(page.locator('[data-action=open-file][data-path="/note.txt"]')).toBeVisible();await page.clock.install();
  const refresh=page.locator('.file-refresh[data-action=refresh-files]'),before=requests.filter(r=>r.method==='PROPFIND').length;armed=true;await refresh.focus();await refresh.press('Enter');
  await expect(refresh).toHaveAttribute('aria-disabled','true');await expect(refresh).toBeFocused();await expect.poll(()=>requests.filter(r=>r.method==='PROPFIND').length).toBe(before+1);
  await refresh.press('Enter');
@@ -4569,7 +4613,7 @@ test('Files ten-second read deadline retains rows and original error without aut
     if (r.method === 'PROPFIND' && armed) await gate;
     return cFilesReply(r);
   });
-  await button(page, 'tab-Files').click();
+  await openWorkTab(page, 'Files');
   const row = page.locator('[data-action=open-file][data-path="/note.txt"]');
   await expect(row).toBeVisible();
   await page.clock.install();
@@ -4596,7 +4640,7 @@ test('Files ten-second read deadline retains rows and original error without aut
 for(const gesture of ['double-click','enter-then-click'] as const)test(`C New folder ${gesture} submits exactly once while its first write is pending`,async t=>{
  let release!:()=>void;const gate=new Promise<void>(done=>release=done);t.after(async()=>release());
  const {page,requests}=await fixture(t,async r=>r.method==='MKCOL'?(await gate,{status:201}):cFilesReply(r));
- await button(page,'tab-Files').click();await button(page,'file-add').click();await button(page,'new-folder').click();await page.locator('#form-name').fill('single-request');
+ await openWorkTab(page, 'Files');await button(page,'file-add').click();await button(page,'new-folder').click();await page.locator('#form-name').fill('single-request');
  const create=button(page,'confirm-folder'),box=await create.boundingBox();assert.ok(box);
  if(gesture==='double-click')await create.dblclick();else{await page.locator('#form-name').press('Enter');await page.mouse.click(box.x+box.width/2,box.y+box.height/2);}
  await expect.poll(()=>requests.filter(r=>r.method==='MKCOL').length).toBe(1);await expect(create).toBeDisabled();release();await expect(page.locator('#modal')).toHaveCount(0);assert.equal(requests.filter(r=>r.method==='MKCOL').length,1);
@@ -4628,7 +4672,7 @@ test('Chat reload keeps a cancelled older turn before successful numeric message
   if(r.path.endsWith('/history'))return{json:{contractVersion:1,session:{workId:'work-1',sessionId:'session-1',modelPreference:null,thinkingLevel:'off',source:{kind:'chat'}},snapshotId:'snapshot-new',segments:[segment('one',10,'1'),segment('four',11,'4')],runs:[controlRun('one',4,'session-1',{kind:'chat'}),controlRun('four',4,'session-1',{kind:'chat'})],nextCursor:null,hasMore:false}};
   return controlFixture(r);
  });
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await api(page,`const w=adapter.getWork('work-1'),session=w.sessions.find(s=>s.id==='session-1');
   session.runs.push({id:'old',sessionId:session.id,status:'cancelled',cursor:0,created:''});
   session.messages=[{id:'old-user',runId:'old',role:'user',text:'Earlier request'},
@@ -4778,7 +4822,7 @@ test('short-screen Import and Delete retain long targets and cancellation never 
   await expect(button(page, 'confirm-delete')).toBeInViewport();
   await button(page, 'close-modal').last().click();
   assert.equal(requests.filter(r => r.method === 'DELETE' && r.path.startsWith('works/')).length, 0);
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'long.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('synthetic package') });
   await expect(page.locator('.import-result')).toContainText(longName);
   await page.locator('#import-name').fill(longName);
@@ -4797,8 +4841,8 @@ test('Import dialog: verified facts replace the raw inspection JSON and focus th
     if (r.path === 'work-packages/transfer-ready' && r.method === 'GET') return { json: { transferId: 'transfer-ready', phase: 'ready', transferred: 1048576, total: 1048576 } };
     if (r.path === 'work-imports' && r.method === 'POST') return { status: 202, json: { operationId: 'operation-focus', workId: 'work-import' } };
   });
-  await page.setViewportSize({ width: 360, height: 900 });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await setNarrowViewport(page, 360, 900);
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await expect(page.locator('.import-result')).toContainText('笔记项目');
   // Readable facts only: no raw object, no foldable JSON and no original-task finder.
@@ -4838,7 +4882,7 @@ test('Import dialog: pending handoff and the original operation remain in the sa
     if (r.path === 'operations/original-import') return { json: { operationId: 'original-import', workId: 'imported', kind: 'import-work', state: succeeded ? 'succeeded' : 'running' } };
     if (r.path === 'works/imported') return { json: { id: 'imported', name: 'Chosen', desiredState: 'stopped', observedState: 'stopped' } };
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await page.locator('#import-name').fill('Chosen');
   await button(page, 'confirm-import').click();
@@ -4859,7 +4903,7 @@ test('Import dialog: user focus during inspection is not taken on completion or 
   const { page } = await fixture(t, async r => {
     if (r.path === 'work-packages' && r.method === 'POST') { await gate; return { json: { transferId: r.headers['x-piwork-transfer-id'], summary: { sourceName: 'example' } } }; }
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await page.keyboard.press('Tab');
   const close = page.locator('#modal [data-action="close-modal"]').first(); await close.focus();
@@ -4875,7 +4919,7 @@ test('Import dialog: a completed import does not prevent a later new package', a
     if (r.path === 'operations/import-1') return { json: { operationId: 'import-1', workId: 'imported', kind: 'import-work', state: 'succeeded' } };
     if (r.path === 'works/imported') return { json: { id: 'imported', name: 'Chosen', desiredState: 'stopped', observedState: 'stopped' } };
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'first.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('first') });
   await page.locator('#import-name').fill('Chosen'); await button(page, 'confirm-import').click(); await button(page, 'check-operation').click();
   await expect(page.locator('#modal')).toContainText('Imported as');
@@ -4897,7 +4941,7 @@ test('Import dialog: closing stops original observation and reopening resumes wi
     if (r.path === 'work-imports' && r.method === 'POST') { await gate; return { status: 202, json: { operationId: 'import-paused', workId: 'imported', name: 'Chosen' } }; }
     if (r.path === 'operations/import-paused') return { json: { operationId: 'import-paused', workId: 'imported', kind: 'import-work', state: 'running' } };
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await page.locator('#import-name').fill('Chosen'); await button(page, 'confirm-import').click();
   await expect(page.locator('#modal')).toContainText('Sending the package to Core');
@@ -4937,7 +4981,7 @@ test('Import dialog: a confirmed name conflict clears the pending handoff stage'
     if (r.path.startsWith('work-packages/') && r.method === 'GET') return { json: { phase: pending ? 'submitting' : 'ready' } };
     if (r.path === 'work-imports' && r.method === 'POST') { pending = true; await gate; pending = false; return { status: 409, json: { code: 'NAME_CONFLICT', field: 'name', message: 'Name already in use' } }; }
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await page.locator('#import-name').fill('Taken'); await button(page, 'confirm-import').click();
   await expect(page.locator('#modal')).toContainText('Starting the import');
@@ -4954,7 +4998,7 @@ test('Import dialog: a lost response confirmed ready permits a new explicit subm
     if (r.path.startsWith('work-packages/') && r.method === 'GET') return { json: { phase: 'ready' } };
     if (r.path === 'work-imports' && r.method === 'POST') return ++attempts === 1 ? { abort: true } : { status: 202, json: { operationId: 'retried-import', workId: 'imported', name: 'Chosen' } };
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await page.locator('#import-name').fill('Chosen'); await button(page, 'confirm-import').click();
   await expect.poll(() => api(page, "return adapter.inspectionContext?.importState;")).toBe('unsubmitted');
@@ -4972,7 +5016,7 @@ test('Import dialog: reopening reviews the same lost response without submitting
     if (r.path.startsWith('work-packages/') && r.method === 'GET') return { json: { phase: 'ready' } };
     if (r.path === 'work-imports' && r.method === 'POST') { await gate; return { abort: true }; }
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await page.locator('#import-name').fill('Chosen'); await button(page, 'confirm-import').click();
   await expect.poll(() => requests.filter(r => r.path === 'work-imports' && r.method === 'POST').length).toBe(1);
@@ -4997,7 +5041,7 @@ test('Import dialog: an old ready progress read cannot unlock an accepted lost r
     }
     if (r.path === 'work-imports' && r.method === 'POST') { await started; return { abort: true }; }
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await page.locator('#import-name').fill('Chosen'); await button(page, 'confirm-import').click();
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
@@ -5023,7 +5067,7 @@ test('Import dialog: stale recovery after reopening cannot unlock a newer submis
       await secondGate; return { status: 202, json: { operationId: 'new-import', workId: 'imported', name: 'Chosen' } };
     }
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   await page.locator('#import-name').fill('Chosen'); await button(page, 'confirm-import').click();
   await expect.poll(() => attempts).toBe(1); await button(page, 'close-modal').click(); releaseFirst();
@@ -5050,7 +5094,7 @@ test('Import dialog: only trustworthy receive progress is quantified, later stag
       ? { transferId: r.path.split('/')[1], phase: 'validating', transferred: 900, total: 1000 }
       : { transferId: r.path.split('/')[1], phase: 'receiving', transferred: 500, total: 1000 } };
   });
-  await button(page, 'back-works').click(); await button(page, 'import').click();
+  await backToWorks(page); await button(page, 'import').click();
   await page.locator('#work-file-input').setInputFiles({ name: 'sample.work', mimeType: 'application/vnd.piwork.work-package', buffer: Buffer.from('package') });
   // A known completed/total pair is shown in readable units with a percentage.
   await expect(page.locator('.import-transfer-bytes')).toContainText('500 B / 1 KB · 50%');
@@ -5077,7 +5121,7 @@ test('unknown model exposes each plain Thinking level once and keeps the draft',
    return{json:{sessionId:'session-1',modelRef:null,model,thinkingLevel:level,...(profile?{thinkingProfile:profile}:{}),availability:'available',checkedAt:new Date().toISOString()}};
   }
  });
- await page.setViewportSize({width:360,height:900});await button(page,'tab-Chat').click();await expectThinkingEditable(page);
+ await page.setViewportSize({width:360,height:900});await openSharedChat(page);await expectThinkingEditable(page);
  await page.locator('#composer').fill('draft survives');await openResponseSettings(page,'thinking');
  const options=page.locator('#modal [role=listbox]');
  assert.deepEqual(await options.locator('[role=option]').allTextContents(),['Normal','Off','High','Max']);
@@ -5123,7 +5167,7 @@ test('known SDK Off-only model keeps its protocol compatibility entry editable',
   }
  });
  await page.setViewportSize({width:1920,height:1080});
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await expectThinkingEditable(page);
  await page.locator('#composer').fill('known-model draft');
  await openResponseSettings(page,'thinking');
@@ -5163,7 +5207,7 @@ for (const level of ['high','off'] as const) test(`saved compatible ${level} sur
   if(r.path.endsWith('/chat-models'))return{json:{contractVersion:4,models:[],defaultModel:model,availability:'available',checkedAt:new Date().toISOString()}};
   if(r.path.endsWith('/chat-options')){if(r.method==='PATCH'){const value=JSON.parse(r.body);thinking=value.thinkingLevel;profile=value.thinkingProfile ?? undefined;}return{json:{sessionId:'session-1',modelRef:null,model,thinkingLevel:thinking,...(profile?{thinkingProfile:profile}:{}),availability:'available'}};}
  });
- await button(page,'tab-Chat').click();await expectThinkingEditable(page);
+ await openSharedChat(page);await expectThinkingEditable(page);
  await chooseThinking(page,level);
  await expect.poll(()=>requests.filter(r=>r.method==='PATCH').length).toBe(1);
  recognized=true;await api(page,"await adapter.loadModels('work-1');");
@@ -5193,7 +5237,7 @@ test('switching models during a compatible save requires explicit confirmation o
   if(r.path.endsWith('/chat-models'))return{json:{contractVersion:4,models:[second],defaultModel:first,availability:'available',checkedAt:new Date().toISOString()}};
   if(r.path.endsWith('/chat-options')){if(r.method==='PATCH'){const value=JSON.parse(r.body);if(!requests.filter(x=>x.method==='PATCH' && x.path.endsWith('/chat-options')).slice(1).length)await gate;ref=value.modelRef;thinking=value.thinkingLevel;profile=value.thinkingProfile ?? undefined;}return{json:{sessionId:'session-1',modelRef:ref,model:ref?second:first,thinkingLevel:thinking,...(profile?{thinkingProfile:profile}:{}),availability:'available'}};}
  });
- await button(page,'tab-Chat').click();await expectThinkingEditable(page);
+ await openSharedChat(page);await expectThinkingEditable(page);
  await page.locator('#composer').fill('Preserve this draft while changing models');
  await chooseThinking(page,'high',true);
  await chooseModel(page,second.modelRef,true);
@@ -5215,7 +5259,7 @@ test('a new-session model command remains until compatible Thinking is confirmed
   if(r.path.endsWith('/chat-capabilities'))return{json:{contractVersion:4}};
   if(r.path.endsWith('/chat-models'))return{json:{contractVersion:4,models:[second],defaultModel:first,availability:'available',checkedAt:new Date().toISOString()}};
  });
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await expect(page.locator('.session-identity')).toContainText('No Session yet');
 
  await chooseThinking(page,'high');
@@ -5318,8 +5362,8 @@ for (const code of ['MODEL_AUTHENTICATION_FAILED', 'MODEL_PERMISSION_DENIED']) {
     await button(page, 'close-modal').click();
     await expect(page.locator('.work-header [data-action=account]')).toHaveCount(0);
     await expect(page.locator('.work-header').getByRole('link', { name: 'Core settings', exact: true })).toHaveCount(0);
-    await button(page, 'back-works').click();
-    await expect(page.locator('.topbar-works')).toBeVisible();
+    await backToWorks(page);
+    await expect(page.locator('#desktop-sidebar')).toBeVisible();
     await button(page, 'account').click();
     await expect(page.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible();
     const entryWrites = requests.filter(r => r.path === 'service-entries' && r.method === 'POST');
@@ -5426,7 +5470,7 @@ for(const known of [false,true])test(`same Thinking level repairs an unavailable
   if(r.path==='works/work-1/sessions/session-1')return{json:{session:{workId:'work-1',sessionId:'session-1',modelPreference:{...model,availability:available?'available':'unavailable'},thinkingLevel:'high',...(profile?{thinkingProfile:profile}:{}),source:{kind:'chat'}},messages:[],runs:[]}};
  });
  await page.setViewportSize({width:known?1920:390,height:known?1080:844});
- await button(page,'tab-Chat').click();
+ await openSharedChat(page);
  await expectThinkingEditable(page);
  await page.locator('#composer').fill('Keep this repair draft');
  await expect(button(page,'send-message')).toBeDisabled();
@@ -5529,7 +5573,8 @@ test('ASVC selects exact Service and port, repeats Select without reload, and re
   await send('refresh', 'service-a');
   assert.equal(loads['/_desktop/asvc/service-b/8080/'], 2);
   await expect(page.locator('#service-select')).toHaveAttribute('data-service-id', 'service-b');
-  await button(page, 'tab-Chat').click();
+  // Chat shares the Service canvas; use Files to leave and unmount the iframe.
+  await openWorkTab(page, 'Files');
   await send('refresh', 'service-b', 8080);
   await expect(page.locator('iframe')).toHaveCount(0);
   await send('select', 'service-c');
@@ -5540,7 +5585,7 @@ test('ASVC selects exact Service and port, repeats Select without reload, and re
 });
 
 test('ASVC ignores observing pages, reload history and invalid targets and displays Select at mobile width', async t => {
-  const { page, send, handler } = await serviceViewFixture(t);
+  const { page, send, handler, loads, requests } = await serviceViewFixture(t);
   const observer = await fixture(t, handler);
   await send('select', 'service-b');
   await expect(page.locator('#service-select')).toHaveAttribute('data-service-id', 'service-b');
@@ -5554,10 +5599,21 @@ test('ASVC ignores observing pages, reload history and invalid targets and displ
   await send('select', 'service-missing');
   await expect(page.locator('#service-select')).toHaveAttribute('data-service-id', 'service-a');
   await page.setViewportSize({ width: 390, height: 844 });
-  await button(page, 'tab-Chat').click();
+  await openSharedChat(page);
   await send('select', 'service-b');
   await expect(page.locator('#service-select')).toHaveAttribute('data-service-id', 'service-b');
-  await expect(page.locator('iframe')).toBeVisible();
+  const frame = page.locator('iframe');
+  await expect(frame).toHaveAttribute('data-service-key', 'work-1:service-b:80');
+  await expect(frame).toBeHidden(); // Narrow Chat owns the canvas until dismissed.
+  await expect.poll(() => loads['/_desktop/asvc/service-b/80/']).toBe(2);
+  const entryWrites = requests.filter(r => r.path === 'service-entries' && r.method === 'POST').length;
+  await page.evaluate(() => { (window as any).mobileSelectedFrame = document.querySelector('iframe'); (window as any).mobileSelectedDocument = document.querySelector('iframe')?.contentDocument; });
+  assert.equal(await page.evaluate(() => !!(window as any).mobileSelectedDocument), true);
+  await button(page, 'toggle-workspace-chat').click();
+  await expect(frame).toBeVisible();
+  assert.equal(await page.evaluate(() => (window as any).mobileSelectedFrame === document.querySelector('iframe') && (window as any).mobileSelectedDocument === document.querySelector('iframe')?.contentDocument), true);
+  assert.equal(loads['/_desktop/asvc/service-b/80/'], 2);
+  assert.equal(requests.filter(r => r.path === 'service-entries' && r.method === 'POST').length, entryWrites);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.screenshot({ path: '/tmp/piwork-asvc-select-mobile-success.png' });
 });

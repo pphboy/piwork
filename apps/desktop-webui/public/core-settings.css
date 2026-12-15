@@ -3896,3 +3896,13 @@ body { font-size: 13px; line-height: 1.45; }
   .status-label.info { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
   .status-label.plain { background: transparent; border: 0; }
 }
+
+/* Mounted Desktop settings is a page, not the standalone setup shell. */
+.core-settings-page { min-width: 0; height: 100%; overflow: auto; }
+.core-settings-page .main { max-width: none; min-height: 0; margin: 0; padding: 24px; }
+.core-settings-page .core-setting-row { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.core-settings-page .core-setting-row > div { min-width: 0; }
+@media (max-width: 600px) {
+  .core-settings-page .main { padding: 16px; }
+  .core-settings-page .core-setting-row { align-items: flex-start; flex-direction: column; }
+}

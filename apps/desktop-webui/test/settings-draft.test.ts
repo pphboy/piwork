@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const {
   createSettingsDraft, applySettingsRead, editSettingsFile, settingsDraftDirty, settingsFileDirty,
-  settingsSkillDirty, buildSettingsPatch, settingsPatchEmpty, confirmSettingsPatch, settingsPatchMatchesRead, settingsPatchTargetsWithdrawn, settingsPatchBudgetProblem, settingsListedFiles, settingsLoadedText, rebaseSettingsDraft,
+  settingsSkillDirty, buildSettingsPatch, buildSettingsAutoSavePatch, settingsPatchEmpty, confirmSettingsPatch, settingsPatchMatchesRead, settingsPatchTargetsWithdrawn, settingsPatchBudgetProblem, settingsListedFiles, settingsLoadedText, rebaseSettingsDraft,
 } = await import(new URL('../browser/settings-draft.js', import.meta.url).href);
 
 const baseline = {
@@ -41,6 +41,47 @@ test('patch carries only explicit deltas across categories and files', () => {
   assert.equal(patch.agentsMd, '');
   assert.deepEqual(patch.packageFlags, [{ name: 'tools', enabled: false }]);
   assert.equal(settingsPatchEmpty(patch), false);
+});
+
+test('auto-save projects only the explicitly tracked direct-edit target', () => {
+  let draft = applySettingsRead(loaded(), 'code-review', [
+    { path: 'SKILL.md', size: 8, editable: true, reason: null },
+    { path: 'reference.md', size: 4, editable: true, reason: null },
+    { path: 'asset.bin', size: 3, editable: false, reason: 'binary' },
+  ], { 'SKILL.md': '# Review', 'reference.md': 'text', 'asset.bin': 'old' });
+  draft = editSettingsFile(draft, 'code-review', 'SKILL.md', '');
+  draft = editSettingsFile(draft, 'code-review', 'reference.md', 'new reference');
+  draft = editSettingsFile(draft, 'code-review', 'asset.bin', 'new');
+  draft.skills.push('pending-add');
+  draft.agents = '';
+  draft.packages[0].enabled = false;
+  draft.packages.push({ name: 'pending-install', enabled: true });
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, baseline, { kind: 'agents' }), { agentsMd: '' });
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, baseline, { kind: 'skill-file', skillName: 'code-review', path: 'SKILL.md' }), { skillFiles: [{ skillName: 'code-review', path: 'SKILL.md', text: '' }] });
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, baseline, { kind: 'skill-file', skillName: 'code-review', path: 'reference.md' }), { skillFiles: [{ skillName: 'code-review', path: 'reference.md', text: 'new reference' }] });
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, baseline, { kind: 'package', name: 'tools' }), { packageFlags: [{ name: 'tools', enabled: false }] });
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, baseline, { kind: 'package', name: 'pending-install' }), {});
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, baseline, { kind: 'skill-file', skillName: 'code-review', path: 'asset.bin' }), {});
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, baseline, { kind: 'skill-file', skillName: 'pending-add', path: 'SKILL.md' }), {});
+  assert.deepEqual(buildSettingsAutoSavePatch({ ...draft, skills: [] }, baseline, { kind: 'skill-file', skillName: 'code-review', path: 'SKILL.md' }), {});
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, { ...baseline, skills: [] }, { kind: 'skill-file', skillName: 'code-review', path: 'SKILL.md' }), {});
+  assert.deepEqual(buildSettingsAutoSavePatch(draft, { ...baseline, packages: [] }, { kind: 'package', name: 'tools' }), {});
+  assert.deepEqual(buildSettingsAutoSavePatch(createSettingsDraft(baseline), baseline, { kind: 'agents' }), {});
+});
+
+test('auto-save confirms captured values only; readback evidence is required for unknown writes', () => {
+  const target = { kind: 'agents' } as const;
+  const first = { ...loaded(), agents: 'A' };
+  const patch = buildSettingsAutoSavePatch(first, baseline, target);
+  const later = { ...first, agents: 'B' };
+  assert.equal(settingsPatchMatchesRead(patch, { desired: baseline, files: [] }), false);
+  assert.equal(settingsPatchMatchesRead(patch, { desired: { ...baseline, agentsMd: 'A' }, files: [] }), true);
+  const confirmed = confirmSettingsPatch(later, patch);
+  assert.equal(confirmed.agents, 'B');
+  assert.deepEqual(buildSettingsAutoSavePatch(confirmed, baseline, target), { agentsMd: 'B' });
+  const done = confirmSettingsPatch(confirmed, { agentsMd: 'B' });
+  assert.deepEqual(buildSettingsAutoSavePatch(done, baseline, target), {});
+  assert.equal(done.files['code-review']['SKILL.md'], '# Review');
 });
 
 test('explicit empty values and removals stay distinct from omission', () => {

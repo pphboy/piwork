@@ -9,7 +9,7 @@ let base = '';
 const server = createServer(async (request, response) => {
   const url = request.url || '/';
   const relative = url.startsWith('/desktop/browser/') ? '../browser/' + url.slice('/desktop/browser/'.length)
-    : '../public/' + (url === '/style.css' || url === '/workspace-directory.css' ? url.slice(1)
+    : '../public/' + (url.endsWith('.css') ? url.slice(1)
       : url === '/piwork-logo.svg' || url === '/desktop/piwork-logo.svg' ? 'piwork-logo.svg'
       : url === '/desktop/piwork-favicon.png' ? 'piwork-favicon.png' : 'index.html');
   try {
@@ -103,7 +103,7 @@ async function openWorks(t: { after: (fn: () => Promise<void>) => void }, option
       await route.fulfill({ response, body: (await response.text()).replace('<head>', `<head>${meta}`) });
     });
   }
-  await page.goto(base + '/');
+  await page.goto(base + '/#/works');
   if (options.waitForWorks !== false) await expect(page.locator('.works-page')).toBeVisible();
   return { page, requests };
 }
@@ -200,7 +200,7 @@ async function tabTo(page: Page, target: Locator) {
     }
     sentinel.focus();
   });
-  for (let presses = 1; presses <= 60; presses += 1) {
+  for (let presses = 1; presses <= 150; presses += 1) {
     await page.keyboard.press('Tab');
     if (await target.evaluate(node => node === document.activeElement)) return presses;
   }
@@ -215,101 +215,67 @@ async function focusHint(page: Page, target: Locator, expectedSide: HintSide, la
   return assertHintAnchored(await hint(target), expectedSide, `${label} (Tab x${presses})`);
 }
 
-test('directory hints, row hover and metadata stay usable in List and Grid', async t => {
-  for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
+test('compact directory filters and searches real Works without navigating or writing', async t => {
+  for (const width of [1440, 390]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
     const { page, requests } = await openWorks(t, { width, locale, colorScheme, works: [
-      { id: 'work-known', name: 'First Work with a deliberately overlong name for testing narrow directory layouts', observedState: 'ready', desiredState: 'running' },
+      { id: 'work-known', name: 'First Work', observedState: 'ready', desiredState: 'running' },
       { id: 'work-other', name: 'Second Work', observedState: 'stopped', desiredState: 'stopped' },
     ] });
-    const search = page.locator('#search');
-    await search.fill('Work');
-    for (const layout of ['list', 'grid']) {
-      const toggle = page.locator(`[data-layout="${layout}"]`);
-      await toggle.click();
-      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-      await expect(search).toHaveValue('Work');
-      await expect(page.locator('.work-row')).toHaveCount(2);
-      const firstRow = page.locator('.work-row').first();
-      await expect(firstRow.locator('.work-name small')).toBeVisible();
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-      const initial = await firstRow.evaluate(node => getComputedStyle(node).backgroundColor);
-      await firstRow.hover({ position: { x: 6, y: 6 } });
-      const hovered = await firstRow.evaluate(node => getComputedStyle(node).backgroundColor);
-      assert.notEqual(hovered, initial);
-      const menu = firstRow.locator('[data-action="work-menu"]');
-      const box = await menu.boundingBox();
-      await menu.hover();
-      assert.deepEqual(await menu.boundingBox(), box);
-      assertHintAnchored(await hint(menu), 'left', `${width}/${locale}/${colorScheme} ${layout} row menu (hover)`);
-      await page.mouse.move(1, 1);
-      await firstRow.locator('.work-open').focus();
-      await page.keyboard.press('Tab');
-      await expect(menu).toBeFocused();
-      assert.equal(await menu.evaluate(node => node.matches(':focus-visible')), true);
-      await expect.poll(() => menu.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('visible');
-      assertHintAnchored(await hint(menu), 'left', `${width}/${locale}/${colorScheme} ${layout} row menu (Tab)`);
-    }
+    const rows = page.locator('.work-row');
+    await expect(rows).toHaveCount(2);
+    await expect(page.locator('button[data-layout]')).toHaveCount(0);
+    const row = await rows.first().boundingBox();
+    assert(row && row.height >= 40 && row.height <= 52, `compact row: ${JSON.stringify(row)}`);
+    await page.locator('#search').fill('work-other');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Second Work');
+    await page.locator('#search').fill('');
+    if (width <= 760 && !await page.locator('.desktop-shell').evaluate(node => node.classList.contains('is-expanded'))) await page.locator('.desktop-shell-open [data-shell-toggle]').click();
+    await page.locator('[data-filter="Stopped"]').click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Second Work');
+    await expect(page.locator('[data-filter="Stopped"]')).toHaveAttribute('aria-pressed', 'true');
     assert.equal(requests.filter(request => request.method !== 'GET').length, 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.close();
   }
 });
 
-test('Works tool band, row and topbar hints stay anchored to the control that owns them at 1440 and 360', async t => {
-  for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
-    const scope = `${width}/${locale}/${colorScheme}`;
-    const { page } = await openWorks(t, { width, height: 900, locale, colorScheme });
-    await expect(page.locator('.work-row')).toHaveCount(2);
-    await page.locator('[data-layout="list"]').click();
-    await expect(page.locator('[data-layout="list"]')).toHaveAttribute('aria-pressed', 'true');
-    await page.locator('#search').fill('Work');
-    await expect(page.locator('.works-toolbar [data-action="clear-search"]')).toBeVisible();
-    const targets = [
-      { name: 'layout list', side: 'bottom' as const, target: page.locator('[data-layout="list"]') },
-      { name: 'layout grid', side: 'bottom' as const, target: page.locator('[data-layout="grid"]') },
-      { name: 'refresh', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="retry-works"]') },
-      { name: 'import', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="import"]') },
-      { name: 'new work', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="new-work"]') },
-      { name: 'clear search', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="clear-search"]') },
-      { name: 'row open', side: 'left' as const, target: page.locator('.work-row .work-open').first() },
-      { name: 'row quick action', side: 'left' as const, target: page.locator('.work-row .work-quick-action').first() },
-      { name: 'row menu', side: 'left' as const, target: page.locator('#work-command-row-work-1 [data-action="work-menu"]') },
-      { name: 'Core', side: 'left' as const, target: page.locator('#works-core-trigger') },
-      { name: 'More', side: 'left' as const, target: page.locator('.works-more-trigger') },
-    ];
-    for (const { name, side, target } of targets) {
-      assert.ok((await target.getAttribute('data-ui-tip'))?.length, `${scope} ${name}: hint keeps its text`);
-      await hoverHint(target, side, `${scope} ${name}`);
-    }
-    await page.mouse.move(1, 1);
-    for (const { name, side, target } of targets) await focusHint(page, target, side, `${scope} ${name}`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${scope} keeps the page free of horizontal overflow`);
-    await page.close();
-  }
+for (const width of [360, 390]) test(`compact directory row copies the full ID at ${width}px`, async t => {
+  const id = 'work-0123456789-very-long-identifier';
+  const {page} = await openWorks(t, {width, works:[{id, name:'A long Work name that must not overlap controls', observedState:'ready', desiredState:'running'}]});
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText:async (text:string) => { (window as any).__copied = text; }}}));
+  const row = page.locator('.work-row'), box = await row.boundingBox(); assert(box && box.height <= 52, JSON.stringify(box));
+  const copy = row.locator('[data-action="copy"]');
+  await copy.click();
+  assert.equal(await page.evaluate(() => (window as any).__copied), id);
+  assert.equal(new URL(page.url()).hash, '#/works');
+  const menu = row.locator('[data-action="work-menu"]'); await menu.click();
+  await expect(page.locator('[role="menu"][data-menu-scope="work-row"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  console.log(JSON.stringify({scenario:'directory-row',width,box,copy:id}));
 });
 
-test('Empty Works hints stay above their own actions at 1440 and 360', async t => {
+test('Directory action hints remain anchored and empty state has one creation entry', async t => {
   for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
-    const scope = `${width}/${locale}/${colorScheme}`;
-    const { page } = await openWorks(t, { width, height: 900, locale, colorScheme, works: [] });
-    await expect(page.locator('.works-empty')).toBeVisible();
-    const targets = [
-      { name: 'tool band new work', side: 'bottom' as const, target: page.locator('.works-toolbar [data-action="new-work"]') },
-      { name: 'empty new work', side: 'top' as const, target: page.locator('.works-empty [data-action="new-work"]') },
-      { name: 'empty import', side: 'top' as const, target: page.locator('.works-empty [data-action="import"]') },
-    ];
-    for (const { name, side, target } of targets) {
-      assert.ok((await target.getAttribute('data-ui-tip'))?.length, `${scope} ${name}: hint keeps its text`);
-      await hoverHint(target, side, `${scope} ${name}`);
+    const { page } = await openWorks(t, { width, locale, colorScheme });
+    const targets = [page.locator('.works-toolbar [data-action="import"]'), page.locator('#works-core-trigger')];
+    for (const target of targets) {
+      assert.ok((await target.getAttribute('data-ui-tip'))?.length);
+      await hoverHint(target, 'bottom', `${width}/${locale}/${colorScheme}`);
+      await focusHint(page, target, 'bottom', `${width}/${locale}/${colorScheme}`);
     }
-    await page.mouse.move(1, 1);
-    for (const { name, side, target } of targets) await focusHint(page, target, side, `${scope} ${name}`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${scope} keeps the empty directory free of horizontal overflow`);
     await page.close();
+    const empty = await openWorks(t, { width, locale, colorScheme, works: [] });
+    await expect(empty.page.locator('.works-empty')).toBeVisible();
+    await expect(empty.page.locator('[data-action="new-work"]')).toHaveCount(1);
+    await empty.page.close();
   }
 });
 
 test('Works hint lifecycle follows open menus, scrolling and resizing without stale coordinates', async t => {
-  const manyWorks = Array.from({ length: 16 }, (_, index) => ({
+  const manyWorks = Array.from({ length: 30 }, (_, index) => ({
     id: `work-${index + 1}`,
     name: `Work ${index + 1}`,
     description: 'Scroll fixture',
@@ -334,13 +300,14 @@ test('Works hint lifecycle follows open menus, scrolling and resizing without st
 
   await focusHint(page, menu, 'left', 'work menu before scroll');
   const before = await hint(menu);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), true, 'scroll fixture is tall enough to scroll');
-  await page.evaluate(() => window.scrollTo(0, 160));
+  assert.equal(await page.locator('.works-page').evaluate(node => node.scrollHeight > node.clientHeight), true, 'scroll fixture is tall enough to scroll');
+  await page.locator('.works-page').evaluate(node => { node.scrollBy(0, 100); });
   await expect.poll(async () => {
     const current = await hint(menu);
-    return current.trigger.top < before.trigger.top
-      && Math.abs((current.tip.top - before.tip.top) - (current.trigger.top - before.trigger.top)) <= 0.5;
-  }, { timeout: 3000 }).toBe(true);
+    const triggerDelta = current.trigger.top - before.trigger.top;
+    const tipDelta = current.tip.top - before.tip.top;
+    return { movedUp: triggerDelta < 0, offsetError: Math.round(Math.abs(tipDelta - triggerDelta) * 100) / 100 };
+  }, { timeout: 3000 }).toEqual({ movedUp: true, offsetError: expect.closeTo(0, 0) });
   assertHintAnchored(await hint(menu), 'left', 'work menu after scroll');
 
   await page.setViewportSize({ width: 1100, height: 740 });
@@ -379,168 +346,34 @@ async function contrastRatio(page: Page, foreground: string, background: string)
   }, { foreground, background });
 }
 
-for (const locale of ['en', 'zh-CN'] as const) test(`Works chrome keeps a 44px single-line Piwork brand and icon-only Core/More entries across widths and color schemes (${locale})`, async t => {
-  const { page } = await openWorks(t, { locale });
-  const localized = locale === 'en'
-    ? { core: /Core connection: .+/, connected: /Connected|Some capabilities are unavailable/, more: 'More options', status: /Connected|unavailable|Not confirmed/ }
-    : { core: /Core 连接：.+/, connected: /已连接|部分能力/, more: '更多选项', status: /已连接|不可用|未确认/ };
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    for (const width of [1440, 360]) {
-      await page.setViewportSize({ width, height: 900 });
-      await expect(page.locator('.works-page')).toBeVisible();
-      const header = await page.locator('.topbar-works').boundingBox();
-      assert(header, 'works topbar box');
-      assert.ok(Math.abs(header.height - 44) <= 0.5, `44px topbar at ${width}/${colorScheme}`);
-      const brand = page.locator('.topbar-works .brand');
-      assert.equal(await brand.getAttribute('aria-label'), 'Piwork Works');
-      await expect(brand.locator('.works-brand-name')).toHaveText('Piwork');
-      await expect(brand.locator('.brand-product')).toHaveCount(0);
-      await expect(page.locator('.topbar-works')).not.toContainText('Desktop');
-      assert.equal((await page.locator('.topbar-works').innerText()).trim(), 'Piwork');
-      await expect.poll(() => brand.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
-      const brandBox = await brand.boundingBox();
-      const coreBox = await trigger(page).boundingBox();
-      const moreBox = await moreTrigger(page).boundingBox();
-      assert(brandBox && coreBox && moreBox, 'topbar targets');
-      assert.ok(Math.abs((brandBox.y + brandBox.height / 2) - (coreBox.y + coreBox.height / 2)) <= 2, 'single line');
-      assert.ok(Math.abs((coreBox.y + coreBox.height / 2) - (moreBox.y + moreBox.height / 2)) <= 2, 'single line actions');
-      assert.ok(Math.abs(coreBox.width - 32) <= 0.5 && Math.abs(coreBox.height - 32) <= 0.5, 'compact icon target');
-      assert.equal((await trigger(page).innerText()).trim(), '');
-      assert.equal((await moreTrigger(page).innerText()).trim(), '');
-      assert.match(await trigger(page).getAttribute('aria-label') ?? '', localized.core);
-      assert.equal(await moreTrigger(page).getAttribute('aria-label'), localized.more);
-      assert.equal(await trigger(page).getAttribute('data-ui-tip'), await trigger(page).getAttribute('aria-label'));
-      await trigger(page).hover();
-      await expect.poll(() => trigger(page).evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('visible');
-      await brand.focus();
-      await page.keyboard.press('Tab');
-      await expect(trigger(page)).toBeFocused();
-      assert.equal(await trigger(page).evaluate(node => getComputedStyle(node).outlineStyle), 'solid');
-      assert.notEqual(await trigger(page).evaluate(node => getComputedStyle(node).outlineWidth), '0px');
-      await page.keyboard.press('Tab');
-      await expect(moreTrigger(page)).toBeFocused();
-      assert.equal(await moreTrigger(page).evaluate(node => getComputedStyle(node).outlineStyle), 'solid');
-      assert.match(await trigger(page).getAttribute('aria-label') ?? '', localized.status);
-      assert.equal(await trigger(page).locator('.works-core-mark > svg').count(), 1, 'status mark is not color-only');
-      assert.ok(['ready', 'degraded', 'unknown', 'offline', 'checking'].includes(await trigger(page).getAttribute('data-state') ?? ''));
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `no overflow at ${width}/${colorScheme}`);
-      assert.ok(await contrastRatio(page, '.works-brand-name', '.topbar-works') >= 4.5, 'brand text contrast');
-      assert.ok(await contrastRatio(page, '#works-core-trigger', '.topbar-works') >= 3, 'icon contrast');
-    }
-    const newWork = page.locator('.works-toolbar [data-action="new-work"]');
-    const newWorkLabel = await newWork.getAttribute('aria-label');
-    assert.ok(newWorkLabel, `new-work accessible name (${locale})`);
-    assert.equal((await newWork.innerText()).trim(), newWorkLabel, `new-work visible text (${locale})`);
-    assert.equal(await newWork.getAttribute('data-ui-tip'), newWorkLabel, `new-work tip (${locale})`);
-    assert.equal(await newWork.locator('svg').count(), 1, `new-work plus icon (${locale})`);
-    assert.equal(await newWork.evaluate(node => node.classList.contains('icon-button')), false, `new-work is not icon-only (${locale})`);
-  }
-});
-
-test('Works topbar keeps one 44px line on the directory column axis at 1440 and 2200', async t => {
-  const { page } = await openWorks(t, {});
-  for (const width of [1440, 2200]) {
-    await page.setViewportSize({ width, height: 900 });
-    await expect(page.locator('.works-page')).toBeVisible();
-    const header = await page.locator('.topbar-works').boundingBox();
-    const brand = await page.locator('.topbar-works .brand').boundingBox();
-    const heading = await page.locator('.works-toolbar .directory-heading h1').boundingBox();
-    const topbarRight = await page.locator('.topbar-works .topbar-right').boundingBox();
-    const toolbar = await page.locator('.works-toolbar').boundingBox();
-    const table = await page.locator('.work-table').boundingBox();
-    assert(header && brand && heading && topbarRight && toolbar && table);
-    assert.ok(Math.abs(header.height - 44) <= 0.5, `44px topbar at ${width}`);
-    assert.equal((await page.locator('.topbar-works').innerText()).trim(), 'Piwork');
-    assert.ok(Math.abs(brand.x - heading.x) <= 1, `brand and directory title left edges differ at ${width}: ${brand.x} vs ${heading.x}`);
-    assert.ok(Math.abs((topbarRight.x + topbarRight.width) - (toolbar.x + toolbar.width)) <= 1,
-      `topbar actions and directory right edge differ at ${width}: ${topbarRight.x + topbarRight.width} vs ${toolbar.x + toolbar.width}`);
-    assert.ok(toolbar.height >= 36 && toolbar.height <= 44, `tool band height at ${width}: ${toolbar.height}`);
-    const bandGap = table.y - (toolbar.y + toolbar.height);
-    assert.ok(bandGap >= 10 && bandGap <= 16,
-      `directory list should follow the band with one normal gap at ${width}: ${bandGap}`);
-    assert.equal(await page.locator('.works-page > .directory-heading').count(), 0, 'title row escaped the tool band');
-    const coreBox = await trigger(page).boundingBox();
-    const moreBox = await moreTrigger(page).boundingBox();
-    assert(coreBox && moreBox);
-    assert.ok(Math.abs((brand.y + brand.height / 2) - (coreBox.y + coreBox.height / 2)) <= 2);
-    assert.ok(Math.abs((coreBox.y + coreBox.height / 2) - (moreBox.y + moreBox.height / 2)) <= 2);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `no overflow at ${width}`);
-  }
-});
-
-test('Narrow Works band folds into two rows and keeps row text clear of row actions at 390 and 360', async t => {
-  const { page } = await openWorks(t, { width: 390, works: [
-    { id: 'work-known', name: 'First Work with a deliberately overlong name for testing narrow directory layouts', description: 'A deliberately long Work identifier that must not cover the row actions', observedState: 'ready', desiredState: 'running' },
+test('A1 directory retains one full-width table and compact rows at desktop and mobile widths', async t => {
+  const { page, requests } = await openWorks(t, { works: [
+    { id: 'work-known', name: 'A deliberately long Work name for the narrow directory', observedState: 'ready', desiredState: 'running' },
     { id: 'work-other', name: 'Second Work', observedState: 'stopped', desiredState: 'stopped' },
   ] });
-  const centerY = (box: { y: number; height: number }) => box.y + box.height / 2;
-  for (const width of [390, 360]) {
+  for (const width of [1440, 2200, 390, 360]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(page.locator('.work-row')).toHaveCount(2);
-    await expect(page.locator('.works-layout-switch')).toBeVisible();
-    const heading = await page.locator('.works-toolbar .directory-heading').boundingBox();
-    const actions = await page.locator('.works-toolbar .actions').boundingBox();
-    const search = await page.locator('.works-band-tools .search-box').boundingBox();
-    const tools = await page.locator('.works-band-tools').boundingBox();
-    const layout = await page.locator('.works-layout-switch').boundingBox();
-    const refresh = await page.locator('.works-band-tools [data-action="retry-works"]').boundingBox();
-    const toolbar = await page.locator('.works-toolbar').boundingBox();
-    assert(heading && actions && search && tools && layout && refresh && toolbar);
-    assert.ok(search.y - heading.y > 4, `band did not fold into two rows at ${width}`);
-    assert.ok(Math.abs(centerY(actions) - centerY(heading)) <= 2, `actions left the heading row at ${width}`);
-    assert.ok(Math.abs((actions.x + actions.width) - (toolbar.x + toolbar.width)) <= 1, `actions are not right aligned at ${width}`);
-    assert.ok(Math.abs(search.x - tools.x) <= 1, `search does not start the tools row at ${width}`);
-    assert.ok(Math.abs((search.x + search.width) - (layout.x - 6)) <= 1, `search does not fill the tools row at ${width}`);
-    assert.ok(Math.abs((search.x + search.width) - (tools.x + tools.width - layout.width - refresh.width - 12)) <= 1.5,
-      `search does not take the remaining tools width at ${width}`);
+    await expect(page.locator('.work-table')).toHaveCount(1);
+    await expect(page.locator('button[data-layout]')).toHaveCount(0);
     for (const row of await page.locator('.work-row').all()) {
+      const box = await row.boundingBox();
+      assert(box && box.height >= 40 && box.height <= 52, `row at ${width}: ${JSON.stringify(box)}`);
       const name = await row.locator('.work-name').boundingBox();
-      const status = await row.locator('.work-status').boundingBox();
-      const quick = await row.locator('.work-quick-action, .work-open').first().boundingBox();
       const menu = await row.locator('[data-action="work-menu"]').boundingBox();
-      assert(name && status && quick && menu);
-      assert.ok(status.y >= name.y + name.height - 1, `status is not stacked below the name at ${width}`);
-      assert.ok(name.x + name.width <= quick.x + 0.5, `row name overlaps the quick action at ${width}`);
-      assert.ok(status.x + status.width <= quick.x + 0.5, `row status overlaps the quick action at ${width}`);
-      assert.ok(name.x + name.width <= menu.x + 0.5, `row name overlaps the row menu at ${width}`);
-      assert.ok(quick.width >= 31.5 && quick.width <= 40.5, `quick action hit area at ${width}: ${quick.width}`);
-      assert.ok(menu.width >= 31.5 && menu.width <= 40.5, `row menu hit area at ${width}: ${menu.width}`);
+      assert(name && menu && name.x + name.width <= menu.x + 0.5, `row controls overlap at ${width}`);
     }
-    const longRow = page.locator('.work-row').first();
-    assert.equal(await longRow.locator('.work-name strong').evaluate(node => node.scrollWidth > node.clientWidth), true, `long name is not ellipsized at ${width}`);
-    assert.equal(await longRow.locator('.work-name span:last-child').evaluate(node => getComputedStyle(node).minWidth), '0px');
-    const menu = longRow.locator('[data-action="work-menu"]');
+    const menu = page.locator('#work-command-row-work-other [data-action="work-menu"]');
     await menu.click();
-    const popup = page.locator('[role="menu"][data-menu-scope="work-row"][data-menu-work="work-known"]');
+    const popup = page.locator('[role="menu"][data-menu-scope="work-row"][data-menu-work="work-other"]');
     await expect(popup).toBeVisible();
-    const popupBox = await popup.boundingBox();
-    assert(popupBox);
-    assert.ok(popupBox.x >= 0 && popupBox.x + popupBox.width <= width + 0.5, `row menu leaves the viewport at ${width}`);
+    const box = await popup.boundingBox();
+    assert(box && box.x >= 0 && box.x + box.width <= width + 0.5);
     await page.keyboard.press('Escape');
     await expect(popup).toHaveCount(0);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, `no overflow at ${width}`);
+    assert.equal(new URL(page.url()).hash, '#/works');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
   }
-});
-
-test('Empty Works keeps its explanatory empty state with icon-only new/import and one band count', async t => {
-  const { page } = await openWorks(t, { works: [] });
-  await expect(page.locator('.works-empty')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Start with your first Work' })).toBeVisible();
-  await expect(page.locator('.works-toolbar .work-count')).toHaveText('0 Works');
-  await expect(page.getByText('0 Works', { exact: true })).toHaveCount(1);
-  await expect(page.locator('.works-footer')).not.toContainText('0 Works');
-  await expect(page.locator('.works-footer')).toContainText('owner');
-  const toolbarNew = page.locator('.works-toolbar [data-action="new-work"]');
-  assert.equal((await toolbarNew.innerText()).trim(), 'New Work');
-  assert.equal(await toolbarNew.locator('svg').count(), 1);
-  for (const control of [page.locator('.works-empty .actions [data-action="new-work"]'), page.locator('.works-empty .actions [data-action="import"]')]) {
-    await expect(control).toBeVisible();
-    assert.equal((await control.innerText()).trim(), '', 'empty-state action stays icon-only');
-    assert.match(await control.getAttribute('class') ?? '', /icon-button/);
-    assert.ok((await control.getAttribute('aria-label'))?.length, 'empty-state action has an accessible name');
-    assert.equal(await control.locator('svg').count(), 1);
-  }
+  assert.equal(requests.filter(record => record.method !== 'GET').length, 0);
 });
 
 const checkLabels = { en: 'Check connection', 'zh-CN': '检查连接' } as const;

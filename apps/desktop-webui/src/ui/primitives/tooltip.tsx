@@ -17,7 +17,6 @@ let activeUiTip: HTMLElement | undefined;
 function uiTipTarget(event: Event): HTMLElement | undefined {
   const target = (event.target as Element | null)?.closest<HTMLElement>('[data-ui-tip]');
   if (!target) return undefined;
-  if (target.getAttribute('aria-expanded') === 'true' || target.dataset.state === 'open') return undefined;
   return target;
 }
 type UiTipSide = 'top' | 'bottom' | 'left' | 'right';
@@ -30,10 +29,8 @@ function placeUiTip(target: HTMLElement) {
   // The hint belongs to its trigger: the Works groups keep their established
   // preferred side, while every other surface uses the generic above/below
   // placement. The hint only flips when the preferred side lacks room.
-  const preferred: UiTipSide = target.closest('.works-empty') ? 'top'
-    : target.closest('.works-toolbar') ? 'bottom'
-    : target.closest('.work-row') ? 'left'
-    : target.closest('.topbar-works') ? 'left' : 'top';
+  const preferred: UiTipSide = target.closest('.works-toolbar') ? 'bottom'
+    : target.closest('.work-row') ? 'left' : 'top';
   const opposite: Record<UiTipSide, UiTipSide> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
   const place = (side: UiTipSide) => {
     const x = side === 'left' ? trigger.left - gap - width
@@ -68,9 +65,11 @@ function positionUiTip(event: Event) {
   activeUiTip = target;
   placeUiTip(target);
 }
-function repositionUiTip() {
-  if (!activeUiTip?.isConnected || !activeUiTip.matches(':hover, :focus-visible')) return;
-  placeUiTip(activeUiTip);
+export function repositionUiTip() {
+  const target = activeUiTip;
+  if (!target?.isConnected || !target.matches('[data-ui-tip]:is(:hover, :focus-visible)') ||
+      target.getAttribute('aria-expanded') === 'true' || target.dataset.state === 'open') return;
+  placeUiTip(target);
 }
 /** One shared placement for every entry that renders `[data-ui-tip]`.
     The desktop app, Core Settings and the full-page setup entry can all mount
