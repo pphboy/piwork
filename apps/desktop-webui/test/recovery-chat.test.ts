@@ -1055,18 +1055,18 @@ test('Controls recovery: failed reread retains a confirmed Agent reply', async t
     return controlFixture(r);
   });
   await expect(page.locator('.service-toolbar [data-action="service-requests"]')).toHaveCount(0);
-  await expect(button(page, 'service-menu')).toBeVisible();
+  await expect(button(page, 'copy-local')).toBeVisible();
   await button(page, 'agent-menu').click();
   await expect(page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]')).toHaveCount(1);
   await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
   await page.locator('#pi-service-filter').selectOption('Tool A');
   await expect(page.locator('#pi-service-filter')).toHaveValue('Tool A');
   await button(page, 'pi-request-detail').click();
-  await expect(page.locator('#modal')).toContainText('Original associated reply');
+  await expect(page.locator('#request-inspector')).toContainText('Original associated reply');
   fail = true;
   await button(page, 'pi-request-detail').click();
-  await expect(page.locator('#modal')).toContainText('reply refresh failed');
-  await expect(page.locator('#modal')).toContainText('Original associated reply');
+  await expect(page.locator('#request-inspector')).toContainText('reply refresh failed');
+  await expect(page.locator('#request-inspector')).toContainText('Original associated reply');
 });
 
 test('Controls recovery: another active Run does not hide the current Chat failure', async t => {

@@ -341,8 +341,11 @@ async function addSkillFromCatalog(page: Page, id: string) {
 }
 
 async function openRequests(page: Page, scope: 'work' | 'service' = 'work') {
-  if (!(await page.locator('#pi-service-filter').isVisible())) await button(page, 'agent-menu').click();
-  await button(page, 'pi-requests').click();
+  if (await page.locator('#pi-service-filter').isVisible()) await page.locator('#refresh-pi-requests').click();
+  else {
+    await button(page, 'agent-menu').click();
+    await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
+  }
   if (scope === 'service') await page.locator('#pi-service-filter').selectOption({ index: 1 });
 }
 

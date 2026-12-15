@@ -237,7 +237,7 @@ test('UX revision Focus icons use their toolbar roles and Escape closes exactly 
         css = getComputedStyle(node);
       return { width: box.width, height: box.height, borderRadius: css.borderRadius, padding: css.padding };
     });
-  assert.deepEqual(await shape('service-focus'), await shape('service-menu'));
+  assert.deepEqual(await shape('service-focus'), await shape('copy-local'));
   assert.deepEqual(await shape('service-focus'), await shape('open-app'));
   await expect(button(page, 'service-focus')).toHaveClass(/icon-button quiet/);
   await expect(button(page, 'service-focus')).toHaveAttribute('data-ui-tip', 'Focus');

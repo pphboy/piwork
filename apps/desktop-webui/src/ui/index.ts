@@ -1,6 +1,6 @@
 export { cn } from './cn.js';
 export { mountCommandMenu, type CommandMenuProps } from './command-menu.js';
-export { mountCommandPalette, filterPaletteCommands, type PaletteCommand } from './command-palette.js';
+export { mountCommandPalette, filterPaletteCommands, groupPaletteCommands, type PaletteCommand, type CommandPaletteProps } from './command-palette.js';
 export { mountAccountMenu, type AccountMenuProps } from './account-menu.js';
 export { mountStopConfirmation, type StopConfirmationProps } from './stop-confirmation.js';
 export * from './primitives/button.js';

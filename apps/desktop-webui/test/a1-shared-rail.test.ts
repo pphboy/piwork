@@ -58,6 +58,9 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, width = 
       : path === 'works/work-ready-123456789/services' ? { services: [{ serviceId: 'notes', name: 'Notes', enabled: true, observedState: 'ready', access: { ports: [{ port: 3000, url: 'http://notes.test' }] } }] }
       : path === 'service-entries' ? { entryId: 'notes-entry', workId: works[0]!.id, serviceId: 'notes', port: 3000, origin: base, basePath: '/fixture-notes', entryUrl: base + '/fixture-notes', embed: 'allowed' }
       : path.startsWith('service-entries/') ? { embed: 'allowed' }
+      : path.endsWith('/chat-image-capabilities') ? { profile: 'chat-images-v1', defaultModel: { modelRef: null, availability: 'supported' }, models: [] }
+      : path.endsWith('/agent-requests') ? { items: [{ requestId: 'notebook-report', goal: 'Summarize Notes', state: 'completed', source: { kind: 'service', serviceName: 'Notes' }, updatedAt: '2026-12-09T07:19:11Z' }], nextCursor: null }
+      : path.endsWith('/agent-requests/notebook-report') ? { request: { requestId: 'notebook-report', goal: 'Summarize Notes', state: 'completed', source: { kind: 'service', serviceName: 'Notes' }, updatedAt: '2026-12-09T07:19:11Z', runIds: [], disposition: 'live', result: 'Report delivered' }, evidence: { items: [] } }
       : path.endsWith('/services') ? { services: [] } : path === 'skills' ? { skills: [] }
       : path === 'packages' ? { packages: [] } : path === 'known-operations' ? { operations: [] } : {};
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
@@ -110,6 +113,79 @@ test('Work inspector preserves composer and mounted iframe', async t => {
   await page.keyboard.press('Control+V');
   await expect(composer).toHaveValue('draftwork-ready-123456789 example');
   assert.deepEqual(await frame.evaluate(el => { const x = (window as any).__railFrame; const f = el as HTMLIFrameElement; return [f === x.f, x.parents.every((p: Element, i: number) => { let node: Element | null = f; for (let j = 0; j <= i; j++) node = node?.parentElement || null; return node === p; }), f.contentWindow === x.win, f.contentDocument === x.doc, x.loads]; }), [true,true,true,true,0]);
+});
+
+test('Agent requests replace the Chat rail, yield to a Work menu, and return to the same Service and focus layout', async t => {
+  const { page, requests } = await fixture(t);
+  await page.locator('.work-row .work-name').filter({ hasText: 'Notebook' }).click();
+  const agentMenu = page.locator('#workspace-chat [data-action="agent-menu"]');
+  const rail = page.locator('#workspace-chat #request-inspector');
+  const composer = page.locator('#composer');
+  const frame = page.locator('iframe[data-service-key]');
+  await expect(frame.contentFrame().getByRole('heading', { name: 'Local Notes fixture' })).toBeVisible();
+  await frame.evaluate(el => {
+    const f = el as HTMLIFrameElement;
+    (window as any).__requestFrame = { f, doc: f.contentDocument, loads: 0 };
+    f.addEventListener('load', () => (window as any).__requestFrame.loads++);
+  });
+  const before = await frame.boundingBox();
+  const draftKey = await composer.getAttribute('data-draft-key');
+  await composer.fill('unsent report');
+  await page.locator('#chat-image-input').setInputFiles({
+    name: 'draft.png', mimeType: 'image/png', buffer: await readFile(new URL('../../../../fixtures/chat-images/png.png', import.meta.url)),
+  });
+  const imageDraft = page.locator('.chat-image-draft');
+  await expect(imageDraft).toContainText('draft.png');
+  await composer.evaluate((el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(2, 7); });
+  const open = async () => {
+    await agentMenu.click();
+    await page.getByRole('menuitem', { name: 'Agent requests' }).click();
+    await expect(rail).toBeVisible();
+    await expect(composer).toBeHidden();
+    await expect(page.locator('dialog:modal')).toHaveCount(0);
+  };
+  await open();
+  assert.deepEqual(await frame.boundingBox(), before);
+  const detail = rail.locator('[data-action="pi-request-detail"]');
+  await detail.click();
+  await expect(rail.locator('.request-result')).toContainText('Report delivered');
+  const workMenu = page.locator('[data-work-command="header"] [data-action="work-menu"]');
+  await workMenu.click();
+  await expect(page.locator('[role=menu] [data-action="work-info"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(workMenu).toBeFocused();
+  await expect(rail.locator('.request-result')).toBeVisible();
+  await workMenu.click();
+  await page.locator('[role=menu] [data-action="stop-work"]').click();
+  const confirmation = page.getByRole('dialog').filter({ has: page.locator('[data-action="confirm-stop"]') });
+  await expect(confirmation).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  await expect(rail.locator('.request-result')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(agentMenu).toBeFocused();
+  await expect(composer).toHaveValue('unsent report');
+  await expect(imageDraft).toContainText('draft.png');
+  await expect(composer).toHaveAttribute('data-draft-key', draftKey!);
+  assert.deepEqual(await composer.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]), [2, 7]);
+
+  await page.locator('[data-action="service-focus"]').click();
+  await page.locator('[data-action="focus-chat"]').click();
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'chat-only');
+  await open();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'chat-only');
+  await expect(agentMenu).toBeFocused();
+  await page.locator('#workspace-chat [data-action="restore-layout"]').click();
+  await page.locator('[data-action="exit-service-focus"]').click();
+  await expect(composer).toHaveValue('unsent report');
+  assert.deepEqual(await frame.evaluate(el => {
+    const x = (window as any).__requestFrame;
+    return [el === x.f, (el as HTMLIFrameElement).contentDocument === x.doc, x.loads];
+  }), [true, true, 0]);
+  assert.ok(!requests.some(path => path.endsWith('/cancel') || path.endsWith('/retry')));
 });
 
 test('shared sidebar swaps the Work logo without reloading its Service', async t => {
@@ -251,6 +327,16 @@ test('narrow Files Chat Escape restores its control and preserves the draft', re
   const toggle = page.locator('[data-action="toggle-workspace-chat"]');
   await toggle.click();
   await expect(page.locator('#workspace-chat')).toBeVisible();
+  const agentMenu = page.locator('#workspace-chat [data-action="agent-menu"]');
+  const rail = page.locator('#workspace-chat #request-inspector');
+  await agentMenu.click();
+  await page.getByRole('menuitem', { name: 'Agent requests' }).click();
+  await expect(rail).toBeVisible();
+  await expect(editor).toBeHidden();
+  const [bounds, bar] = await Promise.all([rail.boundingBox(), page.locator('.work-header').boundingBox()]);
+  assert.ok(bounds && bar && bounds.y >= bar.y + bar.height - 1);
+  await page.keyboard.press('Escape');
+  await expect(agentMenu).toBeFocused();
   await page.locator('#composer').focus();
   await page.keyboard.press('Escape');
   await expect(toggle).toBeFocused();

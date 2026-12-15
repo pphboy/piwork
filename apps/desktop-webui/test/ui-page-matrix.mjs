@@ -226,7 +226,7 @@ try {
             await page.keyboard.press('Enter');
             await expect(button).toHaveAttribute('aria-current', 'page');
             const selectedBackground = await button.evaluate(el => getComputedStyle(el).backgroundColor);
-            const other = page.locator('[data-action="settings-section"]:not([aria-current])').first();
+            const other = page.locator('[data-action="settings-section"][aria-selected=false]').first();
             assert.notEqual(selectedBackground, await other.evaluate(el => getComputedStyle(el).backgroundColor), `Settings selected style ${locale} ${scheme} ${tab}`);
             if (tab === 'AGENTS.md') {
               const longText = 'Long English configuration content for a narrow screen. 超长中文配置内容用于验证短屏显示。 '.repeat(12);

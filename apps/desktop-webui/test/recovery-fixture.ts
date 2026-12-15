@@ -288,9 +288,7 @@ function dropListing(path = '/', withFolder = true) {
 
 async function openFullscreenOptions(page: Page) {
   if (await button(page, 'service-fullscreen').isVisible()) return;
-  const serviceMenu = page.locator('.service-toolbar [data-action="service-menu"]:visible').first();
-  if (await serviceMenu.isVisible()) await serviceMenu.click();
-  else await button(page, 'agent-menu').click();
+  await button(page, 'agent-menu').click();
   await expect(button(page, 'service-fullscreen')).toBeVisible();
 }
 

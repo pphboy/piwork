@@ -601,7 +601,7 @@ test('Requests menu origin restores Service trigger and late list read does not 
   await page.locator('[role="menu"][data-menu-scope="agent"] [data-action="pi-requests"]').click();
   await expect.poll(() => started).toBe(true);
   await expect(page.locator('#pi-service-filter')).toHaveValue('');
-  await button(page, 'close-modal').click();
+  await button(page, 'close-requests').click();
   await expect(button(page, 'agent-menu')).toBeFocused();
   await openResponseSettings(page);
   await expect(page.locator('#response-model-options [aria-selected=true]')).toBeFocused();

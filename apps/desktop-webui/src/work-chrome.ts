@@ -1,12 +1,11 @@
 /** Read-only chrome contracts. Rendering never selects a Work or starts a request. */
-export type MenuScope = 'global-account' | 'work-row' | 'work-header' | 'service';
+export type MenuScope = 'global-account' | 'work-row' | 'work-header';
 export interface MenuContext {
   readonly scope: MenuScope;
   readonly identity: number;
   readonly currentIdentity: number;
   readonly targetWorkId?: string;
   readonly openedWorkId?: string;
-  readonly targetServiceId?: string;
   readonly hosted?: boolean;
   readonly administrator?: boolean;
   readonly canStop?: boolean;
@@ -19,7 +18,6 @@ export interface MenuCommand {
   readonly separatorBefore?: boolean;
   readonly href?: string;
   readonly workId?: string;
-  readonly serviceId?: string;
 }
 
 export function menuCommands(context: MenuContext): readonly MenuCommand[] {
@@ -28,9 +26,6 @@ export function menuCommands(context: MenuContext): readonly MenuCommand[] {
   const workId = context.targetWorkId;
   if (!workId) return [];
   if (context.scope !== 'work-row' && workId !== context.openedWorkId) return [];
-  if (context.scope === 'service') {
-    return context.targetServiceId ? [{ action: 'copy-local', icon: 'copy', labelKey: 'service.copyAccessLink', workId, serviceId: context.targetServiceId }] : [];
-  }
   const entries: MenuCommand[] = [
     { action: 'settings', icon: 'settings', labelKey: 'workMenu.settings', workId },
     { action: 'work-info', icon: 'info', labelKey: 'workMenu.info', workId },
@@ -54,17 +49,6 @@ export function workHeaderModel(input: WorkHeaderInput) {
     backLabelKey: input.standalone ? 'work.backToWork' : 'work.backToWorks',
     menuScope: 'work-header' as const,
   };
-}
-
-export function serviceToolbarModel(input: {
-  readonly workId: string;
-  readonly serviceId: string;
-  readonly name: string;
-  readonly enabled: boolean;
-  readonly observed: string;
-  readonly hasRequests: boolean;
-}) {
-  return { ...input, status: input.enabled ? input.observed : 'Disabled', menuScope: 'service' as const };
 }
 
 /** Header display only. Original controls, recovery entries and locks remain owned elsewhere. */

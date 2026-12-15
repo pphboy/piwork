@@ -492,11 +492,18 @@ test('D31 an unknown directory upload stays unconfirmed when the current Skill n
 
 test('D32 Work object search and the narrow selector stay separate from the catalog', async t => {
   const desired = { skills: ['saved', 'other'], packages: [{ name: 'pkg', enabled: true }], agentsMd: 'saved agents' };
-  const { page } = await fixture(t, r => {
+  const pendingRead = deferred();
+  t.after(() => pendingRead.resolve());
+  let failRead = true;
+  const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/configuration')
       return { json: { desired, active: desired, pendingApply: false, runtime: { state: 'ready' } } };
     if (r.path.endsWith('/configuration/editor/read')) {
       const body = JSON.parse(r.body);
+      if (failRead && body.files?.some((file: { skillName: string }) => file.skillName === 'other')) {
+        await pendingRead.promise;
+        return { status: 503, json: { message: 'Could not read selected Skill file' } };
+      }
       return {
         json: {
           skillFiles: [{ path: 'SKILL.md', size: 5, editable: true, reason: null }],
@@ -521,6 +528,14 @@ test('D32 Work object search and the narrow selector stay separate from the cata
   await expect(page.locator('#settings-skill-selector')).toBeVisible();
   await page.locator('#settings-skill-selector').selectOption('other');
   await expect(page.locator('.settings-editor .section-heading h2')).toHaveText('other');
+  await expect(page.locator('[data-file-read=loading]')).toBeVisible();
+  await expect(page.locator('.settings-skills-empty')).toHaveCount(0);
+  pendingRead.resolve();
+  await expect(page.locator('[data-file-read=error]')).toContainText('Could not read selected Skill file');
+  await expect(page.locator('#skill-file-editor')).toHaveCount(0);
+  failRead = false;
+  await page.locator('[data-file-read=error] [data-action=settings-file]').click();
+  await expect(page.locator('#skill-file-editor')).toHaveValue('# File');
 });
 
 test('D33 an empty Work keeps a clickable add action and the dialog', async t => {
@@ -848,9 +863,35 @@ for (const locale of ['en', 'zh-CN'])
       await expect(page.locator('.settings-heading [data-action="back-work"]')).toHaveCount(1);
       await expect(page.locator('.settings-savebar')).toHaveCount(1);
       await expect(button(page, 'apply-config')).toHaveCount(0);
-      await expect(button(page, 'save-config')).toBeDisabled();
-      const saveBox = await button(page, 'save-config').boundingBox();
-      assert.ok(saveBox && saveBox.width > 0 && saveBox.height > 0);
+      await expect(button(page, 'save-config')).toHaveCount(0);
+      await expect(button(page, 'discard-config')).toHaveCount(0);
+      const tabs = page.locator('.settings-heading').getByRole('tablist');
+      await expect(tabs.getByRole('tab')).toHaveCount(3);
+      const skills = tabs.getByRole('tab', { name: 'Skills', exact: true });
+      await expect(skills).toHaveAttribute('aria-selected', 'true');
+      await skills.focus();
+      await skills.press('ArrowRight');
+      const packages = tabs.getByRole('tab', { name: 'Pi Packages', exact: true });
+      await expect(packages).toBeFocused();
+      await expect(skills).toHaveAttribute('aria-selected', 'true');
+      await packages.press('Enter');
+      await expect(packages).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('.package-list')).toBeVisible();
+      await tabs.getByRole('tab', { name: 'AGENTS.md', exact: true }).click();
+      await expect(page.locator('#agents-editor')).toBeVisible();
+      await skills.click();
+      await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
+      if (width === 360) {
+        await expect(page.locator('#settings-skill-selector')).toBeVisible();
+      } else {
+        const search = page.locator('#settings-skill-search');
+        await search.fill('not-an-installed-skill');
+        await expect(page.locator('[data-skill-no-match]')).toBeVisible();
+        await expect(page.locator('.settings-skills-empty')).toHaveCount(0);
+        await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
+        await search.fill('');
+        await expect(page.locator('[data-skill-no-match]')).toHaveCount(0);
+      }
       await page.locator('#skill-file-editor').scrollIntoViewIfNeeded();
       const before = await page.locator('.settings-layout').evaluate(node => (node as HTMLElement).offsetTop);
       await page.locator('#skill-file-editor').fill('# Changed');
@@ -973,7 +1014,7 @@ test('saving removal retires Undo and detached file dirtiness after the atomic s
   gate.resolve();
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
   await expect(button(page, 'undo-remove-skill')).toHaveCount(0);
-  await expect(button(page, 'save-config')).toBeDisabled();
+  await expect(button(page, 'save-config')).toHaveCount(0);
   const patch = JSON.parse(requests.find(r => r.path.endsWith('/configuration/editor') && r.method === 'PATCH')!.body);
   assert.deepEqual(patch, { removeSkills: ['saved'] });
 });

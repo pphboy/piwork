@@ -1,11 +1,14 @@
-/* A1 information view occupies the existing rail, never a second column. */
+/* A1 information and request views take turns in the existing rail. */
+.workspace-service-content { display: contents; }
+.workspace-service-content[hidden] { display: none; }
 .shared-chat, .shared-inspector { height: 100%; min-height: 0; }
 .shared-chat[hidden], .shared-inspector[hidden] { display: none; }
 .directory-with-inspector { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .directory-with-inspector > :is(.works-page, .work-state, .work-loading) { flex: 1; min-width: 0; overflow: auto; }
 .directory-inspector { width: 360px; flex: none; border-left: 1px solid var(--border); min-height: 0; }
 @media (max-width: 899px) {
-  .directory-with-inspector:has(.directory-inspector) > :is(.works-page, .work-state, .work-loading) { display: none; }
+  .directory-with-inspector:has(.directory-inspector) > :is(.works-page, .work-state, .work-loading),
+  .directory-with-inspector:has(.request-inspector) > .settings-page { display: none; }
   .directory-inspector { width: 100%; border: 0; }
 }
 .work-layout.service-workspace.canvas-narrow { grid-template-columns: minmax(0, 1fr); }
@@ -73,3 +76,61 @@
 .work-inspector-properties button { flex: none; }
 .work-inspector :is(.work-info-actions, .work-info-recovery) { margin-top: 16px; }
 .work-inspector .work-info-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+.request-inspector .work-inspector-body { flex: 1; overflow-wrap: anywhere; }
+.request-inspector .work-inspector-footer {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 6px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.request-inspector .work-inspector-footer button { max-width: 100%; white-space: normal; }
+.request-work-name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.request-work-name span, .request-filter label, .request-empty, .request-overview p, .request-overview small { color: var(--muted); font-size: 12px; }
+.request-filter { display: flex; align-items: center; gap: 8px; padding-block: 12px; }
+.request-filter select { flex: 1; min-width: 0; }
+.request-list { border-top: 1px solid var(--border); }
+.request-row { border-bottom: 1px solid var(--border); }
+.request-inspector .request-row-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  align-items: baseline;
+  width: 100%;
+  height: auto;
+  padding: 12px 6px;
+  text-align: start;
+  white-space: normal;
+}
+.request-row-button strong { font-size: 14px; line-height: 1.4; font-weight: 600; }
+.request-row-button :is(svg, .status) { justify-self: end; }
+.request-row-button small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.request-row-button .request-historical { grid-column: 1 / -1; }
+.request-inspector :is(.status.waiting_result, .status.waiting_apply, .status.needs_attention) { color: var(--warning); }
+.request-more { padding-top: 10px; }
+.request-overview { padding: 10px 0 0; }
+.request-overview-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.request-overview h3 { min-width: 0; margin: 0; font-size: 16px; }
+.request-overview p { margin: 6px 0; }
+.request-result { padding: 18px 0 12px; }
+.request-result h3 { margin: 0 0 6px; font-size: 14px; }
+.request-result p { margin: 6px 0; }
+.request-result .feedback small { display: block; margin-top: 5px; }
+.request-executions, .request-evidence { padding: 12px 0; border-top: 1px solid var(--border); }
+.request-executions summary, .request-evidence summary { cursor: pointer; font-weight: 600; }
+.request-executions > summary span { margin-inline-start: 6px; color: var(--muted); }
+.request-execution { padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin: 10px 0; background: var(--surface-subtle); }
+.request-execution > summary span { margin-inline-start: 6px; }
+.request-inspector .request-execution dd { display: block; }
+.request-inspector .feedback { align-items: flex-start; flex-wrap: wrap; }
+.request-inspector .feedback > div { min-width: 0; }

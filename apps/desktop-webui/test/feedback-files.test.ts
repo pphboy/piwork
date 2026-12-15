@@ -189,6 +189,11 @@ test('a request reply file link returns to the original request inspector', asyn
     result: 'Report ready',
   };
   const { page, requests } = await fixture(t, r => {
+    if (r.path === 'works/work-1/services')
+      return { json: { services: [{ serviceId: 'notes', name: 'Notes', enabled: true, observedState: 'ready', access: { ports: [{ port: 3000, url: 'http://notes.test' }] } }] } };
+    if (r.path === 'service-entries')
+      return { json: { entryId: 'notes-entry', workId: 'work-1', serviceId: 'notes', port: 3000, origin: base, basePath: '/fixture-image-service', entryUrl: base + '/fixture-image-service', embed: 'allowed' } };
+    if (r.path.startsWith('service-entries/')) return { json: { embed: 'allowed' } };
     if (r.path === 'works/work-1/agent-requests') return { json: { items: [request], nextCursor: null, checkedAt: 'now' } };
     if (r.path === 'works/work-1/agent-requests/request-file')
       return { json: { request, evidence: { items: [], nextCursor: null } } };
@@ -207,18 +212,27 @@ test('a request reply file link returns to the original request inspector', asyn
     if (r.path === filesBase + 'note.txt' && r.method === 'GET')
       return { body: 'request reply file', headers: { 'Last-Modified': mtime1 } };
   });
+  const frame = page.locator('iframe[data-service-key]');
+  await expect(frame.contentFrame().getByRole('heading', { name: 'Image test service' })).toBeVisible();
+  await frame.evaluate(el => { (window as any).__sourceDocument = (el as HTMLIFrameElement).contentDocument; });
+  const writesBefore = requests.filter(record => record.method === 'POST').length;
   await openRequests(page);
   await page.locator('[data-action="pi-request-detail"][data-id="request-file"]').click();
   await expect(page.locator('.request-overview')).toContainText('Publish the report');
   await page.locator('.request-executions > summary').click();
   await page.locator('.request-execution > summary').click();
-  await page.locator('a.chat-file-link[data-path="/note.txt"]').click();
+  const link = page.locator('.request-execution a.chat-file-link[data-path="/note.txt"]');
+  await link.click();
   await expect(page.locator('#file-editor')).toHaveValue('request reply file');
+  await expect(frame).toBeHidden();
   await expect(page.locator('[data-action="back-to-file-source"]')).toBeVisible();
   await page.locator('[data-action="back-to-file-source"]').click();
   await expect(page.locator('.request-overview')).toContainText('Publish the report');
   await expect(page.locator('#file-editor')).toHaveCount(0);
-  assert.equal(requests.filter(record => record.method === 'POST').length, 0);
+  await expect(link).toBeFocused();
+  await expect(frame).toBeVisible();
+  assert.equal(await frame.evaluate(el => (el as HTMLIFrameElement).contentDocument === (window as any).__sourceDocument), true);
+  assert.equal(requests.filter(record => record.method === 'POST').length, writesBefore);
 });
 
 test('retrying a failed file read keeps the unsaved draft and its separate reread baseline', async t => {

@@ -6,6 +6,7 @@
 @import "../public/app-shell.css";
 @import "../public/work-inspector.css";
 @import "./desktop-controls.css";
+@import "./command-palette.css";
 @source "./";
 
 /* Shared dialog presentation only: callers own modality, dismissal and focus.

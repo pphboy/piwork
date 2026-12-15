@@ -8,9 +8,6 @@ export function menuCommands(context) {
         return [];
     if (context.scope !== 'work-row' && workId !== context.openedWorkId)
         return [];
-    if (context.scope === 'service') {
-        return context.targetServiceId ? [{ action: 'copy-local', icon: 'copy', labelKey: 'service.copyAccessLink', workId, serviceId: context.targetServiceId }] : [];
-    }
     const entries = [
         { action: 'settings', icon: 'settings', labelKey: 'workMenu.settings', workId },
         { action: 'work-info', icon: 'info', labelKey: 'workMenu.info', workId },
@@ -28,9 +25,6 @@ export function workHeaderModel(input) {
         backLabelKey: input.standalone ? 'work.backToWork' : 'work.backToWorks',
         menuScope: 'work-header',
     };
-}
-export function serviceToolbarModel(input) {
-    return { ...input, status: input.enabled ? input.observed : 'Disabled', menuScope: 'service' };
 }
 /** Header display only. Original controls, recovery entries and locks remain owned elsewhere. */
 export function workHeaderStatusPresentation(input) {

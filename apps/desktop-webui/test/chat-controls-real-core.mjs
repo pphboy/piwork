@@ -52,17 +52,18 @@ http.createServer((req,res)=>{
   await openServiceRequests();
   await expect(page.locator('#pi-service-filter')).toHaveValue('controls-service');
   await page.locator('[data-action=pi-request-detail]').click();
-  await expect(page.locator('#modal h2')).toHaveText('Agent request');
-  await expect(page.locator('#modal')).toContainText('wait for abort: requested report 1');
+  await expect(page.locator('#request-inspector h2')).toHaveText('Agent request');
+  await expect(page.locator('#request-inspector')).toContainText('wait for abort: requested report 1');
   await page.locator('[data-action=back-pi-requests]').click();await expect(page.locator('#pi-service-filter')).toHaveValue('controls-service');
   await page.locator(`[data-action=pi-request-detail][data-id="${requestId}"]`).click();await file('chat-controls-hold','PUT','hold');
-  await page.locator('#modal [data-action=cancel-pi-request]').click();await expect(page.locator('#modal')).toContainText(/cancelling/i);
+  await page.locator('#request-inspector [data-action=cancel-pi-request]').click();await expect(page.locator('#request-inspector')).toContainText(/cancelling/i);
   await waitFor(async()=>{const r=await fetch(coreUrl+path+'/files/chat-controls-shutdown',{headers:{'X-Piwork-Core-Client':'2'}});
     return r.ok;},'original request cancellation SDK shutdown held');
   await file('chat-controls-hold','DELETE');
   await waitFor(async()=>(await call('GET',path+'/agent-requests/'+requestId)).request.state==='cancelled','cancelled Service request');
-  await expect(page.locator('#modal')).toContainText(/cancelled/i,{timeout:15000});
-  await page.locator('#modal .modal-footer [data-action=close-modal]').click();await file('chat-controls-shutdown','DELETE');
+  await expect(page.locator('#request-inspector')).toContainText(/cancelled/i,{timeout:15000});
+  await page.locator('#request-inspector [data-action=back-pi-requests]').click();
+  await page.locator('#request-inspector [data-action=close-requests]').click();await file('chat-controls-shutdown','DELETE');
   await expect(page.locator('#composer')).toHaveValue('Keep Main draft');assert.equal(await page.evaluate(()=>window.controlsFrame===document.querySelector('iframe') && window.controlsLoads===0),true);await expect(frame.getByLabel('Service draft')).toHaveValue('Keep Service state');
   console.log('Chat controls: Service visibility and cancellation passed');
   const independentlyStopped=await submit(main,'wait for abort: standalone stop','chat-controls-independent-stop');
@@ -101,15 +102,17 @@ http.createServer((req,res)=>{
   const answeredRun=await call('GET',path+'/runs/'+answered.runIds.at(-1));assert.ok(answeredRun.finalText);
   await openServiceRequests();
   await page.locator(`[data-action=pi-request-detail][data-id="${answered.requestId}"]`).click();
-  await expect(page.locator('#modal')).toContainText(answeredRun.finalText);
+  await page.locator('#request-inspector .request-executions > summary').click();
+  await page.locator('#request-inspector .request-execution > summary').last().click();
+  await expect(page.locator('#request-inspector .request-execution[open] .request-text')).toHaveText(answeredRun.finalText);
   // Modern history adds a responseProfile query; match the resource identity
   // independently of its negotiated representation.
   const replyPath=url=>url.pathname===`/_desktop/api/works/${id}/runs/${answeredRun.runId}`;
   await page.route(replyPath,route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'RUNTIME_UNAVAILABLE',message:'Acceptance refresh unavailable'})}));
-  await page.locator('#modal .modal-footer [data-action=pi-request-detail]').click();
-  await expect(page.locator('#modal')).toContainText('reply refresh failed');await expect(page.locator('#modal')).toContainText(answeredRun.finalText);await expect(page.locator('#modal')).toContainText('Last confirmed');
-  await page.unroute(replyPath);await page.locator('#modal .modal-footer [data-action=pi-request-detail]').click();await expect(page.locator('#modal')).not.toContainText('reply refresh failed');
-  await page.locator('[data-action=back-pi-requests]').click();await page.locator('#modal .modal-footer [data-action=close-modal]').click();
+  await page.locator('#request-inspector .work-inspector-footer [data-action=pi-request-detail]').click();
+  await expect(page.locator('#request-inspector')).toContainText('reply refresh failed');await expect(page.locator('#request-inspector')).toContainText(answeredRun.finalText);await expect(page.locator('#request-inspector')).toContainText('Last confirmed');
+  await page.unroute(replyPath);await page.locator('#request-inspector .work-inspector-footer [data-action=pi-request-detail]').click();await expect(page.locator('#request-inspector')).not.toContainText('reply refresh failed');
+  await page.locator('[data-action=back-pi-requests]').click();await page.locator('#request-inspector [data-action=close-requests]').click();
   console.log('Chat controls recovery: real reply retained across browser 503');
 
   // The Retry is accepted by the real Core/Agentd; only its local receipt is lost.
@@ -131,10 +134,12 @@ http.createServer((req,res)=>{
     } catch(error){retryReceiptError=error.message.split('\n')[0];}
     await route.abort('failed').catch(()=>undefined);
   });
-  await page.locator('[data-action=retry-pi-request]').click();await expect(page.locator('#modal')).toContainText('response was lost');assert.equal(retryReceiptError,'');
+  await page.locator('[data-action=retry-pi-request]').click();await expect(page.locator('#request-inspector')).toContainText('response was lost');assert.equal(retryReceiptError,'');
   const retried=await waitFor(async()=>{const items=(await call('GET',path+'/agent-requests?serviceName=controls-service&limit=25')).items;return items.find(r=>r.retryOf===answered.requestId&&['completed','failed','cancelled','needs_attention'].includes(r.state));},'legitimate Retry phases finished',30000);
   const beforeLookup=(await call('GET',path+'/agent-requests?serviceName=controls-service&limit=25')).items;
-  await page.locator('#modal .modal-footer [data-action=pi-request-detail]').click();await expect(page.locator('#modal .request-evidence')).toContainText(retried.requestId);
+  await page.locator('#request-inspector .work-inspector-footer [data-action=pi-request-detail]').click();
+  await page.locator('#request-inspector .request-evidence > summary').click();
+  await expect(page.locator('#request-inspector .request-evidence[open]')).toContainText(retried.requestId);
   const lookup=await call('GET',path+'/agent-requests/'+answered.requestId+'/retry-submission?submissionKey='+retryKey);
   assert.equal(lookup.status,'accepted');assert.equal(lookup.request.requestId,retried.requestId);assert.equal(lookup.request.retryOf,answered.requestId);
   assert.equal(retryPosts,1);assert.equal(retryGets,1);
@@ -142,7 +147,7 @@ http.createServer((req,res)=>{
   assert.equal((await call('GET',path+'/agent-requests/'+answered.requestId+'/retry-submission?submissionKey=missing')).status,'not-found');
   await call('GET',path+'/agent-requests/'+requestId+'/retry-submission?submissionKey='+retryKey,undefined,409);
   await page.unroute(retryPath);
-  await page.locator('[data-action=back-pi-requests]').click();await page.locator('#modal .modal-footer [data-action=close-modal]').click();
+  await page.locator('[data-action=back-pi-requests]').click();await page.locator('#request-inspector [data-action=close-requests]').click();
   console.log('Chat controls recovery: accepted lost Retry located by original key without new writes');
 
   await page.locator('#composer').fill('chat-controls-fail-manual');
