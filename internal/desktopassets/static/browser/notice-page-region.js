@@ -9,6 +9,7 @@ export function desktopNoticePageRegion(root) {
             '.settings-page > .configuration-state',
             '.settings-layout > .settings-tabs',
             '.agent-panel > .agent-header',
+            '#request-inspector > .work-inspector-header',
             '.messages .message-submission.failed',
             '#workspace-main > .file-target-toolbar',
             '.settings-page > .settings-back',
@@ -18,6 +19,7 @@ export function desktopNoticePageRegion(root) {
             '#workspace-main > .editor-footer',
             '.settings-page > .settings-savebar',
             '.composer-wrap',
+            '#request-inspector > .work-inspector-footer',
         ].join(', '))];
     return header || toolbars.length || footers.length ? { header, toolbars, footers } : null;
 }

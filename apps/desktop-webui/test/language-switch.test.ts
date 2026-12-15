@@ -661,8 +661,8 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
 
     // The command menu must not dismiss when a pointer starts outside and
     // finishes inside: this is a drag, not an outside click.
-    await page.locator('[data-action=service-menu]').click();
-    const menu = page.locator('[data-menu-scope=service][role=menu]');
+    await page.locator('.work-header [data-action=work-menu]').click();
+    const menu = page.locator('[data-menu-scope=work-header][role=menu]');
     await expect(menu).toBeVisible();
     const box = await menu.boundingBox();
     assert.ok(box);
@@ -676,7 +676,7 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
 
     // The reverse drag also keeps the menu open. An ordinary outside click
     // dismisses it without swallowing the target's focus or changing the draft.
-    await page.locator('[data-action=service-menu]').click();
+    await page.locator('.work-header [data-action=work-menu]').click();
     const secondBox = await menu.boundingBox();
     assert.ok(secondBox);
     await page.mouse.move(secondBox.x + secondBox.width / 2, secondBox.y + secondBox.height / 2);
@@ -691,33 +691,30 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
     assert.equal(frameLoads, beforeFrameLoads, '菜单交互不得重新加载 Service 文档');
 
     // Keyboard navigation returns to the live trigger on Escape.
-    const trigger = page.locator('[data-action=service-menu]');
+    const trigger = page.locator('.work-header [data-action=work-menu]');
     await trigger.focus();
     await page.keyboard.press('Enter');
     await expect(menu).toBeVisible();
-    await page.keyboard.press('Home');
-    await expect(menu.locator('[role=menuitem]').first()).toBeFocused();
+    const available = menu.locator('[role=menuitem]:not([data-disabled])');
+    await available.first().focus();
     await page.keyboard.press('End');
-    await expect(menu.locator('[role=menuitem]').last()).toBeFocused();
-    await page.keyboard.press('ArrowDown');
-    await expect(menu.locator('[role=menuitem]').first()).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(trigger).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(menu).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).not.toBeVisible();
-    await expect(trigger).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(menu).toBeVisible();
+    await expect(available.last()).toBeFocused();
     await page.keyboard.press('Home');
-    await expect(menu.locator('[role=menuitem]').first()).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(menu).not.toBeVisible();
-    await expect.poll(() => page.evaluate(() => (window as Window & { __copied?: string[] }).__copied?.length ?? 0)).toBe(1);
-    await page.waitForTimeout(50);
-    assert.equal(await page.evaluate(() => (window as Window & { __copied?: string[] }).__copied?.length), 1, '菜单命令仅执行一次');
+    await expect(available.first()).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toBeVisible();
+    await expect(trigger).toBeFocused();
+    const copyLink = page.locator('.work-header [data-action=copy-local]');
+    await copyLink.press('Enter');
+    const captured = () => page.evaluate(() => (window as Window & { __copied?: string[] }).__copied ?? []);
+    await expect.poll(captured).toHaveLength(1);
+    assert.equal(new URL((await captured())[0]!).origin, new URL(page.url()).origin);
+    assert.match(new URL((await captured())[0]!).pathname, /^\/works\/[^/]+\/services\/[^/]+$/);
+    await expect(copyLink).toBeFocused();
 
     // A real outside action must run exactly once, not be swallowed or replayed.
     const expand = page.locator('[data-action=toggle-composer-editor]');

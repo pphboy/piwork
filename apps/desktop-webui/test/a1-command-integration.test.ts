@@ -106,7 +106,7 @@ test('global commands: keyboard and visible trigger search and dispatch the admi
   // A shared read lock removes the busy command, and changing canvas still goes through the ordinary dirty-file guard.
   await page.keyboard.press('Control+k');
   await search.fill('Files');
-  await page.getByRole('option', { name: 'Files Chat Work', exact: true }).click();
+  await page.getByRole('option', { name: 'Files', exact: true }).click();
   const file = page.locator('[data-action="open-file"][data-path="/note.txt"]');
   await expect(file).toBeVisible();
   delayDirectory = true;
@@ -127,14 +127,14 @@ test('global commands: keyboard and visible trigger search and dispatch the admi
   await editor.fill('unsaved note');
   await page.keyboard.press('Control+k');
   await search.fill('Services');
-  await page.getByRole('option', { name: 'Services Chat Work', exact: true }).click();
+  await page.getByRole('option', { name: 'Services', exact: true }).click();
   const guard = page.getByRole('dialog', { name: 'Save your file changes?' });
   await expect(guard).toBeVisible();
   await guard.getByRole('button', { name: 'Keep editing' }).click();
   await expect(editor).toHaveValue('unsaved note');
   await page.keyboard.press('Control+k');
   await search.fill('Services');
-  await page.getByRole('option', { name: 'Services Chat Work', exact: true }).click();
+  await page.getByRole('option', { name: 'Services', exact: true }).click();
   await guard.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(editor).toHaveCount(0);
   assert.deepEqual(fileWrites, []);

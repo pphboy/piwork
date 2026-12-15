@@ -5,7 +5,6 @@ let stopConfirmationMount;
 const fileCommandMounts = new Map();
 const workCommandMounts = new Map();
 const accountCommandMounts = new Map();
-let serviceCommandMount;
 let agentCommandMount;
 import { settingsHref, settingsLocation } from './settings-navigation.js';
 import { desktopDestination } from './desktop-navigation.js';
@@ -33,9 +32,10 @@ import { ReadFeedbackBindings } from './read-feedback.js';
 import { importReadbackRecovered, operationFeedback, operationFeedbackSource, OperationFeedbackRegistry } from './operation-feedback.js';
 import { preferenceFeedback, sessionFeedback, signInFeedback, signInActionFeedbackVisible } from './admission-feedback.js';
 import { ChatRunFeedback } from './chat-run-feedback.js';
-import { menuCommands, workHeaderModel, workHeaderStatusPresentation, serviceToolbarModel } from './work-chrome.js';
+import { menuCommands, workHeaderModel, workHeaderStatusPresentation } from './work-chrome.js';
 import { renderChatMarkdown } from './chat-markdown.js';
 import { workInspector } from './work-inspector.js';
+import { requestListInspector, requestDetailInspector } from './request-inspector.js';
 import { chatFormMessage, readChatForm, renderChatForm } from './chat-form.js';
 import { syncDialogPresentation, overlayRole, anchoredOverlay, overlayAnchorBounds, overlayPlacement, menuDestination, overlayForAction } from './overlay-role.js';
 import { WorkspacePanelsStore, splitGeometry, keyboardSplit, executionAnchors } from './workspace-layout.js';
@@ -96,7 +96,11 @@ let globalPalette;
 let globalPaletteHost;
 let globalPaletteFocus = null;
 let globalPaletteOwner;
-const paletteActions = ['new-work', 'import', 'tab-Services', 'tab-Files', 'settings', 'refresh-files'];
+const paletteActions = [
+    ['new-work', 'global', 'plus'], ['import', 'global', 'upload'],
+    ['tab-Services', 'work', 'grid'], ['tab-Files', 'work', 'folder'],
+    ['settings', 'work', 'settings'], ['refresh-files', 'work', 'refresh'],
+];
 function paletteOwner() {
     return { epoch: adapter.identityEpoch, href: location.href, context: viewKey() };
 }
@@ -112,7 +116,7 @@ function paletteControls() {
     if (!paletteAvailable())
         return [];
     const work = current(), area = route()[0];
-    const commands = paletteActions.flatMap(action => {
+    const commands = paletteActions.flatMap(([action, scope, glyph]) => {
         const control = [...root.querySelectorAll(`[data-action="${action}"]`)].find(el => !el.closest('[inert], #modal, #core-settings-slot') && el.getClientRects().length > 0 &&
             !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true');
         if (!control)
@@ -121,14 +125,14 @@ function paletteControls() {
         if (intent && actions.conflict(intent))
             return [];
         const label = control.getAttribute('aria-label') || control.textContent?.trim();
-        return label ? [{ id: action, label, control, context: area === 'work' ? work?.name : undefined }] : [];
+        return label ? [{ id: action, label, control, scope, context: area === 'work' ? work?.name : undefined, iconMarkup: icon(glyph, ICON.control) }] : [];
     });
     if (canOpenCoreSettings() && (area === 'works' || area === 'work' && work && !work.accessRevoked)) {
         // The account menu is closed here. Use the same scoped navigation action
         // rather than opening a hidden menu or issuing management requests.
         const control = document.createElement('button');
         control.dataset.action = 'open-core-settings';
-        commands.push({ id: 'open-core-settings', label: t('globalCommands.coreSettings'), control, context: undefined });
+        commands.push({ id: 'open-core-settings', scope: 'global', label: t('globalCommands.coreSettings'), control, iconMarkup: icon('settings', ICON.control) });
     }
     return commands;
 }
@@ -152,6 +156,9 @@ function openGlobalPalette() {
     document.body.append(globalPaletteHost);
     globalPalette = mountCommandPalette(globalPaletteHost);
     globalPalette.render({ commands: paletteControls(), title: t('globalCommands.title'), searchLabel: t('globalCommands.search'), emptyLabel: t('globalCommands.empty'),
+        groupLabels: { work: t('globalCommands.workGroup', { name: current()?.name ?? '' }), global: t('globalCommands.globalGroup') },
+        searchIconMarkup: icon('search', ICON.display), closeLabel: t('common.close'),
+        keyHints: { navigate: t('globalCommands.navigate'), run: t('globalCommands.run') },
         onClose: () => closeGlobalPalette(ownsPalette()),
         onSelect: id => {
             const sameOwner = ownsPalette();
@@ -227,6 +234,7 @@ const iconPaths = {
     settings: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="16" cy="17" r="3"/>',
     external: '<path d="M14 3h7v7M10 14 21 3M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/>',
     copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+    link: '<path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 0 0-5.7-5.7l-2.3 2.3m2 5a4 4 0 0 0-6-.5l-4 4a4 4 0 0 0 5.7 5.7l2.3-2.3"/>',
     upload: '<path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6"/>',
     download: '<path d="M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4"/>',
     alert: '<path d="M11 4 2 19a1 1 0 0 0 1 1.5h18A1 1 0 0 0 22 19L13 4a1.2 1.2 0 0 0-2 0ZM12 9v4m0 3.5h.01"/>',
@@ -772,7 +780,7 @@ const actionLabels = {
     'retry-works': 'actions.loadingWorks', 'create-work': 'actions.creatingWork', 'start-work': 'actions.startingWork', 'start-import-open': 'actions.startingImportedWork', 'check-work-progress': 'actions.checkingWorkProgress', 'check-service-progress': 'actions.checkingServiceProgress', 'confirm-stop': 'actions.stoppingWork', 'confirm-delete': 'actions.deletingWork',
     'retry-work-read': 'actions.loadingWork', 'open-work': 'actions.loadingWork', 'check-work': 'actions.checkingWork', settings: 'actions.readingSettings', 'tab-Services': 'actions.loadingServices', 'tab-Files': 'actions.readingWorkspace',
     'retry-services': 'actions.readingServices', 'run-details': 'actions.readingRunDetails', 'active-run': 'actions.readingActiveRun', 'check-chat-submission': 'actions.checkingOriginalSubmission', 'check-session-creation': 'actions.checkingOriginalSubmission',
-    'load-models': 'actions.readingModels', 'save-model': 'actions.savingSessionModel', 'check-session-model': 'actions.readingSessionModel', 'service-requests': 'actions.readingAgentRequests', 'check-active-run': 'actions.checkingActiveRun', 'pi-requests': 'actions.readingPiRequests', 'pi-request-detail': 'actions.readingPiRequest', 'cancel-pi-request': 'actions.cancellingPiRequest', 'retry-pi-request': 'actions.retryingPiRequest', 'next-pi-requests': 'actions.readingMorePiRequests', 'next-pi-evidence': 'actions.readingMoreEvidence',
+    'load-models': 'actions.readingModels', 'save-model': 'actions.savingSessionModel', 'check-session-model': 'actions.readingSessionModel', 'check-active-run': 'actions.checkingActiveRun', 'pi-requests': 'actions.readingPiRequests', 'refresh-pi-requests': 'actions.readingPiRequests', 'pi-request-detail': 'actions.readingPiRequest', 'cancel-pi-request': 'actions.cancellingPiRequest', 'retry-pi-request': 'actions.retryingPiRequest', 'next-pi-requests': 'actions.readingMorePiRequests', 'next-pi-evidence': 'actions.readingMoreEvidence',
     'load-earlier-history': 'actions.readingEarlierMessages', 'reload-history': 'actions.readingRecentMessages', 'retry-conversation': 'actions.readingConversation', 'sessions': 'actions.readingSessions', 'select-session': 'actions.readingSession', 'new-session': 'actions.creatingSession', 'send-message': 'actions.submittingMessage', 'cancel-run': 'actions.requestingCancellation', 'resume-run': 'actions.reconnectingRun',
     'service-action': 'actions.submittingServiceControl', 'confirm-service-control': 'actions.submittingServiceControl', 'refresh-temporary-cleanups': 'merge.refreshCleanup', 'select-service': 'actions.loadingServices', 'open-controlled-service': 'actions.loadingServices', 'check-service-operation': 'actions.checkingServiceProgress',
     'open-app': 'actions.openingApplication', 'open-window': 'actions.openingApplication', 'retry-service-entry': 'actions.preparingApplication', 'check-preview': 'actions.checkingPreview',
@@ -818,16 +826,14 @@ function actionIntent(el, action = el.dataset.action || '') {
         kind = 'transfer';
     // Opening, filtering, and retrying observe the same Work/filter page.
     // Keep this key independent of the current Files selection or menu entry.
-    if (['pi-requests', 'service-requests', 'next-pi-requests'].includes(action)) {
-        const serviceName = view.modal === 'pi-requests'
-            ? view.data.serviceName || ''
-            : action === 'service-requests' && w ? activeService(w)?.name || '' : '';
+    if (['pi-requests', 'refresh-pi-requests', 'next-pi-requests'].includes(action)) {
+        const serviceName = action === 'pi-requests' ? '' : requestList()?.serviceName || '';
         const resource = `requests:${JSON.stringify(serviceName)}`;
         return {
             key: `read:${w?.id || 'local'}:${resource}:pi-requests`,
             kind: 'read', work: w?.id, resource, action, label,
             target: `${w?.name || ''}${serviceName ? ` · ${serviceName}` : ''}`,
-            anchor: `${el.closest('#modal') ? '#modal ' : ''}${focusKey(el)}`,
+            anchor: focusKey(el),
             owner: el, view: location.hash, projected: true,
             sourceContext: `requests:${serviceName}`,
         };
@@ -837,7 +843,8 @@ function actionIntent(el, action = el.dataset.action || '') {
     const serviceAction = ['service-action', 'confirm-service-control', 'open-app', 'open-window', 'retry-service-entry', 'check-preview', 'select-service', 'open-controlled-service'].includes(action);
     const serviceId = el.dataset.serviceId || el.dataset.id || view.data.serviceId || view.service;
     const servicePort = action === 'select-service' ? w?.services.find(service => service.id === serviceId)?.ports[0] : Number(el.dataset.port) || view.port;
-    const fallbackResource = ['save-session-name', 'confirm-delete-session', 'auto-name-session', 'check-session-operation'].includes(action) ? `session:${JSON.stringify(el.dataset.session || view.data.sessionId || '')}` : action === 'refresh-temporary-cleanups' ? `cleanup:${el.dataset.kind}:${el.dataset.ref}` : action === 'confirm-import' ? adapter.inspectionTransfer : ['retry-conversation', 'load-earlier-history', 'reload-history', 'check-active-run'].includes(action) ? el.dataset.session || view.session : action === 'refresh-files' ? view.file || view.path : action === 'create-work' ? view.createName.trim() : kind === 'lifecycle' || action === 'settings' ? w?.id : ['cancel-pi-request', 'retry-pi-request'].includes(action) ? `request:${el.dataset.id || view.data.requestId}` : serviceAction ? `service:${serviceId}${kind === 'service' ? '' : `:${servicePort}`}` : el.dataset.path || el.dataset.id || view.data.serviceId || view.data.paths || (action === 'confirm-folder' ? joinPath(view.path, view.formName) : view.file || view.path);
+    const requestAction = ['pi-request-detail', 'next-pi-evidence', 'cancel-pi-request', 'retry-pi-request'].includes(action);
+    const fallbackResource = requestAction ? `request:${el.dataset.id || activeRequests()?.detail?.id || ''}` : ['save-session-name', 'confirm-delete-session', 'auto-name-session', 'check-session-operation'].includes(action) ? `session:${JSON.stringify(el.dataset.session || view.data.sessionId || '')}` : action === 'refresh-temporary-cleanups' ? `cleanup:${el.dataset.kind}:${el.dataset.ref}` : action === 'confirm-import' ? adapter.inspectionTransfer : ['retry-conversation', 'load-earlier-history', 'reload-history', 'check-active-run'].includes(action) ? el.dataset.session || view.session : action === 'refresh-files' ? view.file || view.path : action === 'create-work' ? view.createName.trim() : kind === 'lifecycle' || action === 'settings' ? w?.id : serviceAction ? `service:${serviceId}${kind === 'service' ? '' : `:${servicePort}`}` : el.dataset.path || el.dataset.id || view.data.serviceId || view.data.paths || (action === 'confirm-folder' ? joinPath(view.path, view.formName) : view.file || view.path);
     const resource = ['save-config', 'dirty-config-save', 'apply-config'].includes(action) ? 'configuration' : action === 'confirm-add-skill' ? `skill:${el.dataset.id || view.addSkillSelected.join(',') || view.addSkillDirectory?.name || ''}` : ['settings-skill', 'settings-file'].includes(action) ? `skill:${el.dataset.skill || view.settingsSkill}:${el.dataset.path || ''}` : fileActionResource(action, view.file, fallbackResource);
     const key = `${kind}:${w?.id || 'local'}:${resource}:${action}`;
     const chatAction = ['new-session', 'send-message', 'retry-chat-submission', 'cancel-run', 'resume-run', 'check-session-model', 'save-model', 'retry-conversation', 'load-earlier-history', 'reload-history'].includes(action);
@@ -855,16 +862,10 @@ async function dispatchAction(el, perform, intent = actionIntent(el)) {
     const skillMenu = el.closest('.skill-menu');
     if (skillMenu && (Number(skillMenu.dataset.menuEpoch) !== adapter.identityEpoch || skillMenu.dataset.menuWork !== current()?.id || skillMenu.dataset.menuSkill !== el.dataset.id))
         return;
-    const serviceMenu = el.closest('[data-menu-scope="service"]');
-    if (serviceMenu && (Number(serviceMenu.dataset.menuEpoch) !== adapter.identityEpoch ||
-        serviceMenu.dataset.menuWork !== current()?.id ||
-        serviceMenu.dataset.menuService !== (current() && activeService(current())?.id)))
-        return;
     // Publishing local feedback can reconcile this button before the action runs.
     // Bind the clicked action and its explicit object IDs before that render.
     const action = el.dataset.action || '', target = el.cloneNode(false);
-    const requestEntry = ['service-requests', 'pi-requests'].includes(action)
-        ? el.dataset.menuScope === 'agent' ? '#agent-command-mount [data-action="agent-menu"]' : overlayRole(view.modal) === 'menu' && el.closest('#modal') ? overlayAnchor : focusKey(el) : undefined;
+    const requestEntry = action === 'pi-requests' && el.dataset.menuScope === 'agent' ? '#agent-command-mount [data-action="agent-menu"]' : undefined;
     const navigationFocus = ['tab-Services', 'tab-Files', 'settings'].includes(action) && document.activeElement === el, focusEpoch = adapter.identityEpoch;
     const execute = perform ?? ((record) => handleAction(action, target, record, requestEntry));
     if (!intent) {
@@ -1439,7 +1440,8 @@ function syncNotices() {
                 notices.resolve(operationOwner);
                 actions.retireConfirmedRefresh(record);
             });
-        const event = recoveredImport || resourceReadOwnedActions.has(record) || saveReadback.recovered || saveReadback.owned && settingsSourceVisible ? undefined : actionNotice(record, noticeIdentity(), () => actions.message(record), {
+        const requestOwnsRead = record.kind === 'read' && ['pi-request-detail', 'next-pi-evidence'].includes(record.action || '');
+        const event = recoveredImport || requestOwnsRead || resourceReadOwnedActions.has(record) || saveReadback.recovered || saveReadback.owned && settingsSourceVisible ? undefined : actionNotice(record, noticeIdentity(), () => actions.message(record), {
             label: () => t('common.details'),
             run: () => {
                 if (!actions.current(record))
@@ -1753,16 +1755,20 @@ let overlayContext = "";
 let overlayOpening = false;
 let serviceListScroll = 0;
 let requestNavigation;
-function requestNavigationCurrent() { return requestNavigation?.epoch === adapter.identityEpoch && requestNavigation.workId === current()?.id; }
+function activeRequests() {
+    const navigation = requestNavigation;
+    return adapter.state.signedIn && navigation?.epoch === adapter.identityEpoch && navigation.route === location.hash && navigation.workId === current()?.id ? navigation : undefined;
+}
+function requestList() {
+    const navigation = activeRequests();
+    return navigation && !navigation.detail ? navigation.list : undefined;
+}
 /** A page observation may finish in the adapter after its inspector has moved on. */
 async function readRequestPage(workId, serviceName, record, more = false) {
-    const epoch = adapter.identityEpoch;
-    const origin = location.hash;
-    const choice = modalChoice;
-    const selected = () => epoch === adapter.identityEpoch && origin === location.hash
-        && choice === modalChoice && current()?.id === workId
-        && view.modal === 'pi-requests' && (view.data.serviceName || '') === serviceName
-        && (!record || actions.current(record));
+    const navigation = activeRequests();
+    const list = requestList();
+    const selected = () => navigation?.workId === workId && activeRequests() === navigation
+        && requestList() === list && list?.serviceName === serviceName && (!record || actions.current(record));
     const discardStale = () => {
         if (selected())
             return;
@@ -1900,13 +1906,12 @@ function closeModal(restoreFocus = true) {
         }
     }
     const dialog = root.querySelector('#modal');
-    const requestEntry = isRequestInspector() && requestNavigationCurrent() ? requestNavigation.entry : '';
     const responseSettings = view.modal === 'chat-response-settings';
     const responseContext = responseSettings && chatSettingsContextCurrent();
     const source = view.data.source, oldFocus = lastFocus;
     const settingsEntry = ['skill-detail', 'add-skill'].includes(view.modal) ? overlayAnchor : '';
     const workAlertReturn = view.modal === 'work-read-alert' && current()?.id === view.data.workId ? workMenuLauncher(view.data.workId) : undefined;
-    const selector = view.modal === 'work-read-alert' ? '' : requestEntry || settingsEntry || (responseSettings && responseContext ? source === 'command' ? '#composer' : view.data.entry || '#response-settings-trigger' : focusReturn);
+    const selector = view.modal === 'work-read-alert' ? '' : settingsEntry || (responseSettings && responseContext ? source === 'command' ? '#composer' : view.data.entry || '#response-settings-trigger' : focusReturn);
     const caret = [Number(view.data.caretStart), Number(view.data.caretEnd)];
     if (responseSettings && pendingWebCommand && ['model', 'thinking'].includes(pendingWebCommand.kind) && !pendingWebCommand.pair)
         pendingWebCommand = undefined;
@@ -1927,8 +1932,6 @@ function closeModal(restoreFocus = true) {
     view.modal = "";
     view.modalError = "";
     view.modalNameError = null;
-    if (requestEntry)
-        requestNavigation = undefined;
     if (responseSettings)
         focusReturn = '';
     const restore = (continuing) => {
@@ -2320,10 +2323,19 @@ function workPage(w) {
         return `${workHeader(w, false, workTabs(settings, true))}${inspector?.id === w.id ? `<div class="directory-with-inspector">${loading}<aside class="directory-inspector">${inspectorMarkup(w)}</aside></div>` : loading}`;
     }
     const serviceArea = view.tab === 'Services' || view.tab === 'Files', narrow = workspaceIsNarrow();
-    const inspecting = inspector?.id === w.id;
+    const requests = activeRequests();
+    const information = inspector?.id === w.id;
+    const inspection = requests ? requestInspectorMarkup(w, requests) : information ? inspectorMarkup(w) : '';
+    const inspecting = !!inspection;
+    if (settings) {
+        const page = settingsPage(w);
+        return `${workHeader(w, false, workTabs(true))}${inspecting ? `<div class="directory-with-inspector">${page}<aside class="directory-inspector">${inspection}</aside></div>` : page}`;
+    }
+    const keepService = fileSourceReturn?.navigation.workId === w.id && fileSourceReturn.navigation.tab === 'Services';
+    const serviceContent = view.tab === 'Services' || keepService ? `<div class="workspace-service-content" ${view.tab !== 'Services' ? 'hidden inert' : ''}>${services(w)}</div>` : '';
     const hiddenChat = !inspecting && (view.layout === 'service-only' || serviceArea && view.layout === 'workspace' && (narrow ? !panels.narrowChat : panels.collapsed));
     const narrowChat = serviceArea && narrow && !hiddenChat && view.layout !== 'chat-only';
-    return `${workHeader(w, false, workTabs(settings))}${serviceNotice(w)}${!settings && adapter.project(w).retainWorkspace && !adapter.project(w).usable ? feedback(t('work.statusUnconfirmed'), "warning", btn(t('work.checkWork'), "check-work", "small", `data-id="${esc(w.id)}"`)) : ""}${settings ? inspecting ? `<div class="directory-with-inspector">${settingsPage(w)}<aside class="directory-inspector">${inspectorMarkup(w)}</aside></div>` : settingsPage(w) : !adapter.project(w).retainWorkspace ? `${view.layout !== "workspace" ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ""}${inspecting ? `<div class="directory-with-inspector">${workState(w)}<aside class="directory-inspector">${inspectorMarkup(w)}</aside></div>` : workState(w)}` : `<div class="work-layout ${view.tab === "Chat" || view.layout === "chat-only" ? "chat-main" : ""} ${hiddenChat ? "chat-hidden" : ""} ${serviceArea ? "service-workspace" : ""} ${narrowChat ? "narrow-chat" : ""} ${narrow ? "canvas-narrow" : "canvas-wide"} ${inspecting ? "inspecting" : ""}"><section id="workspace-main" class="main-panel" ${view.layout === "chat-only" ? "inert" : ""}>${view.tab === "Files" ? files(w) : view.tab === "Chat" ? "" : services(w)}</section><div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="${esc(t('work.resizeAria'))}" aria-controls="workspace-main workspace-chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" title="${esc(t('work.resizeTitle'))}" tabindex="${serviceArea && !narrow && !hiddenChat && view.layout !== 'chat-only' ? 0 : -1}"></div><aside id="workspace-chat" class="agent-side" ${hiddenChat ? "inert" : ""}><div class="shared-chat" ${inspecting ? 'hidden inert' : ''}>${agent(w, view.tab === "Chat" || view.layout === "chat-only")}</div><div class="shared-inspector" ${inspecting ? '' : 'hidden inert'}>${inspecting ? inspectorMarkup(w) : ''}</div></aside></div>`}`;
+    return `${workHeader(w, false, workTabs(false))}${serviceNotice(w)}${adapter.project(w).retainWorkspace && !adapter.project(w).usable ? feedback(t('work.statusUnconfirmed'), "warning", btn(t('work.checkWork'), "check-work", "small", `data-id="${esc(w.id)}"`)) : ""}${!adapter.project(w).retainWorkspace ? `${view.layout !== "workspace" ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ""}${inspecting ? `<div class="directory-with-inspector">${workState(w)}<aside class="directory-inspector">${inspection}</aside></div>` : workState(w)}` : `<div class="work-layout ${view.tab === "Chat" || view.layout === "chat-only" ? "chat-main" : ""} ${hiddenChat ? "chat-hidden" : ""} ${serviceArea ? "service-workspace" : ""} ${narrowChat ? "narrow-chat" : ""} ${narrow ? "canvas-narrow" : "canvas-wide"} ${inspecting ? "inspecting" : ""}"><section id="workspace-main" class="main-panel" ${view.layout === "chat-only" ? "inert" : ""}>${serviceContent}${view.tab === "Files" ? files(w) : ""}</section><div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="${esc(t('work.resizeAria'))}" aria-controls="workspace-main workspace-chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" title="${esc(t('work.resizeTitle'))}" tabindex="${serviceArea && !narrow && !hiddenChat && view.layout !== 'chat-only' ? 0 : -1}"></div><aside id="workspace-chat" class="agent-side" ${hiddenChat ? "inert" : ""}><div class="shared-chat" ${inspecting ? 'hidden inert' : ''}>${agent(w, view.tab === "Chat" || view.layout === "chat-only")}</div><div class="shared-inspector" ${inspecting ? '' : 'hidden inert'}>${inspection}</div></aside></div>`}`;
 }
 function workState(w) {
     const state = adapter.project(w);
@@ -2410,11 +2422,19 @@ function serviceStatePlaceholder(w, s) {
         return serviceStartupPlaceholder(s, btn(t('service.manage'), 'manage-services'));
     return empty('grid', `${esc(t('service.stateName', { name: s.name, state: stateText(s.observed.toLowerCase()) }))}`, esc(serviceUnavailableReason(s)), btn(t('service.manage'), 'manage-services', 'primary'));
 }
+function serviceLinkProblem(w, s, port) {
+    if (!s.ports.includes(port))
+        return t('service.portNotDeclared');
+    if (!s.enabled || s.observed !== 'Ready')
+        return serviceUnavailableReason(s);
+    return adapter.serviceEntryError(w.id, s.id, port) || (!adapter.project(w).usable || !serviceCatalogConfirmed(w) ? t('service.availabilityUnconfirmed') : '');
+}
 function serviceHeaderControls(w) {
     const s = route()[0] === 'app' ? w.services.find(service => service.id === route()[2]) : activeService(w);
-    const toolbar = s && serviceToolbarModel({ workId: w.id, serviceId: s.id, name: s.name, enabled: s.enabled, observed: s.observed, hasRequests: !!adapter.requestPresence.get(`${w.id}:${s.name}`)?.hasRecords });
-    const picker = w.services.length ? btn(`${icon('grid', ICON.control)}<span class="service-name">${esc(toolbar?.name || t('work.tabServices'))}</span>${icon('down', ICON.inline)}`, 'service-picker', 'quiet service-trigger', `id="service-select" ${s ? `data-service-id="${esc(s.id)}"` : ''} aria-label="${esc(s ? t('service.pickerAria', { name: s.name }) : t('service.switch'))}" aria-haspopup="dialog" title="${esc(t('service.switch'))}"`) : '';
-    return `<div class="service-header-controls"><span class="service-selector">${picker}</span><div class="actions focus-actions">${workspaceChatToggle(w)}${focusControls(w, true, view.layout === 'service-chat' && innerWidth < 900)}${s ? btn(icon('external', ICON.control), 'open-app', 'icon-button quiet', `aria-label="${esc(t('service.openNewTab'))}" data-ui-tip="${esc(t('service.openNewTab'))}"`) + '<span id="service-command-mount" data-ui-leaf></span>' : ''}</div></div>`;
+    const picker = w.services.length ? btn(`${icon('grid', ICON.control)}<span class="service-name">${esc(s?.name || t('work.tabServices'))}</span>${icon('down', ICON.inline)}`, 'service-picker', 'quiet service-trigger', `id="service-select" ${s ? `data-service-id="${esc(s.id)}"` : ''} aria-label="${esc(s ? t('service.pickerAria', { name: s.name }) : t('service.switch'))}" aria-haspopup="dialog" title="${esc(t('service.switch'))}"`) : '';
+    const problem = s && serviceLinkProblem(w, s, view.port);
+    const target = s ? `data-link-work="${esc(w.id)}" data-link-service="${esc(s.id)}" data-link-port="${view.port}" ${problem ? `aria-disabled="true" title="${esc(problem)}"` : ''}` : '';
+    return `<div class="service-header-controls"><span class="service-selector">${picker}</span><div class="actions focus-actions">${workspaceChatToggle(w)}${focusControls(w, true, view.layout === 'service-chat' && innerWidth < 900)}${s ? layoutButton('external', t('service.openNewTab'), 'open-app', target) + layoutButton('link', t(adapter.hosted ? 'service.copyAccessLink' : 'service.copyLocalLink'), 'copy-local', target) : ''}</div></div>`;
 }
 function serviceFallbackHeader(w) {
     return route()[0] === 'app' ? `<div class="service-toolbar">${serviceHeaderControls(w)}</div>` : '';
@@ -2520,7 +2540,7 @@ function services(w) {
     const keepStartingFrame = s.observed === 'Starting' && s.enabled && s.ports.includes(view.port) && w.desired === 'running'
         && (w.status === 'Ready' || w.status === 'Degraded')
         && [...root.querySelectorAll('iframe[data-service-key]')].some(frame => frame.dataset.serviceKey === serviceKey);
-    return `${w.resourceErrors?.services ? feedback(`${t('service.availabilityUnconfirmed')} ${esc(w.resourceErrors.services)}`, "warning", btn(t('service.retry'), "retry-services", "small")) : ""}${route()[0] === 'app' ? `<div class="service-toolbar">${serviceHeaderControls(w)}</div>` : ''}${view.serviceOpenError ? feedback(esc(view.serviceOpenError), "warning", btn(adapter.hosted ? t('service.copyAccessLink') : t('service.copyLocalLink'), "copy-local", "small")) : ""}${s.enabled && s.observed === "Ready" && adapter.serviceEmbed(w.id, s.id, view.port) === "denied" ? empty("external", t('service.opensOwnTab'), t('service.embedDenied'), btn(`${icon("external", ICON.inline)} ${t('service.openApplicationTab')}`, "open-app", "primary")) : (!s.enabled || s.observed !== "Ready") && !keepStartingFrame ? serviceStatePlaceholder(w, s) : adapter.serviceEntryError(w.id, s.id, view.port) ? empty("grid", t('service.entryUnavailable'), esc(adapter.serviceEntryError(w.id, s.id, view.port)), btn(t('common.retry'), "retry-service-entry", "primary")) : adapter.serviceEntryUrl(w.id, s.id, view.port) ? serviceViewport(w, s) : (adapter.serviceEntryPending(w.id, s.id, view.port) || adapter.project(w).usable && s.enabled && s.observed === 'Ready' && s.ports.includes(view.port)) ? readPlaceholder(t('service.opening', { name: s.name }), 'service') : empty("grid", t('service.entryNotConfirmed'), s.ports.includes(view.port) ? t('service.entryCheckStatus') : t('service.portNotDeclared'), btn(t('common.retry'), "retry-service-entry", "primary", s.ports.includes(view.port) ? "" : "disabled"))}${adapter.servicePreviewUnconfirmed(w.id, s.id, view.port) ? feedback(esc(adapter.servicePreviewError(w.id, s.id, view.port) || t('service.previewUnconfirmed')), "warning", btn(t('service.checkPreview'), "check-preview", "small") + btn(t('service.openNewTab'), "open-app", "small")) : ""}<div class="service-bottom"><span>${icon("lock", ICON.inline)} ${t('service.privateConnection')} ${w.resourceChecked?.services ? ` · ${t('service.retrieved', { time: esc(formatTime(w.resourceChecked.services)) })}` : ""}</span><span class="domain" title="${esc(s.domain)}">${esc(s.domain)}</span></div>`;
+    return `${w.resourceErrors?.services ? feedback(`${t('service.availabilityUnconfirmed')} ${esc(w.resourceErrors.services)}`, "warning", btn(t('service.retry'), "retry-services", "small")) : ""}${route()[0] === 'app' ? `<div class="service-toolbar">${serviceHeaderControls(w)}</div>` : ''}${view.serviceOpenError ? feedback(esc(view.serviceOpenError), "warning") : ""}${s.enabled && s.observed === "Ready" && adapter.serviceEmbed(w.id, s.id, view.port) === "denied" ? empty("external", t('service.opensOwnTab'), t('service.embedDenied'), btn(`${icon("external", ICON.inline)} ${t('service.openApplicationTab')}`, "open-app", "primary")) : (!s.enabled || s.observed !== "Ready") && !keepStartingFrame ? serviceStatePlaceholder(w, s) : adapter.serviceEntryError(w.id, s.id, view.port) ? empty("grid", t('service.entryUnavailable'), esc(adapter.serviceEntryError(w.id, s.id, view.port)), btn(t('common.retry'), "retry-service-entry", "primary")) : adapter.serviceEntryUrl(w.id, s.id, view.port) ? serviceViewport(w, s) : (adapter.serviceEntryPending(w.id, s.id, view.port) || adapter.project(w).usable && s.enabled && s.observed === 'Ready' && s.ports.includes(view.port)) ? readPlaceholder(t('service.opening', { name: s.name }), 'service') : empty("grid", t('service.entryNotConfirmed'), s.ports.includes(view.port) ? t('service.entryCheckStatus') : t('service.portNotDeclared'), btn(t('common.retry'), "retry-service-entry", "primary", s.ports.includes(view.port) ? "" : "disabled"))}${adapter.servicePreviewUnconfirmed(w.id, s.id, view.port) ? feedback(esc(adapter.servicePreviewError(w.id, s.id, view.port) || t('service.previewUnconfirmed')), "warning", btn(t('service.checkPreview'), "check-preview", "small") + btn(t('service.openNewTab'), "open-app", "small")) : ""}<div class="service-bottom"><span>${icon("lock", ICON.inline)} ${t('service.privateConnection')} ${w.resourceChecked?.services ? ` · ${t('service.retrieved', { time: esc(formatTime(w.resourceChecked.services)) })}` : ""}</span><span class="domain" title="${esc(s.domain)}">${esc(s.domain)}</span></div>`;
 }
 function conversationHistoryControls(w, session) {
     const state = session.history;
@@ -2738,7 +2758,7 @@ function focusControls(w, showError = true, chatOwnsExit = false) {
     const standalone = route()[0] === 'app', focused = view.layout !== 'workspace', chat = view.layout === 'chat-only';
     const service = activeService(w);
     const available = !!service && service.observed === 'Ready' && !!adapter.serviceEntryUrl(w.id, service.id, view.port) && adapter.serviceEmbed(w.id, service.id, view.port) !== 'denied';
-    return focused ? `${chat ? layoutButton('arrow', t('focus.restoreLayout'), 'restore-layout') : !standalone ? layoutButton('panel-right', view.layout === 'service-chat' ? t('focus.hideChat') : t('focus.showChat'), 'focus-toggle-chat', `aria-pressed="${view.layout === 'service-chat'}"`) : ''}${chatOwnsExit ? '' : layoutButton('close', t('focus.exitFocus'), 'exit-service-focus')}${view.layout === 'service-only' && w.run ? `<small class="focus-run-status">${t(w.run.error ? 'focus.runNeedsAttention' : 'focus.runStatus', { status: esc(stateText(w.run.status)) })}</small>` : ''}${showError && view.fullscreenError ? `<small class="fullscreen-error" role="status">${esc(view.fullscreenError)}</small>` : ''}` : layoutButton('focus', t('focus.focus'), 'service-focus', `aria-pressed="false" ${available ? '' : 'disabled'}`);
+    return focused ? `${chat ? layoutButton('arrow', t('focus.restoreLayout'), 'restore-layout') : !standalone ? layoutButton('panel-right', view.layout === 'service-chat' ? t('focus.hideChat') : t('focus.showChat'), 'focus-toggle-chat', `aria-pressed="${view.layout === 'service-chat'}"`) : ''}${chatOwnsExit ? '' : layoutButton('close', t('focus.exitFocus'), 'exit-service-focus')}${!chat && available ? layoutButton('focus', t(document.fullscreenElement === root ? 'focus.exitFullscreen' : 'focus.browserFullscreen'), 'service-fullscreen') : ''}${view.layout === 'service-only' && w.run ? `<small class="focus-run-status">${t(w.run.error ? 'focus.runNeedsAttention' : 'focus.runStatus', { status: esc(stateText(w.run.status)) })}</small>` : ''}${showError && view.fullscreenError ? `<small class="fullscreen-error" role="status">${esc(view.fullscreenError)}</small>` : ''}` : layoutButton('focus', t('focus.focus'), 'service-focus', `aria-pressed="false" ${available ? '' : 'disabled'}`);
 }
 function agentLayoutControls(w) {
     if (view.layout === 'chat-only')
@@ -2822,26 +2842,170 @@ async function exitWorkspaceFocus() {
     restoreLayoutFocus(target);
     return true;
 }
-function isRequestInspector() { return ['pi-requests', 'pi-request-detail'].includes(view.modal); }
 function nonmodalDialog() {
     if (view.modal === 'package-detail')
         return innerWidth >= 900;
-    return overlayRole(view.modal) !== 'modal' || view.modal === 'export' || (isRequestInspector() && innerWidth >= 900);
+    return overlayRole(view.modal) !== 'modal' || view.modal === 'export';
+}
+const requestBody = () => root.querySelector('#request-inspector .work-inspector-body');
+function focusVisible(selector) {
+    if (!selector)
+        return false;
+    const control = [...root.querySelectorAll(selector)].find(node => node.getClientRects().length && !node.closest('[inert]') && !node.matches(':disabled'));
+    control?.focus({ preventScroll: true });
+    return !!control;
 }
 function backToRequests() {
-    if (!requestNavigationCurrent())
+    const nav = activeRequests();
+    if (!nav?.detail || !nav.list)
         return;
-    const nav = requestNavigation;
-    modalChoice++;
-    view.modal = 'pi-requests';
-    view.data = { source: nav.source, serviceName: nav.serviceName };
-    view.modalError = '';
+    nav.detail = undefined;
     render();
-    const body = root.querySelector('.modal-body');
+    const body = requestBody();
     if (body)
-        body.scrollTop = nav.scroll;
-    if (nav.focus)
-        root.querySelector(nav.focus)?.focus({ preventScroll: true });
+        body.scrollTop = nav.list.scroll;
+    if (!focusVisible(nav.list.focus))
+        focusVisible('#pi-service-filter');
+}
+function closeRequests(restoreFocus = true) {
+    const nav = activeRequests();
+    if (!nav)
+        return;
+    if (restoreFocus && nav.detail && nav.list) {
+        backToRequests();
+        return;
+    }
+    requestNavigation = undefined;
+    if (!restoreFocus)
+        return;
+    if (nav.origin) {
+        openModal(nav.origin.modal, nav.origin.data);
+        const body = root.querySelector('#modal .modal-body');
+        if (body)
+            body.scrollTop = nav.origin.scroll;
+        focusVisible(`#modal ${nav.entry}`);
+    }
+    else {
+        render();
+        const composer = root.querySelector('#composer');
+        if (composer && nav.selection && nav.selection.draft === composer.dataset.draftKey)
+            composer.setSelectionRange(...nav.selection.range);
+        if (!focusVisible(nav.entry))
+            focusVisible('[data-action="toggle-workspace-chat"], [data-action="focus-toggle-chat"], [data-action="exit-service-focus"]');
+    }
+}
+function showRequestDetail(nav, id) {
+    const detail = { id };
+    nav.detail = detail;
+    render();
+    const body = requestBody();
+    if (body)
+        body.scrollTop = 0;
+    focusVisible('#request-inspector-title');
+    return detail;
+}
+async function readRequestDetail(nav, detail, more = false) {
+    const selected = () => activeRequests() === nav && nav.detail === detail && !adapter.coreGate.blocked;
+    try {
+        const result = await adapter.loadRequest(nav.workId, detail.id, more);
+        if (!selected() || !result)
+            throw new ViewChanged();
+        if (!more)
+            detail.error = undefined;
+    }
+    catch (error) {
+        if (!selected())
+            throw new ViewChanged();
+        if (!(error instanceof ViewChanged))
+            detail.error = describeError(error);
+        throw error;
+    }
+}
+function captureRequestFile(path, focus) {
+    const navigation = activeRequests();
+    if (!navigation?.detail)
+        return;
+    return { navigation, path, directory: view.path, layout: view.layout, workspaceReturn, chatReturn,
+        scroll: requestBody()?.scrollTop ?? 0, expanded: [...root.querySelectorAll('#request-inspector details[open][data-request-section]')].map(node => node.dataset.requestSection), focus };
+}
+function requestInspectorMarkup(w, nav) {
+    const iconButton = (symbol, action, label) => btn(icon(symbol, ICON.control), action, 'icon-button quiet', `aria-label="${esc(label)}" data-ui-tip="${esc(label)}"`);
+    const controls = {
+        icon: icon('note', ICON.control),
+        back: nav.detail && nav.list ? iconButton('arrow', 'back-pi-requests', t('pi.back')) : '',
+        close: iconButton('close', 'close-requests', t(nav.detail ? 'pi.closeDetail' : 'pi.closeList')),
+    };
+    const sourceLabel = (source) => source.kind === 'service' ? t('run.sourceService', { name: source.serviceName || t('run.automatic') }) : t('run.sourceChat');
+    if (!nav.detail && nav.list) {
+        const { serviceName } = nav.list;
+        const page = adapter.requestPage(w.id, serviceName);
+        const rows = (page?.items ?? []).map(request => ({
+            id: request.requestId, goal: request.goal, source: sourceLabel(request.source),
+            updated: t('pi.updated', { time: formatDateTime(request.updatedAt) }),
+            status: badge(request.state, requestStateLabel(request.state)), historical: request.disposition !== 'live',
+            feedback: adapter.requestReadErrors.has(`${w.id}:${request.requestId}`) ? feedback(esc(adapter.requestReadErrors.get(`${w.id}:${request.requestId}`)), 'warning') : '',
+        }));
+        const label = page?.loading ? t('pi.reading') : t('pi.refresh');
+        const refresh = `${busyIcon(!!page?.loading, 'refresh')}<span class="sr-only">${esc(label)}</span>`;
+        return requestListInspector({ workName: w.name, serviceName, sources: w.services.map(item => item.name), rows,
+            filterAction: btn(refresh, 'refresh-pi-requests', 'icon-button quiet', `id="refresh-pi-requests" aria-label="${esc(label)}" data-ui-tip="${esc(label)}" ${page?.loading ? 'aria-busy="true" aria-disabled="true"' : ''}`),
+            forwardIcon: icon('chevron', ICON.inline),
+            feedback: page?.error ? `<div class="request-read-error">${feedback(esc(page.error), 'warning', btn(t('common.retry'), 'refresh-pi-requests', 'quiet small', 'id="retry-pi-requests"'))}</div>` : '',
+            emptyOrLoading: page?.error ? '' : page?.checkedAt ? `<p class="request-empty">${t(serviceName ? 'pi.emptySource' : 'pi.empty')}</p>` : readPlaceholder(t('pi.reading')),
+            more: page?.nextCursor ? btn(t('pi.more'), 'next-pi-requests', 'quiet small', page.loading ? 'aria-disabled="true"' : '') : '',
+        }, controls);
+    }
+    if (!nav.detail)
+        return '';
+    const { id, error } = nav.detail;
+    const key = `${w.id}:${id}`;
+    const detail = adapter.requestDetails.get(key);
+    const request = detail?.request;
+    const checkStatus = btn(t('pi.checkStatus'), 'pi-request-detail', 'small', `data-id="${esc(id)}"`);
+    if (!request) {
+        const problem = error || adapter.requestReadErrors.get(key);
+        return requestDetailInspector({ requestId: id, body: problem ? feedback(esc(problem), 'warning') : readPlaceholder(t('pi.readingOne')), actions: problem ? checkStatus : '' }, controls);
+    }
+    const retry = adapter.requestRetries.get(key);
+    const cancellation = adapter.requestCancellation(w.id, id);
+    const responses = adapter.requestResponses.get(key);
+    const waiting = ['waiting_result', 'waiting_apply'].includes(request.state);
+    const live = request.disposition === 'live';
+    const editable = !!nav.list && live && adapter.project(w).usable;
+    const state = requestStateLabel(request.state);
+    const problem = error || (detail.readError ? t('pi.statusNotConfirmed', { error: detail.readError }) : '');
+    const status = live && !problem && !request.error && cancellation?.phase !== 'unknown' && ['pending', 'running', 'cancelling'].includes(request.state) ? pendingStatus(state) : badge(request.state, state);
+    const cancellationStatus = cancellation ? feedback(cancellation.phase === 'accepted' ? `${t('pi.cancelAccepted')}${cancellation.error ? ` ${esc(cancellation.error)}` : ''}`
+        : cancellation.phase === 'unknown' ? `${t('pi.cancelUnknown')} ${esc(cancellation.error)}` : t('pi.requestingCancellation'), cancellation.phase === 'unknown' || cancellation.error ? 'warning' : 'info') : '';
+    const executions = request.runIds.map((runId, index) => {
+        const run = responses?.runs.find(item => item.id === runId);
+        return `<details class="request-execution" data-request-section="run:${esc(runId)}" data-message-key="request-run:${esc(runId)}"><summary>${t('pi.executionNumber', { index: index + 1 })} ${run ? badge(run.status) : `<span>${t('common.notConfirmed')}</span>`}</summary>
+      ${run ? `${runFacts(run)}${responses?.checked[run.id] ? `<small>${t('pi.lastConfirmed')} ${esc(formatDateTime(responses.checked[run.id]))}</small>` : ''}
+        ${run.finalText ? `<div class="request-text chat-markdown">${renderChatMarkdown(run.finalText, { workId: w.id })}</div>` : `<p>${t('pi.noReply')}</p>`}${run.error ? feedback(esc(run.error), 'warning') : ''}`
+            : `<p>${t(responses?.loading ? 'pi.readingExecution' : 'pi.executionUnconfirmed')}</p>`}</details>`;
+    }).join('');
+    const evidence = detail.evidence.items.map((item) => `<article class="capability"><strong>${esc(item.kind)} · ${t(item.verified ? 'pi.verified' : 'pi.observed')}</strong><p>${esc(item.summary)}</p>
+    <small>${esc(item.observedAt)} · ${esc(item.objectRef)}${item.stateVersion ? ` · ${t('pi.state', { value: esc(item.stateVersion) })}` : ''}${item.codeVersion ? ` · ${t('pi.code', { value: esc(item.codeVersion) })}` : ''}</small></article>`).join('');
+    const body = `<div class="request-overview"><div class="request-overview-heading"><h3>${esc(request.goal)}</h3>${status}</div>
+    <p>${esc(sourceLabel(request.source))} · ${esc(t('pi.updated', { time: formatDateTime(request.updatedAt) }))}</p>${detail.checkedAt ? `<small>${t('pi.lastConfirmed')} ${esc(formatDateTime(detail.checkedAt))}</small>` : ''}</div>
+    ${problem ? feedback(esc(problem), 'warning') : ''}${!live ? `<p class="muted">${t('pi.historical')}</p>` : ''}
+    <section class="request-result"><h3>${t('pi.resultHeading')}</h3>
+      ${request.result ? `<p class="request-text">${esc(request.result)}</p>` : ''}
+      ${waiting && request.waitRef ? feedback(`${t('pi.waitingFor', { kind: esc(request.waitRef.kind) })}<small>${t('pi.deadline', { time: esc(request.waitRef.deadlineAt) })}</small>`, 'warning') : ''}
+      ${request.error ? feedback(esc(request.error.message), 'warning') : ''}
+      ${!request.result && (!waiting || !request.waitRef) && !request.error ? `<p>${t('pi.noResult')}</p>` : ''}
+      ${cancellationStatus}${retry ? feedback(esc(retry.error || t('pi.retryUnknown')), 'warning') : ''}
+    </section>
+    ${responses?.visibleLoading ? pendingStatus(t('pi.readingExecutions'), 'pi-request-detail') : ''}
+    <details class="request-executions" data-request-section="executions"><summary>${t('pi.executions')} <span>${request.runIds.length}</span></summary>
+      ${executions || `<p>${t('pi.noRun')}</p>`}<p class="muted">${t('pi.successNote')}</p></details>
+    ${responses?.errors.map(message => feedback(esc(message), 'warning')).join('') || ''}
+    <details class="request-evidence" data-request-section="evidence"><summary>${t('pi.evidenceHeading')}</summary>
+      <p>${t('pi.requestId')} <code>${esc(id)}</code></p>${request.waitRef ? `<p>${t('pi.waitReference')} <code>${esc(request.waitRef.id)}</code></p>` : ''}
+      ${evidence || `<p>${t('pi.noEvidence')}</p>`}${detail.evidence.nextCursor ? btn(t('pi.moreEvidence'), 'next-pi-evidence', 'small') : ''}</details>`;
+    const retryButton = editable && ['failed', 'cancelled', 'needs_attention'].includes(request.state) ? btn(t('pi.retryNew'), 'retry-pi-request', 'small', retry ? 'disabled' : '') : '';
+    const cancelButton = editable && requestCancellable(request) ? btn(t(request.state === 'cancelling' ? 'execution.cancelling' : 'pi.cancelRequest'), 'cancel-pi-request', 'danger small', request.state === 'cancelling' || cancellation ? 'disabled' : '') : '';
+    return requestDetailInspector({ requestId: id, body, actions: checkStatus + retryButton + cancelButton }, controls);
 }
 function requestStateLabel(state) {
     const keys = { pending: 'request.pending', running: 'request.running', waiting_result: 'request.waitingResult', waiting_apply: 'request.waitingApply', needs_attention: 'request.needsAttention', completed: 'request.completed', cancelled: 'request.cancelled', cancelling: 'request.cancelling', failed: 'request.failed' };
@@ -2882,7 +3046,7 @@ function unmatchedExecutions(w, sessionId, messages) {
 function workspaceChatToggle(w) {
     if (route()[0] === 'app' || view.layout !== 'workspace' || !['Services', 'Files'].includes(view.tab))
         return '';
-    const panels = workspacePanels.get(w.id), hidden = workspaceIsNarrow() ? !panels.narrowChat : panels.collapsed;
+    const panels = workspacePanels.get(w.id), hidden = !activeRequests() && (workspaceIsNarrow() ? !panels.narrowChat : panels.collapsed);
     return layoutButton('panel-right', hidden ? t('focus.showChat') : t('focus.hideChat'), 'toggle-workspace-chat', `aria-expanded="${!hidden}" aria-controls="workspace-chat"`);
 }
 let preserveChatReading = false;
@@ -3183,8 +3347,8 @@ function fileTargetBackLink() {
 function fileTarget(w) {
     const path = view.file, f = w.files.find(item => item.path === path);
     const name = f?.name || path.slice(path.lastIndexOf('/') + 1) || path;
-    const source = fileSourceReturn && fileSourceReturn.epoch === adapter.identityEpoch && fileSourceReturn.workId === w.id
-        && fileSourceReturn.path === path && fileSourceReturn.modal === 'pi-request-detail';
+    const source = fileSourceReturn && fileSourceReturn.navigation.epoch === adapter.identityEpoch && fileSourceReturn.navigation.workId === w.id
+        && fileSourceReturn.path === path;
     const savedState = view.fileEditable && (view.fileStatus === 'ready' || dirty())
         ? `<span class="file-save-state">${badge(dirty() ? t('editor.unsaved') : t('editor.saved'))}</span>` : '';
     const toolbar = `<div class="files-toolbar file-target-toolbar">${fileTargetBackLink()}<div class="file-target-heading" title="${esc(path)}"><strong>${esc(name)}</strong><span class="mono muted">${esc(path)}</span></div><div class="actions file-toolbar-actions">${savedState}${source ? btn(`${icon('arrow', ICON.inline)} ${t('files.backToRequest')}`, 'back-to-file-source', 'quiet small') : ''}${fileRefreshButton(w, t('files.refreshFile'))}</div></div>`;
@@ -3249,13 +3413,46 @@ function textEditor(f) {
     const rereadOther = !!view.fileReread && view.fileReread.preview?.kind !== 'text';
     return `${editable ? `${!view.fileBaseline ? feedback(t('editor.noModificationTime'), "warning", btn(t('editor.allowUnprotected'), "allow-unprotected-file", "small")) : ""}${view.fileWriteUncertain ? feedback(t('editor.previousWriteReview'), "warning", btn(t('editor.rereadSaved'), "refresh-files", "small")) : ""}${rereadOther ? feedback(t('editor.noLongerEditable'), "warning", btn(t('editor.downloadSaved'), "download-file", "small", `data-path="${esc(f.path)}"`)) : ""}${reread !== null ? `<section class="file-reread"><h3>${t('editor.currentSavedVersion')}</h3><pre>${esc(reread)}</pre>${btn(t('editor.overwriteReread'), "use-reread-version", "small")}</section>` : ""}<textarea id="file-editor" class="${cn(fieldClass, 'file-editor')}" spellcheck="false" aria-label="${esc(t('editor.editName', { name: f.name }))}">${textareaContent(view.fileDraft)}</textarea><div class="editor-footer"><span>${t('editor.footer', { size: size(new TextEncoder().encode(view.fileDraft).length) })}</span><div class="actions">${btn(t('editor.downloadSaved'), "download-file", "quiet", `data-path="${esc(f.path)}"`)}${btn(t('editor.discard'), "discard-file", "quiet", dirty() ? "" : "disabled")}${btn(t('editor.saveFile'), "save-file", "primary", dirty() ? "" : "disabled")}</div></div>` : empty("file", t('files.downloadToOpen'), t('editor.editorLimit'), btn(`${icon("download", ICON.inline)} ${t('files.downloadFile')}`, "download-file", "primary", `data-path="${esc(f.path)}"`))}`;
 }
+const workSettingsTabs = [
+    { tab: 'Skills', id: 'settings-tab-skills', label: 'settings.tabSkills', glyph: 'note' },
+    { tab: 'Pi Packages', id: 'settings-tab-packages', label: 'settings.tabPackages', glyph: 'grid' },
+    { tab: 'AGENTS.md', id: 'settings-tab-agents', label: 'settings.tabAgents', glyph: 'file' },
+];
+function settingsFrame(w, status, actionsMarkup, body, { ready = true, checkingSave = false } = {}) {
+    const backLabel = esc(t('settings.backToWork'));
+    const refreshLabel = esc(t(checkingSave ? 'settings.checkSavedState' : 'settings.refreshStatus'));
+    const tabs = workSettingsTabs.map(({ tab, id, label, glyph }) => {
+        const selected = tab === view.settingsTab;
+        return btn(`${icon(glyph, ICON.inline)}<span>${esc(t(label))}</span>`, 'settings-section', selected ? 'tab active' : 'tab', `id="${id}" role="tab" aria-selected="${selected}" aria-controls="settings-panel" tabindex="${selected ? 0 : -1}" data-tab="${tab}" ${ready ? '' : 'disabled'}`);
+    }).join('');
+    const activeTab = workSettingsTabs.find(({ tab }) => tab === view.settingsTab) ?? workSettingsTabs[0];
+    return `<main class="settings-page" data-settings-category="${esc(activeTab.tab)}">
+    <header class="settings-heading settings-layout">
+      <div class="settings-title">${btn(icon('arrow', ICON.control), 'back-work', 'quiet icon-button settings-back', `aria-label="${backLabel}" data-ui-tip="${backLabel}"`)}<h1>${t('settings.title')}</h1></div>
+      <div class="settings-tabs" role="tablist" aria-label="${esc(t('settings.title'))}">${tabs}</div>
+      <div class="settings-savebar">${status}${actionsMarkup}${btn(icon('refresh', ICON.control), 'refresh-config', 'icon-button quiet', `aria-label="${refreshLabel}" data-ui-tip="${refreshLabel}"`)}</div>
+    </header>
+    <div id="settings-panel" role="tabpanel" aria-labelledby="${activeTab.id}" class="settings-content">${serviceNotice(w)}${body}</div>
+  </main>`;
+}
+function settingsFileState(w, dirty, matches) {
+    const writes = settingsWriteRecords(w.id).filter(item => {
+        const patch = settingsSaveEvidence.get(item)?.patch;
+        return !!patch && matches(patch);
+    });
+    const state = writes.some(item => item.blocked) ? 'unknown' : writes.some(item => item.pending) ? 'saving' : dirty ? 'unsaved' : 'saved';
+    const label = state === 'unknown' ? 'settings.saveNotConfirmed' : state === 'saving' ? 'actions.savingSettings' : state === 'unsaved' ? 'settings.unsavedChanges' : 'settings.fileSaved';
+    return `<span class="settings-file-state" data-file-state="${state}">${t(label)}</span>`;
+}
 function settingsPage(w) {
     const configurationError = w.resourceErrors?.configuration;
+    const confirmed = !!w.resourceChecked?.configuration;
     const settingsOperations = adapter.state.operations.filter(item => item.workId === w.id && /^(apply|package):/.test(operationKind(item.checkedKind || item.kind)));
-    if (!w.resourceChecked?.configuration && !configurationError && !view.configDirty)
-        return `<main class="settings-page">${btn(`${icon('arrow', ICON.inline)} ${t('settings.backToWork')}`, 'back-work', 'quiet settings-back')}<h1>${t('settings.title')}</h1>${settingsTaskRows(settingsOperations)}${readPlaceholder(t('settings.loading'))}</main>`;
-    if (configurationError && !w.resourceChecked?.configuration && !view.configDirty)
-        return `<main class="settings-page">${btn(`${icon("arrow", ICON.inline)} ${t('settings.backToWork')}`, "back-work", "quiet settings-back")}<h1>${t('settings.title')}</h1>${settingsTaskRows(settingsOperations)}${feedback(esc(configurationError), "warning", btn(t('settings.refreshConfiguration'), "refresh-config", "primary"))}</main>`;
+    if (!confirmed && !view.configDirty) {
+        const state = configurationError ? 'error' : 'loading';
+        const status = `<div id="settings-status" class="settings-status" data-configuration-read="${state}"><span role="status">${t(configurationError ? 'common.notConfirmed' : 'actions.readingSettings')}</span></div>`;
+        return settingsFrame(w, status, '', `<div class="settings-section">${settingsTaskRows(settingsOperations)}${configurationError ? feedback(esc(configurationError), 'warning') : readPlaceholder(t('settings.loading'))}</div>`, { ready: false });
+    }
     if (!view.config)
         view.config = settingsConfiguration(w.config);
     const c = view.config, pending = w.config.pendingApply === true;
@@ -3281,12 +3478,25 @@ function settingsPage(w) {
     const projection = adapter.project(w);
     const failedSettled = w.status === 'Failed' && !w.statusError && !w.accessRevoked && projection.operationIds.every(id => ['succeeded', 'failed', 'superseded'].includes(adapter.getOperation(id)?.state ?? 'unknown'));
     const canApply = status.canApply && (projection.usable || projection.exportable || failedSettled);
-    const statusActions = `${btn(icon('refresh', ICON.control), 'refresh-config', 'icon-button quiet', `aria-label="${esc(t(saveUnknown ? 'settings.checkSavedState' : 'settings.refreshStatus'))}" data-ui-tip="${esc(t(saveUnknown ? 'settings.checkSavedState' : 'settings.refreshStatus'))}"`)}${btn(t('settings.discardChanges'), 'discard-config', 'small quiet', view.configDirty && !saving && !saveUnknown ? '' : 'disabled')}${btn(t('settings.saveChanges'), 'save-config', 'small primary', view.configDirty && !saving && !saveUnknown ? '' : 'disabled')}${pending && !configurationError && w.resourceChecked?.configuration ? btn(t('settings.applyChanges'), 'apply-config', 'small', canApply ? '' : `disabled title="${esc(t(view.configDirty ? 'settings.saveDraftBeforeApply' : saveUnknown ? 'settings.checkOriginalSave' : 'settings.applyDisabledTitle'))}"`) : ''}`;
+    const manualSaving = writes.some(item => item.pending && item.action === 'save-config' && item.owner?.id !== 'settings-status');
+    const draftActions = view.configDirty && !saving || manualSaving
+        ? `${btn(t('settings.discardChanges'), 'discard-config', 'small quiet', saving || saveUnknown ? 'disabled' : '')}${btn(t('settings.saveChanges'), 'save-config', 'small primary', saving || saveUnknown ? 'disabled' : '')}` : '';
+    const applyAction = confirmed && !configurationError && pending ? btn(t('settings.applyChanges'), 'apply-config', 'small', canApply ? '' : `disabled title="${esc(t(view.configDirty ? 'settings.saveDraftBeforeApply' : saveUnknown ? 'settings.checkOriginalSave' : 'settings.applyDisabledTitle'))}"`) : '';
     const originalApply = applyOperation && (applying || unknown || applyError) ? `<div class="settings-operation-link">${btn(t('quick.checkStatus'), 'check-task-operation', 'quiet small', `data-id="${esc(applyOperation.id)}"`)}${btn(t('common.details'), 'operation', 'quiet small', `data-id="${esc(applyOperation.id)}"`)}</div>` : '';
-    const otherApplyTasks = settingsTaskRows(applyOperations.filter(item => item.id !== applyOperation?.id), retiredApply);
-    const agentsDirty = c.agents !== w.config.agents;
-    const agentsEditor = `<div class="section-heading"><div><h2>${t('settings.agentsTitle')}</h2><p>${t('settings.agentsBody')}</p></div>${btn(`${icon('upload', ICON.inline)} ${t('settings.importFile')}`, 'import-agents', 'small')}</div><div class="settings-file-toolbar"><span class="mono">${t('settings.tabAgents')}</span><span class="settings-file-state" data-file-state="${agentsDirty ? 'unsaved' : 'saved'}">${t(agentsDirty ? 'settings.unsavedChanges' : 'settings.fileSaved')}</span></div><label class="field"><span class="sr-only">${t('settings.tabAgents')}</span><textarea id="agents-editor" class="${cn(fieldClass, 'code-editor')}" rows="16">${textareaContent(c.agents)}</textarea></label><details class="details-box"><summary>${t('settings.currentActiveContent')}</summary><pre>${esc(w.config.active?.agentsMd ?? t('settings.noActiveConfig'))}</pre></details>`;
-    return `<main class="settings-page"><div class="settings-heading">${btn(`${icon('arrow', ICON.control)} <span class="sr-only">${t('settings.backToWork')}</span>`, 'back-work', 'quiet icon-button settings-back', `aria-label="${esc(t('settings.backToWork'))}" data-ui-tip="${esc(t('settings.backToWork'))}"`)}<h1>${t('settings.title')}</h1><div class="settings-savebar">${statusActions}</div></div><div class="settings-status ${status.steady ? 'configuration-compact' : 'configuration-state'}" data-save-state="${status.save}" data-application-state="${status.application}"><div class="settings-status-facts"><span>${esc(saveLabel)}</span><span>${esc(applicationLabel)}</span>${applyError ? `<span class="settings-status-error">${t('settings.applyFailed')}</span>` : ''}</div>${originalApply}</div>${configurationError ? feedback(`${esc(configurationError)} ${t('settings.configPreserved')}`, 'warning') : ''}${applyOperation?.localRecordSaved === false ? `<p class="settings-record-warning" role="status">${t('recovery.recordNotSaved')}</p>` : ''}${otherApplyTasks}<div class="settings-layout"><nav class="settings-tabs" aria-label="${esc(t('settings.title'))}">${['Skills', 'Pi Packages', 'AGENTS.md'].map(tab => btn(tab === 'Skills' ? t('settings.tabSkills') : tab === 'Pi Packages' ? t('settings.tabPackages') : t('settings.tabAgents'), 'settings-section', view.settingsTab === tab ? 'tab active' : 'tab', `data-tab="${tab}" ${view.settingsTab === tab ? 'aria-current="page"' : ''}`)).join('')}</nav><div class="settings-content">${view.settingsTab === 'Skills' ? skillsSettings(w, c) : view.settingsTab === 'Pi Packages' ? packagesSettings(w, c) : agentsEditor}</div></div></main>`;
+    const statusMarkup = `<div id="settings-status" class="settings-status ${status.steady ? 'configuration-compact' : 'configuration-state'}" data-save-state="${status.save}" data-application-state="${status.application}"><div class="settings-status-facts" role="status">${status.steady ? icon('check', ICON.inline) : ''}<span>${esc(saveLabel)}</span><span>${esc(applicationLabel)}</span>${applyError ? `<span class="settings-status-error">${t('settings.applyFailed')}</span>` : ''}</div>${originalApply}</div>`;
+    const tasks = settingsTaskRows(applyOperations.filter(item => item.id !== applyOperation?.id), retiredApply);
+    const warning = configurationError ? feedback(`${esc(configurationError)} ${t('settings.configPreserved')}`, 'warning') : '';
+    const unsavedRecord = applyOperation?.localRecordSaved === false ? `<p class="settings-record-warning" role="status">${t('recovery.recordNotSaved')}</p>` : '';
+    const content = view.settingsTab === 'Skills' ? skillsSettings(w, c) : view.settingsTab === 'Pi Packages' ? packagesSettings(w, c) : agentsSettings(w, c);
+    return settingsFrame(w, statusMarkup, draftActions + applyAction, `${warning || unsavedRecord || tasks ? `<div class="settings-page-feedback">${warning}${unsavedRecord}${tasks}</div>` : ''}${content}`, { checkingSave: saveUnknown });
+}
+function agentsSettings(w, c) {
+    return `<section class="settings-section settings-agents">
+    <div class="section-heading"><div><h2>${icon('file', ICON.control)} ${t('settings.agentsTitle')}</h2><p>${t('settings.agentsBody')}</p></div>${btn(`${icon('upload', ICON.inline)} ${t('settings.importFile')}`, 'import-agents', 'small')}</div>
+    <div class="settings-file-toolbar"><span class="mono">${t('settings.tabAgents')}</span>${settingsFileState(w, c.agents !== w.config.agents, patch => patch.agentsMd !== undefined)}</div>
+    <label class="settings-editor-field field"><span class="sr-only">${t('settings.tabAgents')}</span><textarea id="agents-editor" class="${cn(fieldClass, 'code-editor')}" rows="16" spellcheck="false">${textareaContent(c.agents)}</textarea></label>
+    <details class="details-box"><summary>${t('settings.currentActiveContent')}</summary><pre>${esc(w.config.active?.agentsMd ?? t('settings.noActiveConfig'))}</pre></details>
+  </section>`;
 }
 /** The catalog check's own trigger owns the wait; only a real failure stays local. */
 function catalogButton() {
@@ -3351,40 +3561,54 @@ function coreSkillCandidates(c) {
     return adapter.getCoreSkills().filter(entry => !installed.has(entry.id));
 }
 function skillsSettings(w, c) {
+    const writeBlocked = settingsWriteRecords(w.id).some(item => item.pending || item.blocked);
+    const addButton = (style, control, label = t('settings.add')) => btn(`${icon('plus', ICON.inline)} ${esc(label)}`, 'open-add-skill', style, `data-control="${control}" aria-label="${esc(t('settings.addSkill'))}" ${writeBlocked || view.addSkillSubmitting ? 'disabled' : ''}`);
+    const canUndo = lastRemovedWorkId === w.id && w.config.skills.includes(lastRemovedSkill) && !c.skills.includes(lastRemovedSkill);
+    const removalSaving = settingsRemovalSaving(w.id, lastRemovedSkill);
+    const undoMarkup = canUndo ? `<div class="settings-undo"><span>${t('settings.skillRemovedDraft', { name: esc(lastRemovedSkill) })}</span>${btn(t('settings.undoRemove'), 'undo-remove-skill', 'quiet small', removalSaving ? 'disabled' : '')}</div>` : '';
+    if (!c.skills.length) {
+        const emptyEditor = empty('note', t('settings.noSkillsTitle'), t('settings.noSkillsBody'), addButton('primary small', 'skill-empty-add', t('settings.addSkill')), 'settings-skills-empty');
+        return `<section class="settings-section"><div class="section-heading"><h2>${t('settings.skillsTitle')}</h2><div class="settings-object-actions">${catalogButton()}${addButton('small', 'skill-list-add')}</div></div>${catalogFeedback('skills')}${undoMarkup}${emptyEditor}</section>`;
+    }
     const skillName = settingsSkillName(c);
     const info = settingsListedFiles(c, skillName) ?? [];
     const path = settingsFilePath(c, skillName);
     const file = info.find(item => item.path === path);
     const text = settingsLoadedText(c, skillName, path);
-    const writeBlocked = settingsWriteRecords(w.id).some(item => item.pending || item.blocked);
-    const canUndo = lastRemovedWorkId === w.id && w.config.skills.includes(lastRemovedSkill) && !c.skills.includes(lastRemovedSkill);
-    const removalSaving = settingsRemovalSaving(w.id, lastRemovedSkill);
-    const fileDirty = !!file && settingsFileDirty(settingsDraft(c), skillName, path);
-    const saveUnknown = settingsWriteRecords(w.id).some(item => item.blocked && settingsSaveEvidence.get(item)?.patch.skillFiles?.some(target => target.skillName === skillName && target.path === path));
-    const fileState = saveUnknown ? 'unknown' : fileDirty ? 'unsaved' : 'saved';
     const query = view.skillSearch.trim().toLowerCase();
     const visibleSkills = c.skills.filter(name => !query || name.toLowerCase().includes(query));
-    const objects = visibleSkills.map(name => btn(`<span>${esc(name)}</span>${settingsSkillDirty(settingsDraft(c), name) ? `<span class="dirty-dot" aria-label="${esc(t('settings.unsavedChanges'))}"></span>` : ''}`, 'settings-skill', `object-item ${name === skillName ? 'active' : ''}`, `data-skill="${esc(name)}" data-skill-name="${esc(name)}" ${name === skillName ? 'aria-current="true"' : ''}`)).join('');
-    const emptyList = c.skills.length
-        ? `<p class="muted settings-no-match" data-skill-no-match role="status">${t('settings.skillSearchNoMatch')}</p>`
-        : `<p class="muted">${t('settings.noSkillsTitle')}</p>`;
-    const menu = `<details class="skill-menu" data-menu-work="${esc(w.id)}" data-menu-skill="${esc(skillName)}" data-menu-epoch="${adapter.identityEpoch}"><summary id="settings-skill-actions" aria-haspopup="menu" aria-expanded="false">${t('settings.skillActions')} ${icon('more', ICON.control)}</summary><div class="menu-list" role="menu" aria-label="${esc(t('settings.skillActions'))}"><div class="settings-menu-target"><strong>${esc(skillName)}</strong><span>${esc(w.name)}</span></div>${btn(t('common.details'), 'skill-detail', 'menu-item', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}${btn(t('settings.removeFromWork'), 'remove-skill', 'menu-item danger', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}</div></details>`;
-    const fileSelector = `<div class="settings-file-toolbar"><label for="settings-file-selector" class="sr-only">${t('settings.file')}</label><select id="settings-file-selector" class="${fieldClass}" data-action="settings-file" ${info.length ? '' : 'disabled'}>${info.map(item => `<option value="${esc(item.path)}" ${item.path === path ? 'selected' : ''} ${item.editable ? '' : 'disabled'}>${esc(item.path)}${item.editable ? '' : ` · ${t(`settings.fileNotEditableShort.${item.reason ?? 'binary'}`)}`}</option>`).join('')}</select><span class="settings-file-state" data-file-state="${fileState}">${t(saveUnknown ? 'settings.saveNotConfirmed' : fileDirty ? 'settings.unsavedChanges' : 'settings.fileSaved')}</span></div>`;
-    const editor = file && text !== undefined ? `<label class="field" id="settings-file-${encodeURIComponent(JSON.stringify([w.id, skillName, path]))}"><span class="sr-only">${esc(path)}</span><textarea id="skill-file-editor" class="${cn(fieldClass, 'code-editor')}" rows="16">${textareaContent(text)}</textarea></label>` : `<div class="settings-file-empty"><p class="muted">${t('settings.fileNotRead')}</p>${btn(t('settings.readFile'), 'settings-file', 'quiet small', `data-path="${esc(path)}"`)}</div>`;
-    const addButton = (style, control) => btn(`${icon('plus', ICON.inline)} ${t('settings.add')}`, 'open-add-skill', style, `data-control="${control}" aria-label="${esc(t('settings.addSkill'))}" ${writeBlocked || view.addSkillSubmitting ? 'disabled' : ''}`);
-    const undoMarkup = canUndo ? `<div class="settings-undo"><span>${t('settings.skillRemovedDraft', { name: esc(lastRemovedSkill) })}</span>${btn(t('settings.undoRemove'), 'undo-remove-skill', 'quiet small', removalSaving ? 'disabled' : '')}</div>` : '';
-    const narrow = typeof innerWidth === 'number' && innerWidth <= 700;
-    const mobile = narrow ? `<div class="settings-mobile-objects"><label for="settings-skill-selector">${t('settings.skillsTitle')}</label><select id="settings-skill-selector" class="${fieldClass}" data-action="settings-skill" ${c.skills.length ? '' : 'disabled'}>${c.skills.map(name => `<option value="${esc(name)}" ${name === skillName ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>${addButton('quiet small', 'skill-mobile-add')}${catalogButton()}</div>${catalogFeedback('skills')}${undoMarkup}` : '';
-    const emptyEditor = empty('note', t('settings.noSkillsTitle'), t('settings.noSkillsBody'), btn(`${icon('plus', ICON.inline)} ${t('settings.addSkill')}`, 'open-add-skill', 'primary', `data-control="skill-empty-add" ${writeBlocked || view.addSkillSubmitting ? 'disabled' : ''}`));
-    return `<div class="settings-columns"><div class="settings-objects"><div class="section-heading settings-objects-heading"><h2>${t('settings.skillsTitle')}</h2>${addButton('quiet small', 'skill-list-add')}</div><label class="search settings-search">${icon('search', ICON.inline)}<input id="settings-skill-search" class="${fieldClass}" value="${esc(view.skillSearch)}" placeholder="${esc(t('settings.skillSearchPlaceholder'))}" aria-label="${esc(t('settings.skillSearchPlaceholder'))}"></label><div class="object-list" data-skill-objects>${objects || emptyList}</div>${narrow ? '' : `${catalogFeedback('skills')}<div class="settings-objects-tools">${catalogButton()}</div>`}${narrow ? '' : undoMarkup}</div><div class="settings-editor">${mobile}${skillName ? `<div class="section-heading"><div><h2>${esc(skillName)}</h2><p>${w.config.skills.includes(skillName) ? skillState(w, skillName, 'loaded') : t('settings.savedNotApplied')}</p></div>${menu}</div>${fileSelector}${editor}` : emptyEditor}</div></div>`;
+    const objects = visibleSkills.map(name => btn(`${icon('note', ICON.inline)}<span>${esc(name)}</span>${settingsSkillDirty(settingsDraft(c), name) ? `<span class="dirty-dot" aria-label="${esc(t('settings.unsavedChanges'))}"></span>` : ''}`, 'settings-skill', `object-item ${name === skillName ? 'active' : ''}`, `data-skill="${esc(name)}" data-skill-name="${esc(name)}" ${name === skillName ? 'aria-current="true"' : ''}`)).join('');
+    const noMatch = `<p class="muted settings-no-match" data-skill-no-match role="status">${t('settings.skillSearchNoMatch')}</p>`;
+    const menuLabel = esc(t('settings.skillActions'));
+    const menu = `<details class="skill-menu" data-menu-work="${esc(w.id)}" data-menu-skill="${esc(skillName)}" data-menu-epoch="${adapter.identityEpoch}"><summary id="settings-skill-actions" class="button icon-button quiet" aria-label="${menuLabel}" data-ui-tip="${menuLabel}" aria-haspopup="menu" aria-expanded="false">${icon('more', ICON.control)}</summary><div class="menu-list" role="menu" aria-label="${menuLabel}"><div class="settings-menu-target"><strong>${esc(skillName)}</strong><span>${esc(w.name)}</span></div>${btn(t('common.details'), 'skill-detail', 'menu-item', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}${btn(t('settings.removeFromWork'), 'remove-skill', 'menu-item danger', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}</div></details>`;
+    const fileState = file && text !== undefined ? settingsFileState(w, settingsFileDirty(settingsDraft(c), skillName, path), patch => !!patch.skillFiles?.some(target => target.skillName === skillName && target.path === path)) : '';
+    const fileSelector = `<div class="settings-file-toolbar"><label for="settings-file-selector" class="sr-only">${t('settings.file')}</label>${icon('file', ICON.inline)}<select id="settings-file-selector" class="${fieldClass}" data-action="settings-file" ${info.length ? '' : 'disabled'}>${info.map(item => `<option value="${esc(item.path)}" ${item.path === path ? 'selected' : ''} ${item.editable ? '' : 'disabled'}>${esc(item.path)}${item.editable ? '' : ` · ${t(`settings.fileNotEditableShort.${item.reason ?? 'binary'}`)}`}</option>`).join('')}</select>${fileState}</div>`;
+    const read = settingsSkillReads.get(c);
+    const currentRead = read?.skill === skillName && (!read.path || read.path === path) ? read : undefined;
+    const fileMessage = file && !file.editable ? t(`settings.fileNotEditableShort.${file.reason ?? 'binary'}`) : currentRead?.error ? currentRead.error : currentRead ? t('actions.readingSettings') : t('settings.fileNotRead');
+    const editor = file && text !== undefined ? `<label class="settings-editor-field field" id="settings-file-${encodeURIComponent(JSON.stringify([w.id, skillName, path]))}"><span class="sr-only">${esc(path)}</span><textarea id="skill-file-editor" class="${cn(fieldClass, 'code-editor')}" rows="16" spellcheck="false">${textareaContent(text)}</textarea></label>` : `<div class="settings-file-empty" data-file-read="${file && !file.editable ? 'read-only' : currentRead?.error ? 'error' : currentRead ? 'loading' : 'unread'}"><p class="muted" role="status">${esc(fileMessage)}</p>${(!file || file.editable) && (!currentRead || currentRead.error) ? btn(t('settings.readFile'), 'settings-file', 'quiet small', `data-path="${esc(path)}"`) : ''}</div>`;
+    return `<div class="settings-columns">
+    <section class="settings-objects">
+      <div class="section-heading settings-objects-heading"><h2>${t('settings.skillsTitle')}</h2>${addButton('primary small', 'skill-list-add', t('settings.addSkill'))}</div>
+      <label class="search settings-search">${icon('search', ICON.inline)}<input id="settings-skill-search" class="${fieldClass}" value="${esc(view.skillSearch)}" placeholder="${esc(t('settings.skillSearchPlaceholder'))}" aria-label="${esc(t('settings.skillSearchPlaceholder'))}"></label>
+      <div class="object-list" data-skill-objects>${objects || noMatch}</div>
+    </section>
+    <section class="settings-editor">
+      <div class="settings-mobile-objects"><label for="settings-skill-selector" class="sr-only">${t('settings.chooseSkill')}</label><select id="settings-skill-selector" class="${fieldClass}" data-action="settings-skill">${c.skills.map(name => `<option value="${esc(name)}" ${name === skillName ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>${addButton('small', 'skill-mobile-add')}</div>
+      <div class="section-heading settings-skill-heading"><div><h2>${esc(skillName)}</h2><p>${w.config.skills.includes(skillName) ? skillState(w, skillName, 'loaded') : t('settings.savedNotApplied')}</p></div>${menu}</div>
+      ${fileSelector}${editor}
+    </section>
+    <div class="settings-catalog-tools">${catalogButton()}${catalogFeedback('skills')}${undoMarkup}</div>
+  </div>`;
 }
 function packagesSettings(w, c) {
-    const packageRead = `${w.resourceErrors?.packages ? feedback(t('package.observationUnavailable', { error: esc(w.resourceErrors.packages) }), 'warning') : ''}${btn(`<span class="button-pending-content${w.resourceLoading?.packages ? ' is-pending' : ''}"><span>${esc(t('settings.refreshPackageStatus'))}</span>${w.resourceLoading?.packages ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-packages', 'quiet small', w.resourceLoading?.packages ? 'disabled aria-busy="true"' : '')}`;
-    return `${packageRead}<div class="section-heading"><div><h2>${t('settings.packagesTitle')}</h2><p>${t('settings.packagesBody')}</p></div>${btn(`${icon("plus", ICON.inline)} ${t('settings.installPackage')}`, "install-package", "primary small")}</div>${settingsTaskRows(adapter.state.operations.filter(op => op.workId === w.id && operationKind(op.checkedKind || op.kind).startsWith('package:')))}<div class="capability-list package-list">${c.packages.length ? c.packages.map((p) => `<article class="capability package-capability"><div class="capability-check package-identity"><span class="capability-icon">${icon("grid", ICON.display)}</span><span class="package-copy"><strong>${esc(p.name)}</strong><small>${esc(p.source)}</small></span></div>${btn(t('common.details'), "package-detail", "quiet small package-details", `data-id="${esc(p.name)}"`)}<div class="package-status">${badge(p.enabled ? 'Enabled' : 'Disabled')}<span>${packageStatus(w, p.name)}</span></div><div class="package-actions">${btn(p.enabled ? t('settings.disable') : t('settings.enable'), "toggle-package", "quiet small", `data-id="${esc(p.name)}"`)}${btn(t('settings.updateSource'), "update-package", "quiet small", `data-id="${esc(p.name)}"`)}${btn(t('settings.remove'), "remove-package", "small danger", `data-id="${esc(p.name)}"`)}</div></article>`).join("") : empty("grid", t('settings.noPackagesTitle'), t('settings.noPackagesBody'))}${catalogFeedback("packages")}<div class="catalog-heading"><h3>${t('settings.availableFromCore')}</h3><div class="catalog-actions">${catalogButton()}</div></div>${adapter
+    const packageRead = w.resourceErrors?.packages ? feedback(t('package.observationUnavailable', { error: esc(w.resourceErrors.packages) }), 'warning') : '';
+    const refreshPackages = btn(`<span class="button-pending-content${w.resourceLoading?.packages ? ' is-pending' : ''}"><span>${esc(t('settings.refreshPackageStatus'))}</span>${w.resourceLoading?.packages ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-packages', 'quiet small', w.resourceLoading?.packages ? 'disabled aria-busy="true"' : '');
+    return `<section class="settings-section settings-packages"><div class="section-heading"><div><h2>${t('settings.packagesTitle')}</h2><p>${t('settings.packagesBody')}</p></div><div class="settings-object-actions">${refreshPackages}${btn(`${icon("plus", ICON.inline)} ${t('settings.installPackage')}`, "install-package", "primary small")}</div></div>${packageRead}${settingsTaskRows(adapter.state.operations.filter(op => op.workId === w.id && operationKind(op.checkedKind || op.kind).startsWith('package:')))}<div class="capability-list package-list">${c.packages.length ? c.packages.map((p) => `<article class="capability package-capability"><div class="capability-check package-identity"><span class="capability-icon">${icon("grid", ICON.display)}</span><span class="package-copy"><strong>${esc(p.name)}</strong><small>${esc(p.source)}</small></span></div>${btn(t('common.details'), "package-detail", "quiet small package-details", `data-id="${esc(p.name)}"`)}<div class="package-status">${badge(p.enabled ? 'Enabled' : 'Disabled')}<span>${packageStatus(w, p.name)}</span></div><div class="package-actions">${btn(p.enabled ? t('settings.disable') : t('settings.enable'), "toggle-package", "quiet small", `data-id="${esc(p.name)}"`)}${btn(t('settings.updateSource'), "update-package", "quiet small", `data-id="${esc(p.name)}"`)}${btn(t('settings.remove'), "remove-package", "small danger", `data-id="${esc(p.name)}"`)}</div></article>`).join("") : empty("grid", t('settings.noPackagesTitle'), t('settings.noPackagesBody'))}${catalogFeedback("packages")}<div class="catalog-heading"><h3>${t('settings.availableFromCore')}</h3><div class="catalog-actions">${catalogButton()}</div></div>${adapter
         .getPackages()
         .filter(p => !c.packages.some(installed => installed.name === p.name))
         .map((p) => `<div class="catalog-row package-catalog-row"><span class="capability-icon">${icon("grid", ICON.display)}</span><div class="package-copy"><strong>${esc(p.name)}</strong>${p.description || p.version ? `<p>${[p.description, p.version].filter(Boolean).map(value => esc(value)).join(' · ')}</p>` : ''}</div>${btn(t('settings.installPackage'), "install-core-package", "small", `data-id="${esc(p.name)}" data-work-id="${esc(w.id)}" ${adapter.catalog.packages.error || !adapter.catalog.packages.confirmed ? "disabled" : ""}`)}</div>`)
-        .join("")}</div>`;
+        .join("")}</div></section>`;
 }
 function requestCancellable(request) { return canCancelPiRequest(request, true) || request.disposition === 'live' && request.state === 'cancelling'; }
 function runFacts(run) {
@@ -3672,32 +3896,6 @@ function modalMarkup() {
             footer = `${cancel()}${btn(view.data.control === "remove" ? t('serviceControl.remove') : t('serviceControl.stop'), "confirm-service-control", "danger-solid")}`;
             break;
         }
-        case "pi-requests": {
-            const serviceContext = view.data.source === 'service';
-            title = serviceContext ? t('service.agentRequests') : t('pi.title');
-            const page = target ? adapter.requestPage(target.id, view.data.serviceName || '') : undefined;
-            body = `<p class="request-work-name">${esc(target?.name || t('pi.currentWork'))}${serviceContext ? t('pi.serviceContext') : t('pi.allWorkContext')}</p><div class="request-filter"><label class="field">${t('pi.source')}<select id="pi-service-filter"><option value="">${t('pi.allSources')}</option>${target?.services.map(item => `<option value="${esc(item.name)}" ${item.name === view.data.serviceName ? 'selected' : ''}>${esc(item.name)}</option>`).join('') || ''}</select></label>${btn(page?.loading ? `${pendingDots()}<span class="sr-only">${esc(t('pi.reading'))}</span>` : icon('refresh', ICON.control), 'pi-requests', 'icon-button quiet', `aria-label="${esc(page?.loading ? t('pi.reading') : t('pi.refresh'))}" data-ui-tip="${esc(page?.loading ? t('pi.reading') : t('pi.refresh'))}" ${page?.loading ? 'aria-busy="true" data-pending-action="pi-requests service-requests next-pi-requests"' : ''}`)}</div>${page?.error ? `<p class="request-read-error" role="status">${esc(page.error)} ${btn(t('common.retry'), 'pi-requests', 'quiet small')}</p>` : ''}<div class="request-list">${page?.items.map(request => `<article class="request-row">${btn(`<span class="request-copy"><strong>${esc(request.goal)}</strong><small>${esc(request.source.kind === 'service' ? t('run.sourceService', { name: request.source.serviceName }) : t('run.sourceChat'))}</small></span>${icon('chevron', ICON.control)}<span class="request-row-meta">${badge(requestStateLabel(request.state))}<small>${t('pi.updated', { time: esc(request.updatedAt) })}</small></span>${request.disposition !== 'live' ? `<small class="request-historical">${t('pi.historical')}</small>` : ''}`, 'pi-request-detail', 'quiet request-row-button', `data-id="${esc(request.requestId)}"`)}${target && adapter.requestReadErrors.get(`${target.id}:${request.requestId}`) ? feedback(esc(adapter.requestReadErrors.get(`${target.id}:${request.requestId}`)), 'warning') : ''}</article>`).join('') || (!page?.checkedAt && !page?.error ? readPlaceholder(t('pi.reading')) : page?.checkedAt && !page?.error ? t('pi.empty') : '')}</div>`;
-            footer = `${close()}${page?.nextCursor ? btn(t('pi.more'), 'next-pi-requests') : ''}`;
-            break;
-        }
-        case "pi-request-detail": {
-            title = view.data.source === 'service' ? t('pi.agentRequest') : t('pi.request');
-            const detail = target ? adapter.requestDetails.get(`${target.id}:${view.data.requestId}`) : undefined, r = detail?.request;
-            if (!r) {
-                body = view.modalError ? '' : pendingStatus(t('pi.readingOne'), 'pi-request-detail');
-                footer = close();
-                break;
-            }
-            const retryIntent = target ? adapter.requestRetries.get(`${target.id}:${r.requestId}`) : undefined;
-            const cancellation = target && adapter.requestCancellation(target.id, r.requestId);
-            const waiting = ['waiting_result', 'waiting_apply'].includes(r.state);
-            const live = r.disposition === 'live', editable = live && !!target && adapter.project(target).usable, responses = target ? adapter.requestResponses.get(`${target.id}:${r.requestId}`) : undefined;
-            body = `<div class="request-overview"><h3>${esc(r.goal)}</h3><p>${esc(r.source.kind === 'service' ? t('run.sourceService', { name: r.source.serviceName }) : t('run.sourceChat'))}</p>${live && !detail.readError && !r.error && cancellation?.phase !== 'unknown' && ['pending', 'running', 'cancelling'].includes(r.state) ? pendingStatus(requestStateLabel(r.state)) : badge(requestStateLabel(r.state))}<small>${detail.checkedAt ? t('pi.lastConfirmed') : t('pi.updatedLabel')} ${esc(detail.checkedAt || r.updatedAt)}</small></div>${detail.readError ? feedback(t('pi.statusNotConfirmed', { error: esc(detail.readError) }), 'warning') : ''}${!live ? `<p class="muted">${t('pi.historical')}</p>` : ''}<section class="request-result"><h3>${t('pi.resultHeading')}</h3>${r.result ? `<p class="request-text">${esc(r.result)}</p>` : ''}${waiting && r.waitRef ? feedback(`${t('pi.waitingFor', { kind: esc(r.waitRef.kind) })}<small>${t('pi.deadline', { time: esc(r.waitRef.deadlineAt) })}</small>`, 'warning') : ''}${r.error ? feedback(esc(r.error.message), 'warning') : ''}${!r.result && (!waiting || !r.waitRef) && !r.error ? `<p>${t('pi.noResult')}</p>` : ''}${retryIntent ? feedback(esc(retryIntent.error || t('pi.retryUnknown')), 'warning') : ''}</section>${responses?.visibleLoading ? pendingStatus(t('pi.readingExecutions'), "pi-request-detail") : ""}<details class="request-executions"><summary>${t('pi.executions')} <span>${r.runIds.length}</span></summary>${r.runIds.map((runId, index) => { const run = responses?.runs.find(item => item.id === runId); return `<details class="request-execution"><summary>${t('pi.executionNumber', { index: index + 1 })} ${run ? badge(run.status) : `<span>${t('common.notConfirmed')}</span>`}</summary>${run ? `${runFacts(run)}${responses?.checked[run.id] ? `<small>${t('pi.lastConfirmed', { time: esc(responses.checked[run.id]) })}</small>` : ''}${run.finalText ? `<div class="request-text chat-markdown">${target ? renderChatMarkdown(run.finalText, { workId: target.id }) : esc(run.finalText)}</div>` : `<p>${t('pi.noReply')}</p>`}${run.error ? feedback(esc(run.error), 'warning') : ''}` : `<p>${responses?.loading ? t('pi.readingExecution') : t('pi.executionUnconfirmed')}</p>`}</details>`; }).join('') || `<p>${t('pi.noRun')}</p>`}<p class="muted">${t('pi.successNote')}</p></details>${responses?.errors.map(error => feedback(esc(error), 'warning')).join('') || ''}<details class="request-evidence"><summary>${t('pi.evidenceHeading')}</summary><p>${t('pi.requestId')} <code>${esc(r.requestId)}</code></p>${r.waitRef ? `<p>${t('pi.waitReference')} <code>${esc(r.waitRef.id)}</code></p>` : ''}${detail.evidence.items.map((e) => `<article class="capability"><strong>${esc(e.kind)} · ${e.verified ? t('pi.verified') : t('pi.observed')}</strong><p>${esc(e.summary)}</p><small>${esc(e.observedAt)} · ${esc(e.objectRef)}${e.stateVersion ? ` · ${t('pi.state', { value: esc(e.stateVersion) })}` : ''}${e.codeVersion ? ` · ${t('pi.code', { value: esc(e.codeVersion) })}` : ''}</small></article>`).join('') || `<p>${t('pi.noEvidence')}</p>`}${detail.evidence.nextCursor ? btn(t('pi.moreEvidence'), 'next-pi-evidence', 'small') : ''}</details>`;
-            if (cancellation)
-                body += feedback(cancellation.phase === 'accepted' ? `${t('pi.cancelAccepted')}${cancellation.error ? ` ${esc(cancellation.error)}` : ''}` : cancellation.phase === 'unknown' ? `${t('pi.cancelUnknown')} ${esc(cancellation.error)}` : t('pi.requestingCancellation'), cancellation.phase === 'unknown' || cancellation.error ? 'warning' : 'info');
-            footer = `${close()}${btn(t('pi.checkStatus'), 'pi-request-detail', 'small', `data-id="${esc(r.requestId)}"`)}${view.data.source !== 'service' && editable && ['failed', 'cancelled', 'needs_attention'].includes(r.state) ? btn(t('pi.retryNew'), 'retry-pi-request', 'primary', retryIntent ? 'disabled' : '') : ''}${editable && requestCancellable(r) ? btn(r.state === 'cancelling' ? t('execution.cancelling') : t('pi.cancelRequest'), 'cancel-pi-request', 'danger', r.state === 'cancelling' || cancellation ? 'disabled' : '') : ''}`;
-            break;
-        }
         case "upload-overwrite": {
             const review = uploadReview(modalTransfers), paths = (rows) => rows.map(row => `<code>${esc(row.path)}</code>`).join(', ');
             title = t('upload.title');
@@ -3935,12 +4133,11 @@ function modalMarkup() {
     }
     const submissionError = view.modal === 'chat-submission' ? target?.sessions.find(s => s.id === view.data.sessionId)?.messages.find(m => m.submission?.key === view.data.submissionKey)?.submission?.error : undefined;
     // Shared compact presentation follows the centered modal role. Anchored
-    // menus/popovers, edge drawers, non-modal Export and the responsive request
-    // inspector keep their original role, mask and layout.
-    const centeredDialog = role === 'modal' && !nonmodalDialog() && !isRequestInspector() && view.modal !== 'package-detail';
+    // menus/popovers, edge drawers and non-modal Export retain their presentation.
+    const centeredDialog = role === 'modal' && !nonmodalDialog() && view.modal !== 'package-detail';
     const compact = (name) => centeredDialog ? ` desktop-dialog-${name}` : '';
     const serviceFromPicker = view.modal === 'service-details' && view.data.fromPicker === 'true';
-    return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role === 'popover' ? 'anchored-overlay selection-popover' : role === 'drawer' ? 'inspector-drawer' : ''} ${view.modal === 'operations' ? 'operation-list-inspector' : view.modal === 'operation' ? 'operation-detail-inspector' : view.modal === 'export-recovery' ? 'export-recovery-panel' : ''} ${isRequestInspector() ? 'request-inspector' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal === 'new-folder' || view.modal === 'file-transfer' && view.data.transfer === 'rename' ? 'modal-name' : ''} ${view.modal === "new-work" ? "modal-create" : ""} ${view.modal === 'chat-response-settings' ? 'chat-response-settings' : ''} ${view.modal === 'sessions' ? 'session-picker' : ''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${serviceFromPicker ? 'service-inspector-split' : ''} ${['chat-submission', 'chat-history-status'].includes(view.modal) ? 'chat-submission-popover' : ''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${serviceFromPicker ? btn(`${icon('arrow', ICON.control)}<span class="sr-only">${t('service.backToServices')}</span>`, 'back-service-list', 'quiet service-detail-back', `aria-label="${esc(t('service.backToServices'))}" data-ui-tip="${esc(t('service.backToServices'))}"`) : ''}${view.modal === 'pi-request-detail' && requestNavigationCurrent() ? btn(`${icon('arrow', ICON.inline)} ${t('pi.back')}`, 'back-pi-requests', 'quiet inspector-back') : ''}<h2 id="modal-title" class="${compact('title').trim()}" ${view.modal === 'service-details' ? 'tabindex="-1"' : ''}>${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", ICON.inline)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", ICON.control), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" data-ui-tip="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError !== submissionError && view.modal !== "new-work" && !(view.modal === 'sessions' && view.modalError === target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal === "new-work" ? "create-action-status" : ""}" data-action-status-slot>${view.modal === "new-work" && view.modalError ? feedback(esc(view.modalError), "warning") : ""}</div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
+    return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role === 'popover' ? 'anchored-overlay selection-popover' : role === 'drawer' ? 'inspector-drawer' : ''} ${view.modal === 'operations' ? 'operation-list-inspector' : view.modal === 'operation' ? 'operation-detail-inspector' : view.modal === 'export-recovery' ? 'export-recovery-panel' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal === 'new-folder' || view.modal === 'file-transfer' && view.data.transfer === 'rename' ? 'modal-name' : ''} ${view.modal === "new-work" ? "modal-create" : ""} ${view.modal === 'chat-response-settings' ? 'chat-response-settings' : ''} ${view.modal === 'sessions' ? 'session-picker' : ''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${serviceFromPicker ? 'service-inspector-split' : ''} ${['chat-submission', 'chat-history-status'].includes(view.modal) ? 'chat-submission-popover' : ''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${serviceFromPicker ? btn(`${icon('arrow', ICON.control)}<span class="sr-only">${t('service.backToServices')}</span>`, 'back-service-list', 'quiet service-detail-back', `aria-label="${esc(t('service.backToServices'))}" data-ui-tip="${esc(t('service.backToServices'))}"`) : ''}<h2 id="modal-title" class="${compact('title').trim()}" ${view.modal === 'service-details' ? 'tabindex="-1"' : ''}>${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", ICON.inline)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", ICON.control), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" data-ui-tip="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError !== submissionError && view.modal !== "new-work" && !(view.modal === 'sessions' && view.modalError === target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal === "new-work" ? "create-action-status" : ""}" data-action-status-slot>${view.modal === "new-work" && view.modalError ? feedback(esc(view.modalError), "warning") : ""}</div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
 }
 function importExitButtons(op) {
     const work = adapter.getWork(op.workId), start = importStarts.get(op.id);
@@ -4254,8 +4451,31 @@ function rebaseSettingsConfiguration(work) {
     applySettingsDraft(view.config, draft);
     view.configDirty = settingsDraftDirty(draft, settingsFacts(work.config));
 }
-/** Read only the selected text, retaining every loaded file draft. */
+const settingsSkillReads = new WeakMap();
 async function loadSettingsSkill(w, skillName, requestedPath) {
+    const draft = view.config;
+    if (!draft || view.configWorkId !== w.id || current()?.id !== w.id)
+        return;
+    const read = { skill: skillName, path: requestedPath };
+    settingsSkillReads.set(draft, read);
+    try {
+        await readSettingsSkill(w, skillName, requestedPath);
+    }
+    catch (error) {
+        if (error instanceof ViewChanged)
+            throw error;
+        read.error = describeError(error);
+        throw error;
+    }
+    finally {
+        if (settingsSkillReads.get(draft) === read && !read.error)
+            settingsSkillReads.delete(draft);
+        if (view.config === draft && route()[2] === 'settings')
+            render();
+    }
+}
+/** Read only the selected text, retaining every loaded file draft. */
+async function readSettingsSkill(w, skillName, requestedPath) {
     const epoch = adapter.identityEpoch;
     let observedFiles = false;
     const ownsDraft = () => epoch === adapter.identityEpoch && current()?.id === w.id && view.configWorkId === w.id && !!view.config;
@@ -4447,12 +4667,12 @@ async function drainSettingsAutoSave() {
         autoSettingsQueue.clear();
         return;
     }
-    const trigger = root.querySelector('[data-action="save-config"]');
-    if (!trigger) {
+    const status = root.querySelector('#settings-status');
+    if (!status) {
         autoSettingsQueue.clear();
         return;
     }
-    const intent = actionIntent(trigger, 'save-config');
+    const intent = actionIntent(status, 'save-config');
     if (!intent)
         return;
     if (actions.conflict(intent)) {
@@ -4462,7 +4682,7 @@ async function drainSettingsAutoSave() {
     autoSettingsQueue.delete(key);
     autoSettingsRunning = true;
     try {
-        await dispatchAction(trigger, async (record) => { await saveConfig(record, item.target); }, intent);
+        await dispatchAction(status, async (record) => { await saveConfig(record, item.target); }, intent);
     }
     catch {
         // Input during the failed request remains a draft; do not replay it.
@@ -4748,6 +4968,10 @@ async function handleAction(action, el, record, requestEntry) {
             break;
         }
         case 'toggle-workspace-chat': {
+            if (activeRequests()) {
+                closeRequests();
+                break;
+            }
             if (!currentWork || !['Services', 'Files'].includes(view.tab) || view.layout !== 'workspace')
                 break;
             const panels = workspacePanels.get(currentWork.id);
@@ -4770,10 +4994,17 @@ async function handleAction(action, el, record, requestEntry) {
         case 'back-pi-requests':
             backToRequests();
             break;
+        case 'close-requests':
+            closeRequests();
+            break;
         case 'service-focus':
             enterWorkspaceFocus(route()[0] === 'app' ? 'service-only' : 'service-chat', el);
             break;
         case 'focus-toggle-chat':
+            if (activeRequests()) {
+                closeRequests();
+                break;
+            }
             if (view.layout === 'service-chat' || view.layout === 'service-only') {
                 view.layout = view.layout === 'service-chat' ? 'service-only' : 'service-chat';
                 render();
@@ -4943,6 +5174,7 @@ async function handleAction(action, el, record, requestEntry) {
             if (!w)
                 break;
             rememberChatPosition();
+            closeRequests(false);
             inspector = { id: w.id, route: location.hash, launcher: `[data-work-command="${el.dataset.menuScope === 'work-header' ? 'header' : 'row'}"][data-work-id="${CSS.escape(w.id)}"] button`, selection: route()[0] === 'work' && currentWork?.id === w.id ? composerSelection : undefined };
             render();
             root.querySelector('#work-inspector-title')?.focus({ preventScroll: true });
@@ -5429,6 +5661,7 @@ async function handleAction(action, el, record, requestEntry) {
             if (!await exitWorkspaceFocus())
                 break;
             await guard(async () => {
+                closeRequests(false);
                 areaChoice++;
                 fileChoice++;
                 filesRestoreNotice = "";
@@ -5519,77 +5752,111 @@ async function handleAction(action, el, record, requestEntry) {
                 root.querySelector("#composer")?.focus();
             }
             break;
-        case "service-requests":
-        case "pi-requests":
-            if (currentWork) {
-                const refreshing = view.modal === 'pi-requests', source = refreshing ? view.data.source || 'chat' : action === 'service-requests' ? 'service' : 'chat';
-                const serviceName = refreshing ? view.data.serviceName || '' : source === 'service' ? s?.name || '' : '';
-                if (!refreshing) {
-                    const entry = requestEntry ?? focusKey(el);
-                    requestNavigation = { epoch: adapter.identityEpoch, workId: currentWork.id, source, serviceName, entry, scroll: 0, focus: '' };
-                }
-                openModal('pi-requests', { serviceName, source });
-                await readRequestPage(currentWork.id, serviceName, record);
+        case 'pi-requests': {
+            if (!currentWork || !requestEntry || view.modal || activeRequests() || route()[0] !== 'work' || route()[2] === 'settings')
+                break;
+            rememberChatPosition();
+            inspector = undefined;
+            requestNavigation = { epoch: adapter.identityEpoch, route: location.hash, workId: currentWork.id, tab: view.tab,
+                list: { serviceName: '', scroll: 0, focus: '' }, entry: requestEntry, selection: composerSelection };
+            render();
+            focusVisible('#request-inspector-title');
+            await readRequestPage(currentWork.id, '', record);
+            break;
+        }
+        case 'refresh-pi-requests':
+        case 'next-pi-requests': {
+            const list = requestList();
+            if (currentWork && list)
+                await readRequestPage(currentWork.id, list.serviceName, record, action === 'next-pi-requests');
+            break;
+        }
+        case 'pi-request-detail': {
+            const id = el.dataset.id;
+            if (!currentWork || !id)
+                break;
+            let nav = activeRequests();
+            const list = requestList();
+            if (view.modal === 'package-detail' && el.dataset.requestOrigin === 'package') {
+                const origin = { modal: view.modal, data: { ...view.data }, scroll: root.querySelector('#modal .modal-body')?.scrollTop ?? 0 };
+                nav = requestNavigation = { epoch: adapter.identityEpoch, route: location.hash, workId: currentWork.id, tab: view.tab, entry: focusKey(el), origin };
+                view.modal = '';
+                modalChoice++;
+                showRequestDetail(nav, id);
             }
-            break;
-        case "next-pi-requests":
-            if (currentWork)
-                await readRequestPage(currentWork.id, view.data.serviceName || '', record, true);
-            break;
-        case "pi-request-detail":
-            if (currentWork) {
-                const requestId = el.dataset.id || view.data.requestId, source = view.data.source || 'chat', serviceName = view.data.serviceName || '';
-                if (view.modal === 'pi-requests' && requestNavigationCurrent())
-                    Object.assign(requestNavigation, { serviceName, scroll: root.querySelector('.modal-body')?.scrollTop || 0, focus: focusKey(el) });
-                if (view.modal !== 'pi-request-detail')
-                    openModal('pi-request-detail', { requestId, source, serviceName });
-                const pendingRetry = source === 'chat' ? adapter.requestRetries.get(`${currentWork.id}:${requestId}`) : undefined;
+            else if (nav && list && !view.modal) {
+                list.scroll = requestBody()?.scrollTop ?? 0;
+                list.focus = focusKey(el);
+                showRequestDetail(nav, id);
+            }
+            const detail = nav?.detail;
+            if (!nav || !detail || detail.id !== id)
+                break;
+            const selected = () => activeRequests() === nav && nav.detail === detail && !adapter.coreGate.blocked;
+            try {
+                const pendingRetry = nav.list ? adapter.requestRetries.get(`${currentWork.id}:${id}`) : undefined;
                 if (pendingRetry) {
-                    const result = await stay(adapter.checkRequestRetry(currentWork.id, requestId));
+                    const result = await adapter.checkRequestRetry(currentWork.id, id);
+                    if (!selected())
+                        throw new ViewChanged();
                     if (result) {
                         for (const old of actions.records.values())
-                            if (old.blocked && old.work === currentWork.id && old.action === 'retry-pi-request' && old.resource === `request:${requestId}` && old.businessId === pendingRetry.submissionKey)
+                            if (old.blocked && old.work === currentWork.id && old.action === 'retry-pi-request' && old.resource === `request:${id}` && old.businessId === pendingRetry.submissionKey)
                                 actions.review(old);
-                        openModal('pi-request-detail', { requestId: result.requestId, source, serviceName });
-                        await stay(adapter.loadRequest(currentWork.id, result.requestId));
+                        await readRequestDetail(nav, showRequestDetail(nav, result.requestId));
                         break;
                     }
                 }
-                await stay(adapter.loadRequest(currentWork.id, requestId));
+                await readRequestDetail(nav, detail);
                 for (const old of actions.records.values())
-                    if (old.blocked && old.work === currentWork.id && old.action === 'cancel-pi-request' && old.resource === `request:${requestId}`)
+                    if (old.blocked && old.work === currentWork.id && old.action === 'cancel-pi-request' && old.resource === `request:${id}`)
                         actions.review(old);
             }
-            break;
-        case "next-pi-evidence":
-            if (currentWork)
-                await stay(adapter.loadRequest(currentWork.id, view.data.requestId, true));
-            break;
-        case "cancel-pi-request": {
-            const requestId = el.dataset.id || view.data.requestId;
-            const request = currentWork && (adapter.requestDetails.get(`${currentWork.id}:${requestId}`)?.request
-                ?? adapter.requestPage(currentWork.id, view.data.serviceName || '')?.items.find(item => item.requestId === requestId));
-            if (!canCancelPiRequest(request, !!currentWork && adapter.project(currentWork).usable) || currentWork && adapter.requestCancellation(currentWork.id, requestId))
-                throw new Error(t('pi.checkLiveRequest'));
-            if (currentWork)
-                await stay(adapter.cancelRequest(currentWork.id, requestId));
-            break;
-        }
-        case "retry-pi-request":
-            if (currentWork) {
-                const originalId = view.data.requestId, data = { ...view.data };
-                try {
-                    const result = await stay(adapter.retryRequest(currentWork.id, originalId));
-                    openModal('pi-request-detail', { ...data, requestId: result.requestId });
-                    await stay(adapter.loadRequest(currentWork.id, result.requestId));
-                }
-                catch (error) {
-                    if (record && actions.current(record))
-                        record.businessId = adapter.requestRetries.get(`${currentWork.id}:${originalId}`)?.submissionKey;
+            catch (error) {
+                if (error instanceof ViewChanged)
                     throw error;
-                }
+                if (!selected())
+                    throw new ViewChanged();
+                detail.error = describeError(error);
+                throw error;
             }
             break;
+        }
+        case 'next-pi-evidence': {
+            const nav = activeRequests();
+            if (nav?.detail)
+                await readRequestDetail(nav, nav.detail, true);
+            break;
+        }
+        case 'cancel-pi-request': {
+            const nav = activeRequests();
+            const id = nav?.detail?.id;
+            if (!currentWork || !nav?.list || !id || view.modal)
+                break;
+            const request = adapter.requestDetails.get(`${currentWork.id}:${id}`)?.request;
+            if (!canCancelPiRequest(request, adapter.project(currentWork).usable) || adapter.requestCancellation(currentWork.id, id))
+                throw new Error(t('pi.checkLiveRequest'));
+            await adapter.cancelRequest(currentWork.id, id);
+            break;
+        }
+        case 'retry-pi-request': {
+            const nav = activeRequests();
+            const detail = nav?.detail;
+            if (!currentWork || !nav?.list || !detail || view.modal)
+                break;
+            try {
+                const result = await adapter.retryRequest(currentWork.id, detail.id);
+                if (activeRequests() !== nav || nav.detail !== detail || view.modal)
+                    throw new ViewChanged();
+                await readRequestDetail(nav, showRequestDetail(nav, result.requestId));
+            }
+            catch (error) {
+                if (record && actions.current(record))
+                    record.businessId = adapter.requestRetries.get(`${currentWork.id}:${detail.id}`)?.submissionKey;
+                throw error;
+            }
+            break;
+        }
         case "load-models":
             if (currentWork) {
                 const error = adapter.models.get(currentWork.id)?.error;
@@ -5812,8 +6079,10 @@ async function handleAction(action, el, record, requestEntry) {
                     break;
                 }
                 sourceGuardReturn = (dirty() || view.configDirty) && view.modal ? { epoch: adapter.identityEpoch, route: location.hash, modal: view.modal, data: { ...view.data }, focus: focusKey(el) } : undefined;
-                const source = view.modal === 'pi-request-detail' ? { epoch: adapter.identityEpoch, workId: currentWork.id, path,
-                    tab: view.tab, modal: view.modal, data: { ...view.data }, scroll: root.querySelector('#modal .modal-body')?.scrollTop ?? 0 } : undefined;
+                const section = el.closest('[data-request-section]')?.dataset.requestSection;
+                const sourceScope = section ? `#request-inspector [data-request-section="${CSS.escape(section)}"]` : '#request-inspector';
+                const linkFocus = el.matches('a.chat-file-link') ? `${sourceScope} a.chat-file-link[data-path="${CSS.escape(path)}"]` : focusKey(el);
+                const source = captureRequestFile(path, linkFocus);
                 await guard(async () => {
                     sourceGuardReturn = undefined;
                     const epoch = adapter.identityEpoch;
@@ -5821,8 +6090,11 @@ async function handleAction(action, el, record, requestEntry) {
                     if (!await exitWorkspaceFocus() || epoch !== adapter.identityEpoch || current()?.id !== currentWork.id)
                         return;
                     fileSourceReturn = source;
-                    view.config = null;
-                    view.configDirty = false;
+                    closeRequests(false);
+                    if (!source?.navigation.origin) {
+                        view.config = null;
+                        view.configDirty = false;
+                    }
                     areaChoice++;
                     fileChoice++;
                     view.modal = "";
@@ -5847,13 +6119,22 @@ async function handleAction(action, el, record, requestEntry) {
                 await copy(s.domain);
             break;
         case "copy-local":
-            if (currentWork && s) {
-                await copy(adapter.localLink(currentWork.id, s.id, view.port), new LocalizedMessage(adapter.hosted ? 'service.accessCopied' : 'service.localCopied'));
-            }
-            break;
         case "open-app":
         case "open-window":
-            if (currentWork && s) {
+            if (!currentWork || !s || route()[0] === 'work' && (view.tab !== 'Services' || route()[2] === 'settings'))
+                break;
+            if (el.dataset.linkWork && (el.dataset.linkWork !== currentWork.id || el.dataset.linkService !== s.id || el.dataset.linkPort !== String(view.port)))
+                break;
+            {
+                const problem = serviceLinkProblem(currentWork, s, view.port);
+                if (problem)
+                    throw new Error(problem);
+            }
+            if (action === 'copy-local') {
+                await copy(adapter.localLink(currentWork.id, s.id, view.port), new LocalizedMessage(adapter.hosted ? 'service.accessCopied' : 'service.localCopied'));
+                break;
+            }
+            {
                 const opened = window.open('about:blank', '_blank', action === 'open-window' ? 'width=1120,height=820' : undefined);
                 if (!opened) {
                     view.serviceOpenError = t('service.blockedWindow');
@@ -6061,25 +6342,40 @@ async function handleAction(action, el, record, requestEntry) {
             if (currentWork && view.file)
                 await openFile(currentWork, view.file);
             break;
-        case "back-to-file-source":
-            if (currentWork && fileSourceReturn && fileSourceReturn.epoch === adapter.identityEpoch && fileSourceReturn.workId === currentWork.id) {
-                const source = fileSourceReturn;
+        case 'back-to-file-source': {
+            const source = fileSourceReturn;
+            if (!currentWork || !source || source.navigation.epoch !== adapter.identityEpoch || source.navigation.workId !== currentWork.id || source.path !== view.file)
+                break;
+            await guard(() => {
+                if (fileSourceReturn !== source)
+                    return;
                 fileSourceReturn = undefined;
                 adapter.releaseFilePreview(currentWork.id, view.file);
                 clearFileTarget();
-                view.tab = source.tab;
-                view.modal = source.modal;
-                view.data = { ...source.data };
+                view.tab = source.navigation.tab;
+                view.path = source.directory;
+                view.layout = source.layout;
+                workspaceReturn = source.workspaceReturn;
+                chatReturn = source.chatReturn;
+                view.modal = '';
                 modalChoice++;
-                if (isFilesRoute(route())) {
-                    history.replaceState(null, "", location.pathname + location.search + `#/work/${encodeURIComponent(currentWork.id)}`);
-                    lastRoute = location.hash;
-                }
+                history.replaceState(null, '', location.pathname + location.search + source.navigation.route);
+                lastRoute = location.hash;
+                requestNavigation = source.navigation;
                 render();
-                queueMicrotask(() => { const body = root.querySelector('#modal .modal-body'); if (body)
-                    body.scrollTop = source.scroll; });
-            }
+                for (const section of source.expanded) {
+                    const details = root.querySelector(`#request-inspector details[data-request-section="${CSS.escape(section)}"]`);
+                    if (details)
+                        details.open = true;
+                }
+                const body = requestBody();
+                if (body)
+                    body.scrollTop = source.scroll;
+                if (!focusVisible(source.focus))
+                    focusVisible('#request-inspector-title');
+            });
             break;
+        }
         case "discard-file":
             view.fileDraft = view.fileOriginal;
             render();
@@ -6864,6 +7160,8 @@ function visibleActionRecord(record) {
         return false;
     if (['save-config', 'dirty-config-save'].includes(record.action ?? '') && record.successFeedback === 'owner' && !record.pending && !record.error && !record.blocked && record.refresh !== 'failed')
         return false;
+    if (record.action === 'save-config' && record.owner?.id === 'settings-status' && record.pending && !record.error && !record.blocked)
+        return false;
     if (!record.pending && createFormOwnsFeedback(record) && (view.modalError || currentNameError()))
         return false;
     if (!signInActionFeedbackVisible(record, adapter.signInUnknown))
@@ -6872,6 +7170,12 @@ function visibleActionRecord(record) {
         return false;
     if (record.kind === 'read' && resourceReadOwnedActions.has(record))
         return false;
+    if (record.action === 'pi-requests')
+        return false;
+    if (['refresh-pi-requests', 'next-pi-requests'].includes(record.action || ''))
+        return !!requestList() && record.work === current()?.id && record.sourceContext === `requests:${requestList()?.serviceName}` && !record.error;
+    if (['pi-request-detail', 'next-pi-evidence', 'cancel-pi-request', 'retry-pi-request'].includes(record.action || ''))
+        return record.work === current()?.id && record.resource === `request:${activeRequests()?.detail?.id}` && !record.error;
     if (['send-message', 'retry-chat-submission'].includes(record.action || '') && record.businessId) {
         const work = adapter.getWork(record.work || '');
         if (work?.sessions.some(session => session.messages.some(m => m.runId === record.businessId || record.businessId === `submission:${m.submission?.key}` || m.submission?.previousKeys?.some(key => record.businessId === `submission:${key}`))))
@@ -6917,8 +7221,10 @@ function observeCurrentPage() {
     const settings = route()[2] === 'settings';
     const showService = area === 'app' || area === 'work' && !settings && view.tab === 'Services' && view.layout !== 'chat-only';
     const panels = w ? workspacePanels.get(w.id) : undefined;
-    const showChat = area === 'work' && !settings && view.layout !== 'service-only' && (view.layout === 'chat-only' || view.tab === 'Chat' || (workspaceIsNarrow() ? !!panels?.narrowChat || view.layout === 'service-chat' : view.layout === 'service-chat' || !panels?.collapsed));
-    adapter.observePage(id || '', document.visibilityState === 'visible', showChat, showService && w ? activeService(w)?.name || '' : '', view.modal === 'pi-request-detail' ? view.data.requestId || '' : '', view.modal === 'pi-requests', view.modal === 'pi-requests' ? view.data.serviceName || '' : '', area === 'works');
+    const nav = activeRequests();
+    const list = nav?.detail ? undefined : nav?.list;
+    const showChat = area === 'work' && !nav && !settings && view.layout !== 'service-only' && (view.layout === 'chat-only' || view.tab === 'Chat' || (workspaceIsNarrow() ? !!panels?.narrowChat || view.layout === 'service-chat' : view.layout === 'service-chat' || !panels?.collapsed));
+    adapter.observePage(id || '', document.visibilityState === 'visible', showChat, showService && w ? activeService(w)?.name || '' : '', nav?.detail?.id || '', !!list, list?.serviceName || '', area === 'works');
 }
 let fileActionsContext = '';
 let lastRemovedSkill = '';
@@ -6933,11 +7239,13 @@ function closeFileActions(restore = false) {
         root.querySelector('#file-add-trigger')?.focus({ preventScroll: true });
 }
 function render() {
+    if (requestNavigation && !activeRequests())
+        requestNavigation = undefined;
     if (globalPalette && (!ownsPalette() || !paletteAvailable()))
         closeGlobalPalette(false);
     // Keep the neutral placeholder under a newly opened overlay, then resolve it
     // when the overlay closes rather than changing the area beneath the user.
-    if (!view.modal && pendingWorkArea?.resume) {
+    if (!view.modal && !activeRequests() && pendingWorkArea?.resume) {
         const resume = pendingWorkArea.resume;
         pendingWorkArea.resume = undefined;
         resume();
@@ -7049,7 +7357,6 @@ function render() {
     reconcileHTML(root, `${html}${pageCleanup}${view.modal === 'stop-work' && !gate.blocked ? '<div id="stop-confirmation-mount" data-ui-leaf></div>' : view.modal && (!gate.blocked || ["connection", "switch-core", "operation", "operations", "log-export", "dirty-file", "dirty-settings", "about-piwork"].includes(view.modal)) ? modalMarkup() : ""}<input type="file" id="chat-image-input" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" id="upload-input" multiple hidden><input type="file" id="agents-input" accept=".md,.txt" hidden><input type="file" id="create-agents-input" accept=".md,.txt" hidden><input type="file" id="work-file-input" accept=".work" hidden><input type="file" id="package-zip-input" accept=".zip" hidden><input type="file" id="package-directory-input" webkitdirectory multiple hidden><input type="file" id="skill-directory-input" webkitdirectory multiple hidden>`);
     observeCanvas();
     syncCoreSettings();
-    syncServiceCommandMenu(!gate.blocked);
     syncAgentCommandMenu(!gate.blocked);
     syncWorkCommandMenus(!gate.blocked);
     syncFileCommandMenus(!gate.blocked);
@@ -7388,6 +7695,20 @@ root.addEventListener('keydown', event => {
     }
 });
 root.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key))
+        return;
+    const tab = event.target.closest('.settings-tabs [role="tab"]');
+    if (!tab)
+        return;
+    const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]:enabled')];
+    const index = tabs.indexOf(tab);
+    if (index < 0)
+        return;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length;
+    event.preventDefault();
+    tabs[next]?.focus();
+});
+root.addEventListener('keydown', event => {
     const target = event.target;
     const menu = target.closest('.skill-menu');
     if (!menu)
@@ -7435,10 +7756,19 @@ root.addEventListener('toggle', event => {
         menu.querySelector('summary')?.setAttribute('aria-expanded', String(menu.open));
 }, true);
 root.addEventListener("click", (e) => {
+    const requestFile = e.target.closest('#request-inspector a.chat-file-link');
+    if (requestFile && !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !requestFile.closest('[inert]')) {
+        e.preventDefault();
+        void dispatchAction(requestFile, record => handleAction('open-source', requestFile, record), actionIntent(requestFile, 'open-source')).catch(error => {
+            if (!(error instanceof ViewChanged))
+                toast(() => describeError(error), 'error');
+        });
+        return;
+    }
     const el = e.target.closest("[data-action]");
     if (el?.closest('#core-settings-mount') || (el?.closest('#desktop-sidebar-slot') && !['filter-works', 'tab-Services', 'tab-Files', 'settings'].includes(el.dataset.action || '')))
         return;
-    if (el?.closest('#account-command-mount, #recovery-account-command-mount, #service-command-mount, #agent-command-mount, #stop-confirmation-mount, [data-work-command]'))
+    if (el?.closest('#account-command-mount, #recovery-account-command-mount, #agent-command-mount, #stop-confirmation-mount, [data-work-command]'))
         return;
     if (!el || el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true" || el.closest('[inert]'))
         return;
@@ -7489,7 +7819,7 @@ root.addEventListener("click", (e) => {
             if (currentNameError())
                 root.querySelector(`#${view.modal === 'import' ? 'import-name-error' : 'create-name-error'}`)?.scrollIntoView({ block: 'nearest' });
         }
-        else if (![...actions.records.values()].some(record => record.owner === el && !!record.error) && ![...((el.dataset.action === 'send-message' && [...actions.records.values()].some(r => r.owner === el && !visibleActionRecord(r))) ? ['send-message'] : []), 'refresh-files', 'file-path', 'open-source', 'select-session', 'retry-conversation', 'check-active-run'].includes(el.dataset.action || ''))
+        else if (!el.closest('#request-inspector') && ![...actions.records.values()].some(record => record.owner === el && !!record.error) && ![...((el.dataset.action === 'send-message' && [...actions.records.values()].some(r => r.owner === el && !visibleActionRecord(r))) ? ['send-message'] : []), 'refresh-files', 'file-path', 'open-source', 'select-session', 'retry-conversation', 'check-active-run'].includes(el.dataset.action || ''))
             toast(() => describeError(error), 'error');
     }).finally(() => {
         if (menuCommand && !menuFailed && modalChoice === menuChoice && overlayRole(view.modal) === 'menu' && !(el.dataset.action === 'language' && languagePicker.isSubmenu))
@@ -7686,11 +8016,15 @@ root.addEventListener("change", (e) => {
         return;
     }
     if (input.id === 'pi-service-filter' && w) {
-        view.data.serviceName = value;
-        if (requestNavigationCurrent())
-            requestNavigation.serviceName = value;
-        void dispatchAction(input, record => readRequestPage(w.id, value, record), actionIntent(input, 'pi-requests')).catch(() => {
-            // ActionState owns the failure and its recovery; stale views stay silent.
+        const list = requestList();
+        if (!list)
+            return;
+        list.serviceName = value;
+        const body = requestBody();
+        if (body)
+            body.scrollTop = 0;
+        void dispatchAction(input, record => readRequestPage(w.id, value, record), actionIntent(input, 'refresh-pi-requests')).catch(() => {
+            // The page owns read failures; stale views stay silent.
         });
         render();
     }
@@ -7909,6 +8243,9 @@ root.addEventListener("compositionend", () => {
     }
 });
 root.addEventListener("keydown", (e) => {
+    // A Radix dialog or menu can consume Escape before it reaches this shell.
+    if (e.key === 'Escape' && e.defaultPrevented)
+        return;
     if (e.target.closest('#core-settings-slot, #desktop-sidebar-slot'))
         return;
     const dialog = root.querySelector("#modal");
@@ -7968,6 +8305,12 @@ root.addEventListener("keydown", (e) => {
         e.preventDefault();
         e.stopPropagation();
         closeModal();
+        return;
+    }
+    if (e.key === 'Escape' && activeRequests() && !view.modal && !document.querySelector('dialog:modal, [role="menu"][data-state="open"]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeRequests();
         return;
     }
     if (inspector && e.key === 'Escape' && !dialog?.open) {
@@ -8136,25 +8479,9 @@ function handleRouteNavigation() {
         void initialization.then(() => loadRoute()).catch(error => reportInitializationFailure(error, context.epoch, context.route));
         return;
     }
-    // Preserve the request inspector a file target was opened from before the
-    // modal is closed by navigation (plain links cannot carry their own source).
-    if (lastRoute) {
-        const target = isFilesRoute(route()) ? filesRouteTarget(route()) : undefined;
-        let previousRoute = [];
-        try {
-            previousRoute = lastRoute.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-        }
-        catch { /* keep no source */ }
-        if (target && previousRoute[0] === 'work' && previousRoute[1] === target.workId) {
-            if (view.modal === 'pi-request-detail')
-                fileSourceReturn = { epoch: adapter.identityEpoch, workId: target.workId, path: target.path,
-                    tab: view.tab, modal: view.modal, data: { ...view.data }, scroll: root.querySelector('#modal .modal-body')?.scrollTop ?? 0 };
-            // A second hash step (for example after leaving a dirty dialog) keeps a
-            // matching source; any other plain navigation drops it.
-            else if (fileSourceReturn?.workId !== target.workId || fileSourceReturn?.path !== target.path)
-                fileSourceReturn = undefined;
-        }
-    }
+    const fileTarget = filesRouteTarget(route());
+    if (fileSourceReturn && (fileSourceReturn.path !== fileTarget?.path || fileSourceReturn.navigation.workId !== fileTarget?.workId))
+        fileSourceReturn = undefined;
     const intent = workReadNavigation;
     workReadNavigation = undefined;
     if ((dirty() || view.configDirty) && location.hash !== lastRoute) {
@@ -8241,6 +8568,7 @@ adapter.subscribe(() => {
         pendingUploadTarget = undefined;
         pendingUploadFiles = [];
         sourceGuardReturn = undefined;
+        requestNavigation = undefined;
         pendingNav = null;
         workControls.clear();
         serviceControls.clear();
@@ -8431,7 +8759,7 @@ async function loadRoute(intent) {
         const decide = async (work, stage) => {
             if (!valid() || pendingWorkArea?.workId !== work.id || pendingWorkArea.choice !== areaChoice)
                 return;
-            if (view.modal && choices.modal !== modalChoice) {
+            if (activeRequests() || view.modal && choices.modal !== modalChoice) {
                 pendingWorkArea.resume = () => { void decide(work, stage).catch(() => undefined); };
                 return;
             }
@@ -8611,33 +8939,15 @@ function syncAgentCommandMenu(admitted) {
     const items = [{ action: 'pi-requests', label: t('agent.requests'), icon: icon('note') }];
     if (route()[0] === 'work')
         items.push({ action: 'reset-workspace-split', label: t('service.resetSplit'), icon: icon('reset') });
-    if (view.layout !== 'workspace' || full)
+    if (view.layout === 'chat-only')
         items.push({ action: 'service-fullscreen', label: t(full ? 'focus.exitFullscreen' : 'focus.browserFullscreen'), icon: icon('focus', ICON.control) });
     agentCommandMount.menu.render({ label: t('agent.options'), icon: icon('more', ICON.control), scope: { kind: 'agent', epoch: String(adapter.identityEpoch), work: work.id }, items,
-        onAction: element => { void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
-    });
-}
-function syncServiceCommandMenu(admitted) {
-    const node = admitted ? root.querySelector('#service-command-mount') : null;
-    const work = current(), service = work && activeService(work);
-    const key = `${adapter.identityEpoch}:${work?.id}:${service?.id}`;
-    if (serviceCommandMount && (serviceCommandMount.node !== node || serviceCommandMount.key !== key)) {
-        serviceCommandMount.menu.dispose();
-        serviceCommandMount = undefined;
-    }
-    if (!node || !work || !service)
-        return;
-    const commands = menuCommands({ scope: 'service', identity: adapter.identityEpoch, currentIdentity: adapter.identityEpoch, targetWorkId: work.id, openedWorkId: current()?.id, targetServiceId: service.id });
-    if (!commands.length)
-        return;
-    if (!serviceCommandMount)
-        serviceCommandMount = { node, key, menu: mountCommandMenu(node) };
-    const full = document.fullscreenElement === root;
-    const items = [{ action: 'copy-local', label: t(adapter.hosted ? 'service.copyAccessLink' : 'service.copyLocalLink'), icon: icon('copy') }];
-    if (view.layout !== 'workspace' || full)
-        items.push({ action: 'service-fullscreen', label: t(full ? 'focus.exitFullscreen' : 'focus.browserFullscreen'), icon: icon('focus', ICON.control) });
-    serviceCommandMount.menu.render({ label: t('service.options'), icon: icon('more'), scope: { epoch: String(adapter.identityEpoch), work: work.id, service: service.id }, items,
-        onAction: element => { void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
+        onAction: element => {
+            void dispatchAction(element).catch(error => {
+                if (!(error instanceof ViewChanged) && element.dataset.action !== 'pi-requests')
+                    toast(() => describeError(error), 'error');
+            }).finally(render);
+        },
     });
 }
 function syncAccountCommandMenu() {
@@ -8882,7 +9192,7 @@ function brainCandidateDetails(entry) {
     const applyKnown = apply?.availability === "available" && apply.operationId && apply.state;
     const applyState = applyKnown ? `${apply.state === "failed" ? t('candidate.applyFailed') : t('candidate.applyState', { state: apply.state })} · ${operation(apply.operationId, apply.operationId)}` : apply?.availability === "not-applied" ? t('candidate.noMatchingApply') : t('candidate.applyUnavailable');
     const preparation = candidate.preparation === "succeeded" ? t('candidate.published') : ["failed", "superseded", "cleanup-pending"].includes(candidate.preparation) ? candidate.preparation : t('candidate.preparing');
-    return `<h3>${t('candidate.heading', { source: esc(candidate.source) })}</h3><dl><dt>${t('candidate.activeSelection')}</dt><dd>${esc(selection(baseline?.activeSelected, baseline?.activeMatchesCurrent))}</dd><dt>${t('candidate.savedSelection')}</dt><dd>${esc(selection(baseline?.desiredSelected, baseline?.desiredMatchesCurrent))}</dd><dt>${t('candidate.verificationGoal')}</dt><dd>${esc(verification?.goal ?? t('candidate.verificationUnavailable'))}</dd><dt>${t('candidate.capability')}</dt><dd>${esc(verification?.toolName ?? t('common.unavailable'))}</dd><dt>${t('candidate.inputSummary')}</dt><dd><pre>${esc(verification?.inputSummary ?? t('common.unavailable'))}</pre></dd><dt>${t('candidate.requiredChecks')}</dt><dd>${Array.isArray(verification?.checkNames) ? verification.checkNames.map((name) => `<div>${esc(name)}</div>`).join("") : t('common.unavailable')}</dd><dt>${t('candidate.preparation')}</dt><dd>${esc(preparation)} · ${operation(candidate.operationId, t('candidate.preparationOperation'))}</dd><dt>${t('candidate.saved')}</dt><dd>${candidate.desired ? t('candidate.yes') : t('candidate.no')}</dd><dt>${t('candidate.active')}</dt><dd>${candidate.active ? t('candidate.yes') : t('candidate.no')}</dd><dt>${t('candidate.loaded')}</dt><dd>${entry?.runtime?.availability !== "available" ? t('candidate.loadingUnavailable') : entry.runtime.loaded === true ? t('candidate.yes') : entry.runtime.loaded === false ? t('candidate.no') : t('packageStatus.loadingUnconfirmed')}</dd><dt>${t('candidate.originalApply')}</dt><dd>${applyState}</dd><dt>${t('candidate.sdkBehavior')}</dt><dd>${esc(brainBehavior(candidate.adoption))}</dd></dl>${apply?.error ? feedback(`${esc(apply.error.code)}: ${esc(apply.error.message)}`, "warning") : ""}${btn(t('candidate.originalRequest'), "pi-request-detail", "small", `data-id="${esc(candidate.requestId)}"`)}`;
+    return `<h3>${t('candidate.heading', { source: esc(candidate.source) })}</h3><dl><dt>${t('candidate.activeSelection')}</dt><dd>${esc(selection(baseline?.activeSelected, baseline?.activeMatchesCurrent))}</dd><dt>${t('candidate.savedSelection')}</dt><dd>${esc(selection(baseline?.desiredSelected, baseline?.desiredMatchesCurrent))}</dd><dt>${t('candidate.verificationGoal')}</dt><dd>${esc(verification?.goal ?? t('candidate.verificationUnavailable'))}</dd><dt>${t('candidate.capability')}</dt><dd>${esc(verification?.toolName ?? t('common.unavailable'))}</dd><dt>${t('candidate.inputSummary')}</dt><dd><pre>${esc(verification?.inputSummary ?? t('common.unavailable'))}</pre></dd><dt>${t('candidate.requiredChecks')}</dt><dd>${Array.isArray(verification?.checkNames) ? verification.checkNames.map((name) => `<div>${esc(name)}</div>`).join("") : t('common.unavailable')}</dd><dt>${t('candidate.preparation')}</dt><dd>${esc(preparation)} · ${operation(candidate.operationId, t('candidate.preparationOperation'))}</dd><dt>${t('candidate.saved')}</dt><dd>${candidate.desired ? t('candidate.yes') : t('candidate.no')}</dd><dt>${t('candidate.active')}</dt><dd>${candidate.active ? t('candidate.yes') : t('candidate.no')}</dd><dt>${t('candidate.loaded')}</dt><dd>${entry?.runtime?.availability !== "available" ? t('candidate.loadingUnavailable') : entry.runtime.loaded === true ? t('candidate.yes') : entry.runtime.loaded === false ? t('candidate.no') : t('packageStatus.loadingUnconfirmed')}</dd><dt>${t('candidate.originalApply')}</dt><dd>${applyState}</dd><dt>${t('candidate.sdkBehavior')}</dt><dd>${esc(brainBehavior(candidate.adoption))}</dd></dl>${apply?.error ? feedback(`${esc(apply.error.code)}: ${esc(apply.error.message)}`, "warning") : ""}${btn(t('candidate.originalRequest'), "pi-request-detail", "small", `data-request-origin="package" data-id="${esc(candidate.requestId)}"`)}`;
 }
 function prepareSelectedEntry() {
     const work = current();

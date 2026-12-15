@@ -1460,7 +1460,7 @@ export class DesktopAdapter {
         if (epoch !== this.epoch || this.requests.get(key) !== state) return;
         state.items = more ? [...state.items, ...value.items] : value.items;
         state.nextCursor = value.nextCursor;
-        state.checkedAt = value.checkedAt;
+        state.checkedAt = value.checkedAt || new Date().toISOString();
         if (serviceName && !more) this.requestPresence.set(key, { confirmed: true, loading: false, hasRecords: value.items.length > 0, error: '' });
       } catch (error) {
         if (epoch === this.epoch && this.requests.get(key) === state) state.error = errorText(error);
@@ -1493,7 +1493,8 @@ export class DesktopAdapter {
       this.requestDetails.set(key,merged);this.emit();return merged;
     }
     // A status refresh preserves evidence pages the user has already read.
-    if(!explicit && previous && previous.evidence.items.length>value.evidence.items.length)value.evidence=previous.evidence;
+    const latestEvidence = this.requestDetails.get(key)?.evidence;
+    if (latestEvidence && latestEvidence.items.length > value.evidence.items.length) value.evidence = latestEvidence;
     this.requestDetails.set(key,value);this.requestReadErrors.delete(key);
     const cancellation=this.requestCancellations.get(key);if(cancellation?.phase==='accepted')cancellation.error='';
     const replies=this.requestResponses.get(key);if(replies){

@@ -96,8 +96,8 @@ for (const [width, locale, reducedMotion] of [
     await page.keyboard.press('Escape');
     await expect(page.locator('#composer')).toHaveValue('retained draft');
     await openRequests(page);
-    await expect(page.locator('#modal .request-list')).toBeVisible();
-    trigger = button(page, 'pi-requests');
+    await expect(page.locator('#request-inspector .request-list')).toBeVisible();
+    trigger = page.locator('#refresh-pi-requests');
     before = await trigger.boundingBox();
     held = 'works/work-1/agent-requests';
     gate = deferred();
@@ -210,15 +210,14 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await page.screenshot({ path: 'dist/ui-apply/service-management-narrow.png' });
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await button(page, 'service-menu').click();
-  const serviceMenu = page.locator('[role=menu][data-menu-scope=service]');
-  await expect(serviceMenu).toBeVisible();
-  await expect(
-    serviceMenu.locator(
-      '[data-action=open-app],[data-action=open-window],[data-action=manage-services],[data-action=service-requests]',
-    ),
-  ).toHaveCount(0);
-  await expect(serviceMenu.locator('[data-action=copy-local]')).toHaveCount(1);
+  const workHeader = page.locator('.work-header');
+  await expect(workHeader.locator('[data-action=service-menu]')).toHaveCount(0);
+  await expect(workHeader.locator('[data-action=work-menu]')).toHaveCount(1);
+  await expect(workHeader.locator('[data-action=open-app] + [data-action=copy-local]')).toBeVisible();
+  await workHeader.locator('[data-action=work-menu]').click();
+  const workMenu = page.locator('[role=menu][data-menu-scope=work-header]');
+  await expect(workMenu).toBeVisible();
+  await expect(workMenu.locator('[data-action=open-app],[data-action=open-window],[data-action=copy-local],[data-action=manage-services],[data-action=pi-requests]')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await button(page, 'agent-menu').click();
   await expect(

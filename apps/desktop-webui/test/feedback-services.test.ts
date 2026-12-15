@@ -27,37 +27,37 @@ test('Requests first-read failure is not empty and refresh failure retains the o
     return { json: { items: phase === 'rows' ? [request] : [], nextCursor: null, checkedAt: '2026-11-01T08:00:00Z' } };
   });
   await openRequests(page);
-  await expect(page.locator('#modal .request-list .skeleton-fill').first()).toBeVisible();
+  await expect(page.locator('#request-inspector .request-list .skeleton-fill').first()).toBeVisible();
   held.resolve();
-  await expect(page.locator('#modal')).toContainText('Synthetic request read failed');
-  await expect(page.locator('#modal .request-list')).not.toContainText('No requests');
+  await expect(page.locator('#request-inspector')).toContainText('Synthetic request read failed');
+  await expect(page.locator('#request-inspector .request-list')).not.toContainText('No requests');
   phase = 'empty';
   await openRequests(page);
-  await expect(page.locator('#modal .request-list')).toContainText('No requests');
+  await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
   phase = 'rows';
   await openRequests(page);
-  await expect(page.locator('#modal .request-list')).toContainText('Retained original request');
+  await expect(page.locator('#request-inspector .request-list')).toContainText('Retained original request');
   phase = 'failed-refresh';
   await openRequests(page);
-  await expect(page.locator('#modal')).toContainText('Synthetic refresh failed');
-  await expect(page.locator('#modal .request-list')).toContainText('Retained original request');
+  await expect(page.locator('#request-inspector')).toContainText('Synthetic refresh failed');
+  await expect(page.locator('#request-inspector .request-list')).toContainText('Retained original request');
   assert.equal(requests.filter(r => r.path.includes('agent-requests') && r.method !== 'GET').length, 0);
 });
 
-test('Requests remain right aligned and change modality at 900px', requiresNavigation('Chat'), async t => {
+test('Requests replace Chat below the Work bar without becoming modal when narrow', requiresNavigation('Chat'), async t => {
   const { page, requests } = await fixture(t, () => undefined);
   await openSharedChat(page);
   await page.locator('#composer').fill('inspector draft');
-  for (const width of [900, 899]) {
+  for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await openRequests(page);
-    const panel = page.locator('#modal.request-inspector');
-    await expect(panel).toHaveAttribute('aria-modal', width === 900 ? 'false' : 'true');
-    assert.equal(await panel.evaluate(el => el.matches(':modal')), width < 900);
-    assert.equal(await panel.evaluate(el => getComputedStyle(el).borderRadius), width < 900 ? '0px' : '12px 0px 0px 12px');
-    const bounds = await panel.boundingBox();
-    assert.ok(bounds && Math.abs(bounds.x + bounds.width - width) < 2);
-    await button(page, 'close-modal').click();
+    const panel = page.locator('#workspace-chat #request-inspector');
+    await expect(panel).toBeVisible();
+    await expect(page.locator('dialog:modal')).toHaveCount(0);
+    await expect(page.locator('#composer')).toBeHidden();
+    const [bounds, bar] = await Promise.all([panel.boundingBox(), page.locator('.work-header').boundingBox()]);
+    assert.ok(bounds && bar && bounds.y >= bar.y + bar.height - 1 && bounds.x + bounds.width <= width + 1);
+    await button(page, 'close-requests').click();
     await expect(page.locator('#composer')).toHaveValue('inspector draft');
   }
   assert.equal(requests.filter(r => r.path.includes('agent-requests') && r.method !== 'GET').length, 0);
@@ -76,17 +76,17 @@ test('Requests filter failure and retry share one recoverable read owner', async
     return { json: { items: [], nextCursor: null, checkedAt: '2026-11-01T08:00:00Z' } };
   });
   await openRequests(page);
-  await expect(page.locator('#modal .request-list')).toContainText('No requests');
+  await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
   await page.locator('#pi-service-filter').selectOption('Tool');
   const notice = page.locator('.notice-host .notice-message').filter({ hasText: 'Synthetic Tool filter unavailable' });
   await expect(notice).toHaveCount(1);
-  await expect(page.locator('#modal .request-read-error')).toContainText('Synthetic Tool filter unavailable');
+  await expect(page.locator('#request-inspector .request-read-error')).toContainText('Synthetic Tool filter unavailable');
   await page.waitForTimeout(3200);
   await expect(notice).toBeVisible();
   failed = false;
-  await page.locator('#modal .request-read-error [data-action="pi-requests"]').click();
-  await expect(page.locator('#modal .request-list')).toContainText('No requests');
-  await expect(page.locator('#modal .request-read-error')).toHaveCount(0);
+  await page.locator('#request-inspector .request-read-error [data-action="refresh-pi-requests"]').click();
+  await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
+  await expect(page.locator('#request-inspector .request-read-error')).toHaveCount(0);
   await expect(notice).toHaveCount(0);
   await expect(page.locator('#pi-service-filter')).toHaveValue('Tool');
   assert.equal(requests.filter(r => r.path.includes('agent-requests') && r.method !== 'GET').length, 0);
@@ -113,11 +113,11 @@ test('Requests stale filter rejection cannot replace the selected page or publis
   await page.locator('#pi-service-filter').selectOption('Tool');
   await expect.poll(() => oldFilterStarted).toBe(true);
   await page.locator('#pi-service-filter').selectOption('');
-  await expect(page.locator('#modal .request-list')).toContainText('No requests');
+  await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
   held.resolve();
   await expect.poll(() => api(page, "return adapter.requests.get('work-1:Tool')?.loading")).toBe(false);
   await expect(page.locator('#pi-service-filter')).toHaveValue('');
-  await expect(page.locator('#modal .request-list')).toContainText('No requests');
+  await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
   await expect(page.locator('.notice-host')).not.toContainText('Stale Tool filter failed');
 });
 
@@ -135,15 +135,15 @@ test('Requests first read rejection after closing its inspector is retained loca
     return { json: { items: [], nextCursor: null, checkedAt: '2026-11-01T08:00:00Z' } };
   });
   await openRequests(page);
-  await expect(page.locator('#modal .request-list .skeleton-fill').first()).toBeVisible();
-  await button(page, 'close-modal').click();
+  await expect(page.locator('#request-inspector .request-list .skeleton-fill').first()).toBeVisible();
+  await button(page, 'close-requests').click();
   held.resolve();
   await expect.poll(() => api(page, "return adapter.requests.get('work-1:')?.loading")).toBe(false);
-  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(page.locator('#request-inspector')).toHaveCount(0);
   await expect(page.locator('.notice-host')).not.toContainText('Closed inspector read failed');
   assert.match(await api(page, "return String(adapter.requests.get('work-1:')?.error)"), /Closed inspector read failed/);
   await openRequests(page);
-  await expect(page.locator('#modal .request-list')).toContainText('No requests');
+  await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
   assert.equal(requests.filter(r => r.path === 'works/work-1/agent-requests').length, 2);
   assert.equal(requests.filter(r => r.path.includes('agent-requests') && r.method !== 'GET').length, 0);
 });

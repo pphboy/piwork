@@ -98,6 +98,26 @@ for (const mode of ['cli', 'hosted-user', 'hosted-admin'] as const) {
       const composer = page.locator('#composer');
       await composer.fill('draft stays with the source Work');
       const source = page.url();
+      await page.keyboard.press('Control+k');
+      await search.fill('settings');
+      const list = page.getByRole('listbox', { name: 'Commands' });
+      const workOption = list.getByRole('group', { name: 'Current Work · Source Work' }).getByRole('option', { name: 'Settings', exact: true });
+      const globalOption = list.getByRole('group', { name: 'Global', exact: true }).getByRole('option', { name: 'Core Settings', exact: true });
+      await expect(workOption).toHaveAttribute('aria-selected', 'true');
+      await expect(workOption.locator('svg')).toHaveCount(1);
+      await search.press('ArrowDown');
+      await expect(globalOption).toHaveAttribute('aria-selected', 'true');
+      await expect(search).toHaveAttribute('aria-activedescendant', (await globalOption.getAttribute('id'))!);
+      await search.evaluate(input => {
+        input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
+        input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      });
+      await expect(search).toBeFocused();
+      await expect(page).toHaveURL(source);
+      await search.press('Escape');
+      await expect(composer).toBeFocused();
+      await expect(composer).toHaveValue('draft stays with the source Work');
       const openFromWork = async () => {
         await page.keyboard.press('Control+k');
         await search.fill('core settings');

@@ -94,8 +94,16 @@ test('Brain package details expose acceptance and fixed checks, and open the ori
   await button(page, 'close-modal').click();
   await button(page, 'package-detail').click();
   await button(page, 'pi-request-detail').click();
+  const request = page.locator('#request-inspector');
+  await expect(request).toContainText('Verify the personal review export');
+  await expect(modal).toHaveCount(0);
+  await expect(button(page, 'back-pi-requests')).toHaveCount(0);
+  await expect(request.locator('[data-action="cancel-pi-request"], [data-action="retry-pi-request"]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(modal).toContainText('Verify the personal review export');
+  await expect(modal.locator('[data-action="pi-request-detail"][data-id="req-original"]')).toBeFocused();
   assert.ok(requests.some(r => r.path.endsWith('/agent-requests/req-original') && r.method === 'GET'));
+  assert.ok(!requests.some(r => r.path.endsWith('/agent-requests')));
   assert.equal(requests.filter(r => r.path.endsWith('/apply')).length, 0);
   assert.equal(requests.filter(r => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method)).length, 0);
 });

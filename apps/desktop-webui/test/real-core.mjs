@@ -506,8 +506,7 @@ try {
   await expect(page.getByRole('button',{name:'Exit focus',exact:true})).toBeVisible();
   await page.locator('[data-action=focus-toggle-chat]').click();
   await page.locator('[data-action=focus-toggle-chat]').click();
-  await page.getByRole('button', { name: 'Service options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Browser full screen', exact: true }).click();
+  await page.getByRole('button', { name: 'Browser full screen', exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
   await page.evaluate(() => document.exitFullscreen());
   await page.locator('[data-action=exit-service-focus]').click();
@@ -526,7 +525,7 @@ try {
   assert.equal(await page.locator('.activity').getAttribute('data-activity-key'), activityKey);
   assert.equal(await page.locator('.activity').evaluate(node => node.open), true);
   assert.equal(await frame.getByLabel('Service draft').inputValue(), 'do not lose this', 'chat rerender reloaded the Service iframe');
-  await page.getByRole('button', { name: 'Service options', exact: true }).click();
+  await page.locator('.work-header [data-action=work-menu]').click();
   await page.keyboard.press('Escape');
   assert.equal(await frame.getByLabel('Service draft').inputValue(), 'do not lose this', 'modal rerender reloaded the Service iframe');
   await page.screenshot({ path: join(screenshotDir, '02-service-and-chat.png'), fullPage: true });

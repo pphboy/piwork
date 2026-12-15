@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-const { menuCommands, workHeaderModel, serviceToolbarModel } = await import(new URL('../browser/work-chrome.js', import.meta.url).href);
+const { menuCommands, workHeaderModel } = await import(new URL('../browser/work-chrome.js', import.meta.url).href);
 
 const context = { identity: 4, currentIdentity: 4, targetWorkId: 'row-b', openedWorkId: 'opened-a', hosted: true, administrator: true, canStop: true };
 
@@ -23,19 +23,12 @@ test('Work menus do not contain installation navigation', () => {
   assert.deepEqual(menuCommands({ ...context, scope: 'global-account', hosted: false }), []);
 });
 
-test('service command carries Work and Service identities', () => {
-  const commands = menuCommands({ ...context, scope: 'service', targetWorkId: 'opened-a', targetServiceId: 'service-a' });
-  assert.equal(commands[0].serviceId, 'service-a');
-  assert.equal(commands[0].workId, 'opened-a');
-  assert.deepEqual(menuCommands({ ...context, scope: 'service' }), []);
-});
-
-test('header and toolbar models do not modify input or share selection state', () => {
+test('the Work header preserves its context and never adds Service link controls to its menu', () => {
   const header = Object.freeze({ id: 'a', name: 'A', status: 'Ready', standalone: false });
-  const toolbar = Object.freeze({ workId: 'a', serviceId: 'b', name: 'B', enabled: false, observed: 'Ready', hasRequests: true });
   assert.equal(workHeaderModel(header).backAction, 'back-works');
-  assert.equal(serviceToolbarModel(toolbar).status, 'Disabled');
-  assert.equal(toolbar.observed, 'Ready');
+  assert.equal(workHeaderModel({ ...header, standalone: true }).backAction, 'back-work');
+  const commands = menuCommands({ ...context, scope: 'work-header', targetWorkId: 'opened-a' });
+  assert.ok(!commands.some((item: { action: string }) => ['open-app', 'copy-local', 'service-menu'].includes(item.action)));
 });
 
 const { workHeaderStatusPresentation } = await import(new URL('../browser/work-chrome.js', import.meta.url).href);

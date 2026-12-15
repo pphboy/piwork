@@ -34,7 +34,7 @@
 
 **Identifier:** DUL-002
 
-Desktop SHALL 以独立 Work 列表为首层；打开 Work SHALL 进入该 Work 专属面板，常规布局用单行工作栏展示 Work 名称、真实状态、当前对象、Chat 显隐、信息与所属操作；侧栏提供返回 Works、应用、Files、Work 设置，不列其他 Work，折叠后仍可切换和返回。同一有效身份重新进入时 SHALL 优先恢复本页面会话上次明确选择且仍有效的应用/端口或文件位置；首次进入或没有有效区域记录时，若有可访问 Service，默认 SHALL 优先显示上次选中且仍可用的 Service，否则显示一个已就绪的默认 Web 入口；其真实可交互页面为主区域，Agent 当前 Session 对话为可输入的辅助栏。首次进入或无可恢复区域，且已确认没有可访问 Web 入口、Work 对话准入成功时，Agent 对话 SHALL 成为主区域，Chat 不常驻显示 Service 空态或无可访问 Service 的 Alert；Service 状态和原因在所属 Services 上下文可查；Work 停止时 SHALL 显示启动与历史保留提示，不承诺读取 Session/Run。Desktop SHALL 不设置必须先经过的 Work 总览页。多个 Service SHALL 能在 Work 内切换并看到各自状态；聊天可聚焦为主区域，返回后恢复 Service/端口选择、当前 Session 及 Desktop 自己的阅读位置和非敏感草稿；任意 Service 网页内未保存表单、滚动和跨窗口同步 SHALL 不被外壳作通用保证。Service 可弹出独立窗口，Work 对话仍保留。Files 与设置 SHALL 在同一 Work 中打开；应用和文件共用同一可调宽、可折叠、可全屏的 Agent Chat。信息临时替换 Chat，不并排开第二栏；无独立 Chat 页签、浮动 Agent 入口或第二层模块工具栏。Run、Operation 与日志按所属对象打开详情。
+Desktop SHALL 以独立 Work 列表为首层；打开 Work SHALL 进入该 Work 专属面板，常规布局用单行工作栏展示 Work 名称、真实状态、当前对象、Chat 显隐、信息与所属操作；侧栏提供返回 Works、应用、Files、Work 设置，不列其他 Work，折叠后仍可切换和返回。同一有效身份重新进入时 SHALL 优先恢复本页面会话上次明确选择且仍有效的应用/端口或文件位置；首次进入或没有有效区域记录时，若有可访问 Service，默认 SHALL 优先显示上次选中且仍可用的 Service，否则显示一个已就绪的默认 Web 入口；其真实可交互页面为主区域，Agent 当前 Session 对话为可输入的辅助栏。首次进入或无可恢复区域，且已确认没有可访问 Web 入口、Work 对话准入成功时，Agent 对话 SHALL 成为主区域，Chat 不常驻显示 Service 空态或无可访问 Service 的 Alert；Service 状态和原因在所属 Services 上下文可查；Work 停止时 SHALL 显示启动与历史保留提示，不承诺读取 Session/Run。Desktop SHALL 不设置必须先经过的 Work 总览页。多个 Service SHALL 能在 Work 内切换并看到各自状态；聊天可聚焦为主区域，返回后恢复 Service/端口选择、当前 Session 及 Desktop 自己的阅读位置和非敏感草稿；任意 Service 网页内未保存表单、滚动和跨窗口同步 SHALL 不被外壳作通用保证。Service 可弹出独立窗口，Work 对话仍保留。Files 与设置 SHALL 在同一 Work 中打开；应用和文件共用同一可调宽、可折叠、可全屏的 Agent Chat。Work 信息或 Agent 请求各自临时替换 Chat，不并排开第二栏；无独立 Chat 页签、浮动 Agent 入口或第二层模块工具栏。Run、Operation 与日志按所属对象打开详情。
 
 各容器 SHALL 遵守以下职责与返回规则：
 
@@ -69,7 +69,7 @@ Pi Requests SHALL 区分业务目标、一次 Run 和当前 Session：列表按�
 
 宽屏 Service/Chat SHALL 保持左应用右对话，并提供可拖动及键盘可操作的分隔线、最小可读宽度和重置默认布局入口。普通 Collapse Chat SHALL 只收起辅助栏，保留 Work 导航；Show chat 恢复当前身份页面内该 Work 的比例、Session、草稿和阅读位置。Focus chat、Restore layout、Exit focus 与普通折叠 SHALL 是不同动作。窄屏 SHALL 使用单面板或可关闭覆盖层，隐藏不可用的分隔线；返回宽屏恢复上次比例并按可用宽度限制，不新增跨重启恢复承诺。
 
-Service 选择器 SHALL 以轻量触发器和紧凑 Pop 显示名称、真实状态、固定选中槽及管理动作列，选中项变化不得挤动其他行的列。主 Header 与选择器不展示技术端口，声明端口与合法多入口选择归所属管理详情。无 Web 入口或不可用服务仍可被管理，不伪造应用入口；切换不自动启动、不改变当前 Chat Session、不猜测端口。管理子视图可在该 Pop 内展开，日志和长技术信息在其所属区域滚动，危险确认仍使用原确认容器。Service 工具栏保留既有布局、Focus、外部打开与更多图标职责，外部打开只保留一个明确动作，不在更多菜单重复独立窗口或管理命令。复制访问链接和独立外壳兼容行为保持，长名称、键盘和窄屏可操作。
+Service 选择器 SHALL 以轻量触发器和紧凑 Pop 显示名称、真实状态、固定选中槽及管理动作列，选中项变化不得挤动其他行的列。主 Header 与选择器不展示技术端口，声明端口与合法多入口选择归所属管理详情。无 Web 入口或不可用服务仍可被管理，不伪造应用入口；切换不自动启动、不改变当前 Chat Session、不猜测端口。管理子视图可在该 Pop 内展开，日志和长技术信息在其所属区域滚动，危险确认仍使用原确认容器。常规 Service 视图的单行工作栏 SHALL 按应用选择、Chat 显隐、专注、外部打开、复制链接和 Work 更多组织。斜箭头与链环是相邻、独立且有各自名称和提示的动作，Service 不再另放一个更多按钮。外部打开只保留一个明确动作，不在更多菜单重复独立窗口或管理命令。复制访问链接和独立外壳兼容行为保持，长名称、键盘和窄屏可操作。
 
 Works、Open Work、Services与Chat SHALL 仅在所属内容首次未确认时使用局部结构骨架，可使用低对比渐变，减少动态效果时为静态；已有确认列表、空集合、消息及Service iframe在背景读取时保留，手动刷新等待回到原控件。失败与未知保留原对象恢复入口，不闪现假空列表或欢迎。Service首次信息或合法入口尚未取得时 SHALL 有局部占位；取得入口后直接显示iframe，不以等待导航load遮挡已可交互内容。导航load不等同于业务就绪，不因后续读取重建已显示iframe。Packages及Work/Service属性行 SHALL 保持名称、说明、状态和动作的对齐与分组，长内容与窄屏可换行。
 
@@ -142,7 +142,7 @@ Works、Open Work、Services与Chat SHALL 仅在所属内容首次未确认时�
 - **THEN** 直接提供该 Work/Service 的访问或返回，原 Operation 仍可查，不要求用户自行重走菜单
 
 #### Scenario: 请求目标与单次执行分层
-- **WHEN** 同一请求关联多次 Run，最近 Run succeeded 而请求 waiting_result，用户从全 Work 或当前 Service 入口查看
+- **WHEN** 同一请求关联多次 Run，最近 Run succeeded 而请求 waiting_result，用户从 Chat 打开请求列表并查看全 Work 范围或按 Service 筛选
 - **THEN** 来源范围明确，请求仍显示等待及原结果依据，各次执行按需展开；返回保留过滤/分页/阅读位置，不伪造请求完成或新的执行
 
 #### Scenario: 消息执行详情不串对象
@@ -156,6 +156,10 @@ Works、Open Work、Services与Chat SHALL 仅在所属内容首次未确认时�
 #### Scenario: 键盘及窄屏恢复分栏
 - **WHEN** 用户仅用键盘调整/重置分隔线，将窗口缩至500px或360px后再回到宽屏
 - **THEN** 焦点与当前比例可感知，窄屏不挤成双窄列或整页横滚，回宽屏恢复受最小宽度约束的原比例
+
+#### Scenario: 区分应用和 Work 操作
+- **WHEN** 用户在常规 Service 工作栏查看、悬停或聚焦图标，并切到文件或设置
+- **THEN** Service 的斜箭头与链环分别表示在新标签页打开与复制链接，右端仅一个 Work 更多；文件与设置不显示 Service 链接操作，专注布局仍有全屏和退出路径
 
 #### Scenario: 切换不可用或多端口服务
 - **WHEN** 用户选择 Starting/Failed/Stopped Service 或更换合法声明端口
@@ -1098,9 +1102,17 @@ Files 列表和文件详情 SHALL 采用与 Work 局部工具栏一致的紧凑�
 
 **Identifier:** DUL-CONSISTENCY-004
 
-Work Settings SHALL 以分类导航、分类内对象选择和编辑区组织 Skills、Pi Packages、AGENTS.md；分类导航不混入 Skill 文件树，文件在所属编辑区选择。宽屏使用明确分栏，窄屏保持分类、对象、文件及动作可达，键盘焦点与实际选择分开。Skill 操作菜单标明目标，只提供详情和从此 Work 移除；单项 AGENTS 导入直接呈现。全部编辑共享草稿，现有包安装来源、详情、脑包检查和 Files 跳转完整可达；不再保留 Advanced、JSON 编辑/导入或 Core 副本替换入口，底层完整配置和未展示字段仍保留。
+Work Settings SHALL 紧接 Work 工作栏，自顶部展开，返回、标题、Skills / Pi Packages / AGENTS.md 横向分类标签、保存与应用状态及刷新组成紧凑页头；不垂直居中、不设分类侧列。分类不混入 Skill 文件树；宽屏左侧搜索、添加和选择本 Work 的 Skill，右侧为对象操作、文件选择和编辑。Pi Packages 与 AGENTS.md 各用可用宽度。窄屏可将标签置于页头下一行，保留分类、对象、文件及动作，键盘焦点与实际选择分开。Skill 操作菜单标明目标，只提供详情和从此 Work 移除；单项 AGENTS 导入直接呈现。全部编辑共享草稿，现有包安装来源、详情、脑包检查和 Files 跳转完整可达；不再保留 Advanced、JSON 编辑/导入或 Core 副本替换入口，底层完整配置和未展示字段仍保留。
 
 状态与文案 SHALL 使用现有双语体系，动作名称与结果保持一致。当前文件保存、共享草稿的整体保存状态、配置应用和 Work/runtime 运行事实分别投影；未保存与待应用可同时存在，active=null 不冒充已应用。普通一致状态只显示轻量结果，常规等待由原控件/固定状态位承接，不重复铺设成功 Alert、说明卡或通用提示。一个当前任务保留明确主动作，必要错误和安全恢复不为紧凑而隐藏；明确解决的旧失败可以退出主要视界，未确认写入、读取失效和真实运行故障不得据此退休。
+
+#### Scenario: 在同一页头切换分类
+- **WHEN** 用户切换三个顶部标签、Skill 和配套文件，在窄屏再操作并返回
+- **THEN** 分类与所选对象、文件分别可辨；未确认编辑受原草稿保护，返回原 Work 区域；正常一致时不常驻「放弃更改／保存全部」，必要时仍可处理草稿、核对结果或显式应用
+
+#### Scenario: 空列表只说明一次
+- **WHEN** 已确认此 Work 没有 Skill，或在非空列表中搜索无匹配项
+- **THEN** 前者保留标题旁添加入口，正文只出现一次空态说明及添加主动作，两者打开同一 Core 选择或本机导入弹窗；后者显示筛选无匹配而非 Work 为空
 
 #### Scenario: 保存不等于已应用
 - **WHEN** 用户修改 Skill 文件、包启停或 AGENTS 并保存
