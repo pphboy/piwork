@@ -138,7 +138,7 @@ test('global commands: keyboard and visible trigger search and dispatch the admi
   await guard.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(editor).toHaveCount(0);
   assert.deepEqual(fileWrites, []);
-  await page.locator('#desktop-sidebar a[href="#/works"]').click();
+  await page.locator('#desktop-sidebar-slot a[href="#/works"]').click();
   await expect(page.locator('.works-page')).toBeVisible();
 
   await page.keyboard.press('Control+k');

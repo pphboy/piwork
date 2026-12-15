@@ -317,7 +317,7 @@ const api = (page: Page, code: string): Promise<any> =>
 
 const button = (page: Page, action: string) => {
   if (action === 'back-works')
-    return page.locator('#desktop-sidebar a[href="#/works"]:visible, [data-action="back-works"]:visible').first();
+    return page.locator('#desktop-sidebar-slot a[href="#/works"]:visible, .work-header [data-action="back-works"]:visible');
   if (action === 'tab-Files' || action === 'tab-Services')
     return page
       .locator(`#desktop-sidebar [data-action="${action}"]:visible, .work-header .work-tabs [data-action="${action}"]:visible`)

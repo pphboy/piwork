@@ -107,7 +107,7 @@ try {
       }
     }
     await openSidebar();
-    await page.locator('#desktop-sidebar a[href="#/works"]').click();
+    await page.locator('#desktop-sidebar-slot a[href="#/works"]').click();
     await expect(page.locator('[data-action="open-work"][data-id="work-1"]').first()).toBeVisible();
     await themeCheck('Works icon', '.work-row .works-initial', 'color');
     await openSidebar();

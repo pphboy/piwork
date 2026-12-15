@@ -321,11 +321,26 @@ try {
   // already-created Work rather than a synthetic browser adapter.
   const expectedLogo = await readFile(join(repositoryRoot, 'apps/ui-shared/assets/piwork-logo.svg'));
   const checkWorkBrand = async (surface, entry) => {
+    const brand = surface.locator('.desktop-sidebar-head').getByRole('link', { name: 'Piwork — Back to Works', exact: true });
+    const headerLogo = surface.locator('.work-header .work-brand-logo');
+    const sidebar = surface.locator('#desktop-sidebar');
     for (const width of [1440, 360]) for (const colorScheme of ['light', 'dark']) {
       await surface.setViewportSize({ width, height: 780 });
       await surface.emulateMedia({ colorScheme });
-      const logo = surface.locator('.work-header .work-brand-logo');
+      if (width === 360) {
+        await expect(sidebar).toHaveAttribute('inert', '');
+        await expect(headerLogo).toBeVisible();
+        await expect(headerLogo).toHaveAttribute('alt', '');
+        await expect(headerLogo).toHaveAttribute('src', '/desktop/piwork-logo.svg');
+        const box = await headerLogo.boundingBox();
+        assert.deepEqual({ width: box?.width, height: box?.height }, { width: 28, height: 28 });
+      }
+      await openSidebar(surface);
+      await expect(headerLogo).toBeHidden();
+      const logo = brand.locator('img');
       await expect(logo).toBeVisible();
+      const box = await logo.boundingBox();
+      assert.deepEqual({ width: box?.width, height: box?.height }, { width: 24, height: 24 });
       await expect(logo).toHaveAttribute('alt', '');
       await expect.poll(() => logo.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
       const asset = await logo.evaluate(async image => {
@@ -336,15 +351,18 @@ try {
       assert.match(asset.type ?? '', /^image\/svg\+xml(?:;|$)/);
       assert.deepEqual(Buffer.from(asset.bytes), expectedLogo, entry + ' embedded Work logo');
       await expect(surface.locator('.work-read-feedback')).toHaveCount(0);
+      if (width === 360) await sidebar.locator('[data-shell-toggle]').click();
     }
-    // Check the shell's keyboard return once per host, after route readiness.
-    await openSidebar(surface);
-    const back = surface.locator('#desktop-sidebar a[href="#/works"]');
-    await back.focus();
-    await expect(back).toBeFocused();
-    await surface.keyboard.press('Enter');
-    await expect(surface.locator('.works-page')).toBeVisible();
-    await surface.locator('.work-row').getByRole('link', { name: /^Real Browser Work/ }).click();
+    // The brand is the keyboard link; the familiar navigation row still works independently.
+    for (const back of [brand, surface.locator('#desktop-sidebar-slot a[href="#/works"]')]) {
+      await openSidebar(surface);
+      await back.focus();
+      await expect(back).toBeFocused();
+      await surface.keyboard.press('Enter');
+      await expect(surface.locator('.works-page')).toBeVisible();
+      await surface.locator('.work-row').getByRole('link', { name: /^Real Browser Work/ }).click();
+      await expect(surface.locator('.work-header')).toBeVisible();
+    }
     await expect(surface.locator('.work-header')).toBeVisible();
     await expect(surface.locator('.work-read-feedback')).toHaveCount(0);
     await surface.setViewportSize({ width: 1440, height: 900 });
@@ -517,6 +535,8 @@ try {
   const app = await newPage;
   await app.frameLocator('iframe').getByRole('heading', { name: 'Real Service' }).waitFor();
   assert.equal(new URL(app.url()).hostname, 'desktop.localhost');
+  await expect(app.locator('#desktop-sidebar, .desktop-sidebar-brand')).toHaveCount(0);
+  await expect(app.locator('.work-header .work-brand-logo')).toBeVisible();
   const uploaded = await fetch(`${coreUrl}/api/v1/works/${workId}/files/note.txt`, { method: 'PUT', headers: { 'X-Piwork-Core-Client': '2' }, body: 'real-browser-file' });
   assert([201,204].includes(uploaded.status), await uploaded.text());
   await openWorkTab(page, 'Files');

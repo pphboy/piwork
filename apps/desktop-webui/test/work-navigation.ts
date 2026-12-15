@@ -71,7 +71,7 @@ export async function backToWorks(page: Page) {
   if (await back.isVisible()) await back.click();
   else {
     await openSidebar(page);
-    await page.locator('#desktop-sidebar a[href="#/works"]').click();
+    await page.locator('#desktop-sidebar-slot a[href="#/works"]').click();
   }
   await closeSidebarOnNarrow(page);
 }

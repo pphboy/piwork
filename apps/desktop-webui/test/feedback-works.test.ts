@@ -713,7 +713,7 @@ test('Work info keeps a long ID copyable and outside action fires once', async t
     document.addEventListener(
       'pointerdown',
       event => {
-        if ((event.target as Element).closest('#desktop-sidebar a[href="#/works"], [data-action=back-works]'))
+        if ((event.target as Element).closest('#desktop-sidebar-slot a[href="#/works"], [data-action=back-works]'))
           (window as any).outsideActions++;
       },
       true,
