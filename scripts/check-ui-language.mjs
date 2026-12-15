@@ -13,7 +13,6 @@ export const LOCALES = ['en', 'zh-CN'];
 export const APP_SOURCES = {
   desktop: 'apps/desktop-webui/src',
   coreSettings: 'apps/desktop-webui/src/core-settings',
-  console: 'apps/console-webui/src',
 };
 
 /**
@@ -22,17 +21,17 @@ export const APP_SOURCES = {
  */
 export const EXEMPT = [
   {
-    file: 'apps/console-webui/src/adapter.ts',
+    file: 'apps/desktop-webui/src/core-settings/adapter.ts',
     text: 'Local directory',
     reason: 'sourceKind 协议值，显示标签在渲染时映射',
   },
   {
-    file: 'apps/console-webui/src/app.ts',
+    file: 'apps/desktop-webui/src/core-settings/app.ts',
     text: 'Local directory',
     reason: 'sourceKind 协议值，仅用于比较和映射',
   },
   {
-    file: 'apps/console-webui/src/models.ts',
+    file: 'apps/desktop-webui/src/core-settings/models.ts',
     text: 'Local directory',
     reason: 'sourceKind 类型联合中的协议值',
   },
@@ -47,27 +46,27 @@ export const EXEMPT = [
     reason: 'Pi Package source 协议值，不是显示文案',
   },
   {
-    file: 'apps/console-webui/src/app.ts',
+    file: 'apps/desktop-webui/src/core-settings/app.ts',
     text: 'Package pending Core identity',
     reason: '未识别上传包时的内部占位名称，不作为界面文案',
   },
   {
-    file: 'apps/console-webui/src/model-form.ts',
+    file: 'apps/desktop-webui/src/core-settings/model-form.ts',
     text: 'Reply with OK.',
     reason: '旧模型测试结果中的固定请求内容，不是界面文案',
   },
   {
-    file: 'apps/console-webui/src/model-form.ts',
+    file: 'apps/desktop-webui/src/core-settings/model-form.ts',
     text: 'Reply OK',
     reason: '模型连通性测试的固定请求内容，不是界面文案',
   },
   {
-    file: 'apps/console-webui/src/model-management.ts',
+    file: 'apps/desktop-webui/src/core-settings/model-management.ts',
     text: 'OpenAI Responses',
     reason: 'API 协议名称，按原文显示',
   },
   {
-    file: 'apps/console-webui/src/model-management.ts',
+    file: 'apps/desktop-webui/src/core-settings/model-management.ts',
     text: 'Anthropic Messages',
     reason: 'API 协议名称，按原文显示',
   },
@@ -83,7 +82,6 @@ export async function loadCatalogs(base = root) {
   const shared = await import(pathToFileURL(join(base, 'apps/ui-shared/i18n.js')).href);
   return {
     desktop: await loadCatalog('desktop'),
-    console: await loadCatalog('console'),
     ...(existsSync(join(base, APP_SOURCES.coreSettings)) ? { coreSettings: await loadCatalog('coreSettings') } : {}),
     sharedTerms: shared.SHARED_TERMS,
     locales: shared.LOCALES,
@@ -187,11 +185,10 @@ function validateSingleCatalog(base, app, catalog, sharedTerms) {
  * 校验两端词条：key 集合、非空值、占位符以及共享术语。
  * 返回 [{file, line, key, message}]。
  */
-export function validateCatalogPair({ desktop, coreSettings, console: consoleCatalog, sharedTerms, base = root }) {
+export function validateCatalogPair({ desktop, coreSettings, sharedTerms, base = root }) {
   return [
     ...validateSingleCatalog(base, 'desktop', desktop, sharedTerms),
     ...(coreSettings ? validateSingleCatalog(base, 'coreSettings', coreSettings, sharedTerms) : []),
-    ...validateSingleCatalog(base, 'console', consoleCatalog, sharedTerms),
   ];
 }
 
@@ -620,7 +617,6 @@ function validateUsedKeysAgainst(catalogs, base) {
   const keysByApp = {
     desktop: new Set(Object.keys(catalogs.desktop?.en || {})),
     coreSettings: new Set(Object.keys(catalogs.coreSettings?.en || {})),
-    console: new Set(Object.keys(catalogs.console?.en || {})),
   };
   for (const entry of validateUsedKeys(base)) {
     const source = readFileSync(entry.path, 'utf8');
@@ -636,10 +632,7 @@ export function scanAppSources(base = root, options = {}) {
     for (const path of listSourceFiles(base, app)) {
       const file = relative(base, path).split(sep).join('/');
       const source = readFileSync(path, 'utf8');
-      const exempt = options.exempt ?? (app === 'coreSettings' ? EXEMPT.map(rule => ({
-        ...rule,
-        file: rule.file.replace('apps/console-webui/src/', APP_SOURCES.coreSettings + '/'),
-      })) : EXEMPT);
+      const exempt = options.exempt ?? EXEMPT;
       findings.push(...scanSourceText(source, { ...options, exempt, file }));
     }
   }
@@ -748,6 +741,9 @@ export function scanMarkupPatterns(source, options = {}) {
   const file = options.file || '<markup>';
   const findings = [];
   const push = (index, text) => findings.push({ file, line: lineAt(source, index), text, message: TOAST_MESSAGE });
+  for (const match of source.matchAll(/\bhref\s*=\s*["']\/admin(?:[/?#][^"']*)?["']/g)) {
+    findings.push({ file, line: lineAt(source, match.index), text: match[0], message: '旧管理页面地址已退出，请使用当前设置链接' });
+  }
   const attributePattern = /\b(class|className|id)\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g;
   for (const match of source.matchAll(attributePattern)) {
     const value = quotedValue(match);

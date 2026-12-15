@@ -44,10 +44,10 @@ test('manifest preserves old history readers and excludes frozen prototype/relea
 });
 
 
-test('ui chain rebuilds both embedded WebUI trees while production build stays desktop-only', () => {
+test('ui chain rebuilds embedded Desktop assets while production build stays desktop-only', () => {
   assert.deepEqual(generatedChains.ui.command, ['make', 'check-ui-assets']);
-  assert.deepEqual(generatedChains.ui.outputs, ['internal/desktopassets/static', 'internal/consoleassets/static']);
-  for (const source of ['apps/ui-shared', 'apps/console-webui/public', 'apps/console-webui/src', 'apps/console-webui/scripts', 'scripts/sync-console-assets.mjs']) {
+  assert.deepEqual(generatedChains.ui.outputs, ['internal/desktopassets/static']);
+  for (const source of ['apps/ui-shared', 'apps/desktop-webui/public', 'apps/desktop-webui/src', 'apps/desktop-webui/scripts', 'scripts/sync-desktop-assets.mjs']) {
     assert(generatedChains.ui.sources.includes(source), `ui chain must watch ${source}`);
   }
   const makeRules = source => {
@@ -64,21 +64,16 @@ test('ui chain rebuilds both embedded WebUI trees while production build stays d
     return rules;
   };
   const rules = makeRules(readFileSync(new URL('../Makefile', import.meta.url), 'utf8'));
-  assert.deepEqual(rules.get('check-ui-assets').prerequisites, ['webui-assets', 'console-webui-assets']);
-  const consoleRecipe = rules.get('console-webui-assets').recipe.join('\n');
-  assert.match(consoleRecipe, /npm run clean -w @piwork\/console-webui/);
-  assert.match(consoleRecipe, /npm run build -w @piwork\/console-webui/);
-  // The drift check must not widen `make build`/`make test` to Console.
+  assert.deepEqual(rules.get('check-ui-assets').prerequisites, ['webui-assets']);
   assert.deepEqual(rules.get('build').prerequisites, ['harness-fixtures', 'webui-assets']);
   assert(!rules.get('webui-assets').recipe.join('\n').includes('console-webui'));
-  assert(!rules.get('legacy-webui-fixtures').recipe.join('\n').includes('console-webui-assets'));
   assert(!rules.get('test').prerequisites.includes('check-ui-assets'));
 });
 
-test('one check compares both complete embedded UI trees and reports removed files', t => {
+test('one check compares the complete embedded UI tree and reports removed files', t => {
   const root = mkdtempSync(join(tmpdir(), 'piwork-ui-embed-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const chain = { command: ['fixture-ui-generator'], outputs: ['internal/desktopassets/static', 'internal/consoleassets/static'] };
+  const chain = { command: ['fixture-ui-generator'], outputs: ['internal/desktopassets/static'] };
   const write = (path, contents) => {
     mkdirSync(join(root, path.slice(0, path.lastIndexOf('/'))), { recursive: true });
     writeFileSync(join(root, path), contents);
@@ -88,18 +83,16 @@ test('one check compares both complete embedded UI trees and reports removed fil
     for (const tree of chain.outputs) rmSync(join(root, tree), { recursive: true, force: true });
     write('internal/desktopassets/static/public/piwork-logo.svg', '<svg id="desktop"/>\n');
     write('internal/desktopassets/static/browser/app.js', 'desktop app\n');
-    write('internal/consoleassets/static/public/piwork-logo.svg', '<svg id="console"/>\n');
-    write('internal/consoleassets/static/browser/app.js', 'console app\n');
   };
   rebuild();
   assert.deepEqual(checkGenerated(root, [chain], rebuild), []);
-  write('internal/consoleassets/static/public/piwork-logo.svg', '<svg id="old"/>\n');
-  assert.deepEqual(checkGenerated(root, [chain], rebuild), ['internal/consoleassets/static/public/piwork-logo.svg']);
+  write('internal/desktopassets/static/public/piwork-logo.svg', '<svg id="old"/>\n');
+  assert.deepEqual(checkGenerated(root, [chain], rebuild), ['internal/desktopassets/static/public/piwork-logo.svg']);
   write('internal/desktopassets/static/browser/app.js', 'stale desktop app\n');
   assert.deepEqual(checkGenerated(root, [chain], rebuild), ['internal/desktopassets/static/browser/app.js']);
   // A leftover bitmap is only reported because the rebuild starts from a clean tree.
-  write('internal/consoleassets/static/public/piwork-logo.png', 'old bitmap');
-  assert.deepEqual(checkGenerated(root, [chain], rebuild), ['internal/consoleassets/static/public/piwork-logo.png']);
+  write('internal/desktopassets/static/public/piwork-logo.png', 'old bitmap');
+  assert.deepEqual(checkGenerated(root, [chain], rebuild), ['internal/desktopassets/static/public/piwork-logo.png']);
 });
 
 test('protocol inventory covers pinned outputs and rejects obsolete files without deleting them', t => {

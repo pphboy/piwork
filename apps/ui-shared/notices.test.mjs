@@ -377,12 +377,10 @@ test('shared transient menu layer is above persistent notices without changing n
   const { readFile } = await import('node:fs/promises');
   const tokens = await readFile(new URL('./tokens.css', import.meta.url), 'utf8');
   const controls = await readFile(new URL('./controls.css', import.meta.url), 'utf8');
-  const admin = await readFile(new URL('../console-webui/public/style.css', import.meta.url), 'utf8');
   assert.match(tokens, /--layer-notice:\s*1000;/);
   assert.match(tokens, /--layer-transient-menu:\s*1001;/);
   assert.match(controls, /\.notice-host\s*\{[^}]*z-index:\s*var\(--layer-notice\)/);
   assert.match(controls, /\.language-picker\s*\{[^}]*z-index:\s*var\(--layer-transient-menu\)/);
-  assert.match(admin, /\.task-shell \.nav\.open,\s*\.admin-account-dropdown:not\(\[hidden\]\)\s*\{\s*z-index:\s*var\(--layer-transient-menu\)/);
 });
 
 test('finite primary toolbar rectangles protect their actual rows without unioning gaps or unrelated page content', async () => {

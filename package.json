@@ -17,7 +17,7 @@
   "scripts": {
     "build:cli": "node scripts/build-cli.mjs",
     "clean": "npm run clean --workspaces --if-present",
-    "typecheck": "npm run typecheck -w @piwork/contracts -w @piwork/pi-package -w @piwork/work-store -w @piwork/pi-adapter -w @piwork/agentd -w @piwork/desktop-webui -w @piwork/console-webui",
+    "typecheck": "npm run typecheck -w @piwork/contracts -w @piwork/pi-package -w @piwork/work-store -w @piwork/pi-adapter -w @piwork/agentd -w @piwork/desktop-webui",
     "build": "make build",
     "test": "make test",
     "test:integration": "make test-integration",

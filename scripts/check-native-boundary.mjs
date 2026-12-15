@@ -15,7 +15,7 @@ for (const path of removed) {
 const allowedWorkspaces = new Set([
   '@piwork/agentd', '@piwork/contracts', '@piwork/pi-package',
   '@piwork/pi-adapter', '@piwork/work-store',
-  '@piwork/desktop-webui', '@piwork/console-webui',
+  '@piwork/desktop-webui',
 ]);
 const lock = JSON.parse(await readFile('package-lock.json', 'utf8'));
 for (const [path, value] of Object.entries(lock.packages)) {

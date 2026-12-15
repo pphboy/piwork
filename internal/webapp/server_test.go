@@ -6,12 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"image/png"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"piwork/internal/consoleassets"
 	"piwork/internal/coreapp"
 	"piwork/internal/distribution"
 	"piwork/internal/identity"
@@ -43,7 +40,7 @@ func fixture(t *testing.T) (*Server, *coreapp.Application, string) {
 	}
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
-	web, err := New(ctx, Options{Origin: origin, CoreURL: bound.URL(), SetupSecret: "test-process-setup", DataDirectory: directory, LegacyAssets: consoleassets.FS})
+	web, err := New(ctx, Options{Origin: origin, CoreURL: bound.URL(), SetupSecret: "test-process-setup", DataDirectory: directory})
 	if err != nil {
 		server.Close()
 		cancel()
@@ -227,11 +224,11 @@ func TestHostedSessionsIsolateUsersAndRejectServiceOrigin(t *testing.T) {
 	csrf := signIn(t, first, origin, "admin")
 	signIn(t, second, origin, "admin")
 	signIn(t, user, origin, "user")
-	code, _, _ := call(t, user, origin, "/console/api/admin/users", "GET", "", nil)
+	code, _, _ := call(t, user, origin, "/_desktop/api/core/admin/models", "GET", "", nil)
 	if code != 403 {
 		t.Fatal("ordinary user entered administration", code)
 	}
-	code, _, _ = call(t, first, origin, "/console/api/admin/users", "GET", "", nil)
+	code, _, _ = call(t, first, origin, "/_desktop/api/core/admin/models", "GET", "", nil)
 	if code != 200 {
 		t.Fatal("shared administrator session unavailable", code)
 	}
@@ -331,152 +328,8 @@ func TestRuntimeUsesCoreReleaseDefaultAndRejectsBrowserOverride(t *testing.T) {
 
 }
 
-func TestSetupSharedAssetsArePublicAndTyped(t *testing.T) {
-	_, _, origin := fixture(t)
-	client := browser(t)
-	for path, contentType := range map[string]string{
-		"/setup": "text/html", "/login": "text/html",
-		"/setup/browser/onboarding.js":          "text/javascript",
-		"/setup/browser/onboarding-feedback.js": "text/javascript",
-		"/setup/browser/components.js":          "text/javascript",
-		"/setup/browser/model-form.js":          "text/javascript",
-		"/setup/browser/pending.js":             "text/javascript",
-		"/setup/browser/notices.js":             "text/javascript",
-		"/setup/browser/feedback-policy.js":     "text/javascript",
-		"/setup/browser/feedback-primitives.js": "text/javascript",
-		"/setup/browser/i18n.js":                "text/javascript",
-		"/setup/browser/boot.js":                "text/javascript",
-		"/setup/browser/locale.js":              "text/javascript",
-		"/setup/browser/i18n/catalog.js":        "text/javascript",
-		"/setup/browser/i18n/shared.js":         "text/javascript",
-		"/setup/browser/i18n/setup.js":          "text/javascript",
-		"/setup/browser/i18n/app.js":            "text/javascript",
-		"/setup/browser/startup-shell.js":       "text/javascript",
-		"/setup/piwork-logo.svg":                "image/svg+xml",
-		"/setup/piwork-favicon.png":             "image/png", "/setup/style.css": "text/css",
-	} {
-		response, err := client.Get(origin + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, err := io.ReadAll(response.Body)
-		response.Body.Close()
-		if err != nil || response.StatusCode != 200 || !strings.HasPrefix(response.Header.Get("Content-Type"), contentType) || len(body) == 0 {
-			t.Fatalf("setup asset %s unavailable or wrong type", path)
-		}
-	}
-	logoSource, err := os.ReadFile(filepath.Join("..", "..", "apps", "ui-shared", "assets", "piwork-logo.svg"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	faviconSource, err := os.ReadFile(filepath.Join("..", "..", "apps", "ui-shared", "assets", "piwork-favicon.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(logoSource) > 2048 || len(faviconSource) > 2048 {
-		t.Fatalf("brand assets exceed the 2 KiB budget: %d %d", len(logoSource), len(faviconSource))
-	}
-	for path, source := range map[string][]byte{"/setup/piwork-logo.svg": logoSource, "/setup/piwork-favicon.png": faviconSource} {
-		response, err := client.Get(origin + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, readErr := io.ReadAll(response.Body)
-		response.Body.Close()
-		if readErr != nil || response.StatusCode != 200 || !bytes.Equal(body, source) {
-			t.Fatalf("setup brand asset %s differs from its shared source", path)
-		}
-	}
-	image, err := png.Decode(bytes.NewReader(faviconSource))
-	if err != nil || image.Bounds().Dx() != 32 || image.Bounds().Dy() != 32 {
-		t.Fatalf("favicon is not a decodable 32x32 PNG: %v", err)
-	}
-	transparent := false
-	for y := image.Bounds().Min.Y; y < image.Bounds().Max.Y && !transparent; y++ {
-		for x := image.Bounds().Min.X; x < image.Bounds().Max.X; x++ {
-			if _, _, _, alpha := image.At(x, y).RGBA(); alpha < 0xffff {
-				transparent = true
-				break
-			}
-		}
-	}
-	if !transparent {
-		t.Fatal("favicon has no transparent pixels")
-	}
-	for path, marker := range map[string]string{
-		"/setup": `<link rel="icon" type="image/png" href="/setup/piwork-favicon.png">`,
-		"/login": `<link rel="icon" type="image/png" href="/setup/piwork-favicon.png">`,
-	} {
-		response, err := client.Get(origin + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, readErr := io.ReadAll(response.Body)
-		response.Body.Close()
-		if readErr != nil || response.StatusCode != 200 || !bytes.Contains(body, []byte(marker)) {
-			t.Fatalf("setup HTML %s does not declare the shared favicon", path)
-		}
-	}
-	for _, path := range []string{"/setup/piwork-logo.png", "/setup/browser/adapter.js", "/setup/browser/app.js", "/setup/browser/model-port.js", "/setup/browser/feedback-unlisted.js"} {
-		response, err := client.Get(origin + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		if response.StatusCode != 404 {
-			t.Fatalf("old or unexpected setup asset %s was exposed", path)
-		}
-	}
-}
-
-func TestSetupLanguageModulesSupportHeadAndKeepCSP(t *testing.T) {
-	_, _, origin := fixture(t)
-	client := browser(t)
-	// Every boot/runtime module the setup entry references must also answer HEAD
-	// with the same type, and the asset response must keep the strict policy.
-	for _, path := range []string{
-		"/setup/browser/boot.js",
-		"/setup/browser/i18n.js",
-		"/setup/browser/locale.js",
-		"/setup/browser/read-deadline.js",
-		"/setup/browser/onboarding-feedback.js",
-		"/setup/browser/notices.js",
-		"/setup/browser/feedback-policy.js",
-		"/setup/browser/feedback-primitives.js",
-		"/setup/browser/i18n/catalog.js",
-		"/setup/browser/i18n/shared.js",
-		"/setup/browser/i18n/setup.js",
-		"/setup/browser/i18n/app.js",
-	} {
-		request, err := http.NewRequest(http.MethodHead, origin+path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response, err := client.Do(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		if response.StatusCode != http.StatusOK || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/javascript") {
-			t.Fatalf("setup language module %s HEAD: HTTP %d, type %q", path, response.StatusCode, response.Header.Get("Content-Type"))
-		}
-		if policy := response.Header.Get("Content-Security-Policy"); !strings.Contains(policy, "default-src 'none'") || !strings.Contains(policy, "script-src 'self'") {
-			t.Fatalf("setup language module %s lost CSP: %q", path, policy)
-		}
-	}
-	// The allowlist is exact-path only: an unlisted nested module stays hidden.
-	response, err := client.Get(origin + "/setup/browser/i18n/unlisted.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	if response.StatusCode != http.StatusNotFound {
-		t.Fatal("unlisted nested setup module was exposed")
-	}
-}
-
 func TestEntryWatchdogHashesMatchRealHTMLResponses(t *testing.T) {
-	_, core, origin := fixture(t)
+	_, _, origin := fixture(t)
 	client := browser(t)
 	check := func(path string) {
 		t.Helper()
@@ -543,143 +396,29 @@ func TestEntryWatchdogHashesMatchRealHTMLResponses(t *testing.T) {
 			t.Fatalf("%s: recovery redirect changed the URL: %d %q", path, retry.StatusCode, retry.Header.Get("Location"))
 		}
 	}
-	check("/setup?returnTo=%2Fservices%2Fw%2Fs%2F8080%2F")
-	check("/login?view=one%20two&tag=a&tag=b")
-	if _, err := core.Identity.Bootstrap(context.Background(), "admin", "synthetic-password"); err != nil {
-		t.Fatal(err)
-	}
-	unauthorized, err := client.Get(origin + "/admin/piwork-favicon.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	unauthorized.Body.Close()
-	if unauthorized.StatusCode != http.StatusSeeOther {
-		t.Fatalf("anonymous admin favicon request bypassed authentication: %d", unauthorized.StatusCode)
-	}
-	signIn(t, client, origin, "admin")
+
 	check("/?view=one%20two&tag=a&tag=b")
-	check("/admin")
-	check("/admin/setup?step=prepare")
-	for _, path := range []string{"/setup/piwork-logo.png", "/admin/piwork-logo.png"} {
-		response, err := client.Get(origin + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		if response.StatusCode != http.StatusNotFound {
-			t.Fatalf("old logo path %s still returned brand bytes: %d", path, response.StatusCode)
-		}
-	}
 }
 
-func TestSetupModuleImportsArePublicAndTyped(t *testing.T) {
-	_, _, origin := fixture(t)
-	client := browser(t)
-	entry, err := url.Parse(origin + "/setup/browser/onboarding.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Follow the embedded entry's actual imports through the production handler.
-	// A fixture static server would hide omissions in the public asset allowlist.
-	imports := regexp.MustCompile(`(?m)^\s*(?:import|export)\s+(?:[^;'"\n]+\s+from\s+)?['"]([^'"]+)['"]`)
-	queue := []*url.URL{entry}
-	seen := map[string]bool{}
-	for len(queue) > 0 {
-		module := queue[0]
-		queue = queue[1:]
-		if seen[module.String()] {
-			continue
-		}
-		seen[module.String()] = true
-		response, err := client.Get(module.String())
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, err := io.ReadAll(response.Body)
-		response.Body.Close()
-		if err != nil || response.StatusCode != http.StatusOK || !strings.HasPrefix(response.Header.Get("Content-Type"), "text/javascript") || len(body) == 0 {
-			t.Fatalf("setup module %s unavailable or wrong type: HTTP %d", module.Path, response.StatusCode)
-		}
-		for _, match := range imports.FindAllSubmatch(body, -1) {
-			dependency, err := module.Parse(string(match[1]))
-			if err != nil || dependency.Scheme != entry.Scheme || dependency.Host != entry.Host || !strings.HasPrefix(dependency.Path, "/setup/browser/") {
-				t.Fatalf("setup module %s imports unsupported dependency %q", module.Path, match[1])
-			}
-			queue = append(queue, dependency)
-		}
-	}
-}
-
-func TestHostedQuickSetupRoutingAndAuthority(t *testing.T) {
+func TestDesktopRoutesWithoutConsole(t *testing.T) {
 	_, core, origin := fixture(t)
-	anonymous := browser(t)
-	for _, path := range []string{"/admin/setup", "/admin/setup?step=prepare"} {
-		response, err := anonymous.Get(origin + path)
-		if err != nil {
-			t.Fatal(err)
+	client := browser(t)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for _, method := range []string{"GET", "HEAD"} {
+		for _, path := range []string{"/login", "/setup", "/admin", "/admin/setup?step=prepare", "/admin/runtime", "/admin/models", "/admin/skills/pkg", "/admin/operations/task", "/admin/about", "/runtime", "/default-work", "/setup/browser/onboarding.js", "/admin/browser/app.js", "/desktop/browser/missing.js"} {
+			code, _, response := call(t, client, origin, path, method, "", nil)
+			if code != 404 || response.Header.Get("Location") != "" {
+				t.Fatalf("%s %s: %d", method, path, code)
+			}
 		}
-		response.Body.Close()
-		if response.StatusCode != 303 || response.Header.Get("Location") != "/setup" {
-			t.Fatalf("empty installation route %s: %d", path, response.StatusCode)
-		}
-	}
-	if _, err := core.Identity.Bootstrap(context.Background(), "admin", "synthetic-password"); err != nil {
-		t.Fatal(err)
-	}
-	admin := browser(t)
-	signIn(t, admin, origin, "admin")
-	code, session, _ := call(t, admin, origin, "/_web/api/session", "GET", "", nil)
-	if code != 200 || session["next"] != "/admin/setup" {
-		t.Fatal("first login did not continue inside Admin", code, session)
-	}
-	response, err := admin.Get(origin + "/setup")
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	if response.StatusCode != 303 || response.Header.Get("Location") != "/admin/setup" {
-		t.Fatal("legacy setup did not redirect")
-	}
-	for _, path := range []string{"/admin/setup", "/admin/setup?step=prepare", "/admin/runtime", "/admin/models", "/admin/browser/quick-setup.js"} {
-		response, err := admin.Get(origin + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		content, _ := io.ReadAll(response.Body)
-		response.Body.Close()
-		if response.StatusCode != 200 || len(content) == 0 {
-			t.Fatalf("admin route %s unavailable: %d", path, response.StatusCode)
+		for _, path := range []string{"/desktop/browser/entry.js", "/desktop/browser/core-settings/quick-setup.js", "/desktop/browser/core-settings/pending.js", "/desktop/browser/feedback-primitives.js"} {
+			code, _, response := call(t, client, origin, path, method, "", nil)
+			if code != 200 || !strings.Contains(response.Header.Get("Content-Type"), "javascript") {
+				t.Fatalf("%s %s: %d", method, path, code)
+			}
 		}
 	}
-	code, models, _ := call(t, admin, origin, "/console/api/admin/models", "GET", "", nil)
-	if code != 200 || len(models["models"].([]any)) != 0 || core.Status().Checks.RuntimeConfigured {
-		t.Fatal("opening Quick setup wrote configuration")
-	}
-	if _, err := core.Identity.CreateUser(context.Background(), identity.OperatorPrincipal(), "ordinary-quick", "synthetic-password", "user"); err != nil {
-		t.Fatal(err)
-	}
-	ordinary := browser(t)
-	signIn(t, ordinary, origin, "ordinary-quick")
-	for _, path := range []string{"/admin/setup", "/admin/setup?step=prepare", "/console/api/admin/models"} {
-		response, err := ordinary.Get(origin + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response.Body.Close()
-		if response.StatusCode != 403 {
-			t.Fatalf("ordinary user entered %s: %d", path, response.StatusCode)
-		}
-	}
-	response, err = ordinary.Get(origin + "/setup")
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	if response.StatusCode != 200 {
-		t.Fatal("ordinary pending setup page was lost")
-	}
-	code, _, _ = call(t, admin, origin, "/_web/api/setup/administrator", "POST", "", map[string]string{"account": "again", "password": "synthetic-password"})
-	if code == 201 {
-		t.Fatal("Quick setup reopened bootstrap")
+	if core.Status().Checks.RuntimeConfigured {
+		t.Fatal("opening routes changed runtime")
 	}
 }

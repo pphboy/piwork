@@ -10,7 +10,7 @@ import (
 	"testing/fstest"
 
 	"piwork/internal/bootcsp"
-	"piwork/internal/consoleassets"
+
 	"piwork/internal/desktopassets"
 )
 
@@ -21,8 +21,6 @@ func TestEmbeddedPoliciesMatchEachWatchdog(t *testing.T) {
 		path string
 	}{
 		{"desktop", desktopassets.FS, "static/public/index.html"},
-		{"console", consoleassets.FS, "static/public/index.html"},
-		{"setup", consoleassets.FS, "static/public/setup.html"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			html, err := fs.ReadFile(test.fs, test.path)

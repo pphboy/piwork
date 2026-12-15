@@ -8,10 +8,15 @@ assert.ok(origin && workID && serviceID);
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || chromium.executablePath() });
 try {
   const page = await browser.newPage();
-  await page.goto(`${origin}/login`);
-  await page.getByLabel('Account', { exact: true }).fill('admin');
-  await page.getByLabel('Password', { exact: true }).fill('development-fixture-pass');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  // This API-only fixture owns a synthetic account. Establish its ordinary
+  // cookie before opening the same Desktop shell used by production.
+  const session = await (await page.request.get(origin + '/_web/api/session')).json();
+  const signIn = await page.request.post(origin + '/_web/api/login', {
+    headers: { Origin: origin, 'X-Piwork-Csrf': session.csrfToken, 'X-Csrf-Token': session.csrfToken },
+    data: { account: 'admin', password: 'development-fixture-pass' },
+  });
+  assert.equal(signIn.status(), 200);
+  await page.goto(origin + '/');
   const row = page.locator('.work-row').filter({ hasText: 'Apply Work' });
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.locator('.work-name').click();

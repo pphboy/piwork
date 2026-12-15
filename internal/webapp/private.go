@@ -97,9 +97,5 @@ func (s *Server) servePrivate(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if next := coreSettingsRedirect(r.URL); next != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-		http.Redirect(w, r, next, http.StatusSeeOther)
-		return
-	}
 	cli.ServeHostedDesktopAsset(w, r)
 }

@@ -10,7 +10,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	"piwork/internal/consoleassets"
 	"piwork/internal/webapp"
 )
 
@@ -33,7 +32,6 @@ func main() {
 		CoreURL:             config.Core,
 		DataDirectory:       config.Directory,
 		PrivateInstallation: config.Private,
-		LegacyAssets:        consoleassets.FS,
 	})
 	if err != nil {
 		panic(err)

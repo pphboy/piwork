@@ -133,10 +133,7 @@ func (s *Server) writeSession(w http.ResponseWriter, r *http.Request, ss *sessio
 	}
 	next := "/"
 	if ss.credential.User.Role == "admin" && !status.Checks.RuntimeConfigured {
-		next = "/admin/setup"
-		if s.options.PrivateInstallation {
-			next = "/#/core/setup"
-		}
+		next = "/#/core/setup"
 	}
 	webJSON(w, 200, map[string]any{"authenticated": true, "state": "authenticated", "mode": "hosted", "user": ss.credential.User,
 		"expiresAt": ss.credential.ExpiresAt, "csrf": ss.csrf, "csrfToken": ss.csrf, "generation": 1, "coreUrl": s.options.CoreURL, "next": next})

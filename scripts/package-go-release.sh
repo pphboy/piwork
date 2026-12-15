@@ -15,12 +15,9 @@ mkdir -p "$release_stage/bin"
 for release_asset in \
   internal/desktopassets/static/browser/app.js \
   internal/desktopassets/static/public/style.css \
-  internal/consoleassets/static/browser/app.js \
-  internal/consoleassets/static/browser/onboarding.js \
-  internal/consoleassets/static/public/setup.html \
-  internal/consoleassets/static/browser/browser-crypto.js \
   internal/desktopassets/static/browser/browser-crypto.js \
-  internal/consoleassets/static/public/style.css; do
+  internal/desktopassets/static/browser/core-settings/app.js \
+  internal/desktopassets/static/browser/core-settings/quick-setup.js; do
   test -s "$release_asset" || { echo "Missing compiled browser asset: $release_asset" >&2; exit 1; }
 done
 
@@ -45,7 +42,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {dirname} from 'node:path';
 import {collectRecords,verifyImageRecords} from './scripts/build-docker-release.mjs';
-import {desktopInputHash,consoleInputHash} from './scripts/build-cli.mjs';
+import {desktopInputHash} from './scripts/build-cli.mjs';
 const stage=process.argv[2], programs=readFileSync(stage+'/programs.ndjson','utf8').trim().split('\n').map(line=>JSON.parse(line));
 const metadata=JSON.parse(readFileSync(process.env.PIWORK_RELEASE_METADATA,'utf8'));
 const images=verifyImageRecords(metadata,collectRecords(dirname(process.env.PIWORK_RELEASE_METADATA)));
@@ -54,7 +51,7 @@ for(const [index,program] of programs.entries()) {
 }
 writeFileSync(stage+'/release-manifest.json',JSON.stringify({...metadata,state:'candidate',images},null,2)+'\n');
 const server=programs.find(program=>program.program==='piwork-core');
-if(server?.desktopUIHash!==desktopInputHash()||(metadata.consoleUIHash && server?.consoleUIHash!==consoleInputHash()))throw new Error('Native server browser inputs do not match packaged resources.');
+if(server?.desktopUIHash!==desktopInputHash())throw new Error('Native server browser inputs do not match packaged resources.');
 writeFileSync(stage+'/server-build.json',JSON.stringify({application:'unified-linux',build:server,binarySHA256:createHash('sha256').update(readFileSync(stage+'/bin/piwork-core')).digest('hex'),optionalPrograms:['piwork-cli']},null,2)+'\n');
 NODE
 

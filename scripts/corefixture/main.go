@@ -16,7 +16,7 @@ import (
 	"syscall"
 
 	"piwork/internal/app"
-	"piwork/internal/consoleassets"
+
 	"piwork/internal/distribution"
 	"piwork/internal/testsupport"
 )
@@ -71,5 +71,5 @@ func run() int {
 	if os.Getenv("PIWORK_TEST_PRIVATE_INSTALLATION") == "1" {
 		return app.RunPrivateWithRPCListener(ctx, args, os.Stdout, os.Stderr, acquire)
 	}
-	return app.RunWithRPCListener(ctx, args, os.Stdout, os.Stderr, acquire, consoleassets.FS)
+	return app.RunWithRPCListener(ctx, args, os.Stdout, os.Stderr, acquire)
 }

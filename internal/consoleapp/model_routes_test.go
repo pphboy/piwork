@@ -2,7 +2,7 @@ package consoleapp
 
 import "testing"
 
-func TestModelManagementProxyAndShellRoutesRemainBounded(t *testing.T) {
+func TestModelManagementProxyRoutesRemainBounded(t *testing.T) {
 	for _, test := range []struct {
 		method, path string
 		allowed      bool
@@ -13,16 +13,6 @@ func TestModelManagementProxyAndShellRoutesRemainBounded(t *testing.T) {
 	} {
 		if got := consoleAllowedAdmin(test.method, test.path); got != test.allowed {
 			t.Fatalf("%s %s allowed=%v", test.method, test.path, got)
-		}
-	}
-	for _, path := range []string{"/models/model-fixture-00001", "/models/providers/provider-fixture-00001"} {
-		if !consoleShellRoute(path) {
-			t.Fatal("missing model shell route", path)
-		}
-	}
-	for _, path := range []string{"/models/providers/%2Fprivate", "/models/providers/provider-fixture-00001/arbitrary"} {
-		if consoleShellRoute(path) {
-			t.Fatal("unbounded model shell route", path)
 		}
 	}
 }

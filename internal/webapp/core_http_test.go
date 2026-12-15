@@ -49,7 +49,7 @@ func TestBrowserHasNoGenericCoreProxyAndCoreHasNoBrowserIdentity(t *testing.T) {
 	if count != 1 {
 		t.Fatal("network failure erased ordinary browser login")
 	}
-	for path, expected := range map[string]int{"/healthz": 200, "/readyz": 503, "/login": 200} {
+	for path, expected := range map[string]int{"/healthz": 200, "/readyz": 503, "/login": 404} {
 		code, _, _ := call(t, b, origin, path, http.MethodGet, "", nil)
 		if code != expected {
 			t.Fatal(path, code)
@@ -57,7 +57,7 @@ func TestBrowserHasNoGenericCoreProxyAndCoreHasNoBrowserIdentity(t *testing.T) {
 	}
 }
 
-func TestAnonymousServiceDeepLinkUsesNormalLogin(t *testing.T) {
+func TestAnonymousServiceDeepLinkRejectsUnauthenticatedFixture(t *testing.T) {
 	_, _, origin := fixture(t)
 	b := browser(t)
 	request, _ := http.NewRequest("GET", origin+"/services/work-1/notes/80/deep?q=1", nil)
@@ -67,8 +67,8 @@ func TestAnonymousServiceDeepLinkUsesNormalLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != 303 || response.Header.Get("Location") != "/login?returnTo=%2Fservices%2Fwork-1%2Fnotes%2F80%2Fdeep%3Fq%3D1" {
-		t.Fatal("target lost during ordinary login", response.StatusCode, response.Header.Get("Location"))
+	if response.StatusCode != http.StatusUnauthorized || response.Header.Get("Location") != "" {
+		t.Fatal("unexpected anonymous service response", response.StatusCode, response.Header.Get("Location"))
 	}
 }
 

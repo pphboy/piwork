@@ -9,7 +9,7 @@ import { extractUsedKeys, isProductText, scanMarkupPatterns, scanPresentationSou
 import { sourceStyleIssues } from './check-source-style.mjs';
 import { sharedTerms } from './testdata/ui-language/catalogs/shared.js';
 import { catalog as desktopValid } from './testdata/ui-language/catalogs/desktop-valid.js';
-import { catalog as consoleValid } from './testdata/ui-language/catalogs/console-valid.js';
+import { catalog as settingsValid } from './testdata/ui-language/catalogs/settings-valid.js';
 import { catalog as desktopMissingZh } from './testdata/ui-language/catalogs/desktop-missing-zh.js';
 import { catalog as desktopExtraZh } from './testdata/ui-language/catalogs/desktop-extra-zh.js';
 import { catalog as desktopEmptyValue } from './testdata/ui-language/catalogs/desktop-empty-value.js';
@@ -19,8 +19,8 @@ import { catalog as desktopMissingShared } from './testdata/ui-language/catalogs
 
 const fixtureBase = join(dirname(fileURLToPath(import.meta.url)), 'testdata/ui-language');
 
-function validate(desktop, consoleCatalog = consoleValid, terms = sharedTerms) {
-  return validateCatalogPair({ desktop, console: consoleCatalog, sharedTerms: terms, base: fixtureBase });
+function validate(desktop, settingsCatalog = settingsValid, terms = sharedTerms) {
+  return validateCatalogPair({ desktop, coreSettings: settingsCatalog, sharedTerms: terms, base: fixtureBase });
 }
 
 function source(name) {

@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"piwork/internal/consoleassets"
 	"piwork/internal/coreapp"
 )
 
@@ -125,7 +124,7 @@ func TestNoArgumentsStartsOnePersistentApplicationAndReleasesItsLock(t *testing.
 	var out, stderr lockedOutput
 	done := make(chan int, 1)
 	go func() {
-		done <- RunWithRPCListener(ctx, nil, &out, &stderr, func() (net.Listener, error) { return net.Listen("tcp4", "0.0.0.0:0") }, consoleassets.FS)
+		done <- RunWithRPCListener(ctx, nil, &out, &stderr, func() (net.Listener, error) { return net.Listen("tcp4", "0.0.0.0:0") })
 	}()
 	var origin string
 	for i := 0; i < 200 && origin == ""; i++ {
@@ -152,7 +151,7 @@ func TestNoArgumentsStartsOnePersistentApplicationAndReleasesItsLock(t *testing.
 		t.Fatal("default startup did not open its listener")
 	}
 	httpClient := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 3 * time.Second}
-	for _, path := range []string{"/healthz", "/setup"} {
+	for _, path := range []string{"/healthz", "/"} {
 		response, err := httpClient.Get(origin + path)
 		if err != nil {
 			t.Fatal(err)
@@ -231,7 +230,7 @@ func TestPrivateStartupIgnoresRetiredAdministratorEnvironment(t *testing.T) {
 	done := make(chan int, 1)
 	go func() {
 		done <- run(ctx, []string{"--data-dir", root, "--ui-port", ui, "--core-port", api}, io.Discard, &log,
-			func() (net.Listener, error) { return net.Listen("tcp4", "127.0.0.1:0") }, true, nil)
+			func() (net.Listener, error) { return net.Listen("tcp4", "127.0.0.1:0") }, true)
 	}()
 	defer func() {
 		cancel()

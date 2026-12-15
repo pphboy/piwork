@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -17,8 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"piwork/internal/bootcsp"
-	"piwork/internal/bootrecovery"
 	"piwork/internal/cli"
 	"piwork/internal/client"
 	"piwork/internal/clientfs"
@@ -32,7 +29,6 @@ type Options struct {
 	CoreURL               string
 	SetupSecret           string `json:"-"`
 	PrivateInstallation   bool
-	LegacyAssets          fs.FS
 }
 
 type Server struct {
@@ -116,7 +112,7 @@ func New(ctx context.Context, options Options) (*Server, error) {
 		}
 	}
 	s.console = consoleapp.NewHostedHandler(consoleapp.HostedOptions{Origin: s.requestOrigin, CoreURL: options.CoreURL,
-		DataDirectory: filepath.Join(options.DataDirectory, "runtime", "browser-console"), Transport: s.transport, LegacyAssets: options.LegacyAssets,
+		DataDirectory: filepath.Join(options.DataDirectory, "runtime", "browser-console"), Transport: s.transport,
 		Resolve: func(r *http.Request) (consoleapp.HostedSession, error) {
 			ss, err := s.authenticate(r)
 			if err != nil {
@@ -261,13 +257,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		ss, err := s.authenticate(r)
 		if err != nil {
-			var apiErr *client.APIError
-			status, _ := contracts.ProjectError(err)
-			if (status == 401 || errors.As(err, &apiErr) && apiErr.Status == 401) && r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
-				http.Redirect(w, r, "/login?returnTo="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
-			} else {
-				sendError(w, err)
-			}
+			sendError(w, err)
 			return
 		}
 		ss.desktop.ServeService(w, r)
@@ -315,95 +305,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		ss.desktop.ServeHTTP(w, r)
 		return
 	}
-	if path == "/setup" || path == "/login" || strings.HasPrefix(path, "/setup/") {
-		if path == "/setup" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-			if ss, err := s.authenticate(r); err == nil && ss.credential.User.Role == "admin" {
-				http.Redirect(w, r, "/admin/setup", http.StatusSeeOther)
-				return
-			}
-		}
-		s.serveSetupAsset(w, r)
-		return
-	}
-	ss, err := s.authenticate(r)
-	if err != nil {
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			sendError(w, err)
-			return
-		}
-		hasUsers, readErr := s.hasUsers(r.Context())
-		if readErr != nil {
-			sendError(w, readErr)
-			return
-		}
-		target := "/login"
-		if !hasUsers {
-			target = "/setup"
-		}
-		http.Redirect(w, r, target, http.StatusSeeOther)
-		return
-	}
-	if path == "/admin" || strings.HasPrefix(path, "/admin/") {
-		s.console.ServeHTTP(w, r)
-		return
-	}
-	// Preserve previous console deep links at their new management prefix.
-	for _, prefix := range []string{"/users", "/runtime", "/default-work", "/skills", "/packages", "/operations", "/models", "/about"} {
-		if path == prefix || strings.HasPrefix(path, prefix+"/") {
-			http.Redirect(w, r, "/admin"+r.URL.RequestURI(), http.StatusSeeOther)
-			return
-		}
-	}
-	ss.desktop.ServeHTTP(w, r)
-}
-
-func (s *Server) serveSetupAsset(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		webError(w, 405, "METHOD_NOT_ALLOWED")
-		return
-	}
-	path, contentType := "static/public/setup.html", "text/html; charset=utf-8"
-	switch r.URL.Path {
-	case "/setup", "/login":
-	case "/setup/browser/onboarding.js", "/setup/browser/onboarding-feedback.js", "/setup/browser/components.js", "/setup/browser/model-form.js", "/setup/browser/pending.js",
-		"/setup/browser/notices.js", "/setup/browser/feedback-policy.js", "/setup/browser/feedback-primitives.js", "/setup/browser/startup-shell.js",
-		// Language runtime and catalogs loaded by the setup entry, boot script and
-		// onboarding modules. Each path is listed exactly; there is no directory prefix.
-		"/setup/browser/i18n.js", "/setup/browser/boot.js", "/setup/browser/locale.js", "/setup/browser/read-deadline.js",
-		"/setup/browser/i18n/catalog.js", "/setup/browser/i18n/shared.js", "/setup/browser/i18n/setup.js", "/setup/browser/i18n/app.js":
-		path, contentType = "static/browser/"+strings.TrimPrefix(r.URL.Path, "/setup/browser/"), "text/javascript; charset=utf-8"
-	case "/setup/style.css":
-		path, contentType = "static/public/style.css", "text/css; charset=utf-8"
-	case "/setup/piwork-logo.svg":
-		path, contentType = "static/public/piwork-logo.svg", "image/svg+xml"
-	case "/setup/piwork-favicon.png":
-		path, contentType = "static/public/piwork-favicon.png", "image/png"
-	default:
-		webError(w, 404, "NOT_FOUND")
-		return
-	}
-	if strings.HasPrefix(contentType, "text/html") && bootrecovery.Redirect(w, r) {
-		return
-	}
-	if s.options.LegacyAssets == nil {
-		webError(w, 404, "NOT_FOUND")
-		return
-	}
-	data, err := fs.ReadFile(s.options.LegacyAssets, path)
-	if err != nil {
-		webError(w, 503, "WEB_ASSET_UNAVAILABLE")
-		return
-	}
-	policy := "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-	if strings.HasPrefix(contentType, "text/html") {
-		data = bootrecovery.HTML(data, r)
-		policy = bootcsp.Policy(policy, s.options.LegacyAssets)
-	}
-	w.Header().Set("Content-Security-Policy", policy)
-	w.Header().Set("Content-Type", contentType)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(data)
-	}
+	// The API fixture has no separate login or administration pages.
+	cli.ServeHostedDesktopAsset(w, r)
 }
 
 func webJSON(w http.ResponseWriter, status int, value any) {

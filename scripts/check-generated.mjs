@@ -42,13 +42,11 @@ export const generatedChains = {
       'apps/ui-shared',
       'apps/desktop-webui/src', 'apps/desktop-webui/public', 'apps/desktop-webui/scripts',
       'apps/desktop-webui/package.json', 'apps/desktop-webui/tsconfig.json', 'apps/desktop-webui/eslint.config.mjs',
-      'apps/console-webui/src', 'apps/console-webui/public', 'apps/console-webui/scripts',
-      'apps/console-webui/package.json', 'apps/console-webui/tsconfig.json',
       'tsconfig.base.json', 'package-lock.json',
-      'scripts/sync-desktop-assets.mjs', 'scripts/sync-console-assets.mjs',
+      'scripts/sync-desktop-assets.mjs',
     ],
-    // Both Go binaries embed their own freshly built tree; compare them together.
-    outputs: ['internal/desktopassets/static', 'internal/consoleassets/static'],
+    // Both hosts embed the same Desktop tree.
+    outputs: ['internal/desktopassets/static'],
   },
 };
 

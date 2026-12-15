@@ -37,9 +37,6 @@ test('legal composition and copied-flat shared sources pass; reverse and cross-a
   write('apps/ui-shared/notices.js', '');
   write('apps/desktop-webui/src/feature.ts', "await import('./app.js');");
   assert(checkWebuiBoundaries(root).some(error => error.startsWith('Feature-to-entry')));
-  write('apps/console-webui/src/model.ts', 'export const model = {};');
-  write('apps/desktop-webui/src/feature.ts', "import '../../console-webui/src/model.js';");
-  assert(checkWebuiBoundaries(root).some(error => error.startsWith('Cross-application')));
 });
 
 test('TSX UI public entry, reverse edges and cycles are enforced', t => {
@@ -89,10 +86,10 @@ test('multiline clauses and side effects keep real dependencies; flat shared cop
 
 test('flat startup presentation keeps shared dependency and cycle checks effective', t => {
   const { root, write } = fixture(t);
-  write('apps/console-webui/src/consumer.ts', "import './startup-shell.js';");
+  write('apps/desktop-webui/src/consumer.ts', "import './startup-shell.js';");
   write('apps/ui-shared/startup-shell.js', 'export const startupShell = () => "";');
   assert.deepEqual(checkWebuiBoundaries(root), []);
-  write('apps/ui-shared/startup-shell.js', "import '../console-webui/src/consumer.js';");
+  write('apps/ui-shared/startup-shell.js', "import '../desktop-webui/src/consumer.js';");
   const errors = checkWebuiBoundaries(root);
   assert(errors.some(error => error.startsWith('Shared-to-feature')));
   assert(errors.some(error => error.startsWith('Dependency cycle:')));

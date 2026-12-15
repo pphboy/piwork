@@ -7,7 +7,6 @@ export function settingsHref(path) {
     const destination = pathname === '/' ? '/runtime' : routes.get(pathname) ?? pathname;
     return settingsPrefix + destination + (query === undefined ? '' : '?' + query);
 }
-// Match the same resource boundary as the server's legacy bookmark redirects.
 // Decode exactly one segment: encoded slashes are legal only inside names such
 // as @scope/package, never as an additional route or an ID separator.
 function validSettingsPath(pathname) {

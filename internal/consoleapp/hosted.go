@@ -2,9 +2,7 @@ package consoleapp
 
 import (
 	"errors"
-	"io/fs"
 	"net/http"
-	"strings"
 	"time"
 
 	"piwork/internal/client"
@@ -23,8 +21,8 @@ type HostedOptions struct {
 	CoreURL, DataDirectory string
 	Origin                 func(*http.Request) string
 	Transport              *http.Transport
-	LegacyAssets           fs.FS
-	Resolve                func(*http.Request) (HostedSession, error)
+
+	Resolve func(*http.Request) (HostedSession, error)
 }
 
 func NewHostedHandler(options HostedOptions) http.Handler {
@@ -39,17 +37,7 @@ func NewHostedHandler(options HostedOptions) http.Handler {
 			consoleFailure(w, 403, "PERMISSION_DENIED")
 			return
 		}
-		copy := r.Clone(r.Context())
-		if r.URL.Path == "/admin" || strings.HasPrefix(r.URL.Path, "/admin/") {
-			u := *r.URL
-			u.Path = strings.TrimPrefix(u.Path, "/admin")
-			u.RawPath = ""
-			if u.Path == "" {
-				u.Path = "/"
-			}
-			copy.URL = &u
-		}
-		c.ServeHTTP(w, copy)
+		c.ServeHTTP(w, r)
 	})
 }
 

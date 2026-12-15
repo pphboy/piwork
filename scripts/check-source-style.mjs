@@ -141,7 +141,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const file of paths) {
     if (upstreamStyleAsset(file)) continue;
     if (!/\.(?:go|ts|js|mjs|css)$/.test(file) || !existsSync(resolve(root, file))) continue;
-    if (/^(?:internal\/(?:desktopassets|consoleassets)\/static|openspec\/changes\/.*\/prototype)\//.test(file) || /(?:_generated\.go$|\/generated\/|\.d\.ts$)/.test(file)) continue;
+    if (/^(?:internal\/desktopassets\/static|openspec\/changes\/.*\/prototype)\//.test(file) || /(?:_generated\.go$|\/generated\/|\.d\.ts$)/.test(file)) continue;
     checked++;
     if (file.endsWith('.go')) {
       const result = spawnSync('gofmt', ['-l', file], { cwd: root, encoding: 'utf8' });

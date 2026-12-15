@@ -29,8 +29,6 @@ function fixture(t) {
   writeFileSync(join(base, 'internal/corestore/store.go'), 'const Format = "piwork-go-core"\nconst SchemaVersion = 1\nconst privateSchemaVersion = 2\n');
   copyFileSync(new URL('../examples/single-host/docker-compose.yml.template', import.meta.url), join(base, 'examples/single-host/docker-compose.yml.template'));
   copyFileSync(new URL('../config/docker-release.json', import.meta.url), join(base, 'config/docker-release.json'));
-  for (const name of ['src','public','scripts']) mkdirSync(join(base,'apps/console-webui',name),{recursive:true});
-  for (const name of ['apps/console-webui/package.json','apps/console-webui/tsconfig.json','scripts/sync-console-assets.mjs']) writeFileSync(join(base,name),'{}');
   const environment = { PIWORK_COMMIT: 'a'.repeat(40), PIWORK_MODIFIED: 'true' };
   return { base, environment };
 }
@@ -54,8 +52,8 @@ test('metadata requires real identity and detects changed build inputs', t => {
   writeFileSync(join(base, 'README.md'), 'Documentation changes do not create a source-hash reference cycle.');
   writeFileSync(join(base, '.env.private'), 'SYNTHETIC_CANARY=do-not-read');
   for(const directory of ['coverage','test-results','playwright-report']) {
-    mkdirSync(join(base,'apps/console-webui',directory),{recursive:true});
-    writeFileSync(join(base,'apps/console-webui',directory,'.last-run.json'),'Temporary browser output must not change release identity.');
+    mkdirSync(join(base,'apps/desktop-webui',directory),{recursive:true});
+    writeFileSync(join(base,'apps/desktop-webui',directory,'.last-run.json'),'Temporary browser output must not change release identity.');
   }
   assert.equal(identity(base, environment).sourceInputHash, first.sourceInputHash);
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'updated shared controls');

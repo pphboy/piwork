@@ -25,7 +25,6 @@ test('shared Pending browser contract: opacity, fixed slot, terminal states and 
       }
       // Only stub the application entry; nested catalog modules also end in app.js.
       if (path === '/browser/app.js') { res.setHeader('Content-Type', 'application/javascript'); res.end('// Hold the real initial HTML shell for this fixture.'); return; }
-      const desktop = path.startsWith('/desktop/');
       const name = path.split('/').pop() || '';
       // Browser modules may live in nested catalog folders (i18n/catalog.js),
       // so preserve the subpath instead of flattening to the basename.
@@ -33,7 +32,7 @@ test('shared Pending browser contract: opacity, fixed slot, terminal states and 
       const url = browserPath
         ? new URL(`../browser/${browserPath}`, import.meta.url)
         : name === 'style.css' || name === 'index.html'
-          ? new URL(desktop ? `../public/${name}` : `../../../console-webui/dist/public/${name}`, import.meta.url)
+          ? new URL(`../public/${name}`, import.meta.url)
           : null;
       if (!url) { res.writeHead(404); res.end(); return; }
       res.setHeader('Content-Type', name.endsWith('.js') ? 'application/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html');
@@ -48,11 +47,11 @@ test('shared Pending browser contract: opacity, fixed slot, terminal states and 
     : { headless: true, channel: 'chromium' });
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
   try {
-    await t.test('both initial shells retain one labelled brand before application code', async () => {
+    await t.test('initial Desktop shell retains one labelled brand before application code', async () => {
       // Hold entry modules without an error event: aborting them correctly invokes
       // the real boot-failure UI, which belongs to the separate boot failure tests.
       const entryModules = /\/(?:desktop\/)?browser\/(?:boot|app)\.js$/;
-      for (const app of ['desktop', 'console']) {
+      {
         const shell = await browser.newPage({ viewport: { width: 960, height: 600 } });
         let release!: () => void;
         const entryGate = new Promise<void>(resolve => release = resolve);
@@ -64,8 +63,8 @@ test('shared Pending browser contract: opacity, fixed slot, terminal states and 
             await entryGate;
             if (!shell.isClosed()) await route.continue();
           });
-          await shell.route('**/style.css', route => route.continue({ url: `${base}/${app}/style.css` }));
-          await shell.goto(`${base}/${app}/index.html`, { waitUntil: 'commit' });
+          await shell.route('**/style.css', route => route.continue({ url: `${base}/desktop/style.css` }));
+          await shell.goto(`${base}/desktop/index.html`, { waitUntil: 'commit' });
           await expect(shell.locator('.startup-logo')).toHaveCount(1);
           await expect(shell.locator('[data-boot-recovery]')).toBeHidden();
           await expect(shell.locator('.pending-dots')).toHaveCount(1);

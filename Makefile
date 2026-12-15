@@ -3,14 +3,14 @@ export GOTOOLCHAIN := local
 export CGO_ENABLED := 0
 TEST_JOBS ?= auto
 
-.PHONY: help generate build build-go native-agent-images native-helper-images native-compatibility-images workstation-fixture test test-go test-integration test-integration-go test-native-host harness-fixtures webui-assets console-webui-assets acceptance acceptance-index release
+.PHONY: help generate build build-go native-agent-images native-helper-images native-compatibility-images workstation-fixture test test-go test-integration test-integration-go test-native-host harness-fixtures webui-assets acceptance acceptance-index release
 
 help:
 	@echo 'generate             Generate fixed Go/TS protocols and native HTTP DTOs'
 	@echo 'check-maintenance    Check native/UI boundaries, docs and UI language'
 	@echo 'check-generated      Re-run protocol generators and reject stale outputs'
 	@echo 'check-generated-ui   Rebuild every embedded WebUI and reject stale outputs'
-	@echo 'check-ui-assets      Rebuild both embedded WebUI trees for drift checking'
+	@echo 'check-ui-assets      Rebuild embedded Desktop assets for drift checking'
 	@echo 'check-style          Check touched Go/TS/JS/CSS formatting only'
 	@echo 'build                Build retained Pi harness, browser UI and Go programs'
 	@echo 'test                 Run retained Pi harness and Go unit tests'
@@ -48,17 +48,6 @@ webui-assets:
 	npm run clean -w @piwork/desktop-webui
 	npm run build -w @piwork/desktop-webui
 
-# The production build embeds only Desktop. Console is rebuilt with its own
-# clean step for the UI drift check, so `make build` and `make test` keep their
-# current scope while both embedded trees are still compared against sources.
-console-webui-assets:
-	npm run clean -w @piwork/console-webui
-	npm run build -w @piwork/console-webui
-
-.PHONY: legacy-webui-fixtures
-legacy-webui-fixtures:
-	npm run build -w @piwork/console-webui
-
 build: harness-fixtures webui-assets
 	$(MAKE) build-go
 
@@ -77,12 +66,11 @@ test-go:
 	# Generated bundles and local verification files in dist are not source packages.
 	go test -mod=readonly ./cmd/... ./internal/... ./scripts/...
 
-test: build test-go check-maintenance legacy-webui-fixtures
+test: build test-go check-maintenance
 	node --test scripts/*.test.mjs
 	node --test apps/ui-shared/*.test.mjs
-	npm run test:unit -w @piwork/console-webui
 	npm run test:unit -w @piwork/contracts -w @piwork/pi-package -w @piwork/work-store -w @piwork/pi-adapter -w @piwork/agentd
-	npm run typecheck -w @piwork/desktop-webui -w @piwork/console-webui
+	npm run typecheck -w @piwork/desktop-webui
 	node apps/desktop-webui/test/private-entry.mjs
 
 harness-fixtures:
@@ -111,11 +99,9 @@ native-history4-web-base-fixture:
 test-integration-go:
 	node scripts/run-core-integration.mjs --jobs "$(TEST_JOBS)"
 
-test-integration: test-integration-go legacy-webui-fixtures
+test-integration: test-integration-go
 	npm run test:browser -w @piwork/desktop-webui
 	npm run test:real-core -w @piwork/desktop-webui
-	npm run test:browser -w @piwork/console-webui
-	npm run test:real-core -w @piwork/console-webui
 
 acceptance-index:
 	node scripts/update-go-acceptance-index.mjs
@@ -148,7 +134,7 @@ check-generated-ui:
 	node scripts/check-generated.mjs ui
 
 # Same recipe used by check-generated-ui when the full UI drift comparison runs.
-check-ui-assets: webui-assets console-webui-assets
+check-ui-assets: webui-assets
 
 check-style:
 	node scripts/check-source-style.mjs

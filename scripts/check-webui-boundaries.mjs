@@ -4,9 +4,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const roots = ['apps/ui-shared', 'apps/desktop-webui/src', 'apps/console-webui/src'];
+const roots = ['apps/ui-shared', 'apps/desktop-webui/src'];
 const flatShared = new Set(['i18n.js', 'boot.js', 'read-deadline.js', 'browser-crypto.js', 'notices.js', 'feedback-primitives.js', 'startup-shell.js']);
-const entry = /^apps\/(?:desktop|console)-webui\/src\/(?:entry|app|main|setup|core-settings\/app)\.ts$/;
+const entry = /^apps\/desktop-webui\/src\/(?:entry|app|main|setup|core-settings\/app)\.ts$/;
 
 export function importSpecifiers(source) {
   const tokens = scanSourceTokens(source);
@@ -69,9 +69,6 @@ export function checkWebuiBoundaries(root) {
       if (file.startsWith(uiRoot) && !target.startsWith(uiRoot)) errors.push(`UI-to-feature dependency: ${file} -> ${target}`);
       if (!file.startsWith(uiRoot) && target.startsWith(uiRoot) && target !== `${uiRoot}index.ts`) errors.push(`UI public entry bypass: ${file} -> ${target}`);
       if (!entry.test(file) && entry.test(target)) errors.push(`Feature-to-entry dependency: ${file} -> ${target}`);
-      const app = /^apps\/(desktop|console)-webui\//.exec(file)?.[1];
-      const other = /^apps\/(desktop|console)-webui\//.exec(target)?.[1];
-      if (app && other && app !== other) errors.push(`Cross-application dependency: ${file} -> ${target}`);
     }
     graph.set(file, dependencies);
   }

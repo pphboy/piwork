@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -97,29 +96,25 @@ func parseStartup(args []string) (startupOptions, error) {
 }
 
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	return run(ctx, args, stdout, stderr, nil, true, nil)
+	return run(ctx, args, stdout, stderr, nil, true)
 }
 
 // RunWithRPCListener shares production startup while allowing an internal caller
 // to acquire its own listener. No additional product argument or environment key is read.
-func RunWithRPCListener(ctx context.Context, args []string, stdout, stderr io.Writer, acquire func() (net.Listener, error), fixtureAssets ...fs.FS) int {
+func RunWithRPCListener(ctx context.Context, args []string, stdout, stderr io.Writer, acquire func() (net.Listener, error)) int {
 	if acquire == nil {
 		return Run(ctx, args, stdout, stderr)
 	}
-	var assets fs.FS
-	if len(fixtureAssets) != 0 {
-		assets = fixtureAssets[0]
-	}
-	return run(ctx, args, stdout, stderr, acquire, false, assets)
+	return run(ctx, args, stdout, stderr, acquire, false)
 }
 
 // RunPrivateWithRPCListener gives isolated acceptance the same private
 // startup contract as Run while providing its own Agent listener.
 func RunPrivateWithRPCListener(ctx context.Context, args []string, stdout, stderr io.Writer, acquire func() (net.Listener, error)) int {
-	return run(ctx, args, stdout, stderr, acquire, true, nil)
+	return run(ctx, args, stdout, stderr, acquire, true)
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, acquire func() (net.Listener, error), private bool, legacyAssets fs.FS) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, acquire func() (net.Listener, error), private bool) int {
 	if len(args) == 1 {
 		switch args[0] {
 		case "--help", "-h":
@@ -137,7 +132,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, acquire f
 		fmt.Fprintln(stderr, "piwork-core: invalid startup options; use --help (user commands: piwork-cli)")
 		return 2
 	}
-	return start(ctx, options, stdout, stderr, acquire, private, legacyAssets)
+	return start(ctx, options, stdout, stderr, acquire, private)
 }
 
 func defaultDirectory() (string, error) {
@@ -155,7 +150,7 @@ func rpcAddresses(acquire func() (net.Listener, error)) (string, string) {
 	return "0.0.0.0:7172", "piwork-core:7172"
 }
 
-func start(ctx context.Context, options startupOptions, stdout, stderr io.Writer, acquire func() (net.Listener, error), private bool, legacyAssets fs.FS) int {
+func start(ctx context.Context, options startupOptions, stdout, stderr io.Writer, acquire func() (net.Listener, error), private bool) int {
 	directory := options.directory
 	var err error
 	if directory == "" {
@@ -255,7 +250,7 @@ func start(ctx context.Context, options startupOptions, stdout, stderr io.Writer
 	actual := browserListener.Addr().(*net.TCPAddr)
 	origin := browserOrigin(coreapp.ListenAddress{Host: actual.IP.String(), Port: actual.Port})
 	coreURL := backendOrigin(coreBound)
-	web, err := webapp.New(ctx, webapp.Options{Origin: origin, CoreURL: coreURL, SetupSecret: setupSecret, DataDirectory: directory, PrivateInstallation: private, LegacyAssets: legacyAssets})
+	web, err := webapp.New(ctx, webapp.Options{Origin: origin, CoreURL: coreURL, SetupSecret: setupSecret, DataDirectory: directory, PrivateInstallation: private})
 	if err != nil {
 		_ = closeApplication(core, nil)
 		fmt.Fprintln(stderr, "piwork-core: browser initialization failed")

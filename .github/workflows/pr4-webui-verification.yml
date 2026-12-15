@@ -22,7 +22,6 @@ jobs:
           - {suite: desktop-browser, minutes: 60}
           - {suite: desktop-smoke, minutes: 20}
           - {suite: service-iframe, minutes: 20}
-          - {suite: console-browser, minutes: 45}
           - {suite: real-core, minutes: 130}
           - {suite: integration-go, minutes: 150}
           - {suite: package-protocol, minutes: 35}
@@ -108,9 +107,6 @@ jobs:
           grep -Fx '# pass 3' "$RUNNER_TEMP/piwork-service-iframe.tap"
           grep -Fx '# skipped 0' "$RUNNER_TEMP/piwork-service-iframe.tap"
           echo 'Exactly three native Service ordering cases passed; full Desktop verification remains separate.'
-      - name: Console browser
-        if: matrix.suite == 'console-browser' && !cancelled() && steps.build.outcome == 'success'
-        run: npm run test:browser -w @piwork/console-webui
       - name: Isolated runtime fixtures and reconstructed schema-4 source
         id: fixtures
         if: matrix.suite == 'real-core' || matrix.suite == 'integration-go' || matrix.suite == 'package-protocol' || startsWith(matrix.suite, 'backend-')
@@ -162,10 +158,6 @@ jobs:
         env:
           PIWORK_TEST_SCREENSHOT_DIR: ${{ runner.temp }}/piwork-reviewed-screenshots
         run: npm run test:real-core -w @piwork/desktop-webui
-      - name: Console real Core
-        if: matrix.suite == 'real-core' && !cancelled() && steps.fixtures.outcome == 'success'
-        timeout-minutes: 20
-        run: npm run test:real-core -w @piwork/console-webui
       - name: Real Core log export
         if: matrix.suite == 'real-core' && !cancelled() && steps.fixtures.outcome == 'success'
         timeout-minutes: 20
@@ -257,12 +249,10 @@ jobs:
           node --test --test-reporter=tap --test-timeout=120000 --test-concurrency=1 --test-name-pattern="$pattern" apps/desktop-webui/dist/test/browser.test.js | tee "$RUNNER_TEMP/visual-desktop.tap"
           grep -Fx '# tests 2' "$RUNNER_TEMP/visual-desktop.tap"
           grep -Fx '# pass 2' "$RUNNER_TEMP/visual-desktop.tap"
-          (cd apps/console-webui && npx --no-install playwright test -c playwright.config.mjs console.spec.mjs --grep 'delivered workspaces retain every management deep link, mobile layout, and secret isolation$' --reporter=line) | tee "$RUNNER_TEMP/visual-console.log"
-          grep -E '1 passed \(' "$RUNNER_TEMP/visual-console.log"
-          for view in desktop-works desktop-work console-overview; do
+          for view in desktop-works desktop-work; do
             for width in 1440 360; do test -s "dist/logo-title-style/$view-$width.png"; done
           done
-      - name: Requested six current UI views
+      - name: Requested four current UI views
         if: matrix.suite == 'visual-review' && success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -275,5 +265,3 @@ jobs:
             dist/logo-title-style/desktop-works-360.png
             dist/logo-title-style/desktop-work-1440.png
             dist/logo-title-style/desktop-work-360.png
-            dist/logo-title-style/console-overview-1440.png
-            dist/logo-title-style/console-overview-360.png

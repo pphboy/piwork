@@ -301,7 +301,7 @@ try {
     })).status;
   });
   assert.equal(warningSkill, 201);
-  await page.goto(origin + '/admin/skills');
+  await page.goto(origin + '/#/core/skills');
   const actions = settings.locator('[data-library-menu][data-name="warning-fixture"]');
   await actions.locator('button').click();
   await page.getByRole('menuitem', {name: 'Skill information'}).click();
@@ -390,7 +390,7 @@ try {
   await page.goForward();
   await page.waitForURL(url => url.hash === '#/core/packages');
   await settings.locator('[data-kind=packages][aria-selected=true]').waitFor();
-  await page.goto(origin+'/admin/default-work');
+  await page.goto(origin+'/#/core/defaults');
   await page.waitForURL(url=>url.hash==='#/core/defaults');
   await settingsNav.locator('[aria-current=page][href$="/defaults"]').waitFor({state:'attached'});
   assert.equal(new URL(page.url()).hash,'#/core/defaults');
@@ -406,7 +406,7 @@ try {
     return result.status;
   });
   assert.equal(seeded, 201);
-  await page.goto(origin+'/admin/skills/private-entry-skill');
+  await page.goto(origin+'/#/core/skills/private-entry-skill');
   await page.waitForURL(url=>url.hash==='#/core/skills/private-entry-skill');
   const editor = page.locator('#file-editor');
   await editor.waitFor();
@@ -438,7 +438,7 @@ try {
   await page.route(`**/_desktop/api/core/admin/operations/${taskId}`, route => route.fulfill({
     json: {operationId: taskId, packageName: 'example-fixture', state: 'succeeded'},
   }));
-  await page.goto(`${origin}/admin/operations/${taskId}`);
+  await page.goto(`${origin}/#/core/operations/${taskId}`);
   await settings.getByRole('heading', {name: 'Package operation', exact: true}).waitFor();
   await settings.getByText('example-fixture', {exact: true}).first().waitFor();
   await page.reload();
@@ -527,11 +527,14 @@ try {
     const res=await fetch('/_desktop/api/core/admin/runtime');
     return res.ok && (await res.json()).configured===true;
   });
+  const persisted = await page.evaluate(() =>
+    JSON.stringify([localStorage, sessionStorage, document.body.innerText, location.href]));
+  assert(!persisted.includes('fixture-only-model-key'), 'submitted credentials stay out of persistent UI state');
   assert.equal(creates,1);
   assert.equal(binds,2);
   assert.equal(tests,0);
   await page.unroute('**/_desktop/api/core/admin/runtime');
-  await page.goto(origin + '/admin/setup?step=prepare');
+  await page.goto(origin + '/#/core/setup?step=prepare');
   await page.locator('#preparation-answer').waitFor();
   await page.getByRole('link', {name: 'Models', exact: true}).click();
   await settings.getByRole('heading', {name: 'Model library', exact: true}).waitFor();
@@ -867,7 +870,7 @@ try {
     const response = await fetch('/_desktop/api/core/admin/models');
     return (await response.json()).models[0].id;
   });
-  await page.goto(origin + '/admin/models/' + encodeURIComponent(modelId));
+  await page.goto(origin + '/#/core/models/' + encodeURIComponent(modelId));
   await settings.locator('[data-model-form]').waitFor();
   assert.equal(await settings.locator('#model-key').inputValue(), '');
 
