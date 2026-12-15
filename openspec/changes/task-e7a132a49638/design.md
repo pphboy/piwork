@@ -58,3 +58,9 @@ component_decision:
 ## Migration Plan
 
 无数据迁移。由现有 `make webui-assets` 同步 `internal/desktopassets/static/`，再用 `make build-go` 构建同版 Core 和 CLI。回退时将相关源代码、测试和对应嵌入资源一起恢复并重建；不涉及外部发布。
+
+## 验收事实
+
+- 360px 窄屏实测发现全局图片最大宽度将收起态 Work Logo 压到 24×28px；仅在共享侧栏的 Work 标题内解除该限制。定向复测 9/9，`navigation works settings shell` 379/379（另有 6 个前置导航探针通过），私有入口通过，未修改独立窗口。
+- Linux amd64、Go 1.25.5、Chromium 140 上用生产 Core 与 CLI 运行 16 个组合（双入口 × 中英文 × 浅深色 × 1440/360px），共验证 40 个目录、Work 与适用的托管设置页面。实测 232×50px 栏头、展开 24×24px 与收起 28×28px，分别验证品牌、原返回行、键盘焦点、草稿保护及同一真实 Service 文档。设置在途场景使用真实 PATCH，只延迟浏览器收到响应。双端响应的 JS/CSS/SVG 嵌入字节一致，SVG 与共享源一致且固定地址可解码。
+- 原生验收仅使用隔离安装和合成 Work、Service 及模型配置，未向模型发请求。未覆盖其他浏览器、实际移动设备或外部发布；未断言 Work 首次异步加载期间的原返回行。临时脚本、测量日志和截图位于被忽略的 `dist/brand-acceptance/`。
