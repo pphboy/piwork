@@ -30,7 +30,7 @@
 
 - [x] 4.1 完成跨模块清理：按设计迁移清单核对 `works-layout.tsx`、`workspace-directory.css`、旧居中壳、Grid、Chat Tab、双层栏、信息 Popover、全局设置 Dialog、旧路由/文案、失效选择器及模拟数据均无生产引用。检索源码、测试、构建脚本及生成资产，检查旧布局断言已由行为断言替代，没有删减业务回归或以隐藏旧 DOM 达成交付。
 - [x] 4.2 执行 `make webui-assets`、`npm run typecheck -w @piwork/desktop-webui`、`make build-go`、`node scripts/check-generated.mjs ui` 与 `make check-maintenance`；核对 `internal/desktopassets/static` 与生产源一致、无失效文件，Core 与 CLI 都使用同版资源。生成物随源码同步，不手改生成文件。
-- [ ] 4.3 执行 `npm run test:browser -w @piwork/desktop-webui` 与受影响的 Go 宿主路由/嵌入检查；用隔离数据在生产构建的托管与 CLI 入口核验实际工作台、文件及独立服务链接、账户和设置门禁。对涉及真实 Core 的续用、保存/应用和生命周期使用现有隔离集成入口，区分真实链和合成响应，失败与跳过如实记录并处理引入的回归。
+- [x] 4.3 执行 `npm run test:browser -w @piwork/desktop-webui` 与受影响的 Go 宿主路由/嵌入检查；用隔离数据在生产构建的托管与 CLI 入口核验实际工作台、文件及独立服务链接、账户和设置门禁。对涉及真实 Core 的续用、保存/应用和生命周期使用现有隔离集成入口，区分真实链和合成响应，失败与跳过如实记录并处理引入的回归。
 - [x] 4.4 对照唯一 A1 原型实测生产界面：覆盖中英文、浅深色、常用桌面宽度、390×844 触屏及既有 360px 窄屏、键盘、减少动态效果。复验续用应用、查信息续写、显式应用三条主路径和失败/撤权/深链边界；在所属变更内保留脱敏代表截图、关键测量与已测/未测事实，临时输出置于 `dist/`。
 - [x] 4.5 核对七份增量与实际交付和有效 Work 设置变更一致；运行 `openspec validate task-ee7525bb0ead --type change --strict --no-interactive` 和 `git diff --check`，检查未引入业务协议、数据模型、无关变更或发行材料。
 
