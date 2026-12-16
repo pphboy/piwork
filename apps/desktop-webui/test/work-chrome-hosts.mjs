@@ -1,0 +1,246 @@
+// Isolate both the Core's 7172 and CLI's fixed /tmp control directory:
+// unshare -Urnm bash -ec 'mount -t tmpfs -o mode=1777,size=256m tmpfs /tmp; ip link set lo up; exec node apps/desktop-webui/test/work-chrome-hosts.mjs'
+// Core and CLI serve their real embedded assets and session/about endpoints. Only
+// Work-related data and WebDAV below are synthetic; no static response is faked.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { createServer as createHTTPServer, request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium, expect } from '@playwright/test';
+
+const root = await mkdtemp(join(tmpdir(), 'piwork-chrome-hosts-'));
+const repo = resolve(import.meta.dirname, '../../..');
+const binary = name => resolve(process.env[`PIWORK_TEST_NATIVE_${name.toUpperCase()}`] || join(repo, 'dist/go/piwork-' + name));
+async function free() {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+async function wait(fn, label) {
+  for (let i = 0; i < 150; i++) {
+    const value = await fn();
+    if (value) return value;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error(`Timeout: ${label}`);
+}
+const children = [];
+function start(path, args, env) {
+  const child = spawn(path, args, { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  children.push(child);
+  let output = '';
+  child.stdout.on('data', chunk => { output += chunk; });
+  child.stderr.on('data', chunk => { output += chunk; });
+  child.on('error', error => { output += error.message; });
+  return { child, output: () => output };
+}
+const desired={skills:['saved'],packages:[{name:'pkg',enabled:true}],agentsMd:'saved agents',modelRef:'original',mcp:{servers:[]}};
+const work={id:'work-1',name:'Recovery Work',observedState:'ready',desiredState:'running'};
+const xml='<d:multistatus xmlns:d="DAV:"><d:response><d:href>/_desktop/files/works/work-1/files/note.txt</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>7</d:getcontentlength><d:getlastmodified>Sat, 03 Oct 2026 01:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
+function fixtureReply(path, method) {
+  if (path.startsWith('/_desktop/files/') && method === 'PROPFIND') {
+    return { status: 207, contentType: 'application/xml', body: xml };
+  }
+  if (!path.startsWith('/_desktop/api/')) return;
+  const key = path.slice('/_desktop/api/'.length);
+  let data;
+  if (key === 'status') data = { health: { available: true }, readiness: { available: true, value: { ready: true } }, service: { available: true }, files: { available: true } };
+  else if (key === 'works') data = { works: [work] };
+  else if (key === 'works/work-1') data = work;
+  else if (key === 'skills') data = { skills: [{ name: 'saved' }] };
+  else if (key === 'packages') data = { packages: [{ name: 'pkg' }] };
+  else if (key === 'known-operations') data = { operations: [] };
+  else if (key === 'works/work-1/configuration' || key === 'works/work-1/configuration/editor/read') data = { desired, active: { ...desired, agentsMd: 'applied agents' }, pendingApply: true, skillFiles: [], files: [], runtime: { state: 'ready' } };
+  else if (key.endsWith('/services')) data = { services: [] };
+  else if (key.endsWith('/packages')) data = { packages: [] };
+  else if (key.endsWith('/sessions')) data = { sessions: [] };
+  else return;
+  return { status: 200, contentType: 'application/json', body: JSON.stringify(data) };
+}
+
+// Optional managed review: the real hosted Desktop listens behind this local
+// test gateway. Work data is the same fixture as in the browser checks.
+function startReview(ui) {
+  const readPaths = new Set(['/_desktop/api/session', '/_desktop/api/about', '/_desktop/api/core-about']);
+  const server = createHTTPServer((req, res) => {
+    const path = new URL(req.url, 'http://review.invalid').pathname;
+    if (req.method === 'GET' && path === '/') {
+      res.writeHead(302, { Location: '/works/work-1' }).end();
+      return;
+    }
+    const directoryRead = req.method === 'PROPFIND';
+    const settingsRead = req.method === 'POST' && path === '/_desktop/api/works/work-1/configuration/editor/read';
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !directoryRead && !settingsRead) {
+      res.writeHead(405).end();
+      return;
+    }
+    const reply = fixtureReply(path, req.method);
+    if (reply) {
+      res.writeHead(reply.status, { 'Content-Type': reply.contentType, 'Cache-Control': 'no-store' }).end(reply.body);
+      return;
+    }
+    if (path.startsWith('/_desktop/') && !readPaths.has(path)) {
+      res.writeHead(404, { 'Content-Type': 'application/json' }).end('{"code":"NOT_FOUND"}');
+      return;
+    }
+    const upstream = request(`http://127.0.0.1:${ui}${path}`, {
+      method: req.method,
+      headers: { accept: req.headers.accept || '*/*', cookie: req.headers.cookie || '' },
+    }, response => {
+      res.writeHead(response.statusCode, response.headers);
+      response.pipe(res);
+    });
+    upstream.on('error', () => res.writeHead(502).end());
+    upstream.end();
+  });
+  return server.listen(Number(process.env.PORT), process.env.HOST || '127.0.0.1');
+}
+
+let browser;
+try {
+  const [ui, core, desktop] = await Promise.all([free(), free(), free()]);
+  const coreUrl = `http://127.0.0.1:${core}`;
+  const server = start(binary('core'), ['--ui-port', String(ui), '--core-port', String(core), '--data-dir', join(root, 'core')], { PATH: '/nonexistent' });
+  await wait(async () => {
+    if (server.child.exitCode !== null) throw new Error(server.output());
+    return fetch(coreUrl + '/healthz').then(response => response.ok, () => false);
+  }, 'Core health');
+  if (process.argv.includes('--preview')) {
+    const server = startReview(ui);
+    const stop = () => server.close();
+    process.once('SIGTERM', stop);
+    process.once('SIGINT', stop);
+    await once(server, 'listening');
+    console.log(`Hosted Desktop preview on ${process.env.HOST}:${process.env.PORT} (read-only synthetic Work)`);
+    await once(server, 'close');
+  } else {
+    await checkHosts(ui, coreUrl, desktop);
+  }
+} finally {
+  await browser?.close();
+  for (const child of children.reverse()) {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) continue;
+    const exited = once(child, 'exit');
+    const deadline = new Promise(resolve => setTimeout(resolve, 5000).unref());
+    child.kill('SIGTERM');
+    await Promise.race([exited, deadline]);
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGKILL');
+      await exited;
+    }
+  }
+  await rm(root, { recursive: true, force: true });
+}
+
+async function checkHosts(ui, coreUrl, desktop) {
+  const cli=start(binary('cli'),['--core',coreUrl,'desktop','--port',String(desktop),'--no-open'],{PIWORK_CONFIG_PATH:join(root,'config.json'),PATH:'/nonexistent'});
+  const cliUrl = await wait(() => {
+    if (cli.child.exitCode !== null) throw new Error(cli.output());
+    return cli.output().match(/http:\/\/desktop\.localhost:\d+\//)?.[0];
+  }, 'CLI Desktop URL');
+  browser=await chromium.launch({headless:true,executablePath:process.env.PIWORK_TEST_BROWSER_BIN || undefined});
+  for (const [host,url] of [['hosted',`http://127.0.0.1:${ui}/#/works`],['cli',cliUrl+'#/works']]) {
+    for (const width of [1440,360]) {
+      const page = await browser.newPage({ viewport: { width, height: 850 }, locale: 'en' });
+      page.setDefaultTimeout(10000);
+      const observed = {};
+      page.on('response', async response => {
+        const pathname = new URL(response.url()).pathname;
+        if (['/_desktop/api/session', '/_desktop/api/about', '/_desktop/api/core-about'].includes(pathname) && response.ok()) {
+          try { observed[pathname] = await response.json(); } catch { /* A cancelled read isn't evidence. */ }
+        }
+      });
+      await page.route('**/_desktop/**', route => {
+        const req = route.request();
+        const reply = fixtureReply(new URL(req.url()).pathname, req.method());
+        return reply ? route.fulfill(reply) : route.continue();
+      });
+      await page.goto(url);
+      // Hosted can initially show Quick Setup on a fresh installation.
+      if(await page.locator('.workbench-link').isVisible().catch(()=>false)) await page.locator('.workbench-link').click();
+      await expect(page.locator('.work-name[data-action="open-work"]').first()).toBeVisible();
+      await page.locator('.work-name[data-action="open-work"]').first().click();
+      await page.locator('.work-header [data-action="work-menu"]').click();
+      await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
+      const heading=page.locator('.settings-heading');
+      await expect(heading).toBeVisible();
+      await expect(heading.locator('[role=tab]')).toHaveCount(3);
+      await expect(heading.locator('[data-action="back-work"]')).toHaveCount(0);
+      const title = heading.getByRole('heading', { name: 'Work settings', exact: true });
+      const clipped = () => title.evaluate(node => getComputedStyle(node).clipPath);
+      await expect(title).toHaveCount(1);
+      assert.equal(await clipped(), width === 360 ? 'none' : 'inset(50%)');
+      if (width === 1440) {
+        await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+        assert.equal(await clipped(), 'none');
+        await page.locator('#desktop-canvas [data-shell-toggle]').click();
+        assert.equal(await clipped(), 'inset(50%)');
+      }
+      const tabs = heading.getByRole('tab');
+      await tabs.nth(0).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(tabs.nth(1)).toBeFocused();
+      await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+      await page.keyboard.press('Enter');
+      await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+      await expect(heading.locator('.settings-status')).toHaveAttribute('data-application-state', 'pending');
+      await expect(heading.locator('[data-action="apply-config"]')).toBeEnabled();
+      await expect(heading.locator('[data-action="refresh-config"]')).toBeEnabled();
+      const bounds = await heading.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const controls = [...node.querySelectorAll('[role="tab"], .settings-status-facts > span, [data-action="apply-config"], [data-action="refresh-config"]')].map(el => el.getBoundingClientRect());
+        return controls.every((rect, i) => rect.width > 0 && rect.height > 0 && rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom && controls.slice(i + 1).every(other => rect.right <= other.left || rect.left >= other.right || rect.bottom <= other.top || rect.top >= other.bottom));
+      });
+      assert.equal(bounds, true, `${host} ${width}: all settings controls and status fit without overlap`);
+      if (process.env.PIDONE_DELIVERY_OUTPUT_DIR) {
+        await mkdir(process.env.PIDONE_DELIVERY_OUTPUT_DIR, { recursive: true });
+        await page.screenshot({ path: join(process.env.PIDONE_DELIVERY_OUTPUT_DIR, `${host}-${width}-settings.png`) });
+      }
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no document overflow');
+      if(await page.locator('#desktop-sidebar').getAttribute('inert')!==null) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+      await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
+      if (width === 360) await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+      await expect(page.locator('.file-row')).toHaveCount(1);
+      const fileColors = {};
+      for (const colorScheme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme });
+        const colors = await page.evaluate(() => ['.files-toolbar', '.file-head'].map(selector => getComputedStyle(document.querySelector(selector)).backgroundColor));
+        assert.equal(colors[0], colors[1], `${host} ${width} ${colorScheme} file header`);
+        fileColors[colorScheme] = colors[0];
+      }
+      assert.notEqual(fileColors.light, fileColors.dark, 'both color schemes were applied');
+      if(await page.locator('#desktop-sidebar').getAttribute('inert')!==null) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+      await page.locator('[data-action="account"]:visible').first().click();
+      await page.locator('[data-menu-scope="global-account"] [data-action="about-piwork"]').click();
+      const modal = page.locator('#modal');
+      await expect(modal.locator('.about-intro img')).toBeVisible();
+      await wait(()=>observed['/_desktop/api/about'] && observed['/_desktop/api/core-about'],'genuine About responses');
+      const infos = modal.locator('.product-info');
+      await expect(infos).toHaveCount(2);
+      for (const [index, endpoint] of ['about', 'core-about'].entries()) {
+        const { build } = observed['/_desktop/api/' + endpoint];
+        assert.equal(build.program, host === 'cli' && endpoint === 'about' ? 'piwork-cli' : 'piwork-core');
+        const item = infos.nth(index);
+        await expect(item.locator('.product-version')).toHaveText(build.version);
+        const details = item.locator('.product-build');
+        await expect(details).not.toHaveAttribute('open');
+        await details.locator('summary').click();
+        await expect(details.locator('code')).toBeVisible();
+        await expect(details.locator('code')).toHaveText(build.commit);
+      }
+      await expect(modal.locator('a[href="https://github.com/pphboy/piwork/releases"]')).toHaveCount(1);
+      assert.equal(observed['/_desktop/api/about'].build.desktopUIHash, observed['/_desktop/api/core-about'].build.desktopUIHash);
+      if (process.env.PIDONE_DELIVERY_OUTPUT_DIR) {
+        await page.screenshot({ path: join(process.env.PIDONE_DELIVERY_OUTPUT_DIR, `${host}-${width}-about.png`) });
+      }
+      console.log(JSON.stringify({ host, width, session: observed['/_desktop/api/session']?.state, desktop: observed['/_desktop/api/about'].build, core: observed['/_desktop/api/core-about'].build, fileColors }));
+      await page.close();
+    }
+  }
+}

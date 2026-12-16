@@ -63,7 +63,6 @@ for (const [width, locale, reducedMotion] of [
     held = '';
     await expect(trigger).not.toHaveAttribute('aria-busy', 'true');
     assert.deepEqual(await trigger.boundingBox(), before);
-    await button(page, 'back-work').click();
     await openWorkTab(page, 'Services');
     await button(page, 'service-picker').click();
     await button(page, 'service-details').click();

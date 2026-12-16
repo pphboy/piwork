@@ -3415,11 +3415,10 @@ function textEditor(f) {
 }
 const workSettingsTabs = [
     { tab: 'Skills', id: 'settings-tab-skills', label: 'settings.tabSkills', glyph: 'note' },
-    { tab: 'Pi Packages', id: 'settings-tab-packages', label: 'settings.tabPackages', glyph: 'grid' },
+    { tab: 'Pi Packages', id: 'settings-tab-packages', label: 'settings.tabPackages', glyph: 'grid' }, // i18n-exempt: internal Settings tab identity.
     { tab: 'AGENTS.md', id: 'settings-tab-agents', label: 'settings.tabAgents', glyph: 'file' },
 ];
 function settingsFrame(w, status, actionsMarkup, body, { ready = true, checkingSave = false } = {}) {
-    const backLabel = esc(t('settings.backToWork'));
     const refreshLabel = esc(t(checkingSave ? 'settings.checkSavedState' : 'settings.refreshStatus'));
     const tabs = workSettingsTabs.map(({ tab, id, label, glyph }) => {
         const selected = tab === view.settingsTab;
@@ -3428,7 +3427,7 @@ function settingsFrame(w, status, actionsMarkup, body, { ready = true, checkingS
     const activeTab = workSettingsTabs.find(({ tab }) => tab === view.settingsTab) ?? workSettingsTabs[0];
     return `<main class="settings-page" data-settings-category="${esc(activeTab.tab)}">
     <header class="settings-heading settings-layout">
-      <div class="settings-title">${btn(icon('arrow', ICON.control), 'back-work', 'quiet icon-button settings-back', `aria-label="${backLabel}" data-ui-tip="${backLabel}"`)}<h1>${t('settings.title')}</h1></div>
+      <h1 class="settings-title">${t('settings.title')}</h1>
       <div class="settings-tabs" role="tablist" aria-label="${esc(t('settings.title'))}">${tabs}</div>
       <div class="settings-savebar">${status}${actionsMarkup}${btn(icon('refresh', ICON.control), 'refresh-config', 'icon-button quiet', `aria-label="${refreshLabel}" data-ui-tip="${refreshLabel}"`)}</div>
     </header>
@@ -3487,7 +3486,7 @@ function settingsPage(w) {
     const tasks = settingsTaskRows(applyOperations.filter(item => item.id !== applyOperation?.id), retiredApply);
     const warning = configurationError ? feedback(`${esc(configurationError)} ${t('settings.configPreserved')}`, 'warning') : '';
     const unsavedRecord = applyOperation?.localRecordSaved === false ? `<p class="settings-record-warning" role="status">${t('recovery.recordNotSaved')}</p>` : '';
-    const content = view.settingsTab === 'Skills' ? skillsSettings(w, c) : view.settingsTab === 'Pi Packages' ? packagesSettings(w, c) : agentsSettings(w, c);
+    const content = view.settingsTab === 'Skills' ? skillsSettings(w, c) : view.settingsTab === 'Pi Packages' ? packagesSettings(w, c) : agentsSettings(w, c); // i18n-exempt: internal Settings tab identities.
     return settingsFrame(w, statusMarkup, draftActions + applyAction, `${warning || unsavedRecord || tasks ? `<div class="settings-page-feedback">${warning}${unsavedRecord}${tasks}</div>` : ''}${content}`, { checkingSave: saveUnknown });
 }
 function agentsSettings(w, c) {
@@ -3836,10 +3835,13 @@ function modalMarkup() {
         }
         case "about-piwork": {
             const info = adapter.about;
+            const loading = info.localLoading || info.coreLoading;
             title = t('account.about');
-            // The refresh control owns the wait; the About body never grows a status line.
-            body = `${productInfoMarkup('Desktop (piwork-cli)', info.local, info.localLoading, info.localError)}${productInfoMarkup(t('term.core'), info.core, info.coreLoading, info.coreError)}${info.core && info.coreError ? `<p class="muted">${t('about.lastConfirmed', { time: esc(info.coreChecked) })}</p>` : ''}`;
-            footer = `${close()}${btn(`<span class="button-pending-content${info.localLoading || info.coreLoading ? ' is-pending' : ''}"><span>${esc(t('about.refresh'))}</span>${info.localLoading || info.coreLoading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-about', 'quiet', info.localLoading || info.coreLoading ? `aria-busy="true" data-pending-action="refresh-about about-piwork" title="${esc(t('about.loading'))}"` : '')}`;
+            body = `<div class="about-intro"><img src="/desktop/piwork-logo.svg" alt="" width="52" height="52"><div><strong>Piwork</strong><p>${esc(t('about.intro'))}</p></div></div>
+        ${productInfoMarkup('Desktop', info.local, info.localLoading, info.localError)}
+        ${productInfoMarkup(t('term.core'), info.core, info.coreLoading, info.coreError, info.coreChecked)}`;
+            const refresh = btn(`<span class="button-pending-content${loading ? ' is-pending' : ''}"><span>${esc(t('about.refresh'))}</span>${loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-about', 'quiet', loading ? `aria-busy="true" data-pending-action="refresh-about about-piwork" title="${esc(t('about.loading'))}"` : '');
+            footer = `<a class="about-releases" href="https://github.com/pphboy/piwork/releases" target="_blank" rel="noopener noreferrer">${esc(t('product.allReleases'))}</a>${refresh}${close()}`;
             break;
         }
         case "chat-image-preview":
@@ -9362,9 +9364,23 @@ root.addEventListener('change', event => { const input = event.target; if (input
     void addChatImages(files);
 } });
 window.addEventListener('pagehide', () => { imageDrafts.clear(); adapter.stopImageReads(); imageObserver.disconnect(); });
-function productInfoMarkup(label, info, loading, error) {
-    const build = info?.build, notes = info?.releaseNotes;
-    return `<section class="product-info"><h3>${esc(label)}</h3>${loading && !build ? readPlaceholder(t('product.loadingVersion')) : ''}${error ? `<p class="action-recovery" role="status">${esc(error)}</p>` : ''}${build ? `<dl><dt>${t('product.version')}</dt><dd>${esc(build.version)}</dd><dt>${t('product.build')}</dt><dd><code>${esc(build.commit)}</code>${build.modified ? t('product.modified') : ''}</dd><dt>${t('product.platform')}</dt><dd>${esc(build.os)} / ${esc(build.architecture)}</dd></dl><details><summary>${t('product.releaseNotes')}</summary>${notes ? `<h4>${esc(notes.title)} · ${esc(notes.version)}</h4>${notes.publishedAt ? `<p>${esc(notes.publishedAt)}</p>` : ''}${(notes.sections ?? []).map((section) => `<h4>${esc(section.title)}</h4><ul>${section.items.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>`).join('')}` : `<p>${t('product.releaseNotesUnavailable')}</p>`}</details>` : ''}<p><a href="https://github.com/pphboy/piwork/releases" target="_blank" rel="noopener noreferrer">${t('product.allReleases')}</a></p></section>`;
+function productInfoMarkup(label, info, loading, error, checked = '') {
+    const build = info?.build;
+    const notes = info?.releaseNotes?.version === build?.version ? info?.releaseNotes : null;
+    const releaseNotes = notes ? `<h4>${esc(notes.title)} · ${esc(notes.version)}</h4>
+    ${notes.publishedAt ? `<p>${esc(notes.publishedAt)}</p>` : ''}
+    ${(notes.sections ?? []).map((section) => `<h4>${esc(section.title)}</h4><ul>${section.items.map(item => `<li>${esc(item)}</li>`).join('')}</ul>`).join('')}`
+        : `<p>${esc(t('product.releaseNotesUnavailable'))}</p>`;
+    return `<section class="product-info">
+    <div class="product-info-heading"><h3>${esc(label)}</h3>${build ? `<strong class="product-version">${esc(build.version)}</strong>` : ''}</div>
+    ${loading && !build ? readPlaceholder(t('product.loadingVersion')) : ''}
+    ${error ? `<p class="action-recovery" role="status">${esc(error)}</p>` : ''}
+    ${error && build && checked ? `<p class="muted">${t('about.lastConfirmed', { time: esc(checked) })}</p>` : ''}
+    ${build ? `<details class="product-build"><summary>${esc(t('about.buildDetails'))}</summary>
+      <dl><dt>${esc(t('product.build'))}</dt><dd>${build.program ? `${esc(build.program)} · ` : ''}<code>${esc(build.commit)}</code>${build.modified ? esc(t('product.modified')) : ''}</dd>
+      <dt>${esc(t('product.platform'))}</dt><dd>${esc(build.os)} / ${esc(build.architecture)}</dd></dl></details>
+      <details class="product-notes"><summary>${esc(t('product.releaseNotes'))}</summary>${releaseNotes}</details>` : ''}
+  </section>`;
 }
 window.addEventListener("hashchange", () => { adapter.stopImageReads(); adapter.stopFileReads(); });
 function consumeImageSubmission(workId, submitted) {

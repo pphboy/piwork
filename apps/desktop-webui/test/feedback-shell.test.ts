@@ -61,11 +61,47 @@ test('About displays local version while Core is delayed and escapes embedded no
   await expect(page.locator('#modal')).not.toContainText('core-test');
   gate.resolve();
   await expect(page.locator('#modal')).toContainText('core-test');
-  await page.locator('#modal details').first().locator('summary').click();
-  await expect(page.locator('#modal')).toContainText('<script>');
+  const modal = page.locator('#modal');
+  await expect(modal.locator('.about-intro img')).toHaveAttribute('src', '/desktop/piwork-logo.svg');
+  await expect(modal.locator('.about-intro')).toContainText('Build, run, and improve applications with AI');
+  await expect(modal.locator('.product-info')).toHaveCount(2);
+  await expect(modal.locator('details[open]')).toHaveCount(0);
+  await expect(modal.locator('.product-info').nth(0)).toContainText('client-test');
+  await expect(modal.locator('.product-info').nth(1)).toContainText('core-test');
+  await modal.locator('.product-notes').first().locator('summary').click();
+  await modal.locator('.product-notes').last().locator('summary').click();
+  await expect(modal.locator('.product-notes').first()).toContainText('client-test');
+  await expect(modal.locator('.product-notes').last()).toContainText('core-test');
+  await expect(modal.locator('.product-notes').first()).toContainText('<script>');
   assert.equal(await page.evaluate(() => (window as any).notesExecuted), undefined);
-  await expect(page.locator('#modal a').first()).toHaveAttribute('href', 'https://github.com/pphboy/piwork/releases');
+  await expect(modal.locator('a')).toHaveCount(1);
+  await expect(modal.locator('a')).toHaveAttribute('href', 'https://github.com/pphboy/piwork/releases');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
+});
+
+test('About handles unmatched notes, unavailable Core and long values at 360px', requiresNavigation('Works'), async t => {
+  const long = 'synthetic'.repeat(35);
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path === 'about') return { json: { aboutApiVersion: 1,
+      build: { program: 'piwork-cli', version: long, commit: long, modified: true, os: 'linux', architecture: 'amd64' },
+      releaseNotes: { version: 'other', title: 'Wrong notes', sections: [] } } };
+    if (r.path === 'core-about') return { status: 503, json: { message: 'Core unavailable' } };
+  });
+  await backToWorks(page);
+  await setNarrowViewport(page, 360, 720);
+  await button(page, 'account').click();
+  await button(page, 'about-piwork').click();
+  const modal = page.locator('#modal');
+  await expect(modal.locator('.product-version')).toHaveText(long);
+  await expect(modal.locator('.product-info').nth(1)).toContainText('Core unavailable');
+  await modal.locator('.product-build summary').click();
+  await modal.locator('.product-notes summary').click();
+  await expect(modal).toContainText('Release notes are not available');
+  await expect(modal).not.toContainText('Wrong notes');
+  assert.equal(await modal.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  await button(page, 'refresh-about').click();
+  await expect(modal.locator('.product-version')).toHaveText(long);
+  assert.equal(requests.some(r => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method)), false);
 });
 
 test('startup status failure has one original actionable notice and retained connection recovery', async t => {

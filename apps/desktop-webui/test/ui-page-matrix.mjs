@@ -215,19 +215,25 @@ try {
           const heading = page.locator('.settings-heading h1');
           const typography = await heading.evaluate(el => ({ size: getComputedStyle(el).fontSize, weight: getComputedStyle(el).fontWeight }));
           assert.deepEqual(typography, { size: '15px', weight: '600' }, `Settings heading ${locale} ${scheme}`);
-          for (const tab of ['Skills', 'Pi Packages', 'AGENTS.md']) {
+          const selectedTab = page.locator('.settings-tabs [aria-selected="true"]');
+          await selectedTab.focus();
+          await page.keyboard.press('Home');
+          for (const [index, tab] of ['Skills', 'Pi Packages', 'AGENTS.md'].entries()) {
             const button = page.locator(`[data-action="settings-section"][data-tab="${tab}"]`);
-            await button.focus();
-            await page.keyboard.press('Tab');
-            await page.keyboard.press('Shift+Tab');
+            if (index > 0) await page.keyboard.press('ArrowRight');
             await expect(button).toBeFocused();
             const focus = await button.evaluate(el => ({ visible: el.matches(':focus-visible'), outline: getComputedStyle(el).outlineStyle, width: parseFloat(getComputedStyle(el).outlineWidth) }));
             assert.ok(focus.visible && focus.outline !== 'none' && focus.width >= 2, `Settings focus ${locale} ${scheme} ${tab}: ${JSON.stringify(focus)}`);
             await page.keyboard.press('Enter');
-            await expect(button).toHaveAttribute('aria-current', 'page');
-            const selectedBackground = await button.evaluate(el => getComputedStyle(el).backgroundColor);
+            await expect(button).toHaveAttribute('aria-selected', 'true');
+            const indicator = el => ({ background: getComputedStyle(el).backgroundColor, border: getComputedStyle(el).borderBottomWidth, underline: getComputedStyle(el, '::after').content });
+            const selected = await button.evaluate(indicator);
             const other = page.locator('[data-action="settings-section"][aria-selected=false]').first();
-            assert.notEqual(selectedBackground, await other.evaluate(el => getComputedStyle(el).backgroundColor), `Settings selected style ${locale} ${scheme} ${tab}`);
+            const unselected = await other.evaluate(indicator);
+            assert.equal(selected.background, unselected.background);
+            assert.equal(selected.border, '0px');
+            assert.equal(selected.underline, '""', `Settings selected underline ${locale} ${scheme} ${tab}`);
+            assert.equal(unselected.underline, 'none');
             if (tab === 'AGENTS.md') {
               const longText = 'Long English configuration content for a narrow screen. 超长中文配置内容用于验证短屏显示。 '.repeat(12);
               await page.locator('#agents-editor').fill(longText);

@@ -471,6 +471,8 @@ test('在 Works 页切换语言不导航、不丢搜索输入', async () => {
     await account.click();
     await menu.locator('[data-action="about-piwork"]').click();
     await expect(page.locator('#modal')).toBeVisible();
+    await expect(page.locator('#modal .about-intro')).toContainText(text(zh, 'about.intro'));
+    await expect(page.locator('#modal .about-intro img')).toHaveAttribute('src', '/desktop/piwork-logo.svg');
     await page.locator('#modal [data-action="close-modal"]').first().click();
     await expect(account).toBeFocused();
 

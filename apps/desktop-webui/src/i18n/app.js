@@ -989,6 +989,8 @@ export const appStrings = {
     'sessions.none': 'No Sessions yet.',
     'sessions.note': 'Switching Sessions does not stop an active Run.',
 
+    'about.intro': 'Build, run, and improve applications with AI. Applications, data, and conversations stay together in a Work, ready to move or share.',
+    'about.buildDetails': 'Build details',
     'about.loading': 'Loading version information…',
     'about.lastConfirmed': 'Last confirmed {time}',
     'about.refresh': 'Refresh',
@@ -2551,6 +2553,8 @@ export const appStrings = {
     'sessions.none': '还没有 Session。',
     'sessions.note': '切换 Session 不会停止正在进行的 Run。',
 
+    'about.intro': '和 AI 一起构建、运行和改进应用。应用、数据和对话都保存在 Work 里，可以一起迁移或分享。',
+    'about.buildDetails': '构建详情',
     'about.loading': '正在加载版本信息…',
     'about.lastConfirmed': '上次确认 {time}',
     'about.refresh': '刷新',
