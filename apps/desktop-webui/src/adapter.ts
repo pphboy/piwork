@@ -498,6 +498,10 @@ export class DesktopAdapter {
   private generation = -1;
   private epoch = 0;
   get identityEpoch() { return this.epoch; }
+  // undefined leaves the record untouched; null retires it; '' admits only page-local visits.
+  private recentIdentityValue: string | null | undefined;
+  get recentIdentity() { return this.recentIdentityValue; }
+  get confirmedDeletedWorkIds(): readonly string[] { return [...this.deletedWorks]; }
   private reads = new Map<string, Promise<Data>>();
   private listeners = new Set<() => void>();
   private skills: Data[] = [];
@@ -965,8 +969,21 @@ export class DesktopAdapter {
     return value;
   }
   private acceptSession(value: Data) {
+    const core = this.recentCoreOrigin(value.coreUrl);
+    if (value.state === 'signed-out') this.recentIdentityValue = null;
+    else if (value.state === 'authenticated') {
+      const userId = value.user?.id;
+      this.recentIdentityValue = core && typeof userId === 'string' && userId && typeof location !== 'undefined'
+        ? JSON.stringify([this.hosted ? 'hosted' : 'cli', location.origin, core, userId])
+        : '';
+    } else if (value.state === 'offline' && core && this.state.core.address && core !== this.recentCoreOrigin(this.state.core.address)) {
+      // The endpoint changed even though its account could not yet be confirmed.
+      this.recentIdentityValue = null;
+    }
     if (this.hosted && value.state === 'signed-out') {
       this.clearIdentity();
+      this.state.signedIn = false;
+      this.emit();
       if (!this.privateAccess) location.assign('/login');
       return;
     }
@@ -986,6 +1003,13 @@ export class DesktopAdapter {
     if (value.state === 'offline') this.state.scenario = 'core-offline';
     else if (changed || !previouslySignedIn || !this.state.signedIn) this.state.scenario = 'normal';
     this.state.lastChecked = value.lastConfirmedAt ?? this.state.lastChecked;
+  }
+  private recentCoreOrigin(value: unknown): string | undefined {
+    if (typeof value !== 'string') return;
+    try {
+      const core = new URL(value);
+      if (['http:', 'https:'].includes(core.protocol) && core.pathname === '/' && !core.username && !core.password && !core.search && !core.hash) return core.origin;
+    } catch { /* invalid Core addresses cannot define a scope */ }
   }
   private unavailableSession(error: unknown) {
     this.state.sessionState = 'unavailable';

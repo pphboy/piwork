@@ -1,5 +1,11 @@
 // Isolate both the Core's 7172 and CLI's fixed /tmp control directory:
 // unshare -Urnm bash -ec 'mount -t tmpfs -o mode=1777,size=256m tmpfs /tmp; ip link set lo up; exec node apps/desktop-webui/test/work-chrome-hosts.mjs'
+// --recent-works runs the two-host reload acceptance. --preview-recent-works
+// exposes its hosted fixture for review; use a Unix socket across the isolated
+// network namespace, e.g. PIWORK_PREVIEW_SOCKET=/path/to/review.sock inside
+// unshare, then socat TCP-LISTEN:$PORT,bind=$HOST,reuseaddr,fork
+// UNIX-CONNECT:/path/to/review.sock outside. Remove the temporary socket directory
+// and stop socat on exit. PORT and HOST are supplied by the review environment.
 // Core and CLI serve their real embedded assets and session/about endpoints. Only
 // Work-related data and WebDAV below are synthetic; no static response is faked.
 import assert from 'node:assert/strict';
@@ -42,16 +48,23 @@ function start(path, args, env) {
 }
 const desired={skills:['saved'],packages:[{name:'pkg',enabled:true}],agentsMd:'saved agents',modelRef:'original',mcp:{servers:[]}};
 const work={id:'work-1',name:'Recovery Work',observedState:'ready',desiredState:'running'};
+const recentMode = process.argv.includes('--recent-works') || process.argv.includes('--preview-recent-works');
+const recentWorks = [
+  {id:'work-a',name:'Acceptance A',observedState:'ready',desiredState:'running'},
+  {id:'work-b',name:'Acceptance B',observedState:'ready',desiredState:'running'},
+];
 const xml='<d:multistatus xmlns:d="DAV:"><d:response><d:href>/_desktop/files/works/work-1/files/note.txt</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>7</d:getcontentlength><d:getlastmodified>Sat, 03 Oct 2026 01:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
 function fixtureReply(path, method) {
   if (path.startsWith('/_desktop/files/') && method === 'PROPFIND') {
-    return { status: 207, contentType: 'application/xml', body: xml };
+    const id = path.match(/\/works\/([^/]+)\/files/)?.[1];
+    return { status: 207, contentType: 'application/xml', body: id ? xml.replace('works/work-1/', `works/${id}/`) : xml };
   }
   if (!path.startsWith('/_desktop/api/')) return;
   const key = path.slice('/_desktop/api/'.length);
   let data;
   if (key === 'status') data = { health: { available: true }, readiness: { available: true, value: { ready: true } }, service: { available: true }, files: { available: true } };
-  else if (key === 'works') data = { works: [work] };
+  else if (key === 'works') data = { works: recentMode ? recentWorks : [work] };
+  else if (recentMode && /^works\/work-[ab]$/.test(key)) data = recentWorks.find(item => key === `works/${item.id}`);
   else if (key === 'works/work-1') data = work;
   else if (key === 'skills') data = { skills: [{ name: 'saved' }] };
   else if (key === 'packages') data = { packages: [{ name: 'pkg' }] };
@@ -70,7 +83,7 @@ function startReview(ui) {
   const readPaths = new Set(['/_desktop/api/session', '/_desktop/api/about', '/_desktop/api/core-about']);
   const server = createHTTPServer((req, res) => {
     const path = new URL(req.url, 'http://review.invalid').pathname;
-    if (req.method === 'GET' && path === '/') {
+    if (req.method === 'GET' && path === '/' && !recentMode) {
       res.writeHead(302, { Location: '/works/work-1' }).end();
       return;
     }
@@ -99,7 +112,9 @@ function startReview(ui) {
     upstream.on('error', () => res.writeHead(502).end());
     upstream.end();
   });
-  return server.listen(Number(process.env.PORT), process.env.HOST || '127.0.0.1');
+  return process.env.PIWORK_PREVIEW_SOCKET
+    ? server.listen(process.env.PIWORK_PREVIEW_SOCKET)
+    : server.listen(Number(process.env.PORT), process.env.HOST || '127.0.0.1');
 }
 
 let browser;
@@ -111,7 +126,7 @@ try {
     if (server.child.exitCode !== null) throw new Error(server.output());
     return fetch(coreUrl + '/healthz').then(response => response.ok, () => false);
   }, 'Core health');
-  if (process.argv.includes('--preview')) {
+  if (process.argv.includes('--preview') || process.argv.includes('--preview-recent-works')) {
     const server = startReview(ui);
     const stop = () => server.close();
     process.once('SIGTERM', stop);
@@ -120,7 +135,8 @@ try {
     console.log(`Hosted Desktop preview on ${process.env.HOST}:${process.env.PORT} (read-only synthetic Work)`);
     await once(server, 'close');
   } else {
-    await checkHosts(ui, coreUrl, desktop);
+    if (recentMode) await checkRecentHosts(ui, coreUrl, desktop);
+    else await checkHosts(ui, coreUrl, desktop);
   }
 } finally {
   await browser?.close();
@@ -242,5 +258,80 @@ async function checkHosts(ui, coreUrl, desktop) {
       console.log(JSON.stringify({ host, width, session: observed['/_desktop/api/session']?.state, desktop: observed['/_desktop/api/about'].build, core: observed['/_desktop/api/core-about'].build, fileColors }));
       await page.close();
     }
+  }
+}
+
+async function checkRecentHosts(ui, coreUrl, desktop) {
+  const cli = start(binary('cli'), ['--core', coreUrl, 'desktop', '--port', String(desktop), '--no-open'], { PIWORK_CONFIG_PATH: join(root, 'config.json'), PATH: '/nonexistent' });
+  const cliUrl = await wait(() => {
+    if (cli.child.exitCode !== null) throw new Error(cli.output());
+    return cli.output().match(/http:\/\/desktop\.localhost:\d+\//)?.[0];
+  }, 'CLI Desktop URL');
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || undefined });
+  for (const [host, url] of [['hosted', `http://127.0.0.1:${ui}/#/works`], ['cli', cliUrl + '#/works']]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 850 }, locale: 'en' });
+    page.setDefaultTimeout(10000);
+    const requests = [], observed = {};
+    page.on('response', async response => {
+      const path = new URL(response.url()).pathname;
+      if (['/_desktop/api/session', '/_desktop/api/about', '/_desktop/api/core-about'].includes(path) && response.ok()) {
+        try { observed[path] = await response.json(); } catch { /* Cancelled reads are not evidence. */ }
+      }
+    });
+    await page.route('**/_desktop/**', route => {
+      const req = route.request(), path = new URL(req.url()).pathname;
+      requests.push({ path, method: req.method() });
+      const reply = fixtureReply(path, req.method());
+      return reply ? route.fulfill(reply) : route.continue();
+    });
+    await page.goto(url);
+    if (await page.locator('.workbench-link').isVisible().catch(() => false)) await page.locator('.workbench-link').click();
+    const recent = page.locator('.works-recent-item');
+    const hostedMarker = page.locator('meta[name="piwork-mode"][content="hosted"]');
+    await expect(hostedMarker).toHaveCount(host === 'hosted' ? 1 : 0);
+    await expect(page.locator('.work-name')).toHaveCount(2);
+    await expect(recent).toHaveCount(0);
+    assert.equal(requests.filter(r => /\/works\/[^/]+\/services$/.test(r.path)).length, 0, `${host}: no directory service prefetch`);
+    const back = page.locator('#desktop-sidebar-slot a[href="#/works"]:visible, .work-header [data-action=back-works]:visible');
+    for (const id of ['work-a', 'work-b']) {
+      await page.locator(`.work-name[data-id="${id}"]`).click();
+      await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
+      await expect(page.locator('.file-row')).toHaveCount(1);
+      await expect.poll(() => new URL(page.url()).hash).toContain(`/work/${id}`);
+      await back.click();
+      await expect(page.locator('.work-name')).toHaveCount(2);
+    }
+    await expect(recent).toHaveCount(2);
+    const beforeReload = requests.length;
+    await page.reload();
+    assert.equal(await page.evaluate(() => (performance.getEntriesByType('navigation')[0])?.type), 'reload');
+    await expect(page.locator('.work-name')).toHaveCount(2);
+    assert.equal(requests.slice(beforeReload).filter(r => /\/works\/[^/]+\/services$/.test(r.path)).length, 0, `${host}: no reload directory service prefetch`);
+    await expect(recent).toHaveCount(2);
+    await expect(recent.nth(0)).toHaveAttribute('href', '#/work/work-b');
+    await expect(recent.nth(1)).toHaveAttribute('href', '#/work/work-a');
+    if (process.env.PIDONE_DELIVERY_OUTPUT_DIR) {
+      await mkdir(process.env.PIDONE_DELIVERY_OUTPUT_DIR, { recursive: true });
+      await page.screenshot({ path: join(process.env.PIDONE_DELIVERY_OUTPUT_DIR, `${host}-recent-works-reload.png`) });
+    }
+    for (const id of ['work-b', 'work-a']) {
+      await page.locator(`.works-recent-item[data-id="${id}"]`).click();
+      await expect.poll(() => new URL(page.url()).hash).toContain(`/work/${id}`);
+      await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
+      await expect(page.locator('.file-row')).toHaveCount(1);
+      await back.click();
+    }
+    assert.deepEqual(requests.filter(r => /\/works\/[^/]+\/start$/.test(r.path)), [], `${host}: no implicit Start`);
+    await page.locator('[data-action="account"]:visible').first().click();
+    await page.locator('[data-menu-scope="global-account"] [data-action="about-piwork"]').click();
+    await expect(page.locator('#modal .product-info')).toHaveCount(2);
+    await wait(() => observed['/_desktop/api/session'] && observed['/_desktop/api/about'] && observed['/_desktop/api/core-about'], 'real session and build responses');
+    assert.equal(observed['/_desktop/api/session'].state, 'authenticated');
+    assert.ok(observed['/_desktop/api/session'].user?.id, `${host}: genuine identified session`);
+    assert.equal(observed['/_desktop/api/about'].build.program, host === 'cli' ? 'piwork-cli' : 'piwork-core');
+    assert.equal(observed['/_desktop/api/core-about'].build.program, 'piwork-core');
+    assert.equal(observed['/_desktop/api/about'].build.desktopUIHash, observed['/_desktop/api/core-about'].build.desktopUIHash);
+    console.log(JSON.stringify({ host, url, session: observed['/_desktop/api/session'].state, desktop: observed['/_desktop/api/about'].build, core: observed['/_desktop/api/core-about'].build, recentReload: ['work-b', 'work-a'], startRequests: 0 }));
+    await page.close();
   }
 }

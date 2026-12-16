@@ -2151,19 +2151,23 @@ function worksRefreshButton() {
     const label = pending ? t('works.reading') : t('works.refresh');
     return btn(pending && (!!adapter.worksChecked || !!adapter.worksError || adapter.state.works.length > 0) ? pendingDots() : icon('refresh'), 'retry-works', `icon-button quiet ${pending ? 'is-reading' : ''}`, `aria-label="${esc(label)}" ${pending ? 'disabled aria-busy="true" data-read-busy="true"' : ''} data-ui-tip="${esc(label)}"`);
 }
-const recentWorks = createRecentWorks();
-let recordedVisit = '', recentDirectoryRead = '', recentIdentity = -1;
+const recentWorks = createRecentWorks((() => { try {
+    return sessionStorage;
+}
+catch {
+    return undefined;
+} })());
+let recordedVisit = '', recentDirectoryRead = '';
 function updateRecentWorks() {
-    if (recentIdentity !== adapter.identityEpoch) {
-        recentIdentity = adapter.identityEpoch;
-        recordedVisit = '';
-        recentDirectoryRead = '';
-    }
+    if (adapter.recentIdentity !== undefined)
+        recentWorks.bind(adapter.recentIdentity);
     const target = route(), work = current();
     if (adapter.worksChecked && adapter.worksChecked !== recentDirectoryRead && !adapter.worksError) {
         recentDirectoryRead = adapter.worksChecked;
         recentWorks.prune(new Set(adapter.state.works.filter(w => !w.accessRevoked).map(w => w.id)));
     }
+    for (const id of adapter.confirmedDeletedWorkIds)
+        recentWorks.remove(id);
     for (const item of adapter.state.works)
         if (item.accessRevoked)
             recentWorks.remove(item.id);
@@ -2241,7 +2245,7 @@ function works() {
         content = empty('search', t('works.noMatchTitle'), t('works.noMatchBody'), btn(t('works.resetFilters'), 'reset-work-filters', 'quiet'), 'works-empty works-search-empty');
     else
         content = `<div class="work-table"><div class="work-table-head"><span>${t('works.colName')}</span><span>${t('works.colStatus')}</span><span>${t('workInfo.id')}</span><span class="sr-only">${t('works.colQuick')}</span></div>${items.map(work => directoryRow(work, workStatus(work) + workRowControl(work, workControl(work)), btn(icon('copy', ICON.control), 'copy', 'icon-button quiet', `data-id="${esc(work.id)}" data-copy="${esc(work.id)}" aria-label="${esc(t('workInfo.copyId'))}" data-ui-tip="${esc(t('workInfo.copyId'))}"`), quickAction(work, true))).join('')}</div>`;
-    const recent = view.worksFilter === 'all' ? recentWorkLinks(recentWorks.select(adapter.state.works, view.search)) : '';
+    const recent = view.worksFilter === 'all' && adapter.worksChecked ? recentWorkLinks(recentWorks.select(adapter.state.works, view.search)) : '';
     const inspected = inspector && adapter.getWork(inspector.id);
     return `<div class="directory-with-inspector"><main class="works-page" data-role="workspace-directory">${worksToolbar(confirmed ? t('works.count', { count: total }) : t('works.countUnread'))}${confirmed && problem ? feedback(t('works.refreshFailed', { error: esc(problem) }), 'warning', refresh()) : ''}${recent}${content}<div class="works-footer"><span>${icon('lock', ICON.inline)} ${t('works.ownOnly')}</span><span>${esc(adapter.state.core.account)}</span></div></main>${inspected ? `<aside class="directory-inspector">${inspectorMarkup(inspected)}</aside>` : ''}</div>`;
 }
@@ -8550,7 +8554,6 @@ adapter.subscribe(() => {
         coreReturn = undefined;
         coreSettingsError = '';
         lastIdentity = adapter.identityEpoch;
-        recentWorks.clear();
         recordedVisit = '';
         recentDirectoryRead = '';
         view.search = '';
