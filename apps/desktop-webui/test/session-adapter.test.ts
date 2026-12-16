@@ -38,6 +38,32 @@ test('session outcome: lost login remains locked and explicit session confirmati
   assert.equal(calls.filter(call => call.method !== 'GET').length, 1);
 });
 
+test('recent scope distinguishes a confirmed Core switch from temporary offline reads', async t => {
+  const oldLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: new URL('http://desktop.localhost:17891/works/private') });
+  t.after(() => {
+    if (oldLocation) Object.defineProperty(globalThis, 'location', oldLocation);
+    else Reflect.deleteProperty(globalThis, 'location');
+  });
+  const user = { id: 'synthetic-id', account: 'synthetic-owner', role: 'user' };
+  let reply: Record<string, unknown> = { state: 'offline', coreUrl: 'https://core.example', lastKnownUser: user };
+  let generation = 1;
+  const { adapter } = fixture(t, () => Response.json({ ...reply, csrf: 'synthetic-secret', generation }));
+  await adapter.checkSession();
+  assert.equal(adapter.recentIdentity, undefined);
+  reply = { state: 'authenticated', coreUrl: 'https://core.example/', user };
+  await adapter.checkSession();
+  const scope = JSON.stringify(['cli', 'http://desktop.localhost:17891', 'https://core.example', user.id]);
+  assert.equal(adapter.recentIdentity, scope);
+  reply = { state: 'offline', coreUrl: 'https://core.example', lastKnownUser: user };
+  await adapter.checkSession();
+  assert.equal(adapter.recentIdentity, scope);
+  reply = { state: 'offline', coreUrl: 'https://other-core.example' };
+  generation++;
+  await adapter.checkSession();
+  assert.equal(adapter.recentIdentity, null);
+});
+
 test('session outcome: malformed successful session is unavailable, never a confirmed signed-out form', async t => {
   const { adapter, calls } = fixture(t, () => new Response(JSON.stringify({ state: 'signed-out', csrf: '', generation: 1 })));
   await assert.rejects(adapter.checkSession());
