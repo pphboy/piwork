@@ -23,7 +23,7 @@
 }
 .file-head {
   height: 34px;
-  background: var(--surface-subtle);
+  background: var(--surface);
   color: var(--muted);
   font-size: 11px;
   letter-spacing: normal;

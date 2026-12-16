@@ -174,7 +174,8 @@ try {
   } else {
   // Export and import through the current browser UI, not a constructed archive.
   await operation(await api('POST', `works/${workID}/stop`, { idempotencyKey: 'editor-browser-export-stop' }));
-  await page.locator('[data-action="back-work"]').click();
+  if (await page.locator('#desktop-sidebar').getAttribute('inert') !== null) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+  await page.locator('#desktop-sidebar [data-action="tab-Services"]').click();
   await page.getByRole('heading', { name: 'This Work is stopped', exact: true }).waitFor({ timeout: 90_000 });
   await page.locator('.work-header').getByRole('button', { name: 'Work options', exact: true }).click();
   const downloadEvent = page.waitForEvent('download', { timeout: 180_000 });

@@ -860,7 +860,13 @@ for (const locale of ['en', 'zh-CN'])
       await expect(page.locator('.configuration-compact')).toHaveCount(1);
       await expect(page.locator('.configuration-state')).toHaveCount(0);
       await expect(page.locator('.settings-heading h1')).toHaveCount(1);
-      await expect(page.locator('.settings-heading [data-action="back-work"]')).toHaveCount(1);
+      await expect(page.locator('.settings-heading [data-action="back-work"]')).toHaveCount(0);
+      if (width === 360) await expect(page.locator('.settings-heading h1')).toBeVisible();
+      else {
+        await expect(page.locator('.settings-heading h1')).toHaveCSS('position', 'absolute');
+        await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+        await expect(page.locator('.settings-heading h1')).toHaveCSS('position', 'static');
+      }
       await expect(page.locator('.settings-savebar')).toHaveCount(1);
       await expect(button(page, 'apply-config')).toHaveCount(0);
       await expect(button(page, 'save-config')).toHaveCount(0);

@@ -495,6 +495,9 @@
   .lowercase {
     text-transform: lowercase;
   }
+  .underline {
+    text-decoration-line: underline;
+  }
   .accent-accent {
     accent-color: var(--accent);
   }
@@ -2120,7 +2123,7 @@ button:where(:not(.button, .btn)) {
 }
 .file-head {
   height: 34px;
-  background: var(--surface-subtle);
+  background: var(--surface);
   color: var(--muted);
   font-size: 11px;
   letter-spacing: normal;
@@ -2221,7 +2224,7 @@ button:where(:not(.button, .btn)) {
   padding: 6px 16px;
   border-bottom: 1px solid var(--border);
 }
-.settings-title, .settings-object-actions {
+.settings-object-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2230,6 +2233,29 @@ button:where(:not(.button, .btn)) {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.3;
+}
+@media (min-width: 761px) {
+  .desktop-shell.is-expanded .settings-page .settings-heading h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container (max-width: 720px) {
+  .desktop-shell.is-expanded .settings-page .settings-heading h1 {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
 }
 .settings-page .settings-heading .settings-tabs {
   flex: 0 0 auto;
@@ -2244,17 +2270,22 @@ button:where(:not(.button, .btn)) {
   height: 34px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: 0;
+  background: transparent;
   white-space: nowrap;
   font-size: var(--text-small);
   color: var(--ink);
 }
 .settings-page .settings-layout > .settings-tabs .tab:hover:not(:disabled) {
-  background: var(--control-hover);
+  background: transparent;
+  color: var(--selected-ink);
 }
 .settings-page .settings-layout > .settings-tabs .tab.active {
   color: var(--selected-ink);
-  background: var(--accent-soft);
+  background: transparent;
+}
+.settings-page .settings-layout > .settings-tabs .tab.active::after {
+  background: var(--accent);
 }
 .settings-page .settings-heading .settings-savebar {
   position: static;
@@ -4018,7 +4049,7 @@ p {
   letter-spacing: 0.6px;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
-  background: #fafcff;
+  background: var(--surface);
 }
 .file-row {
   min-height: 69px;
@@ -6792,9 +6823,6 @@ dd > .button {
 .settings-navigation {
   margin-bottom: 12px;
 }
-.settings-navigation .settings-back {
-  margin: 0 0 0 -8px;
-}
 .settings-heading {
   align-items: center;
 }
@@ -9322,6 +9350,95 @@ html:has(.settings-task-dialog:modal) {
     gap: 0;
   }
 }
+.about-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 8px 0 24px;
+}
+.about-intro img {
+  flex: none;
+  width: 52px;
+  height: 52px;
+}
+.about-intro > div {
+  min-width: 0;
+}
+.about-intro strong {
+  font-size: 24px;
+  line-height: 1.25;
+}
+.about-intro p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.product-info {
+  border-top: 1px solid var(--border);
+  padding: 14px 0 10px;
+  overflow-wrap: anywhere;
+}
+.product-info-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.product-info-heading h3 {
+  margin: 0;
+  font-size: var(--text-section);
+}
+.product-version {
+  font-size: var(--text-section);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 0;
+}
+.product-info details {
+  margin-top: 8px;
+  font-size: var(--text-body);
+}
+.product-info summary {
+  color: var(--accent);
+  cursor: pointer;
+  width: fit-content;
+}
+.product-info dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 8px 0;
+}
+.product-info dt {
+  color: var(--muted);
+}
+.product-info dd {
+  margin: 0;
+  min-width: 0;
+}
+.product-info h4 {
+  margin: 10px 0 4px;
+}
+.product-info ul {
+  padding-left: 20px;
+}
+.about-releases {
+  align-self: center;
+  color: var(--accent);
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .about-intro {
+    gap: 12px;
+    padding-bottom: 18px;
+  }
+  .about-intro img {
+    width: 40px;
+    height: 40px;
+  }
+}
 .desktop-shell {
   display: flex;
   width: 100%;
@@ -10086,7 +10203,7 @@ html:has([data-piwork-modal-overlay]) {
     color: var(--ink);
     border-color: var(--border);
   }
-  .work-table-head, .file-head, .modal-footer {
+  .work-table-head, .modal-footer {
     background: var(--surface-subtle);
   }
   .work-row:hover {

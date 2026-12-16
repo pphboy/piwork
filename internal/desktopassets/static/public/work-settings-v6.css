@@ -18,12 +18,35 @@
   padding: 6px 16px;
   border-bottom: 1px solid var(--border);
 }
-.settings-title, .settings-object-actions {
+.settings-object-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .settings-page .settings-heading h1 { font-size: 15px; font-weight: 600; line-height: 1.3; }
+@media (min-width: 761px) {
+  .desktop-shell.is-expanded .settings-page .settings-heading h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@container (max-width: 720px) {
+  .desktop-shell.is-expanded .settings-page .settings-heading h1 {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+}
 .settings-page .settings-heading .settings-tabs {
   flex: 0 0 auto;
   gap: 3px;
@@ -37,16 +60,21 @@
   height: 34px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: 0;
+  background: transparent;
   white-space: nowrap;
   font-size: var(--text-small);
   color: var(--ink);
 }
-.settings-page .settings-layout > .settings-tabs .tab:hover:not(:disabled) { background: var(--control-hover); }
+.settings-page .settings-layout > .settings-tabs .tab:hover:not(:disabled) {
+  background: transparent;
+  color: var(--selected-ink);
+}
 .settings-page .settings-layout > .settings-tabs .tab.active {
   color: var(--selected-ink);
-  background: var(--accent-soft);
+  background: transparent;
 }
+.settings-page .settings-layout > .settings-tabs .tab.active::after { background: var(--accent); }
 .settings-page .settings-heading .settings-savebar {
   position: static;
   display: flex;

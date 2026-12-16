@@ -1,4 +1,4 @@
-import { requiresNavigation, openWorkTab, openWorkSettings, backToWorks } from './work-navigation.js';
+import { requiresNavigation, openWorkTab, openWorkSettings, openSharedChat, backToWorks } from './work-navigation.js';
 import { chatReply, historyPage } from './work-chat.js';
 import assert from 'node:assert/strict';
 import test, { before, after } from 'node:test';
@@ -742,7 +742,8 @@ for (const source of ['Services', 'Files', 'Chat'] as const) test(`Final 13.3 Se
     await expect(page.locator('.breadcrumbs')).toContainText('tree');
   }
   await openWorkSettings(page);
-  await button(page, 'back-work').click();
+  await openWorkTab(page, source === 'Chat' ? 'Services' : source);
+  if (source === 'Chat') await openSharedChat(page);
   await expect(restoredSource()).toBeVisible();
   if (source === 'Files') await expect(page.locator('.breadcrumbs')).toContainText('tree');
   await openWorkSettings(page);
@@ -753,10 +754,13 @@ for (const source of ['Services', 'Files', 'Chat'] as const) test(`Final 13.3 Se
   await button(page, 'refresh-config').click();
   await expect.poll(() => requests.filter(r => r.path.endsWith('/configuration') && r.method === 'GET').length).toBe(reads + 1);
   await expect(page.locator('#agents-editor')).toHaveValue(draft);
-  await button(page, 'back-work').click(); await expect(page.locator('#modal')).toContainText('Save configuration changes?');
+  await openWorkTab(page, source === 'Chat' ? 'Services' : source);
+  await expect(page.locator('#modal')).toContainText('Save configuration changes?');
   await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
   await expect(page.locator('#agents-editor')).toHaveValue(draft);
-  await button(page, 'back-work').click(); await button(page, 'dirty-config-discard').click();
+  await openWorkTab(page, source === 'Chat' ? 'Services' : source);
+  await button(page, 'dirty-config-discard').click();
+  if (source === 'Chat') await openSharedChat(page);
   await expect(restoredSource()).toBeVisible();
   if (source === 'Files') await expect(page.locator('.breadcrumbs')).toContainText('tree');
   assert.equal(businessWrites(requests).length, 0);

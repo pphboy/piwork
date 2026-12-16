@@ -9,6 +9,37 @@ const davRoot = '/_desktop/files/works/work-1/files/';
 const longDirectory = '很长的中文目录名称用于验证局部滚动long-english-directory-name';
 const listing = (paths: string[]) => `<d:multistatus xmlns:d="DAV:">${paths.map(path => `<d:response><d:href>${davRoot}${encodeURI(path)}</d:href><d:propstat><d:prop><d:resourcetype>${path.endsWith('/') ? '<d:collection/>' : ''}</d:resourcetype><d:getcontentlength>8</d:getcontentlength><d:getlastmodified>${mtime1}</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join('')}</d:multistatus>`;
 
+for (const colorScheme of ['light', 'dark'] as const) test(`Files list header and commands ${colorScheme}`, async t => {
+  const { page } = await fixture(t, r => {
+    if (r.path.startsWith(davRoot) && r.method === 'PROPFIND') return { status: 207, body: listing(['note.txt']) };
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme });
+  await openFiles(page);
+  const head = page.locator('.file-head');
+  const row = page.locator('.file-row');
+  await expect(row).toHaveCount(1);
+  const styles = await page.evaluate(() => {
+    const toolbar = getComputedStyle(document.querySelector('.files-toolbar')!);
+    const head = getComputedStyle(document.querySelector('.file-head')!);
+    const row = getComputedStyle(document.querySelector('.file-row')!);
+    return { toolbarBackground: toolbar.backgroundColor, headBackground: head.backgroundColor, border: head.borderBottomStyle, borderWidth: head.borderBottomWidth, headColor: head.color, rowColor: row.color, headColumns: head.gridTemplateColumns, rowColumns: row.gridTemplateColumns };
+  });
+  assert.equal(styles.headBackground, styles.toolbarBackground);
+  assert.notEqual(styles.border, 'none');
+  assert.notEqual(styles.borderWidth, '0px');
+  assert.equal(styles.headColor, styles.rowColor);
+  assert.equal(styles.headColumns, styles.rowColumns);
+  await expect(head.locator('span').nth(2)).toBeVisible();
+  await expect(head.locator('span').nth(3)).toBeVisible();
+  await page.locator('[data-file-select="/note.txt"]').check();
+  await expect(page.locator('[data-file-select="/note.txt"]')).toBeChecked();
+  await page.locator('[data-action="file-menu"][data-path="/note.txt"]').click();
+  const menu = page.locator('[role="menu"][data-menu-scope="file-row"]');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-action="file-delete"]')).toHaveAttribute('data-path', '/note.txt');
+});
+
 for (const [width, height] of [[390, 450], [360, 640]] as const) for (const colorScheme of ['light', 'dark'] as const) test(`Files long path ${width}x${height} ${colorScheme}`, async t => {
   const { page, requests } = await fixture(t, r => {
     if (!r.path.startsWith(davRoot)) return;
