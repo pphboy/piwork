@@ -176,7 +176,7 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
     if (ordinaryPending && owner && owner.getClientRects().length) {
       pendingOwners.add(owner);
       if (!owner.querySelector(':scope > .action-pending-content')) {
-        owner.dataset.pendingOriginalTitle = owner.getAttribute('title') ?? '';
+        owner.dataset.pendingOriginalTip = owner.getAttribute('data-ui-tip') ?? '';
         if (!owner.hasAttribute('aria-label')) {
           owner.dataset.pendingGeneratedLabel = 'true';
           owner.setAttribute('aria-label', (owner.textContent || '').trim());
@@ -204,7 +204,7 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
       announcement.className = slow ? 'action-slow-status' : 'sr-only';
       announcement.textContent = actions.message(record) + (slow ? ` · ${t('action.waitingHint')}` : '');
       if (slow) positionSlowStatus(announcement, owner);
-      owner.title = actions.message(record);
+      owner.dataset.uiTip = actions.message(record);
       // The button owns ordinary feedback; persistent failures and unknowns still use the region below.
       continue;
     }
@@ -253,20 +253,22 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
       button.removeAttribute('aria-label');
       delete button.dataset.pendingGeneratedLabel;
     }
-    if (button.dataset.pendingOriginalTitle) button.title = button.dataset.pendingOriginalTitle;
-    else button.removeAttribute('title');
-    delete button.dataset.pendingOriginalTitle;
+    if (button.dataset.pendingOriginalTip) button.dataset.uiTip = button.dataset.pendingOriginalTip;
+    else button.removeAttribute('data-ui-tip');
+    delete button.dataset.pendingOriginalTip;
     if (!button.dataset.actionLocked) button.removeAttribute('aria-busy');
   }
   // Some module-specific controls replace their button contents on completion.
   // Remove generated metadata even when that replacement removed our wrapper.
-  for (const button of root.querySelectorAll<HTMLButtonElement>('button[data-pending-generated-label]')) {
+  for (const button of root.querySelectorAll<HTMLButtonElement>('button[data-pending-original-tip]')) {
     if (pendingOwners.has(button) || button.querySelector(':scope > .action-pending-content')) continue;
-    button.removeAttribute('aria-label');
-    delete button.dataset.pendingGeneratedLabel;
-    if (button.dataset.pendingOriginalTitle) button.title = button.dataset.pendingOriginalTitle;
-    else button.removeAttribute('title');
-    delete button.dataset.pendingOriginalTitle;
+    if (button.dataset.pendingGeneratedLabel) {
+      button.removeAttribute('aria-label');
+      delete button.dataset.pendingGeneratedLabel;
+    }
+    if (button.dataset.pendingOriginalTip) button.dataset.uiTip = button.dataset.pendingOriginalTip;
+    else button.removeAttribute('data-ui-tip');
+    delete button.dataset.pendingOriginalTip;
   }
   for (const node of root.querySelectorAll<HTMLElement>('[data-action-status]')) if (!retained.has(node)) node.remove();
   repositionSlowStatuses();

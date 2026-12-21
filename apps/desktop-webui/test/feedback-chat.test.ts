@@ -1,9 +1,29 @@
 import { requiresNavigation, openSharedChat, openWorkTab } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { expect } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import { fixture, button, deferred, api, base } from './feedback-fixture.js';
 import { mkdir, readFile } from 'node:fs/promises';
+
+async function assertSubmissionTip(target: Locator, label: string) {
+  const page = target.page();
+  await expect(target).toHaveAttribute('data-ui-tip', label);
+  await expect(target).not.toHaveAttribute('title', /./);
+  await page.mouse.move(0, 0);
+  await target.hover();
+  await page.waitForTimeout(180);
+  await expect(target).not.toHaveAttribute('data-ui-tip-visible', '');
+  await expect(target).toHaveAttribute('data-ui-tip-visible', '', { timeout: 1500 });
+  await expect(page.locator('[data-ui-tip-visible]')).toHaveCount(1);
+  await page.mouse.move(0, 0);
+  await expect(target).not.toHaveAttribute('data-ui-tip-visible', '');
+  await page.keyboard.press('Tab');
+  await target.focus();
+  await expect(target).toHaveAttribute('data-ui-tip-visible', '');
+  await page.keyboard.press('Escape');
+  await expect(target).not.toHaveAttribute('data-ui-tip-visible', '');
+  await target.blur();
+}
 
 for (const method of ['mouse', 'keyboard'] as const)
   test(`D07 Send ${method} confirms original Run, retains newer draft, duplicate submission is blocked`, async t => {
@@ -31,6 +51,7 @@ for (const method of ['mouse', 'keyboard'] as const)
     await expect(original.locator('.message-submission')).toHaveAttribute('aria-label', 'Sending');
     await expect(original.locator('.message-submission > svg')).toHaveCount(1);
     await expect(original.locator('.message-submission')).toHaveText('');
+    await assertSubmissionTip(original.locator('.message-submission'), 'Sending');
     await expect(button(page, 'send-message')).toBeDisabled();
     await page.locator('#composer').fill('newer draft');
     await page.locator('#composer').press('Enter');
@@ -315,6 +336,7 @@ test('Chat redesign: icon-only feedback retries the original snapshot and keeps 
   const message = page.locator('.message.user').filter({ hasText: 'original retry prompt' });
   await expect(message.locator('.message-submission.failed')).toBeVisible();
   await expect(message.locator('.message-submission')).toHaveText('');
+  await assertSubmissionTip(message.locator('.message-submission.failed button'), 'Message not sent');
   await page.locator('#composer').fill('newer draft');
   await message.getByRole('button', { name: 'Message not sent', exact: true }).click();
   await button(page, 'retry-chat-submission').click();
@@ -341,6 +363,7 @@ test('Chat redesign: unknown submission checks the original key and never retrie
   await button(page, 'send-message').click();
   const message = page.locator('.message.user').filter({ hasText: 'unknown original' });
   await expect(message.locator('.message-submission.unknown')).toBeVisible();
+  await assertSubmissionTip(message.locator('.message-submission.unknown button'), 'Message status unconfirmed');
   await button(page, 'toggle-composer-editor').click();
   await expect(button(page, 'toggle-composer-editor')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#composer')).toHaveValue('unknown original');

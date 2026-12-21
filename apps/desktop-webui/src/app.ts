@@ -1808,7 +1808,7 @@ function topbar() {
 function defaultCorePreferences() {
   const p = adapter.preferences, blocked = ['saving','clearing','unconfirmed'].includes(p.phase);
   const pending = p.reading ? t('defaults.reading') : p.phase === 'saving' ? t('defaults.saving') : p.phase === 'clearing' ? t('defaults.restoring') : p.phase === 'loading' ? t('defaults.reading') : p.phase === 'unconfirmed' ? t('defaults.unconfirmed') : '';
-  const control = (label: string, action: string, busy: boolean, disabled: boolean) => btn(`<span class="button-pending-content${busy ? ' is-pending' : ''}"><span>${esc(label)}</span>${busy ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, action, 'quiet small', `${disabled ? 'disabled' : ''} ${busy ? `aria-busy="true" data-pending-action="${action}" title="${esc(pending)}"` : ''}`);
+  const control = (label: string, action: string, busy: boolean, disabled: boolean) => btn(`<span class="button-pending-content${busy ? ' is-pending' : ''}"><span>${esc(label)}</span>${busy ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, action, 'quiet small', `${disabled ? 'disabled' : ''} ${busy ? `aria-busy="true" data-pending-action="${action}" data-ui-tip="${esc(pending)}"` : ''}`);
   return `<section class="default-core-preferences" aria-label="${esc(t('defaults.aria'))}"><p class="muted">${t('defaults.currentConnection', { address: `<code>${esc(adapter.state.core.address)}</code>` })}</p><p>${t('defaults.savedDefault', { value: `<strong>${esc(p.confirmed ? p.coreUrl || t('defaults.notSet') : t('defaults.notRead'))}</strong>` })}</p><p class="muted">${t('defaults.help')}</p><div>${control(t('defaults.save'),'save-default-core',p.phase === 'saving',blocked)}${control(t('defaults.restore'),'clear-default-core',p.phase === 'clearing',blocked)}${control(t('defaults.read'),'read-default-core',p.reading || p.phase === 'loading',['saving','clearing','loading'].includes(p.phase) || p.reading)}</div>${p.phase === 'unconfirmed' || p.waiting ? `<p role="status" aria-live="polite">${esc(pending)}${p.waiting ? esc(t('defaults.stillWaiting')) : ''}</p>` : ''}${p.error ? `<p class="action-recovery" role="status">${esc(p.error)}</p>` : ''}</section>`;
 }
 function coreConnectionStatus() {
@@ -1818,7 +1818,7 @@ function coreConnectionStatus() {
   const label = check.waiting ? t('conn.stillChecking') : t('conn.checking');
   const pending = [...actions.records.values()].filter(record => record.pending && record.action === 'check-connection');
   const pendingKey = pending.length === 1 ? ` data-pending-key="${esc(pending[0].key)}"` : '';
-  return `<span class="pending-icon-slot core-check-slot" ${check.checking ? `role="status" aria-busy="true" aria-label="${esc(label)}" title="${esc(label)}" data-pending-action="check-connection"${pendingKey}` : 'aria-hidden="true"'}>${check.checking ? '<i class="header-check-skeleton skeleton-fill" aria-hidden="true"></i>' : ''}</span>`;
+  return `<span class="pending-icon-slot core-check-slot" ${check.checking ? `role="status" aria-busy="true" aria-label="${esc(label)}" data-ui-tip="${esc(label)}" data-pending-action="check-connection"${pendingKey}` : 'aria-hidden="true"'}>${check.checking ? '<i class="header-check-skeleton skeleton-fill" aria-hidden="true"></i>' : ''}</span>`;
 }
 function coreRuntimeUnavailable() { return adapter.status?.readiness?.available && adapter.status.readiness.value?.state === 'RUNTIME_UNAVAILABLE'; }
 function coreRecovering() { return !adapter.connectionCheck.error && adapter.status.health?.available && adapter.status?.readiness?.available && adapter.status.readiness.value?.state === 'RECOVERING'; }
@@ -2081,7 +2081,7 @@ function workPage(w: Work) {
   const serviceContent = view.tab === 'Services' || keepService ? `<div class="workspace-service-content" ${view.tab !== 'Services' ? 'hidden inert' : ''}>${services(w)}</div>` : '';
   const hiddenChat = !inspecting && (view.layout === 'service-only' || serviceArea && view.layout === 'workspace' && (narrow ? !panels.narrowChat : panels.collapsed));
   const narrowChat = serviceArea && narrow && !hiddenChat && view.layout !== 'chat-only';
-  return `${workHeader(w, false, workTabs(false))}${serviceNotice(w)}${adapter.project(w).retainWorkspace && !adapter.project(w).usable ? feedback(t('work.statusUnconfirmed'), "warning", btn(t('work.checkWork'), "check-work", "small", `data-id="${esc(w.id)}"`)) : ""}${!adapter.project(w).retainWorkspace ? `${view.layout !== "workspace" ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ""}${inspecting ? `<div class="directory-with-inspector">${workState(w)}<aside class="directory-inspector">${inspection}</aside></div>` : workState(w)}` : `<div class="work-layout ${view.tab === "Chat" || view.layout === "chat-only" ? "chat-main" : ""} ${hiddenChat ? "chat-hidden" : ""} ${serviceArea ? "service-workspace" : ""} ${narrowChat ? "narrow-chat" : ""} ${narrow ? "canvas-narrow" : "canvas-wide"} ${inspecting ? "inspecting" : ""}"><section id="workspace-main" class="main-panel" ${view.layout === "chat-only" ? "inert" : ""}>${serviceContent}${view.tab === "Files" ? files(w) : ""}</section><div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="${esc(t('work.resizeAria'))}" aria-controls="workspace-main workspace-chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" title="${esc(t('work.resizeTitle'))}" tabindex="${serviceArea && !narrow && !hiddenChat && view.layout !== 'chat-only' ? 0 : -1}"></div><aside id="workspace-chat" class="agent-side" ${hiddenChat ? "inert" : ""}><div class="shared-chat" ${inspecting ? 'hidden inert' : ''}>${agent(w, view.tab === "Chat" || view.layout === "chat-only")}</div><div class="shared-inspector" ${inspecting ? '' : 'hidden inert'}>${inspection}</div></aside></div>`}`;
+  return `${workHeader(w, false, workTabs(false))}${serviceNotice(w)}${adapter.project(w).retainWorkspace && !adapter.project(w).usable ? feedback(t('work.statusUnconfirmed'), "warning", btn(t('work.checkWork'), "check-work", "small", `data-id="${esc(w.id)}"`)) : ""}${!adapter.project(w).retainWorkspace ? `${view.layout !== "workspace" ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ""}${inspecting ? `<div class="directory-with-inspector">${workState(w)}<aside class="directory-inspector">${inspection}</aside></div>` : workState(w)}` : `<div class="work-layout ${view.tab === "Chat" || view.layout === "chat-only" ? "chat-main" : ""} ${hiddenChat ? "chat-hidden" : ""} ${serviceArea ? "service-workspace" : ""} ${narrowChat ? "narrow-chat" : ""} ${narrow ? "canvas-narrow" : "canvas-wide"} ${inspecting ? "inspecting" : ""}"><section id="workspace-main" class="main-panel" ${view.layout === "chat-only" ? "inert" : ""}>${serviceContent}${view.tab === "Files" ? files(w) : ""}</section><div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="${esc(t('work.resizeAria'))}" aria-controls="workspace-main workspace-chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" data-ui-tip="${esc(t('work.resizeTitle'))}" tabindex="${serviceArea && !narrow && !hiddenChat && view.layout !== 'chat-only' ? 0 : -1}"><span class="workspace-splitter-grip" aria-hidden="true"></span></div><aside id="workspace-chat" class="agent-side" ${hiddenChat ? "inert" : ""}><div class="shared-chat" ${inspecting ? 'hidden inert' : ''}>${agent(w, view.tab === "Chat" || view.layout === "chat-only")}</div><div class="shared-inspector" ${inspecting ? '' : 'hidden inert'}>${inspection}</div></aside></div>`}`;
 }
 function workState(w: Work) {
   const state = adapter.project(w);
@@ -2166,9 +2166,9 @@ function serviceLinkProblem(w: Work, s: Service, port: number): string {
 }
 function serviceHeaderControls(w: Work) {
   const s = route()[0] === 'app' ? w.services.find(service => service.id === route()[2]) : activeService(w);
-  const picker = w.services.length ? btn(`${icon('grid', ICON.control)}<span class="service-name">${esc(s?.name || t('work.tabServices'))}</span>${icon('down', ICON.inline)}`, 'service-picker', 'quiet service-trigger', `id="service-select" ${s ? `data-service-id="${esc(s.id)}"` : ''} aria-label="${esc(s ? t('service.pickerAria', { name: s.name }) : t('service.switch'))}" aria-haspopup="dialog" title="${esc(t('service.switch'))}"`) : '';
+  const picker = w.services.length ? btn(`${icon('grid', ICON.control)}<span class="service-name">${esc(s?.name || t('work.tabServices'))}</span>${icon('down', ICON.inline)}`, 'service-picker', 'quiet service-trigger', `id="service-select" ${s ? `data-service-id="${esc(s.id)}"` : ''} aria-label="${esc(s ? t('service.pickerAria', { name: s.name }) : t('service.switch'))}" aria-haspopup="dialog" data-ui-tip="${esc(t('service.switch'))}"`) : '';
   const problem = s && serviceLinkProblem(w, s, view.port);
-  const target = s ? `data-link-work="${esc(w.id)}" data-link-service="${esc(s.id)}" data-link-port="${view.port}" ${problem ? `aria-disabled="true" title="${esc(problem)}"` : ''}` : '';
+  const target = s ? `data-link-work="${esc(w.id)}" data-link-service="${esc(s.id)}" data-link-port="${view.port}" ${problem ? `aria-disabled="true" data-ui-tip="${esc(problem)}"` : ''}` : '';
   return `<div class="service-header-controls"><span class="service-selector">${picker}</span><div class="actions focus-actions">${workspaceChatToggle(w)}${focusControls(w, true, view.layout === 'service-chat' && innerWidth < 900)}${s ? layoutButton('external', t('service.openNewTab'), 'open-app', target) + layoutButton('link', t(adapter.hosted ? 'service.copyAccessLink' : 'service.copyLocalLink'), 'copy-local', target) : ''}</div></div>`;
 }
 function serviceFallbackHeader(w: Work) {
@@ -2348,7 +2348,7 @@ function modelComposer(w: Work, sessionId: string) {
     const content = initialLoading ? loading : `${model ? icon('spark', ICON.inline) : ''}<span class="${model ? 'response-model-name' : 'response-thinking'}">${esc(label)}</span>${icon('down', ICON.inline)}`;
     const title = model ? state.ref === null ? t('chat.titleWithDefault', { name, thinking }) : t('chat.title', { name, thinking }) : `${t('response.thinking')}: ${thinking}`;
     const aria = `${t(model ? 'response.model' : 'response.thinking')}: ${initialLoading ? t('chat.loadingResponseSettingsAria') : label}`;
-    return btn(content, model ? 'open-chat-settings' : 'open-thinking-settings', `quiet response-settings-trigger ${kind}-picker`, `id="${id}" title="${esc(title)}" aria-label="${esc(aria)}" ${initialLoading ? 'aria-busy="true"' : ''} aria-haspopup="dialog"`);
+    return btn(content, model ? 'open-chat-settings' : 'open-thinking-settings', `quiet response-settings-trigger ${kind}-picker`, `id="${id}" data-ui-tip="${esc(title)}" aria-label="${esc(aria)}" ${initialLoading ? 'aria-busy="true"' : ''} aria-haspopup="dialog"`);
   };
   return trigger('model', name) + trigger('thinking', thinking);
 }
@@ -2763,7 +2763,7 @@ function replyStatusMarkup(w:Work,sessionId:string,run:Run) {
 function messageSubmissionMarkup(w:Work,message:import('./models.js').Message) {
  const submission=message.submission;if(!submission||submission.phase==='accepted')return '';
  const label=submission.phase==='sending'?(submission.stopping?t('chat.stoppingPreviousRun'):t('chat.sending')):submission.phase==='unknown'?t('chat.sendUnknown'):t('chat.sendFailed');
- const attributes=`aria-label="${esc(label)}" title="${esc(label)}" data-status-label="${esc(label)}"`;
+ const attributes=`aria-label="${esc(label)}" data-ui-tip="${esc(label)}"`;
  if(submission.phase==='sending')return `<span class="message-submission sending" role="status" tabindex="0" ${attributes}>${icon('send-pending', ICON.control)}</span>`;
  return `<span class="message-submission ${submission.phase}">${btn(icon(submission.phase==='failed'?'send-failed':'send-unknown', ICON.control),'chat-submission','icon-button quiet',`${attributes} data-submission-key="${esc(submission.key)}" data-session="${esc(w.sessions.find(s=>s.messages.includes(message))?.id || '')}" aria-haspopup="dialog"`)}</span>`;
 }
@@ -3042,7 +3042,8 @@ function settingsPage(w: Work) {
   const manualSaving = writes.some(item => item.pending && item.action === 'save-config' && item.owner?.id !== 'settings-status');
   const draftActions = view.configDirty && !saving || manualSaving
     ? `${btn(t('settings.discardChanges'), 'discard-config', 'small quiet', saving || saveUnknown ? 'disabled' : '')}${btn(t('settings.saveChanges'), 'save-config', 'small primary', saving || saveUnknown ? 'disabled' : '')}` : '';
-  const applyAction = confirmed && !configurationError && pending ? btn(t('settings.applyChanges'), 'apply-config', 'small', canApply ? '' : `disabled title="${esc(t(view.configDirty ? 'settings.saveDraftBeforeApply' : saveUnknown ? 'settings.checkOriginalSave' : 'settings.applyDisabledTitle'))}"`) : '';
+  const applyReason = esc(t(view.configDirty ? 'settings.saveDraftBeforeApply' : saveUnknown ? 'settings.checkOriginalSave' : 'settings.applyDisabledTitle'));
+  const applyAction = confirmed && !configurationError && pending ? (canApply ? btn(t('settings.applyChanges'), 'apply-config', 'small') : `<span class="disabled-tip-owner" data-ui-tip="${applyReason}">${btn(t('settings.applyChanges'), 'apply-config', 'small', `disabled data-ui-tip="${applyReason}"`)}</span>`) : '';
   const originalApply = applyOperation && (applying || unknown || applyError) ? `<div class="settings-operation-link">${btn(t('quick.checkStatus'), 'check-task-operation', 'quiet small', `data-id="${esc(applyOperation.id)}"`)}${btn(t('common.details'), 'operation', 'quiet small', `data-id="${esc(applyOperation.id)}"`)}</div>` : '';
   const statusMarkup = `<div id="settings-status" class="settings-status ${status.steady ? 'configuration-compact' : 'configuration-state'}" data-save-state="${status.save}" data-application-state="${status.application}"><div class="settings-status-facts" role="status">${status.steady ? icon('check', ICON.inline) : ''}<span>${esc(saveLabel)}</span><span>${esc(applicationLabel)}</span>${applyError ? `<span class="settings-status-error">${t('settings.applyFailed')}</span>` : ''}</div>${originalApply}</div>`;
   const tasks = settingsTaskRows(applyOperations.filter(item => item.id !== applyOperation?.id), retiredApply);
@@ -3066,7 +3067,7 @@ function catalogButton(): string {
   const checked = !loading && confirmed && [...actions.records.values()].some(record => record.action === 'check-catalog' && !record.pending && !record.error && !record.blocked && record.refresh === '' && actions.visible(record));
   const label = loading ? t('settings.checkingSkillsCatalog') : t('settings.checkCatalog');
   return btn(`<span class="button-pending-content${loading || checked ? ' is-pending' : ''}"><span>${esc(t('settings.checkCatalog'))}</span>${loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : checked ? `<span class="button-pending-indicator" role="status">${esc(t('settings.catalogChecked'))}</span>` : ''}</span>`, 'check-catalog', 'quiet small',
-    loading ? `aria-busy="true" data-pending-action="check-catalog" title="${esc(label)}"` : '');
+    loading ? `aria-busy="true" data-pending-action="check-catalog" data-ui-tip="${esc(label)}"` : '');
 }
 function catalogFeedback(name: 'skills' | 'packages') {
   const status = adapter.catalog[name];
@@ -3374,7 +3375,7 @@ function modalMarkup() {
           locked ? `<p class="session-menu-hint" role="status">${t(operation?.phase==='pending'?'sessions.operationPending':'sessions.operationUnknown')}</p>${btn(t('sessions.checkOperation'),'check-session-operation','quiet',`role="menuitem" data-session="${esc(s.id)}"`)}` :
           btn(`${icon('edit', ICON.control)} ${t('sessions.rename')}`,'rename-session','quiet',`role="menuitem" data-session="${esc(s.id)}"`)+
           btn(`${icon('spark', ICON.control)} ${t('sessions.autoName')}`,'auto-name-session','quiet',`role="menuitem" data-session="${esc(s.id)}" ${s.autoNameState==='pending'?'disabled':''}`)+
-          btn(`${icon('trash', ICON.control)} ${t('sessions.delete')}`,'delete-session','quiet danger',`role="menuitem" data-session="${esc(s.id)}" ${busy?`disabled title="${esc(t('sessions.deleteBusy'))}"`:''}`)+
+          btn(`${icon('trash', ICON.control)} ${t('sessions.delete')}`,'delete-session','quiet danger',`role="menuitem" data-session="${esc(s.id)}" ${busy?`disabled data-ui-tip="${esc(t('sessions.deleteBusy'))}"`:''}`)+
           (busy?`<p class="session-menu-hint">${t('sessions.deleteBusy')}</p>`:'')+
           (operation?.phase==='failed' || s.autoNameState==='failed'?`<p class="session-menu-hint" role="status">${t('sessions.operationFailed')}</p>`:'')
         }</div>`:'';
@@ -3407,7 +3408,7 @@ function modalMarkup() {
       body = `<div class="about-intro"><img src="/desktop/piwork-logo.svg" alt="" width="52" height="52"><div><strong>Piwork</strong><p>${esc(t('about.intro'))}</p></div></div>
         ${productInfoMarkup('Desktop', info.local, info.localLoading, info.localError)}
         ${productInfoMarkup(t('term.core'), info.core, info.coreLoading, info.coreError, info.coreChecked)}`;
-      const refresh = btn(`<span class="button-pending-content${loading ? ' is-pending' : ''}"><span>${esc(t('about.refresh'))}</span>${loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-about', 'quiet', loading ? `aria-busy="true" data-pending-action="refresh-about about-piwork" title="${esc(t('about.loading'))}"` : '');
+      const refresh = btn(`<span class="button-pending-content${loading ? ' is-pending' : ''}"><span>${esc(t('about.refresh'))}</span>${loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-about', 'quiet', loading ? `aria-busy="true" data-pending-action="refresh-about about-piwork" data-ui-tip="${esc(t('about.loading'))}"` : '');
       footer = `<a class="about-releases" href="https://github.com/pphboy/piwork/releases" target="_blank" rel="noopener noreferrer">${esc(t('product.allReleases'))}</a>${refresh}${close()}`;
       break;
     }
@@ -3775,7 +3776,7 @@ function serviceLogMarkup(s: Service, w: Work) {
   const body = !logs?.checkedAt && !error
     ? readPlaceholder(t('service.readingLogs', { name: s.name }), 'rows')
     : `<pre class="logs" tabindex="0" aria-label="${esc(t('service.logTitle'))}">${esc(logs?.value?.text ?? logs?.value?.reason ?? t('service.noLogs'))}</pre>`;
-  const refresh = btn(`<span class="button-pending-content${loading ? ' is-pending' : ''}"><span>${icon("refresh", ICON.inline)} ${t('service.refreshLogs')}</span>${loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, "refresh-logs", "small", loading ? `aria-busy="true" data-pending-action="refresh-logs" data-pending-label="${esc(t('service.readingLogs', { name: s.name }))}" title="${esc(t('service.readingLogs', { name: s.name }))}"` : "");
+  const refresh = btn(`<span class="button-pending-content${loading ? ' is-pending' : ''}"><span>${icon("refresh", ICON.inline)} ${t('service.refreshLogs')}</span>${loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, "refresh-logs", "small", loading ? `aria-busy="true" data-pending-action="refresh-logs" data-pending-label="${esc(t('service.readingLogs', { name: s.name }))}" data-ui-tip="${esc(t('service.readingLogs', { name: s.name }))}"` : "");
   return `<section class="service-logs" aria-label="${esc(t('service.logTitle'))}">
     <div class="logs-heading"><h3>${icon('note', ICON.inline)} ${esc(t('service.logTitle'))}</h3>${refresh}</div>
     ${notice}
@@ -3785,7 +3786,7 @@ function serviceLogMarkup(s: Service, w: Work) {
 }
 function serviceDetails(s: Service, w: Work) {
   const control = serviceControl(w, s.id);
-  const blocked = serviceControlBlocked(w, s.id), blockReason = blocked ? `title="${esc(t('action.checkServiceControl'))}"` : '';
+  const blocked = serviceControlBlocked(w, s.id), blockReason = blocked ? `data-ui-tip="${esc(t('action.checkServiceControl'))}"` : '';
   const op = control?.operationId ? adapter.getOperation(control.operationId) : undefined, port = s.ports.includes(view.port) ? view.port : s.ports[0];
   const open = serviceCompletionReady(op, w.id, adapter.project(w).usable, s, port) ? btn(t('service.open'), 'open-controlled-service', 'primary', `data-service-id="${esc(s.id)}" data-port="${port}"`) : '';
   const currentService = route()[0] === 'app' ? w.services.find(item => item.id === route()[2]) : activeService(w);
@@ -6464,13 +6465,7 @@ root.addEventListener("click", (e) => {
   });
 
 });
-function positionMessageTooltip(event:Event){
- const target=(event.target as Element)?.closest<HTMLElement>('.message-submission [data-status-label],.message-submission[data-status-label]');if(!target)return;
- const box=target.getBoundingClientRect();target.style.setProperty('--chat-tooltip-offset',`${Math.max(8,Math.min(box.left,innerWidth-218))-box.left}px`);
-}
 registerUiTips();
-root.addEventListener('pointerover',positionMessageTooltip);
-root.addEventListener('focusin',positionMessageTooltip);
 root.addEventListener('submit', event => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-chat-form')) return;

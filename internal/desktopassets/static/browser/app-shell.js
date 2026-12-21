@@ -1,6 +1,6 @@
 /** Layout only. Navigation and canvas content remain owned by the caller. */
 export function appShell(content, labels, expanded, navigation, globalMenu = '') {
-    const commands = `<button type="button" data-global-commands aria-label="${labels.commands}" title="${labels.commands}">${labels.commandIcon}</button>`;
+    const commands = `<button type="button" data-global-commands aria-label="${labels.commands}" data-ui-tip="${labels.commands}">${labels.commandIcon}</button>`;
     const toggle = (closing) => `<button type="button"${closing ? ' class="desktop-shell-toggle"' : ''} data-shell-toggle aria-controls="desktop-sidebar" aria-expanded="${expanded}" aria-label="${closing ? labels.close : labels.open}">${labels.panelIcon}</button>`;
     return `<div id="desktop-shell" class="desktop-shell${expanded ? ' is-expanded' : ''}">
     <aside id="desktop-sidebar" class="desktop-sidebar" aria-label="${labels.navigation}"${expanded ? '' : ' inert'}>

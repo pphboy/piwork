@@ -156,12 +156,8 @@
 }
 :is(.button, .btn)[aria-busy="true"] { cursor: progress; }
 
-/* One shared visible hint for icon-only controls. The app positions this fixed
-   pseudo from live trigger rects (--ui-tip-x / --ui-tip-y) so it stays close to
-   the trigger without covering it. Explanatory overlays stay immediate.
-   Existing status-label hints keep their own ::after, so opt those controls out
-   instead of stacking two hints on one trigger. */
-[data-ui-tip]:not([data-status-label]):not([data-status-label] *)::after {
+/* The delegated hint controller positions the non-interactive hint at its trigger. */
+[data-ui-tip]::after {
   content: attr(data-ui-tip) / '';
   position: fixed;
   z-index: 20;
@@ -170,11 +166,11 @@
   width: max-content;
   max-width: min(220px, calc(100vw - 16px));
   padding: 4px 7px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--control-radius);
-  background: var(--surface);
-  box-shadow: var(--dialog-shadow);
-  color: var(--ink);
+  background: #26332e;
+  box-shadow: none;
+  color: white;
   font-family: var(--font, inherit);
   font-size: 12px;
   font-weight: 400;
@@ -185,6 +181,12 @@
   pointer-events: none;
   visibility: hidden;
 }
-[data-ui-tip]:not([data-status-label]):not([data-status-label] *):not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after {
+[data-ui-tip][data-ui-tip-visible]::after {
   visibility: visible;
+}
+@media (prefers-color-scheme: dark) {
+  [data-ui-tip]::after {
+    background: #d9e4df;
+    color: #17201c;
+  }
 }

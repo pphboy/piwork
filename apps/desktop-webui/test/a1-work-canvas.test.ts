@@ -74,11 +74,10 @@ test('chat toggle hint remains anchored after hiding chat and menus suppress hin
   await toggle.hover();
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect.poll(() => toggle.evaluate(button => {
-    const rect = button.getBoundingClientRect();
-    const tip = getComputedStyle(button, '::after');
-    return { x: parseFloat(tip.left), y: parseFloat(tip.top), width: parseFloat(tip.width), height: parseFloat(tip.height), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
-  })).toEqual(expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }));
+  // Clicking cancels the pending hint; a fresh pointer entry starts a new delay.
+  await page.mouse.move(0, 0);
+  await toggle.hover();
+  await expect.poll(() => toggle.evaluate(button => getComputedStyle(button, '::after').visibility)).toBe('visible');
   const geometry = await toggle.evaluate(button => {
     const rect = button.getBoundingClientRect(), tip = getComputedStyle(button, '::after');
     return { x: parseFloat(tip.left), y: parseFloat(tip.top), width: parseFloat(tip.width), height: parseFloat(tip.height), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
@@ -86,8 +85,12 @@ test('chat toggle hint remains anchored after hiding chat and menus suppress hin
   assert.ok(geometry.x + geometry.width >= geometry.left - 1 && geometry.x <= geometry.right + 1 && (Math.abs(geometry.y + geometry.height - geometry.top) <= 7 || Math.abs(geometry.y - geometry.bottom) <= 7), `hint should be adjacent to toggle: ${JSON.stringify(geometry)}`);
   await expect(application.getByRole('heading', { name: 'First application' })).toBeVisible();
   const menu = page.locator('button[data-menu-scope="work-header"]');
+  await menu.hover();
+  await expect.poll(() => menu.evaluate(button => getComputedStyle(button, '::after').visibility)).toBe('visible');
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(() => menu.evaluate(button => getComputedStyle(button, '::after').visibility)).toBe('hidden');
+  await page.waitForTimeout(600);
   assert.equal(await menu.evaluate(button => getComputedStyle(button, '::after').visibility), 'hidden');
 });
 

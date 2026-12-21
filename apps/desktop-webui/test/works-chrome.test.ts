@@ -36,6 +36,7 @@ type WorksOptions = {
   colorScheme?: 'light' | 'dark';
   width?: number;
   height?: number;
+  hasTouch?: boolean;
   hosted?: boolean;
   private?: boolean;
   role?: 'admin' | 'user';
@@ -66,6 +67,7 @@ async function openWorks(t: { after: (fn: () => Promise<void>) => void }, option
   const page = await browser.newPage({
     viewport: { width: options.width ?? 1440, height: options.height ?? 900 },
     colorScheme: options.colorScheme ?? 'light',
+    hasTouch: options.hasTouch ?? false,
   });
   t.after(() => page.close());
   page.setDefaultTimeout(6000);
@@ -263,6 +265,11 @@ test('Directory action hints remain anchored and empty state has one creation en
     const targets = [page.locator('.works-toolbar [data-action="import"]'), page.locator('#works-core-trigger')];
     for (const target of targets) {
       assert.ok((await target.getAttribute('data-ui-tip'))?.length);
+      const colors = await target.evaluate(node => {
+        const css = getComputedStyle(node, '::after');
+        return [css.color, css.backgroundColor];
+      });
+      assert.deepEqual(colors, colorScheme === 'dark' ? ['rgb(23, 32, 28)', 'rgb(217, 228, 223)'] : ['rgb(255, 255, 255)', 'rgb(38, 51, 46)']);
       await hoverHint(target, 'bottom', `${width}/${locale}/${colorScheme}`);
       await focusHint(page, target, 'bottom', `${width}/${locale}/${colorScheme}`);
     }
@@ -284,7 +291,11 @@ test('Works hint lifecycle follows open menus, scrolling and resizing without st
   }));
   const { page } = await openWorks(t, { width: 1440, height: 900, works: manyWorks });
   const menu = page.locator('#work-command-row-work-6 [data-action="work-menu"]');
-  await hoverHint(menu, 'left', 'work menu');
+  // Playwright hover scrolls an offscreen target into view. Let that scroll finish
+  // before entering: scrolling intentionally cancels an in-flight tooltip.
+  await menu.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(100);
+  await hoverHint(menu, 'top', 'work menu');
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
   // The pointer is still on the trigger, yet an expanded menu suppresses its hint.
@@ -294,32 +305,156 @@ test('Works hint lifecycle follows open menus, scrolling and resizing without st
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
   await expect(menu).toBeFocused();
   assert.equal(await menu.evaluate(node => node.matches(':focus-visible')), true, 'Escape restores visible keyboard focus');
-  assertHintAnchored(await hint(menu), 'left', 'work menu after Escape');
+  assertHintAnchored(await hint(menu), 'top', 'work menu after Escape');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect.poll(() => menu.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('hidden');
 
-  await focusHint(page, menu, 'left', 'work menu before scroll');
-  const before = await hint(menu);
+  await focusHint(page, menu, 'top', 'work menu before scroll');
   assert.equal(await page.locator('.works-page').evaluate(node => node.scrollHeight > node.clientHeight), true, 'scroll fixture is tall enough to scroll');
   await page.locator('.works-page').evaluate(node => { node.scrollBy(0, 100); });
-  await expect.poll(async () => {
-    const current = await hint(menu);
-    const triggerDelta = current.trigger.top - before.trigger.top;
-    const tipDelta = current.tip.top - before.tip.top;
-    return { movedUp: triggerDelta < 0, offsetError: Math.round(Math.abs(tipDelta - triggerDelta) * 100) / 100 };
-  }, { timeout: 3000 }).toEqual({ movedUp: true, offsetError: expect.closeTo(0, 0) });
-  assertHintAnchored(await hint(menu), 'left', 'work menu after scroll');
-
+  await expect.poll(() => menu.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('hidden');
   await page.setViewportSize({ width: 1100, height: 740 });
-  await expect.poll(() => page.evaluate(() => innerWidth), { timeout: 3000 }).toBe(1100);
-  await expect.poll(async () => {
-    const current = await hint(menu);
-    return current.side === 'left' && current.gap <= 7 && current.withinViewport && !current.overlapsTrigger;
-  }, { timeout: 3000 }).toBe(true);
-  const resizedHint = await hint(menu);
-  assertHintAnchored(resizedHint, 'left', 'work menu after resize');
-  assert.ok(Math.abs(resizedHint.tip.left - before.tip.left) > 1 || Math.abs(resizedHint.tip.top - before.tip.top) > 1,
-    'resize re-anchors the hint instead of keeping the old coordinates');
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1100);
+  await expect.poll(() => menu.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('hidden');
+});
+
+test('hint delay, cancellation and geometry on live delegated controls', async t => {
+  const { page } = await openWorks(t);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now());
+  await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.id = 'tip-fixture';
+    host.style.cssText = 'position:fixed;left:20px;top:200px;z-index:9999;display:flex;gap:20px';
+    host.innerHTML = '<button id="tip-a" data-ui-tip="First hint" style="width:70px;height:30px"><span>A</span><span>B</span></button><button id="tip-b" data-ui-tip="Second hint" style="width:70px;height:30px">Next</button>';
+    host.querySelector('#tip-b')!.addEventListener('click', () => host.setAttribute('data-clicked', 'yes'));
+    document.body.append(host);
+  });
+  const a = page.locator('#tip-a'), b = page.locator('#tip-b');
+  const visible = (target: Locator) => target.evaluate(node => getComputedStyle(node, '::after').visibility);
+  await a.hover();
+  await page.clock.fastForward(499);
+  assert.equal(await visible(a), 'hidden');
+  await page.clock.fastForward(1);
+  assertHintAnchored(await hint(a), 'top', '500ms');
+  assert.equal(await a.evaluate(node => getComputedStyle(node, '::after').pointerEvents), 'none');
+  assert.equal(await a.evaluate(node => getComputedStyle(node, '::after').boxShadow), 'none');
+  await page.mouse.move(1, 1);
+  await a.locator('span').first().hover();
+  await page.clock.fastForward(300);
+  await a.locator('span').last().hover();
+  await page.clock.fastForward(200);
+  assert.equal(await visible(a), 'visible', 'moving within the same control keeps the timer');
+  await b.hover();
+  assert.equal(await visible(a), 'hidden');
+  await page.clock.fastForward(499);
+  assert.equal(await visible(b), 'hidden', 'next control starts its own timer');
+  await page.keyboard.press('Escape');
+  await page.clock.fastForward(1000);
+  assert.equal(await visible(b), 'hidden', 'Escape cancels a pending timer');
+  await page.mouse.move(1, 1);
+  await b.hover();
+  await page.clock.fastForward(500);
+  assert.equal(await visible(b), 'visible');
+  await page.keyboard.press('Escape');
+  assert.equal(await visible(b), 'hidden', 'Escape dismisses visible tooltip');
+  await page.mouse.move(1, 1);
+  await a.hover();
+  await page.clock.fastForward(200);
+  await page.mouse.move(1, 1);
+  await page.clock.fastForward(500);
+  assert.equal(await visible(a), 'hidden', 'fast sweep does not show later');
+  await a.hover();
+  await a.evaluate(node => {
+    node.setAttribute('aria-haspopup', 'menu');
+    node.setAttribute('aria-expanded', 'true');
+  });
+  await page.clock.fastForward(500);
+  assert.equal(await visible(a), 'hidden', 'opening menu cancels pending hint');
+  await a.evaluate(node => node.setAttribute('aria-expanded', 'false'));
+  await page.mouse.move(1, 1);
+  await a.hover();
+  await a.evaluate(node => node.remove());
+  await page.clock.fastForward(500);
+  assert.equal(await page.locator('[data-ui-tip-visible]').count(), 0, 'removed target leaves no hint');
+  await page.mouse.move(1, 1);
+  await tabTo(page, b);
+  assert.equal(await visible(b), 'visible', 'keyboard focus immediately shows hint');
+  await page.keyboard.press('Escape');
+  await expect(b).toBeFocused();
+  assert.equal(await visible(b), 'hidden');
+  await page.keyboard.press('Tab');
+  assert.equal(await visible(b), 'hidden');
+  await tabTo(page, b);
+  assert.equal(await visible(b), 'visible');
+  await page.keyboard.press('Tab');
+  assert.equal(await visible(b), 'hidden', 'blur clears a visible hint');
+  await b.evaluate(node => {
+    node.style.position = 'fixed';
+    node.style.top = '8px';
+    node.style.left = '8px';
+  });
+  await page.mouse.move(1, 1);
+  await b.hover();
+  await page.clock.fastForward(500);
+  assertHintAnchored(await hint(b), 'bottom', 'top edge flip');
+  await page.setViewportSize({ width: 360, height: 80 });
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  assert.equal(await visible(b), 'hidden', 'resize clears hint');
+  await page.mouse.move(1, 1);
+  await b.hover();
+  await page.clock.fastForward(500);
+  assertHintAnchored(await hint(b), 'bottom', 'narrow viewport');
+  await page.mouse.move(1, 1);
+  await b.evaluate(node => {
+    node.style.top = '25px';
+    node.style.height = '30px';
+  });
+  await b.hover();
+  await page.clock.fastForward(500);
+  assert.equal(await visible(b), 'hidden', 'short viewport cannot fit hint without overlap');
+  await page.mouse.move(1, 1);
+  await b.dispatchEvent('pointerover', { pointerType: 'touch', bubbles: true });
+  await page.clock.fastForward(500);
+  assert.equal(await visible(b), 'hidden', 'touch does not start a hover timer');
+  await b.dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true });
+  await b.dispatchEvent('pointerup', { pointerType: 'touch', bubbles: true });
+  await b.dispatchEvent('click', { bubbles: true });
+  await expect(page.locator('#tip-fixture')).toHaveAttribute('data-clicked', 'yes');
+});
+
+test('visible shell hint survives a real background render but not Escape or navigation', async t => {
+  const { page } = await openWorks(t);
+  const commands = page.locator('#desktop-sidebar [data-global-commands]');
+  await commands.hover();
+  await expect.poll(() => commands.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('visible');
+  await commands.evaluate(node => { (window as any).__tipNode = node; });
+  // A visibility refresh requests Works and causes the actual app reconciler to render.
+  const refresh = async () => {
+    const response = page.waitForResponse(r => r.url().endsWith('/_desktop/api/works'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await response;
+    await page.waitForTimeout(150); // Let the response's async state update and reconciliation finish.
+    assert.equal(await commands.evaluate(node => node === (window as any).__tipNode), true);
+  };
+  await refresh();
+  assertHintAnchored(await hint(commands), 'bottom', 'reconciled shell hint');
+  await page.keyboard.press('Escape');
+  await refresh();
+  assert.equal((await hint(commands)).visible, false, 'refresh cannot revive an escaped hint');
+  await page.mouse.move(1, 1);
+  await commands.hover();
+  await expect.poll(() => commands.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('visible');
+  await page.evaluate(() => { location.hash = '#/works?test-navigation'; });
+  await expect.poll(() => commands.evaluate(node => getComputedStyle(node, '::after').visibility)).toBe('hidden');
+});
+
+test('touch activates a Work menu directly without a hover hint', async t => {
+  const { page } = await openWorks(t, { width: 390, hasTouch: true });
+  const menu = page.locator('#work-command-row-work-1 [data-action="work-menu"]');
+  await menu.tap();
+  await expect(page.locator('[role="menu"][data-menu-scope="work-row"]')).toBeVisible();
+  assert.equal(await menu.evaluate(node => getComputedStyle(node, '::after').visibility), 'hidden');
 });
 
 const trigger = (page: Page) => page.locator('#works-core-trigger');

@@ -2313,8 +2313,19 @@ function dialogBusy(busy, label = t('common.saving')) {
         b.disabled = busy;
     });
     const submit = scope.querySelector("#dialog-submit");
-    if (submit && busy)
-        submit.title = label;
+    if (submit) {
+        if (busy) {
+            submit.dataset.dialogOriginalTip = submit.getAttribute('data-ui-tip') ?? '';
+            submit.dataset.uiTip = label;
+        }
+        else {
+            if (submit.dataset.dialogOriginalTip)
+                submit.dataset.uiTip = submit.dataset.dialogOriginalTip;
+            else
+                submit.removeAttribute('data-ui-tip');
+            delete submit.dataset.dialogOriginalTip;
+        }
+    }
 }
 function restoreDialogFailure(record, recovery = '') {
     if (!actions.current(record))

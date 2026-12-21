@@ -241,7 +241,7 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
     if (record.pending && !record.error && !record.blocked && record.refresh !== 'failed' && owner?.tagName === 'BUTTON' && (!owner.querySelector('.pending-dots') || owner.querySelector(':scope > .action-pending-content'))) {
       pendingOwners.add(owner);
       if (!owner.querySelector(':scope > .action-pending-content')) {
-        owner.dataset.pendingOriginalTitle = owner.getAttribute('title') ?? '';
+        owner.dataset.pendingOriginalTip = owner.getAttribute('data-ui-tip') ?? '';
         if (!owner.hasAttribute('aria-label')) { owner.dataset.pendingGeneratedLabel = 'true'; owner.setAttribute('aria-label', (owner.textContent || '').trim()); }
         const content = document.createElement('span'), label = document.createElement('span'), indicator = document.createElement('span'), status = document.createElement('span');
         content.className = 'action-pending-content'; label.className = 'action-pending-label'; indicator.className = 'action-pending-indicator'; status.className = 'sr-only'; status.setAttribute('role', 'status');
@@ -255,7 +255,8 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
         status.textContent = actions.message(record) + (slow ? ` · ${t('d.action.waitingHint')}` : '');
         if (slow) positionSlowStatus(status, owner);
       }
-      owner.title = actions.message(record); owner.setAttribute('aria-busy', 'true');
+      owner.dataset.uiTip = actions.message(record);
+      owner.setAttribute('aria-busy', 'true');
       continue;
     }
     // The originating control or the object's own state slot already shows this
@@ -332,15 +333,17 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
     const content = owner.querySelector<HTMLElement>(':scope > .action-pending-content'), label = content?.querySelector<HTMLElement>(':scope > .action-pending-label');
     if (content && label) content.replaceWith(...label.childNodes);
     if (owner.dataset.pendingGeneratedLabel) { owner.removeAttribute('aria-label'); delete owner.dataset.pendingGeneratedLabel; }
-    if (owner.dataset.pendingOriginalTitle) owner.title = owner.dataset.pendingOriginalTitle; else owner.removeAttribute('title');
-    delete owner.dataset.pendingOriginalTitle;
+    if (owner.dataset.pendingOriginalTip) owner.dataset.uiTip = owner.dataset.pendingOriginalTip;
+    else owner.removeAttribute('data-ui-tip');
+    delete owner.dataset.pendingOriginalTip;
     if (!owner.dataset.actionLocked && !owner.dataset.readBusy) owner.removeAttribute('aria-busy');
   }
-  for (const owner of root.querySelectorAll<HTMLElement>('button[data-pending-generated-label]')) {
+  for (const owner of root.querySelectorAll<HTMLElement>('button[data-pending-original-tip]')) {
     if (pendingOwners.has(owner) || owner.querySelector(':scope > .action-pending-content')) continue;
-    owner.removeAttribute('aria-label'); delete owner.dataset.pendingGeneratedLabel;
-    if (owner.dataset.pendingOriginalTitle) owner.title = owner.dataset.pendingOriginalTitle; else owner.removeAttribute('title');
-    delete owner.dataset.pendingOriginalTitle;
+    if (owner.dataset.pendingGeneratedLabel) { owner.removeAttribute('aria-label'); delete owner.dataset.pendingGeneratedLabel; }
+    if (owner.dataset.pendingOriginalTip) owner.dataset.uiTip = owner.dataset.pendingOriginalTip;
+    else owner.removeAttribute('data-ui-tip');
+    delete owner.dataset.pendingOriginalTip;
   }
   previous.forEach(node => node.remove());
   pruneSlowStatuses();

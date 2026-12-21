@@ -776,7 +776,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) test(`Final 15
   await button(page, 'service-picker').click();
   await page.locator('[data-action="service-details"][data-id="service-a"]').click();
   const pendingLogs = page.locator('#modal [data-pending-action~="refresh-logs"]');
-  await expect(pendingLogs).toHaveAttribute('title', /Reading Tool A log snapshot/);
+  await expect(pendingLogs).toHaveAttribute('data-ui-tip', /Reading Tool A log snapshot/);
+  await expect(pendingLogs).not.toHaveAttribute('title');
   await expect(pendingLogs).toHaveAttribute('aria-busy', 'true');
   await expect(pendingLogs.locator('.pending-dots')).toHaveCount(1);
   await button(page, 'close-modal').click();
