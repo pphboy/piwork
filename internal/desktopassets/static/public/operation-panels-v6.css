@@ -106,29 +106,8 @@
   gap: 6px;
   padding: 8px 16px;
 }
-.modal.operation-list-inspector .modal-footer .button,
-.modal.operation-detail-inspector .modal-footer .button,
-.modal.export-recovery-panel .modal-footer .button {
-  min-height: 32px;
-}
-.modal.operation-list-inspector .modal-footer .button:not(.primary),
-.modal.operation-detail-inspector .modal-footer .button:not(.primary),
-.modal.export-recovery-panel .modal-footer .button:not(.primary) {
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-}
-.modal.operation-list-inspector .modal-footer .button:not(.primary):hover:not(:active),
-.modal.operation-detail-inspector .modal-footer .button:not(.primary):hover:not(:active),
-.modal.export-recovery-panel .modal-footer .button:not(.primary):hover:not(:active) {
-  background: var(--control-hover);
-  color: var(--ink);
-}
-.modal.operation-list-inspector .modal-footer .button:not(.primary):active,
-.modal.operation-detail-inspector .modal-footer .button:not(.primary):active,
-.modal.export-recovery-panel .modal-footer .button:not(.primary):active {
-  background: var(--control-active);
-  color: var(--ink);
+.modal:is(.operation-list-inspector, .operation-detail-inspector, .export-recovery-panel) .modal-footer .button {
+  min-height: var(--icon-feedback-size);
 }
 
 /* Records stay a flat list with short rows and a quiet status on the title line. */

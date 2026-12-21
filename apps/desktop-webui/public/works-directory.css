@@ -9,8 +9,11 @@
 #app .works-page .works-toolbar .actions { flex: none; margin: 0; }
 #app .works-page .search-box { height: 32px; flex: 1 1 200px; min-width: 0; gap: 7px; padding: 0 4px 0 9px; }
 #app .works-page .search-box input { min-width: 0; height: 100%; }
-#app .works-page .works-toolbar .icon-button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; }
-#app .works-page .works-new-work, #app .works-page .works-task-entry .button { min-height: 32px; font-size: 13px; white-space: nowrap; }
+#app .works-page .works-toolbar .icon-button { --icon-hit-size: var(--icon-feedback-size); }
+#app .works-page .works-new-work, #app .works-page .works-task-entry .button {
+  min-height: var(--icon-feedback-size);
+  white-space: nowrap;
+}
 #app .works-page .works-task-entry { display: flex; align-items: center; }
 #app .works-recent { padding: 18px 22px 12px; }
 #app .works-recent h2 { margin: 0; color: var(--muted); font-size: 13px; font-weight: 550; }
@@ -41,9 +44,7 @@
 #app .works-page .work-row-id button { flex: none; opacity: 1; pointer-events: auto; }
 #app .works-page .work-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
 #app .works-page .work-row-actions [data-work-command="row"] { display: flex; align-items: center; }
-#app .works-page .work-row-actions :is(.work-quick-action, [data-action="work-menu"]) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; color: var(--muted); }
-#app .works-page .work-row-actions :is(.work-open, .work-quick-action, [data-action="work-menu"]):hover:where(:not(:active):not(:disabled):not([aria-disabled="true"]):not([aria-expanded="true"]):not([data-state="open"])) { background: var(--control-hover); color: var(--ink); }
-#app .works-page .work-row-actions [data-action="work-menu"]:is([aria-expanded="true"], [data-state="open"]) { color: var(--selected-ink); }
+#app .works-page .work-row-actions :is(.work-quick-action, [data-action="work-menu"]) { --icon-hit-size: 36px; }
 #app .works-page .works-empty { min-height: 220px; padding: 32px 22px; text-align: center; }
 #app .works-page .works-empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; color: var(--muted); background: var(--surface-subtle); border-radius: var(--radius); }
 #app .works-page .works-empty h2 { margin: 16px 0 8px; font-size: 18px; }
@@ -61,23 +62,15 @@
   #app .works-page .work-name { gap: 6px; }
   #app .works-page .work-status { white-space: nowrap; }
   #app .works-page .work-row-id { gap: 0; }
-  #app .works-page .work-row-id button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; }
+  #app .works-page .work-row-id button { --icon-hit-size: var(--icon-feedback-size); }
   #app .works-page .works-footer { margin-inline: 12px; }
 }
 
 /* Existing connection diagnostics retain their original presentation. */
-#app :is(.works-core-trigger, .works-more-trigger, .works-connection-check) {
-  position: relative;
-  flex: 0 0 auto;
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  color: var(--muted);
-}
-#app :is(.works-core-trigger, .works-more-trigger):is([aria-expanded="true"], [data-state="open"]) {
-  background: var(--accent-soft);
+#app .works-connection-check { --icon-hit-size: var(--icon-feedback-size); }
+/* This is a non-command popover; it has no menu semantics. */
+#app .works-core-trigger[aria-expanded="true"] {
+  --button-fill: var(--accent-soft);
   color: var(--selected-ink);
 }
 .works-more-trigger > span, .works-core-glyph { display: inline-flex; }
@@ -106,7 +99,7 @@
 }
 #app .works-connection-popover .modal-head { min-height: 36px; padding: 3px 7px 3px 12px; }
 #app .works-connection-popover .modal-head h2 { font-size: 14px; }
-#app .works-connection-popover .modal-head .button { min-width: 30px; width: 30px; height: 30px; min-height: 30px; padding: 0; }
+#app .works-connection-popover .modal-head > .icon-button { --icon-hit-size: var(--icon-feedback-size); }
 #app .works-connection-popover .modal-body { min-height: 0; padding: 6px 12px 8px; overflow-wrap: anywhere; }
 #app .works-connection-popover .modal-footer { position: relative; flex-wrap: wrap; gap: 4px 7px; padding: 4px 7px 4px 12px; background: var(--surface-subtle); }
 #app .works-connection-popover .works-connection-switch { flex: 0 1 auto; min-width: 0; min-height: 32px; padding: 0 4px; font-size: 12px; }

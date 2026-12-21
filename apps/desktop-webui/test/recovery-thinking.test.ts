@@ -1625,13 +1625,11 @@ test('a rejected compatible request remains visible and the user can adjust sett
   assert.equal(requests.filter(r => r.method === 'POST' && r.path.endsWith('/runs')).length, 0);
   assert.equal(requests.filter(r => r.method === 'PATCH' && r.path.endsWith('/chat-options')).length, 0);
   await button(page, 'run-details').click();
-  await expect(
-    page
-      .locator('#modal dt')
-      .filter({ hasText: /^Thinking$/ })
-      .locator('xpath=following-sibling::dd[1]'),
-  ).toHaveText('High');
-  await expect(page.locator('#modal dl').first()).not.toContainText(/Compatible|Adaptive|Budget/);
+  const facts = page.locator('#run-inspector dl').first();
+  await expect(facts.locator('dt').filter({ hasText: /^Thinking$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText(
+    'High',
+  );
+  await expect(facts).not.toContainText(/Compatible|Adaptive|Budget/);
 });
 
 for (const language of ['en', 'zh-CN'])
@@ -1769,10 +1767,12 @@ for (const code of ['MODEL_AUTHENTICATION_FAILED', 'MODEL_PERMISSION_DENIED']) {
     await expect(execution).toContainText('Settings');
     await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
     await execution.locator('[data-action="run-details"]').click();
-    await expect(page.locator('#modal')).toContainText('Synthetic model access failure');
-    await expect(page.locator('#modal')).toContainText('Works menu');
+    const inspector = page.locator('#run-inspector');
+    await expect(inspector).toContainText('Synthetic model access failure');
+    await expect(inspector).toContainText('Works menu');
     await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
-    await button(page, 'close-modal').click();
+    await inspector.getByRole('button', { name: 'Close Run details', exact: true }).click();
+    await expect(inspector).toHaveCount(0);
     await expect(page.locator('.work-header [data-action=account]')).toHaveCount(0);
     await expect(page.locator('.work-header').getByRole('link', { name: 'Core settings', exact: true })).toHaveCount(0);
     await backToWorks(page);

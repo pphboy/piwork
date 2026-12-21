@@ -415,7 +415,7 @@ function shell(body) {
     const menu = `<div class="topbar-account">
     <a class="btn ghost small workbench-link" href="/#/works" data-workbench>${t('shell.workbench')}</a>
     <div class="account-menu">
-      <button type="button" id="account-trigger" class="btn ghost account-button" aria-label="${t('shell.menu')}" data-ui-tip="${t('shell.menu')}" aria-haspopup="menu" aria-expanded="${accountOpen}" aria-controls="account-dropdown">${icon('settings', ICON_SIZE.control)}</button>
+      <button type="button" id="account-trigger" class="btn icon-button account-button" aria-label="${t('shell.menu')}" data-ui-tip="${t('shell.menu')}" aria-haspopup="menu" aria-expanded="${accountOpen}" aria-controls="account-dropdown">${icon('settings', ICON_SIZE.control)}</button>
       <div id="account-dropdown" class="admin-account-dropdown command-dropdown compact-menu" role="menu" aria-label="${t('shell.menu')}" hidden>${accountMenuContent()}</div>
     </div>
   </div>`;

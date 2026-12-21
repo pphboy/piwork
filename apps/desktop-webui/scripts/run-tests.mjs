@@ -55,11 +55,11 @@ const routes = {
 const mixed = {
   Files: ['a1-shared-rail', 'browser', 'feedback-navigation', 'feedback-controls', 'final-acceptance',
     'recovery-workspace', 'recovery-services'],
-  Services: ['browser', 'feedback-navigation', 'feedback-controls', 'feedback-operations', 'feedback-files',
+  Services: ['a1-shared-rail', 'browser', 'feedback-navigation', 'feedback-controls', 'feedback-operations', 'feedback-files',
     'feedback-chat', 'recovery-workspace'],
   Settings: ['feedback-navigation', 'feedback-controls', 'feedback-operations', 'final-acceptance',
     'recovery-services', 'work-read-alert'],
-  Chat: ['feedback-shell', 'feedback-files', 'feedback-services', 'recovery-works', 'recovery-services', 'recovery-requests'],
+  Chat: ['a1-shared-rail', 'feedback-shell', 'feedback-files', 'feedback-services', 'recovery-works', 'recovery-services', 'recovery-requests'],
   Works: ['a1-command-integration', 'a1-work-canvas', 'a1-work-autosave', 'a1-directory', 'browser', 'work-read-alert',
     'feedback-navigation', 'feedback-controls', 'feedback-settings', 'feedback-shell', 'feedback-images',
     'feedback-export', 'final-acceptance', 'recovery-import', 'recovery-drop', 'recovery-thinking'],

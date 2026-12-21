@@ -14,6 +14,7 @@
   --control-height: 28px;
   --field-height: 30px;
   --icon-target: 40px;
+  --icon-feedback-size: 32px;
   --dialog-radius: 12px;
   --dialog-target: 44px;
   --control-transition-duration: 120ms;
@@ -33,6 +34,7 @@
   --control-border: #c9d1cc;
   --accent: #3b6252;
   --accent-hover: #315345;
+  --accent-active: #284538;
   --accent-ink: #fff;
   --accent-soft: #e3f0ea;
   --accent-graphic: #5b8271;
@@ -47,8 +49,10 @@
   --warning-soft: #fcf8ef;
   --danger: #9b2e37;
   --danger-hover: #80242c;
+  --danger-active: #6a1c24;
   --danger-ink: #fff;
   --danger-soft: #fceff0;
+  --danger-soft-active: #f8dfe1;
   --radius: 6px;
   --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --mono: SFMono-Regular, Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", monospace;
@@ -68,6 +72,7 @@
     --control-border: #707f92;
     --accent: #a8d5bd;
     --accent-hover: #c2e6d1;
+    --accent-active: #96c1aa;
     --accent-ink: #14251b;
     --accent-soft: #2d4541;
     --accent-graphic: #a8d5bd;
@@ -82,8 +87,10 @@
     --warning-soft: #423b2b;
     --danger: #ffb4ba;
     --danger-hover: #ffd0d3;
+    --danger-active: #e59da3;
     --danger-ink: #35191b;
     --danger-soft: #4a3033;
+    --danger-soft-active: #5f3c41;
     --focus: 0 0 0 2px #a8d5bd66;
   }
 }

@@ -491,9 +491,9 @@ pre,
   gap: 16px;
 }
 .button.tab {
+  --button-rest: transparent;
   border: 0;
   border-radius: 0;
-  background: transparent;
   color: var(--muted);
   padding: 0 5px;
   height: 53px;
@@ -511,10 +511,6 @@ pre,
   right: 3px;
   height: 2px;
   background: var(--ink);
-}
-/* Tabs rest on a transparent fill, so their pressed wash lives here. */
-.button.tab:active:not(.active) {
-  background: var(--control-active);
 }
 .work-layout {
   display: grid;
@@ -792,8 +788,8 @@ pre,
   align-items: center;
   gap: 0;
 }
-.agent-header .button {
-  width: 31px;
+.agent-header .icon-button {
+  --icon-hit-size: var(--icon-feedback-size);
   height: 36px;
   min-height: 36px;
 }
@@ -2251,8 +2247,8 @@ dd > .button {
     width: 36px;
     padding: 0;
   }
-  .account-button > span:not(.avatar),
-  .account-button > svg {
+  .account-button:not(.icon-button) > span:not(.avatar),
+  .account-button:not(.icon-button) > svg {
     display: none;
   }
   .page-heading {
@@ -2385,10 +2381,7 @@ dd > .button {
   .service-toolbar .actions {
     gap: 0;
   }
-  .service-toolbar .icon-button {
-    width: 30px;
-    min-height: 37px;
-  }
+  .service-toolbar .icon-button { min-height: 37px; }
   .notes-sidebar {
     width: 160px;
     padding: 9px 7px;
@@ -2824,9 +2817,6 @@ dd > .button {
   .service-selector select:last-child {
     width: 50px;
   }
-  .service-toolbar .icon-button {
-    width: 28px;
-  }
   .service-identity .status {
     font-size: 8px;
   }
@@ -2905,7 +2895,10 @@ dd > .button {
 .composer-actions { display:flex; align-items:center; gap:6px; margin-left:auto; flex-shrink:0; }
 .button.chat-input-options { width:31px; height:31px; min-height:31px; padding:0; flex-shrink:0; border-radius:8px; }
 .composer-actions .send-button { flex-shrink:0; }
-.composer-actions .icon-button { width:31px; height:31px; min-height:31px; padding:0; flex-shrink:0; border-radius:8px; }
+.composer-actions .icon-button {
+  --icon-hit-size: 31px;
+  border-radius: 8px;
+}
 .response-setting-group { border-block:1px solid var(--border); }
 .button.response-setting-row { display:flex; width:100%; height:auto; min-height:45px; gap:12px; padding:10px 7px; text-align:left; white-space:normal; }
 .response-setting-row + .response-setting-row { border-top:1px solid var(--border); border-radius:0; }
@@ -3130,7 +3123,7 @@ dd > .button {
 .service-name { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:250px;text-align:left; }
 .service-trigger .status { font-size:11px;flex:none; }
 .service-toolbar .focus-actions { margin-left:auto;gap:3px; }
-.service-toolbar .icon-button { height:34px;min-height:34px;width:34px; }
+.service-toolbar .icon-button { --icon-hit-size: 34px; }
 .service-bottom { flex:none;min-height:28px;gap:10px; }
 .service-bottom .domain { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0; }
 .service-choice-copy { display:flex;flex:1;flex-direction:column;gap:4px;min-width:0; }
@@ -3174,7 +3167,6 @@ dd > .button {
 }
 
 /* Compact actions retain their original hit areas and local status. */
-.file-toolbar-actions .file-refresh { width:40px;min-width:40px;height:40px;min-height:40px;padding:0; }
 .settings-navigation { margin-bottom:12px; }
 .settings-heading { align-items:center; }
 .settings-heading h1 { margin:0; }
@@ -3313,12 +3305,8 @@ dd > .button {
   align-items:flex-start;
 }
 .session-picker .session-more {
-  flex:none;
-  width:30px;
-  height:30px;
-  min-height:30px;
-  margin-right:5px;
-  padding:5px;
+  --icon-hit-size: var(--icon-feedback-size);
+  margin-right: 5px;
 }
 .session-row-menu {
   position:fixed;
@@ -3569,9 +3557,6 @@ a.work-name {
 .service-viewport { position:relative;display:flex;flex:1;min-height:0;overflow:hidden; }
 .service-viewport > .real-service-frame { min-height:0;width:100%;height:100%; }
 
-/* A read-only refresh stays focusable while its existing action lock rejects repeats. */
-.file-refresh[aria-disabled="true"] { cursor: not-allowed; opacity: 0.48; }
-
 .history-pagination {
   display: flex;
   flex-direction: column;
@@ -3667,28 +3652,9 @@ a.work-name {
   gap: 0;
   color: var(--muted);
 }
-.agent-panel .message-submission .icon-button {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-}
-.agent-panel .message-submission .icon-button:hover:not(:active):not([aria-expanded="true"]):not(:disabled):not([aria-disabled="true"]) { background: var(--control-hover); }
-.agent-panel .message-submission .icon-button:active:not(:disabled):not([aria-disabled="true"]) { background: var(--control-active); }
-.agent-panel .message-submission.failed { color:var(--danger); }
-.agent-panel .message-submission.unknown { color:var(--warning); }
-.agent-panel .message-history-status {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 4px;
-  color: var(--muted);
-}
+.agent-panel :is(.message-submission .icon-button, .message-history-status) { --icon-hit-size: var(--control-height); }
+.agent-panel .message-submission.failed .icon-button { color: var(--danger); }
+.agent-panel .message-submission.unknown .icon-button { color: var(--warning); }
 .agent-panel .message.user > .message-history-status { position:absolute; right:calc(100% + 6px); top:11px; }
 .agent-panel .message-submission.sending > svg { animation:chat-send-spin 1s linear infinite; }
 .agent-panel .reply-slot { display:inline-flex; vertical-align:middle; gap:0; min-height:0; height:16px; width:24px; margin:0 0 0 5px; padding:0; font-size:12px; }
@@ -3701,25 +3667,8 @@ a.work-name {
 .agent-panel .tool-raw { margin:8px 0 8px 16px; font-size:11px; }
 .agent-panel .tool-raw > summary { cursor:pointer; width:fit-content; color:var(--muted); }
 .agent-panel .tool-raw pre { margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; }
-.agent-panel .execution-summary > .icon-button {
-  width: 28px;
-  height: 28px;
-  padding: 5px;
-  color: var(--muted);
-}
 .agent-panel .message-execution { margin-top:-16px; margin-bottom:19px; }
 .agent-panel .message-execution:has(.feedback) { margin-top:0; }
-.agent-panel .chat-stop {
-  width: 31px;
-  height: 31px;
-  min-height: 31px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  flex: none;
-}
-.agent-panel .chat-stop:active:not(:disabled) { background: var(--control-active); }
 .agent-panel .chat-stop[aria-busy=true] > svg { opacity:.5; }
 @keyframes chat-send-spin { to { transform:rotate(360deg); } }
 @media(prefers-reduced-motion:reduce) { .agent-panel .message-submission.sending > svg { animation:none; } }
@@ -3897,19 +3846,7 @@ a.work-name {
   top: 0;
   right: 0;
   z-index: 1;
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  padding: 0;
-  border-radius: var(--radius);
-  color: #889ab0;
-}
-.agent-panel .composer-expand:hover:not(:active) {
-  background: var(--control-hover);
-  color: var(--ink);
-}
-.agent-panel .composer-expand:active {
-  color: var(--ink);
+  --icon-hit-size: var(--control-height);
 }
 .composer-expand-hint {
   display: flex;
@@ -3953,20 +3890,10 @@ a.work-name {
 .agent-panel .composer-actions {
   gap: 3px;
 }
-.agent-panel .composer-options > .icon-button,
-.agent-panel .composer-actions > .icon-button {
-  padding: 0;
-  flex: none;
-  color: #8691a0;
-}
-/* The input-area toolbar keeps one 31px row; option glyphs stay 28px wide. */
+/* Preserve the compact composer lane; its attachment hit width stays 28px. */
 .agent-panel .composer-options > .icon-button {
-  width: 28px;
-  height: 31px;
-  min-height: 31px;
-}
-.agent-panel .composer-options > [data-action="add-chat-images"] {
-  width: 28px;
+  --icon-hit-size: 31px;
+  width: var(--control-height);
 }
 .modal.compact-response-picker {
   width: 225px;
@@ -4048,9 +3975,8 @@ a.work-name {
   border-radius: 3px;
 }
 .service-toolbar .service-trigger {
+  --button-rest: transparent;
   border: 0;
-  background: transparent;
-  box-shadow: none;
   padding: 4px 6px;
   gap: 7px;
   font-size: var(--text-small);
@@ -4059,9 +3985,6 @@ a.work-name {
 .service-toolbar .service-trigger .service-name {
   font-weight: 450;
   color: var(--muted);
-}
-.service-toolbar .service-trigger:active:not(:disabled) {
-  background: var(--control-active);
 }
 .service-toolbar .service-trigger .status {
   font-size: 11px;
@@ -4089,11 +4012,8 @@ a.work-name {
   flex: 1;
   min-width: 0;
 }
-.modal.compact-service-picker .modal-head .button, .modal.compact-service-details .modal-head .button, .modal.compact-info-pop .modal-head .button {
-  width: 28px;
-  min-height: 28px;
-  height: 28px;
-  padding: 5px;
+.modal:is(.compact-service-picker, .compact-service-details, .compact-info-pop) .modal-head .icon-button {
+  --icon-hit-size: var(--icon-feedback-size);
 }
 .modal.compact-service-details .modal-head h2:focus-visible {
   outline: 2px solid var(--accent);
@@ -4211,13 +4131,6 @@ a.work-name {
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
-}
-.modal .service-picker-row .service-manage:hover:not(:active) {
-  background: var(--control-hover);
-  color: var(--ink);
-}
-.modal .service-picker-row .service-manage:active {
-  color: var(--ink);
 }
 .modal .service-picker-row .service-manage[aria-current="true"] {
   background: var(--accent-soft);
@@ -4564,13 +4477,7 @@ a.work-name {
   min-height: 32px;
   flex: 0 0 auto;
 }
-.file-toolbar-actions .file-refresh, .file-toolbar-actions > .icon-button, .file-toolbar-actions .file-add-anchor > .icon-button {
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 6px;
-}
+.file-toolbar-actions .icon-button:not(.file-refresh) { --icon-hit-size: var(--icon-feedback-size); }
 .file-actions-menu.compact-menu {
   width: 216px;
   padding: 4px 6px;

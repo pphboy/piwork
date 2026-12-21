@@ -43,10 +43,10 @@ test('D22 Skill menu keeps explicit target and Arrow/Home/End/Escape focus owner
   await page.locator('[data-action="settings-skill"][data-skill="saved"]').click();
   const summary = page.locator('.skill-menu > summary');
   await page.mouse.move(1, 1);
-  const background = () => summary.evaluate(el => getComputedStyle(el).backgroundColor);
+  const background = () => summary.evaluate(el => getComputedStyle(el, '::before').backgroundColor);
   const closed = await background();
   assert.equal(closed, 'rgba(0, 0, 0, 0)');
-  assert.equal(await summary.evaluate(el => getComputedStyle(el).borderColor), 'rgba(0, 0, 0, 0)');
+  assert.equal(await summary.evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
   await summary.focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('[data-action="skill-detail"]')).toBeFocused();

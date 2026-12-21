@@ -1,4 +1,5 @@
-import { requiresNavigation } from './work-navigation.js';
+import { openSharedChat, openWorkTab, requiresNavigation } from './work-navigation.js';
+import { chatReply, historyPage } from './work-chat.js';
 import assert from 'node:assert/strict';
 import test, { before, after } from 'node:test';
 import { createServer } from 'node:http';
@@ -35,19 +36,31 @@ const works = [
   { id: 'work-ready-123456789', name: 'Notebook', observedState: 'ready', desiredState: 'running' },
   { id: 'work-stopped-987654321', name: 'Archive', observedState: 'stopped', desiredState: 'stopped' },
 ];
-async function fixture(t: { after: (fn: () => Promise<void>) => void }, width = 1440) {
+const notebookId = works[0]!.id;
+const runId = 'run-notebook-original-' + 'a'.repeat(56);
+const runSession = 'session-notebook-original-' + 'b'.repeat(56);
+const runFacts = { runId, sessionId: runSession, workId: notebookId, state: 4, acceptedAt: '2026-12-09T07:18:10Z',
+  finishedAt: '2026-12-09T07:18:15Z', latestSequence: '13', thinkingLevel: 'off', source: { kind: 'chat' },
+  actualModel: { modelRef: null, label: 'Notebook fixture model', provider: 'fixture', model: 'notebook' } };
+async function fixture(t: { after: (fn: () => Promise<void>) => void }, width = 1440, withService = true) {
   const page = await browser.newPage({ viewport: { width, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
   t.after(() => page.close());
   const requests: string[] = [];
+  const writes: string[] = [];
   let account = 'owner', signedIn = true, generation = 1;
   let online = true, denied = false;
   await page.route('**/_desktop/files/**', async (route: Route) => {
-    const body = route.request().method() === 'PROPFIND' ? `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/_desktop/files/works/work-ready-123456789/files/note.txt</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>8</d:getcontentlength><d:getlastmodified>Wed, 09 Dec 2026 07:19:11 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>` : 'original';
+    const { pathname } = new URL(route.request().url());
+    const folder = /\/notes\/?$/.test(pathname);
+    const entry = (name: string, directory = false) => `<d:response><d:href>/_desktop/files/works/${notebookId}/files/${name}</d:href><d:propstat><d:prop><d:resourcetype>${directory ? '<d:collection/>' : ''}</d:resourcetype><d:getcontentlength>8</d:getcontentlength><d:getlastmodified>Wed, 09 Dec 2026 07:19:11 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
+    const body = route.request().method() === 'PROPFIND' ? `<d:multistatus xmlns:d="DAV:">${folder ? entry('notes/review.txt') : entry('note.txt') + entry('notes/', true)}</d:multistatus>` : 'original';
     await route.fulfill({ status: route.request().method() === 'PROPFIND' ? 207 : 200, body });
   });
   await page.route('**/_desktop/api/**', async (route: Route) => {
-    const path = new URL(route.request().url()).pathname.slice('/_desktop/api/'.length);
+    const url = new URL(route.request().url());
+    const path = url.pathname.slice('/_desktop/api/'.length);
     requests.push(path);
+    if (route.request().method() !== 'GET') writes.push(path);
     if (path === 'works/work-ready-123456789/services' && denied) return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } });
     if (path === 'logout') { signedIn = false; generation++; }
     if (path === 'login') { signedIn = true; generation++; account = JSON.parse(route.request().postData() || '{}').account; }
@@ -55,19 +68,24 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, width = 
     const payload = path === 'logout' ? { view: session, remoteRevocationConfirmed: true } : path === 'session' || path === 'login' ? session : path === 'preferences' ? { coreUrl: null }
       : path === 'status' ? { health: { available: online }, readiness: { available: online, value: { state: online ? 'READY' : 'RUNTIME_UNAVAILABLE', ready: online } }, service: { available: online }, files: { available: online }, checkedAt: '2026-12-09T07:19:11.000Z' }
       : path === 'works' ? { works } : path === 'works/work-ready-123456789' ? works[0]!
-      : path === 'works/work-ready-123456789/services' ? { services: [{ serviceId: 'notes', name: 'Notes', enabled: true, observedState: 'ready', access: { ports: [{ port: 3000, url: 'http://notes.test' }] } }] }
+      : path === 'works/work-ready-123456789/services' ? { services: withService ? [{ serviceId: 'notes', name: 'Notes', enabled: true, observedState: 'ready', access: { ports: [{ port: 3000, url: 'http://notes.test' }] } }] : [] }
       : path === 'service-entries' ? { entryId: 'notes-entry', workId: works[0]!.id, serviceId: 'notes', port: 3000, origin: base, basePath: '/fixture-notes', entryUrl: base + '/fixture-notes', embed: 'allowed' }
       : path.startsWith('service-entries/') ? { embed: 'allowed' }
       : path.endsWith('/chat-image-capabilities') ? { profile: 'chat-images-v1', defaultModel: { modelRef: null, availability: 'supported' }, models: [] }
       : path.endsWith('/agent-requests') ? { items: [{ requestId: 'notebook-report', goal: 'Summarize Notes', state: 'completed', source: { kind: 'service', serviceName: 'Notes' }, updatedAt: '2026-12-09T07:19:11Z' }], nextCursor: null }
       : path.endsWith('/agent-requests/notebook-report') ? { request: { requestId: 'notebook-report', goal: 'Summarize Notes', state: 'completed', source: { kind: 'service', serviceName: 'Notes' }, updatedAt: '2026-12-09T07:19:11Z', runIds: [], disposition: 'live', result: 'Report delivered' }, evidence: { items: [] } }
       : path.endsWith('/services') ? { services: [] } : path === 'skills' ? { skills: [] }
-      : path === 'packages' ? { packages: [] } : path === 'known-operations' ? { operations: [] } : {};
+      : path === 'packages' ? { packages: [] } : path === 'known-operations' ? { operations: [] }
+      : path.endsWith('/sessions') ? { sessions: [{ sessionId: runSession, workId: notebookId, name: 'Notebook conversation', source: { kind: 'chat' } }] }
+      : path.endsWith('/history') ? historyPage(path, url.search, { session: { workId: notebookId, sessionId: runSession, source: { kind: 'chat' } },
+        messages: [{ role: 'user', text: 'Please review the Notebook', runId }, { role: 'assistant', text: 'The Notebook is ready.\n\n' + 'Review note: retained context. '.repeat(220), runId }], runs: [runFacts] })
+      : path.endsWith(`/runs/${runId}`) ? runFacts
+      : path.endsWith('/temporary-cleanups') ? { items: [] } : chatReply(path, route.request().method()) ?? {};
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
   });
   await page.goto(base + '/#/works');
   await expect(page.locator('.works-page')).toBeVisible();
-  return { page, requests, setOnline(value: boolean) { online = value; }, denyServices() { denied = true; } };
+  return { page, requests, writes, setOnline(value: boolean) { online = value; }, denyServices() { denied = true; } };
 }
 
 test('information rail copies the scoped Work and Escape returns to its launcher', async t => {
@@ -342,6 +360,138 @@ test('narrow Files Chat Escape restores its control and preserves the draft', re
   await expect(toggle).toBeFocused();
   await expect(editor).toBeVisible();
   await expect(editor).toHaveValue('narrow draft');
+});
+
+test('Run details share the Service rail and restore the exact conversation context', requiresNavigation('Chat', 'Services'), async t => {
+  const { page, writes } = await fixture(t);
+  await page.locator('.work-row .work-name').filter({ hasText: 'Notebook' }).click();
+  const frame = page.locator('iframe[data-service-key]');
+  await expect(frame.contentFrame().getByRole('heading', { name: 'Local Notes fixture' })).toBeVisible();
+  const document = await frame.evaluateHandle(el => (el as HTMLIFrameElement).contentDocument);
+  const composer = page.locator('#composer');
+  await composer.fill('Continue the draft here');
+  await page.locator('#chat-image-input').setInputFiles({
+    name: 'draft.png', mimeType: 'image/png', buffer: await readFile(new URL('../../../../fixtures/chat-images/png.png', import.meta.url)),
+  });
+  const image = page.locator('.chat-image-draft');
+  await expect(image).toContainText('draft.png');
+  const selection = [2, 12, 'backward'];
+  await composer.evaluate((el: HTMLTextAreaElement) => {
+    el.focus();
+    el.setSelectionRange(2, 12, 'backward');
+  });
+  const splitter = page.locator('#workspace-splitter');
+  await splitter.focus();
+  await splitter.press('ArrowLeft');
+  const frameBounds = await frame.boundingBox();
+  const reading = page.locator('#messages');
+  const key = await reading.getAttribute('data-reading-key');
+  assert.ok(key && key.endsWith(runSession));
+  const detail = page.locator(`[data-action="run-details"][data-run-id="${runId}"]`);
+  await expect(detail).toHaveAccessibleName('Run details');
+  await expect(detail).toHaveAttribute('data-ui-tip', 'Run details');
+  await detail.scrollIntoViewIfNeeded();
+  const scroll = await reading.evaluate(el => el.scrollTop);
+  assert.ok(scroll > 0);
+  await detail.press('Enter');
+  const rail = page.locator('#workspace-chat #run-inspector');
+  const title = rail.getByRole('heading', { name: 'Run details' });
+  await expect(title).toBeFocused();
+  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(composer).toBeHidden();
+  await expect(rail).toContainText('Notebook fixture model');
+  await rail.getByText('Technical details', { exact: true }).click();
+  await expect(rail.getByText(runId, { exact: true })).toBeVisible();
+  await expect(rail.getByText(runSession, { exact: true })).toBeVisible();
+  await expect(rail.getByText('13', { exact: true })).toBeVisible();
+  assert.deepEqual(await frame.boundingBox(), frameBounds);
+  await frame.contentFrame().getByRole('heading').click();
+  const workMenu = page.locator('[data-work-command="header"] [data-action="work-menu"]');
+  await workMenu.click();
+  await expect(page.locator('[role="menu"] [data-action="work-info"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(workMenu).toBeFocused();
+  await expect(rail).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeFocused();
+  await expect(composer).toHaveValue('Continue the draft here');
+  await expect(image).toContainText('draft.png');
+  assert.deepEqual(await composer.evaluate(el => {
+    const input = el as HTMLTextAreaElement;
+    return [input.selectionStart, input.selectionEnd, input.selectionDirection];
+  }), selection);
+  await expect(reading).toHaveAttribute('data-reading-key', key);
+  assert.ok(Math.abs(await reading.evaluate(el => el.scrollTop) - scroll) <= 2);
+  assert.equal(await frame.evaluate((el, original) => (el as HTMLIFrameElement).contentDocument === original, document), true);
+  assert.deepEqual(await frame.boundingBox(), frameBounds);
+
+  await page.locator('[data-action="agent-menu"]').click();
+  await expect(page.getByRole('menuitem', { name: 'Agent requests' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Switching inspector types is not a return stack.
+  await detail.click();
+  await workMenu.click();
+  await page.locator('[role="menu"] [data-action="work-info"]').click();
+  await expect(page.locator('#workspace-chat #work-inspector')).toBeVisible();
+  await expect(rail).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(composer).toBeVisible();
+  await expect(rail).toHaveCount(0);
+  assert.deepEqual(writes.filter(path => path !== 'service-entries'), []);
+});
+
+test('360px Files and focused Chat exit Run details before the parent layout', requiresNavigation('Files', 'Chat'), async t => {
+  const { page, writes } = await fixture(t, 360);
+  await page.locator('.work-row .work-name').filter({ hasText: 'Notebook' }).click();
+  await openWorkTab(page, 'Files');
+  await page.locator('[data-action="open-file"][data-path="/notes"]').click();
+  const selected = page.locator('[data-file-select="/notes/review.txt"]');
+  await selected.check();
+  await openSharedChat(page);
+  const composer = page.locator('#composer');
+  await composer.fill('Narrow draft');
+  const detail = page.locator(`[data-action="run-details"][data-run-id="${runId}"]`);
+  await detail.click();
+  const rail = page.locator('#workspace-chat #run-inspector');
+  await rail.getByText('Technical details', { exact: true }).click();
+  await expect(rail.getByText(runId, { exact: true })).toBeVisible();
+  assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [360, 360]);
+  const [panelBox, headerBox] = await Promise.all([rail.boundingBox(), page.locator('.work-header').boundingBox()]);
+  assert.ok(panelBox && headerBox && panelBox.y >= headerBox.y + headerBox.height - 1);
+  await rail.getByRole('button', { name: 'Close Run details' }).click();
+  await expect(detail).toBeFocused();
+  await expect(composer).toHaveValue('Narrow draft');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-action="toggle-workspace-chat"]')).toBeFocused();
+  await expect(page.locator('.breadcrumbs [data-path="/notes"]')).toBeVisible();
+  await expect(selected).toBeChecked();
+
+  await openWorkTab(page, 'Services');
+  await openSharedChat(page);
+  await page.locator('[data-action="focus-chat"]').click();
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'chat-only');
+  await detail.click();
+  await expect(rail).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'chat-only');
+  await expect(detail).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'workspace');
+  await expect(composer).toHaveValue('Narrow draft');
+  assert.deepEqual(writes.filter(path => path !== 'service-entries'), []);
+});
+
+test('main Chat remains the primary area after dismissing Run details', requiresNavigation('Chat'), async t => {
+  const { page } = await fixture(t, 1440, false);
+  await page.locator('.work-row .work-name').filter({ hasText: 'Notebook' }).click();
+  await expect(page.locator('.work-layout')).toHaveClass(/chat-main/);
+  const detail = page.getByRole('button', { name: 'Run details', exact: true });
+  await detail.click();
+  await expect(page.locator('#run-inspector')).toBeVisible();
+  await expect(page.locator('#workspace-main')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeFocused();
+  await expect(page.locator('.work-layout')).toHaveClass(/chat-main/);
 });
 
 test('narrow information rail can be closed without navigating away', async t => {

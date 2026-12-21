@@ -21,6 +21,7 @@ import {
   beginExpiredRun,
   controlFixture,
   controlRequest,
+  deferred,
 } from './recovery-fixture.js';
 
 test('Brain model save lost reply blocks sending and reads the original Session without PATCH replay', async t => {
@@ -749,8 +750,8 @@ test('model authentication failure stays visible in Run history with role-approp
         role === 'admin' ? 'Open Administration on the connected Core' : 'Ask an administrator',
       );
       await execution.locator('[data-action="run-details"]').click();
-      await expect(page.locator('#modal')).toContainText('Model authentication failed');
-      await expect(page.locator('#modal')).toContainText(role === 'admin' ? 'Open Administration' : 'Ask an administrator');
+      await expect(page.locator('#run-inspector')).toContainText('Model authentication failed');
+      await expect(page.locator('#run-inspector')).toContainText(role === 'admin' ? 'Open Administration' : 'Ask an administrator');
       assert.equal(requests.filter(r => r.path === 'logout' || (r.path.endsWith('/runs') && r.method === 'POST')).length, 0);
     });
 });
@@ -988,9 +989,142 @@ test('Controls historical Run information is on demand and never replaces the cu
   await expect(details).toHaveCount(1);
   if (!(await details.isVisible())) await page.locator('.unmatched-executions > details > summary').click();
   await details.click();
-  await expect(page.locator('#modal')).toContainText('Actual model');
-  await expect(page.locator('#modal')).toContainText('High');
+  await expect(page.locator('#run-inspector')).toContainText('Actual model');
+  await expect(page.locator('#run-inspector')).toContainText('High');
   assert.equal(await api(page, "return adapter.getWork('work-1').run?.id || null"), current);
+  assert.equal(chatWrites(requests).length, 0);
+});
+
+test('Run rail: a late read for a previous selection cannot replace the current facts or reopen its rail', async t => {
+  const old = controlRun('older-view', 4, 'session-1', { kind: 'chat' });
+  const recent = { ...controlRun('recent-view', 5, 'session-1', { kind: 'chat' }), acceptedAt: '2026-10-12T00:10:00Z' };
+  const held = deferred();
+  const closePending = deferred();
+  t.after(async () => {
+    held.resolve();
+    closePending.resolve();
+  });
+  let oldReads = 0, recentReads = 0;
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path.endsWith('/sessions/session-1/history')) return { json: { session: { sessionId: 'session-1', workId: 'work-1' },
+      messages: [old, recent].map(run => ({ runId: run.runId, role: 'assistant', text: run.runId === old.runId ? 'Earlier answer' : 'Recent answer' })), runs: [old, recent] } };
+    if (r.path.endsWith(`/runs/${recent.runId}`)) {
+      if (++recentReads === 1) {
+        await held.promise;
+        return { json: { ...recent, error: { message: 'Late recent error must not appear' } } };
+      }
+      await closePending.promise;
+      return { status: 503, json: { message: 'Late failed read must not appear' } };
+    }
+    if (r.path.endsWith(`/runs/${old.runId}`)) {
+      if (++oldReads === 1) return { status: 503, json: { message: 'Original Run read temporarily unavailable' } };
+      return { json: { ...old, actualModel: { ...old.actualModel, label: 'Recovered original model' } } };
+    }
+    if (r.path.endsWith('/temporary-cleanups')) return { json: { items: [] } };
+    return controlFixture(r);
+  });
+  await openSharedChat(page);
+  const launch = page.locator(`.shared-chat [data-action="run-details"][data-run-id="${recent.runId}"]`);
+  const rail = page.locator('#run-inspector');
+  await launch.click();
+  await expect(rail.getByRole('status').filter({ hasText: 'Reading Run details' })).toBeVisible();
+  await expect.poll(() => recentReads).toBe(1);
+  await rail.getByText('Earlier execution details', { exact: true }).click();
+  await rail.locator(`[data-action="run-details"][data-run-id="${old.runId}"]`).click();
+  await expect(rail).toContainText('Showing the last confirmed information');
+  await expect(rail).toContainText('Original Run read temporarily unavailable');
+  await expect(rail).toContainText('High');
+  const firstResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/runs/${recent.runId}`));
+  held.resolve();
+  await firstResponse;
+  await rail.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(rail).toContainText('Recovered original model');
+  await expect(rail).not.toContainText('Late recent error');
+  assert.equal(await api(page, `return adapter.runDetails.has('work-1:${recent.runId}')`), false);
+  await page.keyboard.press('Escape');
+  await expect(launch).toBeFocused();
+
+  await launch.click();
+  await expect.poll(() => recentReads).toBe(2);
+  await rail.getByRole('button', { name: 'Close Run details' }).click();
+  await expect(launch).toBeFocused();
+  const secondResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(`/runs/${recent.runId}`));
+  closePending.resolve();
+  assert.equal((await secondResponse).status(), 503);
+  await expect(rail).toHaveCount(0);
+  await expect(page.locator('#app')).not.toContainText('Late failed read');
+  assert.equal(chatWrites(requests).length, 0);
+  assert.equal(requests.filter(r => r.method === 'POST' && r.path.endsWith('/cancel')).length, 0);
+});
+
+test('Run rail: refreshed metadata cannot hide a newer observation for the same Run', async t => {
+  const running = controlRun('observed-chat', 2, 'session-1', { kind: 'chat' });
+  const { page } = await fixture(t, r => {
+    if (r.path.endsWith('/sessions/session-1/history')) return { json: { session: { sessionId: 'session-1', workId: 'work-1' },
+      messages: [{ runId: running.runId, role: 'assistant', text: 'Observed reply' }], runs: [running] } };
+    if (r.path.endsWith(`/runs/${running.runId}`)) return { json: { ...running, latestSequence: '3' } };
+    if (r.path.endsWith('/temporary-cleanups')) return { json: { items: [] } };
+    return controlFixture(r);
+  });
+  await openSharedChat(page);
+  await page.locator(`[data-action="run-details"][data-run-id="${running.runId}"]`).click();
+  const rail = page.locator('#run-inspector');
+  await expect.poll(() => api(page, `return adapter.runDetails.get('work-1:${running.runId}')?.cursor`)).toBe(3);
+  await expect(rail.locator('dl dd').first()).toHaveText('running');
+  await api(page, `const work = adapter.getWork('work-1');
+    work.run = { ...adapter.runDetails.get('work-1:${running.runId}'), cursor: 4, status: 'failed', executionError: 'Newer observed failure' };
+    adapter.emit();`);
+  await expect(rail.locator('dl dd').first()).toHaveText('failed');
+  await expect(rail).toContainText('Newer observed failure');
+  await expect(rail).toContainText('Actual model');
+});
+
+test('Run rail: cancellation is explicit, only for the matching external active Run, and cannot be repeated', async t => {
+  const running = controlRun();
+  const old = controlRun('inactive-chat', 4, 'session-1', { kind: 'chat' });
+  const held = deferred();
+  t.after(async () => held.resolve());
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path.endsWith('/sessions/session-1/history')) return { json: { session: { sessionId: 'session-1', workId: 'work-1' },
+      messages: [{ runId: old.runId, role: 'assistant', text: 'Prior Chat result' }], runs: [old] } };
+    if (r.path.endsWith('/runs/active')) return { json: { run: running } };
+    if (r.path.endsWith(`/runs/${old.runId}`)) return { json: old };
+    if (r.path.endsWith(`/runs/${running.runId}`)) return { json: running };
+    if (r.path.endsWith('/temporary-cleanups')) return { json: { items: [] } };
+    if (r.path.endsWith('/cancel')) {
+      await held.promise;
+      return { json: {} };
+    }
+    return controlFixture(r);
+  });
+  const cancellations = () => requests.filter(r => r.method === 'POST' && r.path.endsWith('/cancel')).map(r => r.path);
+  await openSharedChat(page);
+  const rail = page.locator('#run-inspector');
+  const cancel = rail.locator('[data-action="cancel-run"]');
+  await page.locator(`[data-action="run-details"][data-run-id="${old.runId}"]`).click();
+  await expect(rail).toContainText('Actual model');
+  await expect(cancel).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  const external = button(page, 'active-run');
+  await external.click();
+  await expect(rail).toContainText('Tool A');
+  await rail.getByText('Technical details', { exact: true }).click();
+  await expect(rail.getByText('session-auto', { exact: true })).toBeVisible();
+  await expect(rail.getByText(running.runId, { exact: true })).toBeVisible();
+  assert.deepEqual(cancellations(), []);
+  await cancel.click();
+  await expect(cancel).toBeDisabled();
+  await expect(cancel).toHaveAttribute('aria-busy', 'true');
+  await page.keyboard.press('Escape');
+  await expect(external).toBeFocused();
+  await external.click();
+  await expect(cancel).toBeDisabled();
+  held.resolve();
+  await expect.poll(() => api(page, "return adapter.activeRuns.get('work-1').run.cancellationRequested")).toBe(true);
+  await expect(rail.locator('dl dd').first()).toHaveText('running');
+  await expect(cancel).toBeDisabled();
+  await page.keyboard.press('Escape');
+  assert.deepEqual(cancellations(), [`works/work-1/runs/${running.runId}/cancel`]);
   assert.equal(chatWrites(requests).length, 0);
 });
 
@@ -1109,7 +1243,10 @@ test('Controls recovery: original interrupted observer actions stay bound while 
   const original = page.locator('[data-action=run-details][data-run-id=interrupted-manual]');
   await expect(original).toHaveAttribute('data-run-id', 'interrupted-manual');
   await original.click();
-  await expect(page.locator('#modal')).toContainText('interrupted-manual');
+  const rail = page.locator('#run-inspector');
+  await rail.getByText('Technical details', { exact: true }).click();
+  await expect(rail.getByText('interrupted-manual', { exact: true })).toBeVisible();
+  await expect(rail.getByRole('button', { name: 'Cancel run', exact: true })).toHaveCount(0);
   await expect.poll(() => requests.some(r => r.path.endsWith('/runs/interrupted-manual') && r.method === 'GET')).toBe(true);
   assert.equal(await api(page, "return adapter.activeRuns.get('work-1').run.id"), 'background-active');
   assert.equal(await api(page, "return adapter.getWork('work-1').run.id"), 'interrupted-manual');

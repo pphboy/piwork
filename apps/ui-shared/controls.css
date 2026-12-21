@@ -355,21 +355,12 @@
   line-height: 1.45;
   white-space: normal;
   text-align: left;
-  background: transparent;
+  --button-rest: transparent;
 }
 :is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn) > svg {
   width: 16px;
   height: 16px;
   flex: 0 0 16px;
-}
-:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):hover:not(:active):not(:disabled) {
-  background: var(--control-hover);
-}
-:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn):active:not(:disabled) {
-  background: var(--control-active);
-}
-:is(.modal, .admin-account-dropdown).compact-menu .menu-list > :is(.button, .btn).danger:hover:not(:disabled) {
-  background: var(--danger-soft);
 }
 .menu-separator {
   height: 1px;

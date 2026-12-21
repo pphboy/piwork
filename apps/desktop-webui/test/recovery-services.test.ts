@@ -277,15 +277,16 @@ test('temporary cleanup retains the original Run confirmed cleanup facts when it
     return focusFixture(r);
   });
   await page.locator('.message-execution').filter({ hasText: 'cancelled' }).locator('[data-action="run-details"]').click();
-  const modal = page.locator('#modal');
-  await expect(modal).toContainText('The original container creation has not been confirmed');
+  const inspector = page.locator('#run-inspector');
+  const refresh = inspector.locator('[data-action="refresh-temporary-cleanups"]');
+  await expect(inspector).toContainText('The original container creation has not been confirmed');
   failed = true;
-  await button(page, 'refresh-temporary-cleanups').click();
-  await expect(modal).not.toContainText('Cleanup status is not confirmed');
-  await expect(modal).toContainText('Waiting to retry');
-  await expect(modal).toContainText('Cleanup read unavailable');
-  await expect(modal).toContainText('The original container creation has not been confirmed');
-  await expect(button(page, 'refresh-temporary-cleanups')).toBeEnabled();
+  await refresh.click();
+  await expect(inspector).toContainText('Cleanup read unavailable');
+  await expect(inspector).not.toContainText('Cleanup status is not confirmed');
+  await expect(inspector).toContainText('Waiting to retry');
+  await expect(inspector).toContainText('The original container creation has not been confirmed');
+  await expect(refresh).toBeEnabled();
 });
 
 test('late temporary cleanup response cannot repopulate a changed Core identity', async t => {

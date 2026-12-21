@@ -72,20 +72,9 @@ dialog.desktop-dialog-surface::backdrop {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.desktop-dialog-close, .btn.desktop-dialog-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
+.desktop-dialog-close {
+  --icon-hit-size: var(--icon-feedback-size);
+  flex: 0 0 var(--icon-hit-size);
 }
 .desktop-dialog-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 760px) {
@@ -93,12 +82,7 @@ dialog.desktop-dialog-surface::backdrop {
     min-height: var(--dialog-target);
     padding: 0 12px;
   }
-  .desktop-dialog-close, .btn.desktop-dialog-close {
-    flex-basis: var(--dialog-target);
-    width: var(--dialog-target);
-    height: var(--dialog-target);
-    min-height: var(--dialog-target);
-  }
+  .desktop-dialog-close { --icon-hit-size: var(--dialog-target); }
   .desktop-dialog-body, .desktop-dialog-footer { padding-inline: 12px; }
   .desktop-dialog-footer :is(.button, .btn) { min-height: var(--dialog-target); }
 }
@@ -144,14 +128,8 @@ html:has([data-piwork-modal-overlay]) {
   .agent-panel .composer:focus-within { border-color: var(--accent); }
   .agent-panel .composer textarea { color: var(--ink); }
   .agent-panel .composer textarea::placeholder,
-  .agent-panel .composer-expand, .composer-expand-hint,
-  .composer-options .response-settings-trigger,
-  .agent-panel .composer-options > .icon-button,
-  .agent-panel .composer-actions > .icon-button { color: var(--muted); }
-  .agent-panel .composer-expand:hover:not(:active) {
-    background: var(--control-hover);
-    color: var(--ink);
-  }
+  .composer-expand-hint,
+  .composer-options .response-settings-trigger { color: var(--muted); }
   .composer-expand-hint { border-color: var(--border); }
   .avatar { background: var(--surface-subtle); color: var(--muted); }
   .core-recovery-banner { background: var(--accent-soft); color: var(--ink); border-color: var(--border); }

@@ -32,17 +32,6 @@
 .work-layout .agent-panel .composer textarea::placeholder {
   color: var(--muted);
 }
-.work-layout .agent-panel .send-button {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.work-layout .agent-panel .send-button:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-.work-layout .agent-panel .send-button:disabled {
-  background: var(--surface-subtle);
-  color: var(--muted);
-}
 @media (max-height: 500px) {
   .work-layout .agent-panel .composer-wrap { padding-bottom: 4px; }
   .work-layout .agent-panel .composer { min-height: 0; }

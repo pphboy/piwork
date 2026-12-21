@@ -61,18 +61,14 @@
   padding: 0 10px;
   border: 0;
   border-radius: 0;
-  background: transparent;
   white-space: nowrap;
   font-size: var(--text-small);
   color: var(--ink);
 }
-.settings-page .settings-layout > .settings-tabs .tab:hover:not(:disabled) {
-  background: transparent;
-  color: var(--selected-ink);
-}
+/* Tabs identify the current page with an underline, not a latched button fill. */
 .settings-page .settings-layout > .settings-tabs .tab.active {
+  --button-fill: var(--button-rest);
   color: var(--selected-ink);
-  background: transparent;
 }
 .settings-page .settings-layout > .settings-tabs .tab.active::after { background: var(--accent); }
 .settings-page .settings-heading .settings-savebar {

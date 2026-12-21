@@ -78,6 +78,12 @@ type RequestRecord = {
 
 type Reply = { status?: number; json?: unknown; body?: string; headers?: Record<string, string>; abort?: boolean };
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 const mtime1 = 'Sat, 03 Oct 2026 01:00:00 GMT';
 
 const mtime2 = 'Sat, 03 Oct 2026 01:00:02 GMT';
@@ -653,6 +659,7 @@ async function serviceViewFixture(t: { after: (fn: () => Promise<void>) => void 
 }
 
 export {
+  deferred,
   browser,
   base,
   server,

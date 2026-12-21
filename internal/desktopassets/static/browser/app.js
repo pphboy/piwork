@@ -34,7 +34,7 @@ import { preferenceFeedback, sessionFeedback, signInFeedback, signInActionFeedba
 import { ChatRunFeedback } from './chat-run-feedback.js';
 import { menuCommands, workHeaderModel, workHeaderStatusPresentation } from './work-chrome.js';
 import { renderChatMarkdown } from './chat-markdown.js';
-import { workInspector } from './work-inspector.js';
+import { inspectorPanel, workInspector } from './work-inspector.js';
 import { requestListInspector, requestDetailInspector } from './request-inspector.js';
 import { chatFormMessage, readChatForm, renderChatForm } from './chat-form.js';
 import { syncDialogPresentation, overlayRole, anchoredOverlay, overlayAnchorBounds, overlayPlacement, menuDestination, overlayForAction } from './overlay-role.js';
@@ -264,7 +264,7 @@ const icon = (name, size) => sharedIcon(name, size, iconPaths[name] || iconPaths
 const btn = (label, action, cls = "", extra = "") => `<button class="${cn('button', cls)}" data-action="${action}" ${extra}>${label}</button>`;
 const languageName = () => languageChoices().find(choice => choice.selected)?.label || '';
 const languageTrigger = (cls = 'account-button quiet', key = 'topbar') => btn(`${icon('globe', ICON.control)}<span>${t('lang.menu')}</span>${icon('down', ICON.inline)}`, 'language', `${cls} language-trigger`, `data-language-trigger="${key}" aria-label="${esc(t('lang.triggerAria', { language: languageName() }))}" aria-haspopup="listbox" aria-expanded="${typeof languagePicker !== 'undefined' && languagePicker.isOpen}"`);
-const workLink = (label, id, cls = '', withIcon = true, extra = '') => `<a class="button ${cls}" data-action="open-work" data-id="${esc(id)}" href="#/work/${encodeURIComponent(id)}" ${extra}>${withIcon ? icon('open-work', ICON.inline) : ''}${label}</a>`;
+const workLink = (label, id, cls = '', withIcon = true, extra = '') => `<a class="button ${cls}" data-action="open-work" data-id="${esc(id)}" href="#/work/${encodeURIComponent(id)}" ${extra}>${withIcon ? icon('open-work', label ? ICON.inline : ICON.control) : ''}${label}</a>`;
 /** Directory-only icon actions keep the original action, target and accessible name. */
 const workOpenLink = (w) => workLink('', w.id, 'icon-button quiet work-open', true, `aria-label="${esc(t('quick.openWork'))}" data-ui-tip="${esc(t('quick.openWork'))}"`);
 const workQuickIcon = (name, label, action, w) => btn(icon(name, ICON.control), action, 'icon-button quiet work-quick-action', `data-id="${esc(w.id)}" aria-label="${esc(label)}" data-ui-tip="${esc(label)}"`);
@@ -779,7 +779,7 @@ const actionLabels = {
     'sign-in': 'actions.signIn', 'sign-out': 'actions.signOut', 'confirm-switch-core': 'actions.switchingCore', 'check-connection': 'actions.checkingConnection', 'retry-known-operations': 'quick.checkStatus',
     'retry-works': 'actions.loadingWorks', 'create-work': 'actions.creatingWork', 'start-work': 'actions.startingWork', 'start-import-open': 'actions.startingImportedWork', 'check-work-progress': 'actions.checkingWorkProgress', 'check-service-progress': 'actions.checkingServiceProgress', 'confirm-stop': 'actions.stoppingWork', 'confirm-delete': 'actions.deletingWork',
     'retry-work-read': 'actions.loadingWork', 'open-work': 'actions.loadingWork', 'check-work': 'actions.checkingWork', settings: 'actions.readingSettings', 'tab-Services': 'actions.loadingServices', 'tab-Files': 'actions.readingWorkspace',
-    'retry-services': 'actions.readingServices', 'run-details': 'actions.readingRunDetails', 'active-run': 'actions.readingActiveRun', 'check-chat-submission': 'actions.checkingOriginalSubmission', 'check-session-creation': 'actions.checkingOriginalSubmission',
+    'retry-services': 'actions.readingServices', 'check-chat-submission': 'actions.checkingOriginalSubmission', 'check-session-creation': 'actions.checkingOriginalSubmission',
     'load-models': 'actions.readingModels', 'save-model': 'actions.savingSessionModel', 'check-session-model': 'actions.readingSessionModel', 'check-active-run': 'actions.checkingActiveRun', 'pi-requests': 'actions.readingPiRequests', 'refresh-pi-requests': 'actions.readingPiRequests', 'pi-request-detail': 'actions.readingPiRequest', 'cancel-pi-request': 'actions.cancellingPiRequest', 'retry-pi-request': 'actions.retryingPiRequest', 'next-pi-requests': 'actions.readingMorePiRequests', 'next-pi-evidence': 'actions.readingMoreEvidence',
     'load-earlier-history': 'actions.readingEarlierMessages', 'reload-history': 'actions.readingRecentMessages', 'retry-conversation': 'actions.readingConversation', 'sessions': 'actions.readingSessions', 'select-session': 'actions.readingSession', 'new-session': 'actions.creatingSession', 'send-message': 'actions.submittingMessage', 'cancel-run': 'actions.requestingCancellation', 'resume-run': 'actions.reconnectingRun',
     'service-action': 'actions.submittingServiceControl', 'confirm-service-control': 'actions.submittingServiceControl', 'refresh-temporary-cleanups': 'merge.refreshCleanup', 'select-service': 'actions.loadingServices', 'open-controlled-service': 'actions.loadingServices', 'check-service-operation': 'actions.checkingServiceProgress',
@@ -845,7 +845,7 @@ function actionIntent(el, action = el.dataset.action || '') {
     const servicePort = action === 'select-service' ? w?.services.find(service => service.id === serviceId)?.ports[0] : Number(el.dataset.port) || view.port;
     const requestAction = ['pi-request-detail', 'next-pi-evidence', 'cancel-pi-request', 'retry-pi-request'].includes(action);
     const fallbackResource = requestAction ? `request:${el.dataset.id || activeRequests()?.detail?.id || ''}` : ['save-session-name', 'confirm-delete-session', 'auto-name-session', 'check-session-operation'].includes(action) ? `session:${JSON.stringify(el.dataset.session || view.data.sessionId || '')}` : action === 'refresh-temporary-cleanups' ? `cleanup:${el.dataset.kind}:${el.dataset.ref}` : action === 'confirm-import' ? adapter.inspectionTransfer : ['retry-conversation', 'load-earlier-history', 'reload-history', 'check-active-run'].includes(action) ? el.dataset.session || view.session : action === 'refresh-files' ? view.file || view.path : action === 'create-work' ? view.createName.trim() : kind === 'lifecycle' || action === 'settings' ? w?.id : serviceAction ? `service:${serviceId}${kind === 'service' ? '' : `:${servicePort}`}` : el.dataset.path || el.dataset.id || view.data.serviceId || view.data.paths || (action === 'confirm-folder' ? joinPath(view.path, view.formName) : view.file || view.path);
-    const resource = ['save-config', 'dirty-config-save', 'apply-config'].includes(action) ? 'configuration' : action === 'confirm-add-skill' ? `skill:${el.dataset.id || view.addSkillSelected.join(',') || view.addSkillDirectory?.name || ''}` : ['settings-skill', 'settings-file'].includes(action) ? `skill:${el.dataset.skill || view.settingsSkill}:${el.dataset.path || ''}` : fileActionResource(action, view.file, fallbackResource);
+    const resource = action === 'cancel-run' ? `run:${el.dataset.runId || ''}` : ['save-config', 'dirty-config-save', 'apply-config'].includes(action) ? 'configuration' : action === 'confirm-add-skill' ? `skill:${el.dataset.id || view.addSkillSelected.join(',') || view.addSkillDirectory?.name || ''}` : ['settings-skill', 'settings-file'].includes(action) ? `skill:${el.dataset.skill || view.settingsSkill}:${el.dataset.path || ''}` : fileActionResource(action, view.file, fallbackResource);
     const key = `${kind}:${w?.id || 'local'}:${resource}:${action}`;
     const chatAction = ['new-session', 'send-message', 'retry-chat-submission', 'cancel-run', 'resume-run', 'check-session-model', 'save-model', 'retry-conversation', 'load-earlier-history', 'reload-history'].includes(action);
     const anchor = `${el.closest('#modal') ? '#modal ' : ''}${focusKey(el)}`;
@@ -1119,27 +1119,16 @@ function retainAcceptedChatRun(work, session, run, epoch) {
 function recoverOriginalChatRun(target) {
     if (target.identity !== noticeIdentity())
         return;
-    if (view.modal && view.modal !== 'run-details') {
-        root.querySelector('#modal [data-action="close-modal"]')?.focus();
+    if (view.modal || document.querySelector('dialog:modal')) {
+        focusVisible('[data-action="close-modal"]');
         return;
     }
-    if (current()?.id !== target.work) {
+    const work = current();
+    if (route()[0] !== 'work' || route()[2] === 'settings' || work?.id !== target.work) {
         navigate(`#/work/${encodeURIComponent(target.work)}`);
         return;
     }
-    openModal('run-details', { runId: target.run, feedbackSession: target.session, runReadPending: 'true' });
-    const choice = modalChoice;
-    const currentTarget = () => target.identity === noticeIdentity() && current()?.id === target.work
-        && choice === modalChoice && view.modal === 'run-details' && view.data.runId === target.run;
-    void adapter.loadRunDetails(target.work, target.run, true, target.session).catch(error => {
-        if (currentTarget())
-            view.data.runReadError = describeError(error);
-    }).finally(() => {
-        if (!currentTarget())
-            return;
-        delete view.data.runReadPending;
-        render();
-    });
+    openRunInspector(work, target.run, target.session, '');
 }
 const operationFeedbackOwners = new OperationFeedbackRegistry();
 const actionOperationOwners = new WeakMap();
@@ -1565,7 +1554,7 @@ function syncNotices() {
         work: target.workName || target.work,
         message: String(run.executionError || run.error || t('execution.runStatus', { status: stateText(run.status) })),
     }), target => ({
-        label: () => t(view.modal && view.modal !== 'run-details' ? 'chat.closeDialogForRun' : 'common.details'),
+        label: () => t(view.modal || document.querySelector('dialog:modal') ? 'chat.closeDialogForRun' : 'execution.runDetails'),
         run: () => recoverOriginalChatRun(target),
     }))) {
         if (outcome.resolve)
@@ -2189,12 +2178,19 @@ function worksToolbar(count) {
     <div class="works-band-tools"><div class="search-box">${icon('search', ICON.inline)}<input id="search" type="search" class="${fieldClass}" value="${esc(view.search)}" placeholder="${esc(t('works.searchPlaceholder'))}" aria-label="${esc(t('works.searchAria'))}">${view.search ? btn(icon('close', ICON.control), 'clear-search', 'icon-button quiet', `aria-label="${esc(t('works.clearSearch'))}" data-ui-tip="${esc(t('works.clearSearch'))}"`) : ''}</div>${orphanTasksEntry()}${worksRefreshButton()}</div>
     <div class="actions">${btn(icon('upload', ICON.control), 'import', 'icon-button quiet', `aria-label="${esc(t('works.import'))}" data-ui-tip="${esc(t('works.import'))}"`)}${worksConnectionTrigger()}${accountMenuMount}${btn(`${icon('plus', ICON.inline)}<span>${esc(t('works.newWork'))}</span>`, 'new-work', 'primary works-new-work')}</div></header>`;
 }
+function restoreComposerSelection(selection) {
+    const composer = root.querySelector('#composer');
+    if (!composer || !selection || selection.draft !== composer.dataset.draftKey || !composer.getClientRects().length || composer.closest('[inert]'))
+        return;
+    composer.setSelectionRange(...selection.range, selection.direction);
+    return composer;
+}
 let inspector;
 let composerSelection;
 function rememberComposerSelection(event) {
     const input = event.target;
     if (input instanceof HTMLTextAreaElement && input.id === 'composer' && input.dataset.draftKey) {
-        composerSelection = { draft: input.dataset.draftKey, range: [input.selectionStart, input.selectionEnd] };
+        composerSelection = { draft: input.dataset.draftKey, range: [input.selectionStart, input.selectionEnd], direction: input.selectionDirection };
     }
 }
 root.addEventListener('select', rememberComposerSelection, true);
@@ -2205,14 +2201,11 @@ function closeWorkInspector() {
     render();
     if (!previous)
         return;
-    const composer = root.querySelector('#composer');
-    const selection = previous.selection;
-    if (composer && selection && selection.draft === composer.dataset.draftKey && composer.getClientRects().length) {
+    const composer = restoreComposerSelection(previous.selection);
+    if (composer)
         composer.focus({ preventScroll: true });
-        composer.setSelectionRange(...selection.range);
-    }
     else
-        root.querySelector(previous.launcher)?.focus({ preventScroll: true });
+        focusVisible(previous.launcher);
 }
 function inspectorMarkup(work) {
     const state = adapter.project(work);
@@ -2328,8 +2321,9 @@ function workPage(w) {
     }
     const serviceArea = view.tab === 'Services' || view.tab === 'Files', narrow = workspaceIsNarrow();
     const requests = activeRequests();
+    const run = activeRunInspection();
     const information = inspector?.id === w.id;
-    const inspection = requests ? requestInspectorMarkup(w, requests) : information ? inspectorMarkup(w) : '';
+    const inspection = requests ? requestInspectorMarkup(w, requests) : run ? runInspectorMarkup(w, run.target) : information ? inspectorMarkup(w) : '';
     const inspecting = !!inspection;
     if (settings) {
         const page = settingsPage(w);
@@ -2621,7 +2615,7 @@ function agent(w, focus) {
     const commandValid = !slashCommand || adapter.chatCapabilities.get(w.id) === 5 && !!commandDirectory?.confirmed && !commandDirectory.error && commandDirectory.items.some(command => command.command === `/${webCommand}`);
     const imageValid = !draftImages.length || !adapter.imageInputReason(w.id, view.session) && !slashCommand;
     const showStopAndSend = stopAndSend && !sendDisabled && commandValid && imageValid && !checkingActive && !stopPending && !activeRun?.cancellationRequested && activeRun?.status !== 'cancelling';
-    const stopControl = activeRun && !activeUnconfirmed && adapter.project(w).usable ? btn(icon('stop', ICON.control), 'cancel-run', 'icon-button quiet chat-stop', `data-run-id="${esc(activeRun.id)}" aria-label="${esc(t('execution.cancelRun'))}" data-ui-tip="${esc(t('execution.cancelRun'))}" ${stopPending || activeRun.cancellationRequested || activeRun.status === 'cancelling' ? 'disabled aria-busy="true"' : ''}`) : '';
+    const stopControl = activeRun && !activeUnconfirmed && adapter.project(w).usable ? btn(icon('stop', ICON.control), 'cancel-run', 'icon-button quiet chat-stop', `${runButtonTarget(activeRun.id, activeRun.sessionId)} aria-label="${esc(t('execution.cancelRun'))}" data-ui-tip="${esc(t('execution.cancelRun'))}" ${stopPending || activeRun.cancellationRequested || activeRun.status === 'cancelling' ? 'disabled aria-busy="true"' : ''}`) : '';
     // The Run wait belongs to the assistant reply it will produce. Its source is
     // the same confirmed live Run that owns Activity waits: the Work's own readback
     // first, then a confirmed, non-interrupted observation. An interrupted
@@ -2631,7 +2625,7 @@ function agent(w, focus) {
     // A reply status belongs to the last message of its own Run. A Run with
     // no messages yet gets a standalone slot in the conversation.
     const replySlot = replyRun && session && !session.messages.some(message => message.runId === replyRun.id) ? replyStatusMarkup(w, session.id, replyRun) : '';
-    return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', ICON.control)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", ICON.control), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" data-ui-tip="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout === "chat-only" || view.layout === 'service-chat' && innerWidth < 900) && view.fullscreenError ? feedback(esc(view.fullscreenError), "warning") : ""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w, session?.id || ""))}">${conversationError ? readFailure(t('agent.conversationReadFailed'), conversationError, 'retry-conversation', readingConversation) : ''}${session ? conversationHistoryControls(w, session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", ICON.display)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", ICON.inline)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", ICON.inline)}</button></div>` : messageMarkup(w, session.id, session.messages, replyRun, messageFormRenderer(w, session))}${replySlot}${session ? unmatchedExecutions(w, session.id, session.messages) : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", ICON.inline)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase === 'failed' ? feedback(t('sessions.replacementFailed'), 'warning', btn(t('sessions.newCompact'), 'new-session', 'small')) : ''}${deleting ? feedback(t('sessions.deleteChecking'), "warning") : ""}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", `data-run-id="${esc(activeRun.id)}"`)) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w, draftKey(w, session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}">${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand", ICON.control), "toggle-composer-editor", "icon-button quiet composer-expand", `data-ui-tip="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment", ICON.control), "add-chat-images", "icon-button quiet", `data-ui-tip="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w, session?.id || "")}</div><div class="composer-actions">${btn(icon("more", ICON.control), "chat-input-options", "icon-button quiet chat-input-options", `data-ui-tip="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal === 'chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', ICON.control) : checkingActive ? pendingDots() : icon("send", ICON.control), "send-message", `primary send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" data-ui-tip="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w, draft)}</div></div>${modelFeedback(w, session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/") ? btn(view.literalSlash ? t('chat.commandMode') : t('chat.sendAsText'), "toggle-slash-mode", "text-button", `aria-pressed="${view.literalSlash}"`) : ""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
+    return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', ICON.control)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", ICON.control), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" data-ui-tip="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout === "chat-only" || view.layout === 'service-chat' && innerWidth < 900) && view.fullscreenError ? feedback(esc(view.fullscreenError), "warning") : ""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w, session?.id || ""))}">${conversationError ? readFailure(t('agent.conversationReadFailed'), conversationError, 'retry-conversation', readingConversation) : ''}${session ? conversationHistoryControls(w, session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", ICON.display)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", ICON.inline)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", ICON.inline)}</button></div>` : messageMarkup(w, session.id, session.messages, replyRun, messageFormRenderer(w, session))}${replySlot}${session ? unmatchedExecutions(w, session.id, session.messages) : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", ICON.inline)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase === 'failed' ? feedback(t('sessions.replacementFailed'), 'warning', btn(t('sessions.newCompact'), 'new-session', 'small')) : ''}${deleting ? feedback(t('sessions.deleteChecking'), "warning") : ""}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", runButtonTarget(activeRun.id, activeRun.sessionId))) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w, draftKey(w, session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}">${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand", ICON.control), "toggle-composer-editor", "icon-button quiet composer-expand", `data-ui-tip="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment", ICON.control), "add-chat-images", "icon-button quiet", `data-ui-tip="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w, session?.id || "")}</div><div class="composer-actions">${btn(icon("more", ICON.control), "chat-input-options", "icon-button quiet chat-input-options", `data-ui-tip="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal === 'chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', ICON.control) : checkingActive ? pendingDots() : icon("send", ICON.control), "send-message", `primary send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" data-ui-tip="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w, draft)}</div></div>${modelFeedback(w, session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/") ? btn(view.literalSlash ? t('chat.commandMode') : t('chat.sendAsText'), "toggle-slash-mode", "text-button", `aria-pressed="${view.literalSlash}"`) : ""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
 }
 function modelComposer(w, sessionId) {
     const { name, thinking, state, initialLoading } = chatSettings(w, sessionId);
@@ -2855,9 +2849,86 @@ const requestBody = () => root.querySelector('#request-inspector .work-inspector
 function focusVisible(selector) {
     if (!selector)
         return false;
-    const control = [...root.querySelectorAll(selector)].find(node => node.getClientRects().length && !node.closest('[inert]') && !node.matches(':disabled'));
+    const control = [...root.querySelectorAll(selector)].find(node => node.getClientRects().length && !node.closest('[inert]') && !node.matches(':disabled, [aria-disabled="true"]'));
     control?.focus({ preventScroll: true });
     return !!control;
+}
+let runInspection;
+function activeRunInspection() {
+    const nav = runInspection;
+    const work = current();
+    return nav && adapter.state.signedIn && nav.epoch === adapter.identityEpoch && nav.route === location.hash
+        && work?.id === nav.workId && !work.accessRevoked && nav.area === areaChoice
+        && nav.sessionChoice === sessionChoice && nav.sourceSession === view.session ? nav : undefined;
+}
+function closeRunInspector(restoreFocus = true) {
+    const nav = activeRunInspection();
+    runInspection = undefined;
+    if (!nav || !restoreFocus)
+        return;
+    render();
+    restoreComposerSelection(nav.selection);
+    if (focusVisible(nav.launcher))
+        return;
+    for (const fallback of ['#composer', '#workspace-chat [data-action="agent-menu"]', '[data-action="toggle-workspace-chat"]', '[data-action="focus-toggle-chat"]', '[data-action="exit-service-focus"]', '[data-work-command="header"] button']) {
+        if (focusVisible(fallback))
+            break;
+    }
+}
+function runButtonTarget(runId, sessionId) {
+    return `data-run-id="${esc(runId)}" data-session="${esc(sessionId)}"`;
+}
+function openRunInspector(work, runId, sessionId, launcher) {
+    if (!runId || !sessionId || view.modal || document.querySelector('dialog:modal') || adapter.coreGate.blocked
+        || current()?.id !== work.id || work.accessRevoked || route()[0] !== 'work' || route()[2] === 'settings' || workAreaPending(work.id))
+        return;
+    const previous = activeRunInspection();
+    if (previous?.target.runId === runId && previous.target.sessionId === sessionId) {
+        focusVisible('#run-inspector-title');
+        return;
+    }
+    rememberChatPosition();
+    closeRequests(false);
+    inspector = undefined;
+    const target = { runId, sessionId, pending: false };
+    const nav = runInspection = previous ? { ...previous, target } : {
+        epoch: adapter.identityEpoch, route: location.hash, workId: work.id, area: areaChoice, sourceSession: view.session, sessionChoice,
+        launcher: launcher ? `.shared-chat ${launcher}` : `.shared-chat [data-action="run-details"][data-run-id="${CSS.escape(runId)}"][data-session="${CSS.escape(sessionId)}"]`,
+        selection: composerSelection, target,
+    };
+    void readInspectedRun(nav);
+    const body = root.querySelector('#run-inspector .work-inspector-body');
+    if (body)
+        body.scrollTop = 0;
+    focusVisible('#run-inspector-title');
+}
+async function readInspectedRun(nav) {
+    const target = nav.target;
+    const selected = () => activeRunInspection() === nav && !adapter.coreGate.blocked;
+    if (!selected())
+        return;
+    target.pending = true;
+    target.error = undefined;
+    render();
+    try {
+        const read = await adapter.loadRunDetails(nav.workId, target.runId, true, target.sessionId, selected);
+        if (read && selected())
+            target.denied = false;
+    }
+    catch (error) {
+        if (!selected())
+            return;
+        target.error = error;
+        target.denied = error instanceof DesktopError && [401, 403].includes(error.httpStatus || 0);
+    }
+    finally {
+        if (activeRunInspection() === nav) {
+            target.pending = false;
+            render();
+        }
+    }
+    if (selected() && !target.denied)
+        void adapter.loadTemporaryCleanups(nav.workId, 'run', target.runId).catch(() => undefined);
 }
 function backToRequests() {
     const nav = activeRequests();
@@ -2891,9 +2962,7 @@ function closeRequests(restoreFocus = true) {
     }
     else {
         render();
-        const composer = root.querySelector('#composer');
-        if (composer && nav.selection && nav.selection.draft === composer.dataset.draftKey)
-            composer.setSelectionRange(...nav.selection.range);
+        restoreComposerSelection(nav.selection);
         if (!focusVisible(nav.entry))
             focusVisible('[data-action="toggle-workspace-chat"], [data-action="focus-toggle-chat"], [data-action="exit-service-focus"]');
     }
@@ -3020,11 +3089,32 @@ function activityBusy(w, sessionId, messages) {
     const liveRun = w.run?.sessionId === sessionId ? w.run : observed?.confirmed && !observed.error && observed.run?.sessionId === sessionId ? observed.run : undefined;
     return !!liveRun && !liveRun.error && ['accepted', 'running', 'cancelling'].includes(liveRun.status) && messages.some(message => message.runId === liveRun.id && message.tool?.status === 'Running');
 }
+function matchingRun(w, runId, sessionId, preferDetails = false) {
+    const observed = adapter.activeRuns.get(w.id);
+    const details = adapter.runDetails.get(`${w.id}:${runId}`);
+    const candidates = [w.run, observed?.confirmed ? observed.run : undefined,
+        w.sessions.find(session => session.id === sessionId)?.runs?.find(run => run.id === runId), details];
+    const matching = candidates.filter((run) => run?.id === runId && run.sessionId === sessionId);
+    if (!preferDetails || details?.id !== runId || details.sessionId !== sessionId)
+        return matching[0];
+    const live = matching.find(run => run !== details && (run.cursor > details.cursor
+        || run === w.run && !['accepted', 'running', 'cancelling'].includes(run.status) && ['accepted', 'running', 'cancelling'].includes(details.status)));
+    if (!live)
+        return details;
+    // A completed details read supplies metadata, but must not freeze a newer live observation.
+    return { ...details, status: live.status, cursor: Math.max(details.cursor, live.cursor), finished: live.finished ?? details.finished,
+        error: live.error, executionError: live.executionError, errorCode: live.errorCode, errorRetryable: live.errorRetryable };
+}
+function canResumeRun(w, run) {
+    return run.id === w.run?.id && run.sessionId === w.run.sessionId
+        && ['interrupted', 'accepted', 'running', 'cancelling'].includes(w.run.status)
+        && (!!w.run.error || w.run.status === 'interrupted');
+}
 function executionMarkup(w, sessionId, runId) {
-    const observed = adapter.activeRuns.get(w.id), activeObserved = observed?.confirmed && observed.run?.id === runId ? observed.run : undefined;
-    const run = (w.run?.id === runId ? w.run : undefined) || activeObserved || w.sessions.find(session => session.id === sessionId)?.runs?.find(item => item.id === runId) || adapter.runDetails.get(`${w.id}:${runId}`);
+    const run = matchingRun(w, runId, sessionId);
+    const target = runButtonTarget(runId, sessionId), label = esc(t('execution.runDetails'));
     // Normal progress belongs to the reply; failures retain their original Run.
-    return `<div class="message-execution" data-message-key="${esc(`${adapter.identityEpoch}:${w.id}:${sessionId}:execution:${runId}`)}"><div class="execution-summary">${run && ['failed', 'cancelled', 'interrupted'].includes(run.status) ? badge(t('execution.runStatus', { status: stateText(run.status) })) : !run ? `<span>${t('execution.execution')}</span>` : ''}${btn(icon('more', ICON.control), 'run-details', 'icon-button quiet', `data-run-id="${esc(runId)}" aria-label="${esc(t('execution.runDetails'))}" data-ui-tip="${esc(t('execution.runDetails'))}"`)}</div>${run?.error ? feedback(esc(run.error), 'warning') : ''}${modelFailureHelp(run)}${run && run.id === w.run?.id && ['interrupted', 'accepted', 'running', 'cancelling'].includes(run.status) && (run.error || run.status === 'interrupted') ? btn(t('execution.resume'), 'resume-run', 'text-button', `data-run-id="${esc(runId)}"`) : ''}</div>`;
+    return `<div class="message-execution" data-message-key="${esc(`${adapter.identityEpoch}:${w.id}:${sessionId}:execution:${runId}`)}"><div class="execution-summary">${run && ['failed', 'cancelled', 'interrupted'].includes(run.status) ? badge(t('execution.runStatus', { status: stateText(run.status) })) : !run ? `<span>${t('execution.execution')}</span>` : ''}${btn(icon('info', ICON.control), 'run-details', 'icon-button quiet', `${target} aria-label="${label}" data-ui-tip="${label}" aria-controls="run-inspector"`)}</div>${run?.error ? feedback(esc(run.error), 'warning') : ''}${modelFailureHelp(run)}${run && canResumeRun(w, run) ? btn(t('execution.resume'), 'resume-run', 'text-button', target) : ''}</div>`;
 }
 function modelFailureHelp(run) {
     if (!run || !['MODEL_AUTHENTICATION_FAILED', 'MODEL_PERMISSION_DENIED'].includes(run.errorCode ?? ''))
@@ -3050,7 +3140,7 @@ function unmatchedExecutions(w, sessionId, messages) {
 function workspaceChatToggle(w) {
     if (route()[0] === 'app' || view.layout !== 'workspace' || !['Services', 'Files'].includes(view.tab))
         return '';
-    const panels = workspacePanels.get(w.id), hidden = !activeRequests() && (workspaceIsNarrow() ? !panels.narrowChat : panels.collapsed);
+    const panels = workspacePanels.get(w.id), hidden = !activeRequests() && !activeRunInspection() && (workspaceIsNarrow() ? !panels.narrowChat : panels.collapsed);
     return layoutButton('panel-right', hidden ? t('focus.showChat') : t('focus.hideChat'), 'toggle-workspace-chat', `aria-expanded="${!hidden}" aria-controls="workspace-chat"`);
 }
 let preserveChatReading = false;
@@ -3615,8 +3705,32 @@ function packagesSettings(w, c) {
         .join("")}</div></section>`;
 }
 function requestCancellable(request) { return canCancelPiRequest(request, true) || request.disposition === 'live' && request.state === 'cancelling'; }
-function runFacts(run) {
-    return `<dl><dt>${t('run.status')}</dt><dd>${badge(run.status)}</dd><dt>${t('run.actualModel')}</dt><dd>${esc(modelDisplayName(run.actualModel))}</dd><dt>${t('run.thinking')}</dt><dd>${esc(thinkingName(run.thinkingLevel === undefined ? 'off' : run.thinkingLevel))}</dd><dt>${t('run.source')}</dt><dd>${esc(run.source?.kind === 'service' ? t('run.sourceService', { name: run.source.serviceName || t('run.automatic') }) : run.source?.kind === 'chat' ? t('run.sourceChat') : t('run.sourceUnknown'))}${run.source?.requestId ? ` · ${t('run.request')} <code>${esc(run.source.requestId)}</code>` : ''}${run.source?.phase ? ` · ${esc(run.source.phase)}` : ''}</dd><dt>${t('run.submitted')}</dt><dd>${esc(run.created || t('common.unavailable'))}</dd>${run.finished ? `<dt>${t('run.finished')}</dt><dd>${esc(run.finished)}</dd>` : ''}</dl>`;
+function runFacts(run, className = '') {
+    return `<dl${className ? ` class="${className}"` : ''}><dt>${t('run.status')}</dt><dd>${badge(run.status)}</dd><dt>${t('run.actualModel')}</dt><dd>${esc(modelDisplayName(run.actualModel))}</dd><dt>${t('run.thinking')}</dt><dd>${esc(thinkingName(run.thinkingLevel === undefined ? 'off' : run.thinkingLevel))}</dd><dt>${t('run.source')}</dt><dd>${esc(run.source?.kind === 'service' ? t('run.sourceService', { name: run.source.serviceName || t('run.automatic') }) : run.source?.kind === 'chat' ? t('run.sourceChat') : t('run.sourceUnknown'))}${run.source?.requestId ? ` · ${t('run.request')} <code>${esc(run.source.requestId)}</code>` : ''}${run.source?.phase ? ` · ${esc(run.source.phase)}` : ''}</dd><dt>${t('run.submitted')}</dt><dd>${esc(run.created || t('common.unavailable'))}</dd>${run.finished ? `<dt>${t('run.finished')}</dt><dd>${esc(run.finished)}</dd>` : ''}</dl>`;
+}
+function runInspectorMarkup(work, target) {
+    const { runId, sessionId, pending, error, denied } = target;
+    const run = denied ? undefined : matchingRun(work, runId, sessionId, true);
+    const active = adapter.confirmedActiveRun(work.id);
+    const cancellation = [...actions.records.values()].find(record => record.work === work.id && record.action === 'cancel-run' && record.resource === `run:${runId}`);
+    const cancellable = run && active?.id === runId && active.sessionId === sessionId && ['accepted', 'running', 'cancelling'].includes(run.status);
+    const cancelling = !!cancellation?.pending || !!active?.cancellationRequested || !!run?.cancellationRequested || active?.status === 'cancelling' || run?.status === 'cancelling';
+    const cancel = cancellable ? btn(t(cancelling ? 'execution.cancelling' : 'execution.cancelRun'), 'cancel-run', 'danger', `${runButtonTarget(runId, sessionId)} ${cancelling ? 'disabled aria-busy="true"' : ''}`) : '';
+    const history = denied ? [] : (work.sessions.find(session => session.id === sessionId)?.runs ?? [])
+        .filter(item => item.id !== runId && item.sessionId === sessionId && (!run?.created || !item.created || (Date.parse(item.created) || 0) <= (Date.parse(run.created) || 0)));
+    const loading = t('actions.readingRunDetails');
+    const readStatus = pending ? run ? pendingStatus(loading) : readPlaceholder(loading)
+        : error ? feedback(esc(t(run ? 'runDetails.readFailedRetained' : 'runDetails.unconfirmed')) + `<p>${esc(describeError(error))}</p>`, 'warning', btn(t('common.retry'), 'retry-run-details', 'quiet small'))
+            : !run ? `<p role="status">${t('runDetails.unconfirmed')}</p>` : '';
+    const runError = run?.executionError || run?.error;
+    const facts = run ? `${runFacts(run, 'work-inspector-properties')}${runError ? feedback(esc(runError), 'warning') : ''}${modelFailureHelp(run)}${canResumeRun(work, run) ? btn(t('execution.resume'), 'resume-run', 'text-button', runButtonTarget(runId, sessionId)) : ''}${temporaryCleanupMarkup(work.id, 'run', runId)}` : '';
+    const technical = run ? `<details class="inspector-disclosure"><summary>${t('runDetails.technical')}</summary><dl class="work-inspector-properties"><dt>${t('runDetails.runId')}</dt><dd><code>${esc(run.id)}</code></dd><dt>${t('runDetails.sessionId')}</dt><dd><code>${esc(run.sessionId)}</code></dd><dt>${t('runDetails.cursor')}</dt><dd>${run.cursor}</dd></dl></details>` : '';
+    const earlier = history.length ? `<details class="inspector-disclosure"><summary>${t('runDetails.earlier')}</summary>${history.map(item => `<p>${btn(`${esc(stateText(item.status))} · ${esc(item.created || t('runDetails.timeUnavailable'))} · ${esc(modelDisplayName(item.actualModel))}`, 'run-details', 'text-button', runButtonTarget(item.id, sessionId))}</p>`).join('')}</details>` : '';
+    const title = t('execution.runDetails'), close = esc(t('runDetails.close'));
+    return inspectorPanel({ id: 'run-inspector', title, leading: icon('info', ICON.control),
+        close: btn(icon('close', ICON.control), 'close-run-inspector', 'icon-button quiet', `aria-label="${close}" data-ui-tip="${close}"`),
+        body: `<div id="run-inspection-${esc(encodeURIComponent(JSON.stringify([work.id, sessionId, runId])))}">${readStatus}${facts}${technical}${earlier}${cancel && cancellation?.error ? feedback(esc(cancellation.error), 'warning') : ''}<p class="muted">${t('runDetails.note')}</p></div>`, footer: cancel,
+    });
 }
 function dismissAnchoredOverlay() {
     if (!anchoredOverlay(view.modal))
@@ -3854,24 +3968,6 @@ function modalMarkup() {
             body = `${target && !adapter.project(target).usable ? `<p class="muted">${t('imagePreview.previous')}</p>` : ''}<img class="chat-image-preview" src="${esc(view.data.url)}" alt="${esc(t('imagePreview.alt'))}">`;
             footer = close();
             break;
-        case "run-details": {
-            title = t('execution.runDetails');
-            const runId = view.data.runId, run = target ? (adapter.runDetails.get(`${target.id}:${runId}`) || (target.run?.id === runId ? target.run : target.sessions.flatMap(s => s.runs || []).find(r => r.id === runId))) : undefined;
-            const observed = target && adapter.activeRuns.get(target.id), active = target && (adapter.cancelAndSendCapabilities.get(target.id) === 1 ? observed?.confirmed && !observed.error ? observed.run : undefined : target.run);
-            const cancellable = !!run && active?.id === run.id && ['accepted', 'running', 'cancelling'].includes(active.status);
-            const history = target?.sessions.find(s => s.id === view.session)?.runs || [];
-            body = run ? `${runFacts(run)}${run.error ? feedback(esc(run.error), 'warning') : ''}${modelFailureHelp(run)}${target ? temporaryCleanupMarkup(target.id, 'run', run.id) : ''}<details><summary>${t('runDetails.technical')}</summary><dl><dt>${t('runDetails.runId')}</dt><dd><code>${esc(run.id)}</code></dd><dt>${t('runDetails.sessionId')}</dt><dd><code>${esc(run.sessionId)}</code></dd><dt>${t('runDetails.cursor')}</dt><dd>${run.cursor}</dd></dl></details><p class="muted">${t('runDetails.note')}</p>` : `<p>${t('runDetails.unconfirmed')}</p>`;
-            if (!run && view.data.runReadPending === 'true')
-                body = readPlaceholder(t('actions.readingRunDetails'));
-            if (run)
-                body = `<span class="pending-icon-slot" aria-label="${esc(t('actions.readingRunDetails'))}">${view.data.runReadPending === 'true' ? pendingDots() : ''}</span>${body}`;
-            if (view.data.runReadError)
-                body += `<p class="action-recovery" role="status">${esc(view.data.runReadError)}</p>`;
-            if (history.length)
-                body += `<details><summary>${t('runDetails.earlier')}</summary>${history.map(r => `<p>${btn(`${esc(stateText(r.status))} · ${esc(r.created || t('runDetails.timeUnavailable'))} · ${esc(modelDisplayName(r.actualModel))}`, 'run-details', 'text-button', `data-run-id="${esc(r.id)}"`)}</p>`).join('')}</details>`;
-            footer = `${close()}${run && cancellable ? btn(run.cancellationRequested || run.status === 'cancelling' ? t('execution.cancelling') : t('execution.cancelRun'), 'cancel-run', 'danger', `data-run-id="${esc(run.id)}" ${run.cancellationRequested || run.status === 'cancelling' ? 'disabled' : ''}`) : ''}`;
-            break;
-        }
         case 'service-picker': {
             title = t('work.tabServices');
             body = target
@@ -4975,6 +5071,10 @@ async function handleAction(action, el, record, requestEntry) {
             break;
         }
         case 'toggle-workspace-chat': {
+            if (activeRunInspection()) {
+                closeRunInspector();
+                break;
+            }
             if (activeRequests()) {
                 closeRequests();
                 break;
@@ -5008,6 +5108,10 @@ async function handleAction(action, el, record, requestEntry) {
             enterWorkspaceFocus(route()[0] === 'app' ? 'service-only' : 'service-chat', el);
             break;
         case 'focus-toggle-chat':
+            if (activeRunInspection()) {
+                closeRunInspector();
+                break;
+            }
             if (activeRequests()) {
                 closeRequests();
                 break;
@@ -5016,7 +5120,7 @@ async function handleAction(action, el, record, requestEntry) {
                 view.layout = view.layout === 'service-chat' ? 'service-only' : 'service-chat';
                 render();
                 if (view.layout === 'service-chat')
-                    root.querySelector('#composer')?.focus();
+                    focusVisible('#composer');
                 else
                     restoreLayoutFocus();
             }
@@ -5182,6 +5286,7 @@ async function handleAction(action, el, record, requestEntry) {
                 break;
             rememberChatPosition();
             closeRequests(false);
+            closeRunInspector(false);
             inspector = { id: w.id, route: location.hash, launcher: `[data-work-command="${el.dataset.menuScope === 'work-header' ? 'header' : 'row'}"][data-work-id="${CSS.escape(w.id)}"] button`, selection: route()[0] === 'work' && currentWork?.id === w.id ? composerSelection : undefined };
             render();
             root.querySelector('#work-inspector-title')?.focus({ preventScroll: true });
@@ -5669,6 +5774,7 @@ async function handleAction(action, el, record, requestEntry) {
                 break;
             await guard(async () => {
                 closeRequests(false);
+                closeRunInspector(false);
                 areaChoice++;
                 fileChoice++;
                 filesRestoreNotice = "";
@@ -5763,6 +5869,7 @@ async function handleAction(action, el, record, requestEntry) {
             if (!currentWork || !requestEntry || view.modal || activeRequests() || route()[0] !== 'work' || route()[2] === 'settings')
                 break;
             rememberChatPosition();
+            closeRunInspector(false);
             inspector = undefined;
             requestNavigation = { epoch: adapter.identityEpoch, route: location.hash, workId: currentWork.id, tab: view.tab,
                 list: { serviceName: '', scroll: 0, focus: '' }, entry: requestEntry, selection: composerSelection };
@@ -5786,6 +5893,8 @@ async function handleAction(action, el, record, requestEntry) {
             const list = requestList();
             if (view.modal === 'package-detail' && el.dataset.requestOrigin === 'package') {
                 const origin = { modal: view.modal, data: { ...view.data }, scroll: root.querySelector('#modal .modal-body')?.scrollTop ?? 0 };
+                closeRunInspector(false);
+                inspector = undefined;
                 nav = requestNavigation = { epoch: adapter.identityEpoch, route: location.hash, workId: currentWork.id, tab: view.tab, entry: focusKey(el), origin };
                 view.modal = '';
                 modalChoice++;
@@ -6028,40 +6137,48 @@ async function handleAction(action, el, record, requestEntry) {
                     composer.value = view.drafts[draftKey(currentWork)] || "";
             }
             break;
-        case "cancel-run":
-            if (currentWork) {
-                const targetRunId = el.dataset.runId || view.data.runId || currentWork.run?.id;
-                await stay(adapter.cancelRun(currentWork.id, targetRunId));
-                if (record) {
-                    record.businessId = targetRunId;
-                    record.successFeedback = 'owner';
-                    actions.confirm(record, new LocalizedMessage('action.cancellationRequested'));
-                }
+        case 'cancel-run': {
+            const { runId, session } = el.dataset;
+            if (!currentWork || !runId || !session || !await stay(adapter.cancelRun(currentWork.id, runId, session)))
+                throw new ViewChanged();
+            if (record) {
+                record.businessId = runId;
+                record.successFeedback = 'owner';
+                actions.confirm(record, new LocalizedMessage('action.cancellationRequested'));
             }
             break;
-        case "resume-run":
-            if (currentWork) {
-                if (el.dataset.runId && el.dataset.runId !== currentWork.run?.id) {
-                    openModal('run-details', { runId: el.dataset.runId });
-                    await stay(adapter.loadRunDetails(currentWork.id, el.dataset.runId));
-                    break;
-                }
-                await stay(adapter.resumeRunConnection(currentWork.id));
-                if (record) {
-                    record.businessId = currentWork.run?.id;
-                    actions.confirm(record, new LocalizedMessage('action.reconnected'));
-                }
+        }
+        case 'resume-run': {
+            if (!currentWork)
+                break;
+            const { runId, session } = el.dataset;
+            if (!runId || !session)
+                break;
+            const original = currentWork.run;
+            if (original?.id !== runId || original.sessionId !== session) {
+                openRunInspector(currentWork, runId, session, focusKey(el));
+                break;
+            }
+            await stay(adapter.resumeRunConnection(currentWork.id));
+            if (record) {
+                record.businessId = original.id;
+                actions.confirm(record, new LocalizedMessage('action.reconnected'));
             }
             break;
-        case "active-run":
-        case "run-details": {
-            if (currentWork) {
-                const runId = el.dataset.runId || (action === 'active-run' ? adapter.activeRuns.get(currentWork.id)?.run?.id : undefined) || currentWork.run?.id;
-                openModal('run-details', runId ? { runId } : {});
-                if (runId) {
-                    void adapter.loadTemporaryCleanups(currentWork.id, 'run', runId).catch(() => undefined);
-                    await stay(adapter.loadRunDetails(currentWork.id, runId));
-                }
+        }
+        case 'active-run':
+        case 'run-details':
+            if (currentWork && el.dataset.runId && el.dataset.session)
+                openRunInspector(currentWork, el.dataset.runId, el.dataset.session, focusKey(el));
+            break;
+        case 'close-run-inspector':
+            closeRunInspector();
+            break;
+        case 'retry-run-details': {
+            const nav = activeRunInspection();
+            if (nav && !nav.target.pending) {
+                focusVisible('#run-inspector-title');
+                await readInspectedRun(nav);
             }
             break;
         }
@@ -7230,7 +7347,8 @@ function observeCurrentPage() {
     const panels = w ? workspacePanels.get(w.id) : undefined;
     const nav = activeRequests();
     const list = nav?.detail ? undefined : nav?.list;
-    const showChat = area === 'work' && !nav && !settings && view.layout !== 'service-only' && (view.layout === 'chat-only' || view.tab === 'Chat' || (workspaceIsNarrow() ? !!panels?.narrowChat || view.layout === 'service-chat' : view.layout === 'service-chat' || !panels?.collapsed));
+    const showChat = area === 'work' && !nav && !settings && (!!activeRunInspection() || view.layout !== 'service-only'
+        && (view.layout === 'chat-only' || view.tab === 'Chat' || (workspaceIsNarrow() ? !!panels?.narrowChat || view.layout === 'service-chat' : view.layout === 'service-chat' || !panels?.collapsed)));
     adapter.observePage(id || '', document.visibilityState === 'visible', showChat, showService && w ? activeService(w)?.name || '' : '', nav?.detail?.id || '', !!list, list?.serviceName || '', area === 'works');
 }
 let fileActionsContext = '';
@@ -7248,11 +7366,13 @@ function closeFileActions(restore = false) {
 function render() {
     if (requestNavigation && !activeRequests())
         requestNavigation = undefined;
+    if (runInspection && !activeRunInspection())
+        runInspection = undefined;
     if (globalPalette && (!ownsPalette() || !paletteAvailable()))
         closeGlobalPalette(false);
     // Keep the neutral placeholder under a newly opened overlay, then resolve it
     // when the overlay closes rather than changing the area beneath the user.
-    if (!view.modal && !activeRequests() && pendingWorkArea?.resume) {
+    if (!view.modal && !activeRequests() && !activeRunInspection() && pendingWorkArea?.resume) {
         const resume = pendingWorkArea.resume;
         pendingWorkArea.resume = undefined;
         resume();
@@ -7270,6 +7390,7 @@ function render() {
     observeCurrentPage();
     const active = document.activeElement;
     const activeKey = focusKey(active);
+    const focusedRun = active?.closest('#run-inspector') ? activeRunInspection() : undefined;
     const settingsFocusChoice = chatSettingsContextCurrent() && active?.closest('#modal') ? modalChoice : undefined;
     const selection = active && "selectionStart" in active ? active.selectionStart : null;
     const selectionEnd = active && 'selectionEnd' in active ? active.selectionEnd : selection;
@@ -7449,6 +7570,10 @@ function render() {
                 catch { }
         }
     }
+    if (focusedRun && activeRunInspection() === focusedRun && !dialog?.open && active
+        && (!active.isConnected || !active.getClientRects().length || active.matches(':disabled, [aria-disabled="true"]'))
+        && (document.activeElement === document.body || document.activeElement === active))
+        focusVisible('#run-inspector-title');
     if (sessionInitialFocus && view.modal === 'sessions' && sessionInitialFocus.choice === modalChoice && document.activeElement === sessionInitialFocus.fallback) {
         const selected = root.querySelector('#modal [role=option][aria-selected=true]:not([disabled])');
         if (selected) {
@@ -8305,6 +8430,12 @@ root.addEventListener("keydown", (e) => {
         closeModal();
         return;
     }
+    if (e.key === 'Escape' && activeRunInspection() && !dialog?.open && !document.querySelector('dialog:modal, [role="menu"][data-state="open"]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeRunInspector();
+        return;
+    }
     if (e.key === 'Escape' && activeRequests() && !view.modal && !document.querySelector('dialog:modal, [role="menu"][data-state="open"]')) {
         e.preventDefault();
         e.stopPropagation();
@@ -8581,6 +8712,7 @@ adapter.subscribe(() => {
         view.serviceOpenError = "";
         view.snapshotQuery = '';
         expandedComposerDrafts.clear();
+        runInspection = undefined;
         inspector = undefined;
         composerSelection = undefined;
         view.config = null;

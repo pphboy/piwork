@@ -398,6 +398,7 @@ export class DesktopAdapter {
   requestPresence = new Map<string, { confirmed: boolean; loading: boolean; hasRecords: boolean; error: string }>();
   requestResponses = new Map<string, { loading: boolean; visibleLoading?: boolean; runs: Run[]; errors: string[]; checked: Record<string,string>; errorsByRun: Record<string,string> }>();
   runDetails = new Map<string, Run>();
+  private runDetailsSequences = new Map<string, number>();
   temporaryCleanups = new Map<string, { loading: boolean; error: string; items: TemporaryCleanup[]; truncated: boolean; checkedAt: string }>();
   private temporaryCleanupRequests = new Map<string, Promise<void>>();
   requestRetries = new Map<string,{submissionKey:string; error:string; unknown:boolean}>();
@@ -804,6 +805,7 @@ export class DesktopAdapter {
     this.epoch++; this.coreAdmitted = false; this.coreHeld = false; this.corePaused = false; this.recoveryStartedAt = 0; this.status = {}; this.connectionRequest = undefined; clearTimeout(this.recoveryTimer); this.recoveryTimer = undefined; this.recoveryObservation++; this.recoveryReads = 0; this.recoveryListVisible = false; Object.assign(this.connectionCheck, { checking: false, error: '', checkedAt: '', waiting: false }); this.worksLoading = false; this.worksChecked = ''; this.stopFileReads(); this.directoryLoads.clear(); this.state.works = []; this.state.operations = []; this.state.snapshots = []; this.state.transfers = [];
     clearInterval(this.interactionTimer); this.interactionTimer=undefined;this.interactionScope='';this.interactionVersion++;
     this.requestPresence.clear();this.requestResponses.clear();this.runDetails.clear();this.temporaryCleanups.clear();this.temporaryCleanupRequests.clear();this.activeRuns.clear();this.activeRevisions.clear();this.cancelAndSendCapabilities.clear();
+    this.runDetailsSequences.clear();
     this.terminalEvidence.clear(); this.pendingOperationHides.clear(); this.metadata.clear(); this.pollTargets.clear(); this.workMutations.clear(); this.workReads.clear(); this.deletedWorks.clear(); this.workSync.clear(); this.capabilityReads.clear(); this.worksError = '';
     this.stopDownloadObservers(); this.downloads.clear(); this.downloadRequests.clear(); this.uploadProgress.clear(); this.stopLogExportPolling(); this.logExport = null;
     Object.assign(this.about,{localError:'',localLoading:false,core:null,coreError:'',coreLoading:false,coreChecked:''});
@@ -1402,22 +1404,41 @@ export class DesktopAdapter {
       if(epoch!==this.epoch || version!==this.interactionVersion || revision!==(this.activeRevisions.get(id) || 0))return;
       const raw=value.run;
       if(raw!==null && (!raw?.runId || !raw.sessionId || raw.workId!==id || ![1,2,3].includes(raw.state)))throw failure('INVALID_RESPONSE','d.error.activeRunUnconfirmed');
-      Object.assign(state,{confirmed:true,error:'',run:raw===null?null:this.runRecord(raw,raw.sessionId)});
+      const run = raw === null ? null : this.runRecord(raw, raw.sessionId);
+      if (run && state.run?.id === run.id && state.run.sessionId === run.sessionId) run.cancellationRequested = state.run.cancellationRequested;
+      Object.assign(state, { confirmed: true, error: '', run });
       if (state.run) this.runFeedbackObservations.record(id, state.run, true);
     }catch(error){if(epoch===this.epoch && version===this.interactionVersion && !(error instanceof ObservationStopped) && !(error instanceof ObservationDeferred))state.error=errorText(error);}
     finally{if(epoch===this.epoch){state.loading=false;state.visibleLoading=false;this.emit();}}
   }
-  async loadRunDetails(id: string, runId: string, explicit=true, expectedSession?: string) {
-    const epoch=this.epoch;await this.supportsHistory(id);if(epoch!==this.epoch)return;
-    const {value}=await this.readMetadata(`works/${part(id)}/runs/${part(runId)}`,explicit),raw=value.run ?? value;
-    if(raw.runId!==runId || raw.workId!==id || !raw.sessionId || expectedSession && raw.sessionId !== expectedSession)throw failure('INVALID_RESPONSE','d.error.runDetailsMismatch');
-    if(epoch!==this.epoch)return;
+  async loadRunDetails(id: string, runId: string, explicit = true, expectedSession?: string, stillSelected = () => true) {
+    const epoch = this.epoch, key = `${id}:${runId}`;
+    const current = () => epoch === this.epoch && !this.getWork(id)?.accessRevoked && stillSelected();
+    await this.supportsHistory(id);
+    if (!current()) return;
+    const { value, sequence } = await this.readMetadata(`works/${part(id)}/runs/${part(runId)}`, explicit);
+    if (!current()) return;
+    const raw = value.run ?? value;
+    const previous = this.runDetails.get(key);
+    if (raw.runId !== runId || raw.workId !== id || typeof raw.sessionId !== 'string' || !raw.sessionId
+      || (expectedSession || previous?.sessionId) && raw.sessionId !== (expectedSession || previous?.sessionId)
+      || !Number.isInteger(raw.state) || raw.state < 1 || raw.state >= runStates.length) {
+      throw failure('INVALID_RESPONSE', 'd.error.runDetailsMismatch');
+    }
     const run = this.runRecord(raw, raw.sessionId);
+    const latest = Number(raw.latestSequence);
+    if (Number.isSafeInteger(latest) && latest > 0) run.cursor = latest;
     if (run.resultRef) {
       run.finalText = await this.readRunResult(id, run);
-      if (epoch !== this.epoch) return;
+      if (!current()) return;
     }
-    this.runDetails.set(`${id}:${runId}`, run);
+    if (sequence <= (this.runDetailsSequences.get(key) ?? 0)) {
+      const confirmed = this.runDetails.get(key);
+      return confirmed?.sessionId === run.sessionId ? confirmed : undefined;
+    }
+    if (this.runDetails.get(key)?.cancellationRequested) run.cancellationRequested = true;
+    this.runDetailsSequences.set(key, sequence);
+    this.runDetails.set(key, run);
     this.confirmOriginalRunFeedback(id, run, raw);
     this.emit();
     return run;
@@ -2481,14 +2502,30 @@ export class DesktopAdapter {
   }
 
   selectedService = '';
-  async cancelRun(id: string,runId=this.getWork(id)?.run?.id) {
-    if(!runId)return;
-    const epoch=this.epoch;
-    await this.request(`works/${part(id)}/runs/${part(runId)}/cancel`, 'POST');if(epoch!==this.epoch)return;
-    const candidates=[this.getWork(id)?.run,this.activeRuns.get(id)?.run,this.runDetails.get(`${id}:${runId}`)];
-    for(const run of candidates)if(run?.id===runId)run.cancellationRequested=true;this.emit();
-    void this.loadRunDetails(id,runId).then(value=>{if(epoch!==this.epoch||!value)return;for(const run of candidates)if(run?.id===runId)run.status=value.status;this.emit();}).catch(()=>undefined);
-    void this.loadActiveRun(id,true);
+  confirmedActiveRun(id: string) {
+    const work = this.getWork(id), observed = this.activeRuns.get(id);
+    if (!work || work.accessRevoked || !this.project(work).usable) return;
+    const run = this.cancelAndSendCapabilities.get(id) === 1 ? observed?.confirmed && !observed.error ? observed.run : undefined : work.run;
+    if (run && ['accepted', 'running', 'cancelling'].includes(run.status)) return run;
+  }
+  async cancelRun(id: string, runId: string, sessionId: string) {
+    const active = this.confirmedActiveRun(id);
+    if (!active || active.id !== runId || active.sessionId !== sessionId || active.cancellationRequested || active.status === 'cancelling') return false;
+    const epoch = this.epoch;
+    await this.request(`works/${part(id)}/runs/${part(runId)}/cancel`, 'POST');
+    if (epoch !== this.epoch) return false;
+    this.activeRevisions.set(id, (this.activeRevisions.get(id) || 0) + 1);
+    const candidates = () => [active, this.getWork(id)?.run, this.activeRuns.get(id)?.run, this.runDetails.get(`${id}:${runId}`)]
+      .filter((run): run is Run => run?.id === runId && run.sessionId === sessionId);
+    for (const run of candidates()) run.cancellationRequested = true;
+    this.emit();
+    void this.loadRunDetails(id, runId, true, sessionId).then(value => {
+      if (epoch !== this.epoch || !value) return;
+      for (const run of candidates()) run.status = value.status;
+      this.emit();
+    }).catch(() => undefined);
+    void this.loadActiveRun(id, true);
+    return true;
   }
   stopRunObservers() {
     for (const sources of this.liveSourceSets.values()) sources.stop();

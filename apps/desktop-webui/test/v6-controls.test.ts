@@ -41,9 +41,9 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         const standard = await sameRole('native-size', 'react-size', 'primary');
         assert.equal(standard.h, 28);
         const inline = await sameRole('native-inline', 'react-inline', 'inline');
-        assert.deepEqual([inline.h, inline.font], [24, '13px']);
-        const compact = await sameRole('native-icon-compact', 'react-icon-compact', 'icon 28');
-        assert.deepEqual([compact.w, compact.h], [28, 28]);
+        assert.deepEqual([inline.h, inline.font], [24, '12px']);
+        const icon = await sameRole('native-icon-compact', 'react-icon-compact', 'icon 32');
+        assert.deepEqual([icon.w, icon.h], [32, 32]);
         const hit = await sameRole('native-icon-hit', 'react-icon-hit', 'icon hit area');
         assert.ok(hit.h >= 40 && hit.w >= 40, 'existing independent icon hit area is not shrunk');
         const disabledIcon = await sameRole('native-icon-disabled', 'react-icon-disabled', 'disabled icon');
@@ -82,22 +82,48 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         for (const id of ['primary', 'secondary', 'selected', 'disabled', 'busy']) { const s = await styles(`#${id}`); assert.ok(ratio(s.color, s.bg) >= 4.5, `${scheme} ${id} contrast`); }
         const body = await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor);
         assert.ok(ratio((await styles('#text')).color, body) >= 4.5);
-        const iconRest = await styles('#icon');
-        await page.locator('#icon').hover();
-        await page.waitForTimeout(180);
-        const iconHover = await styles('#icon');
-        assert.notEqual(iconRest.bg, iconHover.bg, 'ordinary icon has hover feedback');
+        const wash = () => page.locator('#icon').evaluate(el => {
+          const s = getComputedStyle(el, '::before');
+          return [s.width, s.height, s.backgroundColor, s.transitionProperty, s.transitionDuration, s.transitionTimingFunction];
+        });
+        const iconRest = await wash();
+        assert.deepEqual(iconRest.slice(0, 3), ['32px', '32px', 'rgba(0, 0, 0, 0)']);
+        assert.deepEqual(iconRest.slice(3), reducedMotion === 'reduce' ? ['none', '0s', 'ease'] : ['background-color', '0.12s', 'cubic-bezier(0.22, 1, 0.36, 1)']);
+        await page.locator('#icon').hover({ position: { x: 1, y: 20 } });
+        await page.waitForTimeout(160);
+        const iconHover = await wash();
+        assert.notEqual(iconRest[2], iconHover[2], 'ordinary icon has hover feedback at the edge');
         await page.mouse.down();
-        await page.waitForTimeout(180);
-        assert.notEqual((await styles('#icon')).bg, iconHover.bg, 'ordinary icon deepens while pressed');
+        await page.waitForTimeout(160);
+        assert.notEqual((await wash())[2], iconHover[2], 'ordinary icon deepens while pressed');
         await page.mouse.up();
-        if (reducedMotion === 'reduce') assert.ok((await styles('#icon')).transition.split(',').every(value => parseFloat(value) === 0));
-        const normal = await styles('#secondary');
-        await page.locator('#secondary').hover();
-        // The shared control transition is 120ms; measure the settled hover fill.
-        await page.waitForTimeout(180);
-        const hover = await styles('#secondary');
-        assert.notEqual(normal.bg, hover.bg); assert.notEqual(hover.bg, (await styles('#selected')).bg);
+        const roles = ['primary', 'secondary', 'quiet-text', 'danger-text', 'danger-solid', 'native-link'];
+        const labels = await Promise.all(roles.map(id => page.getByTestId(`role-${id}`).boundingBox()));
+        assert.ok(labels.every(bound => bound?.height === 28), 'text and icon labels share default density');
+        for (const [index, role] of roles.entries()) {
+          const control = page.getByTestId(`role-${role}`);
+          const background = () => control.evaluate(node => getComputedStyle(node).backgroundColor);
+          await page.mouse.move(359, 0);
+          await page.waitForTimeout(160);
+          const rest = await background();
+          await control.hover();
+          if (reducedMotion !== 'reduce') await page.waitForTimeout(160);
+          const hover = await background();
+          assert.notEqual(hover, rest, `${scheme} ${role} hover`);
+          await page.mouse.down();
+          if (reducedMotion !== 'reduce') await page.waitForTimeout(160);
+          assert.notEqual(await background(), hover, `${scheme} ${role} active`);
+          assert.deepEqual(await control.boundingBox(), labels[index]);
+          await page.mouse.up();
+          if (reducedMotion !== 'reduce') await page.waitForTimeout(160);
+          assert.equal(await background(), hover, `${scheme} ${role} mouse release`);
+        }
+        const selected = page.getByTestId('native-selected');
+        const selectedRest = (await box('native-selected')).bg;
+        await selected.hover();
+        await page.mouse.down();
+        assert.equal((await box('native-selected')).bg, selectedRest);
+        await page.mouse.up();
         assert.equal((await styles('#busy')).cursor, 'progress'); assert.notEqual((await styles('#disabled')).cursor, 'progress');
         assert.ok((await styles('#icon')).height >= 40, 'existing icon hit area remains intact');
         const long = await styles('#long'); assert.ok(long.height > 28 && long.scroll <= long.width);
@@ -125,10 +151,11 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
             document.body.append(root);
             const measure = (element: HTMLElement) => {
               const s = getComputedStyle(element);
+              const layer = getComputedStyle(element, '::before');
               return [s.backgroundColor, s.color, s.border, s.borderRadius, s.fontSize, s.fontWeight,
-                s.minHeight, s.padding, s.opacity, s.cursor, s.outline, s.outlineOffset];
+                s.minHeight, s.padding, s.opacity, s.cursor, s.outline, s.outlineOffset, layer.width, layer.backgroundColor];
             };
-            const roles = ['primary', 'secondary', 'selected', 'disabled', 'busy', 'input'];
+            const roles = ['primary', 'secondary', 'selected', 'disabled', 'busy', 'input', 'icon'];
             const summaries: string[][][] = [];
             for (const scope of ['desktop', 'settings', 'setup']) {
               root.className = scope === 'settings' ? 'core-settings-page' : '';

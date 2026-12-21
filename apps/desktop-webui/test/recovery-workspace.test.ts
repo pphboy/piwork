@@ -28,12 +28,12 @@ test('Files unavailable Service focus remains transparent while Chat focus remai
     await expect(button(page, 'focus-chat')).toBeEnabled();
     const style = () => focus.evaluate(el => {
       const s = getComputedStyle(el);
-      return [s.backgroundColor, s.borderColor];
+      return [s.backgroundColor, s.borderTopWidth, getComputedStyle(el, '::before').backgroundColor];
     });
-    assert.deepEqual(await style(), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    assert.deepEqual(await style(), ['rgba(0, 0, 0, 0)', '0px', 'rgba(0, 0, 0, 0)']);
     await focus.hover({ force: true });
     await page.mouse.down();
-    assert.deepEqual(await style(), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    assert.deepEqual(await style(), ['rgba(0, 0, 0, 0)', '0px', 'rgba(0, 0, 0, 0)']);
     await page.mouse.up();
     await expect(page.locator('#app')).not.toHaveClass(/service-focused/);
     if (!attempt) await page.reload();
@@ -46,18 +46,17 @@ test('Work, Agent and Files menus retain only their real open state', requiresNa
   for (const selector of ['#work-command-header-work-1 [data-action="work-menu"]', '#agent-command-mount [data-action="agent-menu"]', '#file-add-trigger']) {
     const trigger = page.locator(selector);
     await expect(trigger).toBeVisible();
-    const background = () => trigger.evaluate(el => getComputedStyle(el).backgroundColor);
+    const background = () => trigger.evaluate(el => getComputedStyle(el, '::before').backgroundColor);
     await page.mouse.move(1, 1);
     const closed = await background();
     await trigger.click();
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     await page.mouse.move(1, 1);
-    const opened = await background();
-    assert.notEqual(opened, closed, selector);
+    await expect.poll(background, { message: selector }).not.toBe(closed);
     await page.keyboard.press('Escape');
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect(trigger).toBeFocused();
-    assert.equal(await background(), closed, selector);
+    await expect.poll(background, { message: selector }).toBe(closed);
   }
 });
 
@@ -74,7 +73,7 @@ test('expanded panels stay visually neutral while the selected Files tab remains
   await page.mouse.move(1, 1);
   await page.waitForTimeout(180);
   for (const control of [sidebar, chat, editor]) {
-    assert.equal(await control.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+    assert.deepEqual(await control.evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el, '::before').backgroundColor]), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
   }
   await expect(button(page, 'tab-Files')).toHaveClass(/active/);
   await expect(button(page, 'tab-Services')).not.toHaveClass(/active/);
