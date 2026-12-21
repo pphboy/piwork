@@ -16,6 +16,70 @@ import {
 } from './recovery-fixture.js';
 import assert from 'node:assert/strict';
 
+test('Files unavailable Service focus remains transparent while Chat focus remains available', requiresNavigation('Files'), async t => {
+  const { page } = await fixture(t, r => {
+    if (r.path.endsWith('/services')) return { json: { services: [] } };
+    return focusFixture(r);
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await openWorkTab(page, 'Files');
+    const focus = button(page, 'service-focus');
+    await expect(focus).toBeDisabled();
+    await expect(button(page, 'focus-chat')).toBeEnabled();
+    const style = () => focus.evaluate(el => {
+      const s = getComputedStyle(el);
+      return [s.backgroundColor, s.borderColor];
+    });
+    assert.deepEqual(await style(), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    await focus.hover({ force: true });
+    await page.mouse.down();
+    assert.deepEqual(await style(), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+    await page.mouse.up();
+    await expect(page.locator('#app')).not.toHaveClass(/service-focused/);
+    if (!attempt) await page.reload();
+  }
+});
+
+test('Work, Agent and Files menus retain only their real open state', requiresNavigation('Files'), async t => {
+  const { page } = await fixture(t, focusFixture);
+  await openWorkTab(page, 'Files');
+  for (const selector of ['#work-command-header-work-1 [data-action="work-menu"]', '#agent-command-mount [data-action="agent-menu"]', '#file-add-trigger']) {
+    const trigger = page.locator(selector);
+    await expect(trigger).toBeVisible();
+    const background = () => trigger.evaluate(el => getComputedStyle(el).backgroundColor);
+    await page.mouse.move(1, 1);
+    const closed = await background();
+    await trigger.click();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await page.mouse.move(1, 1);
+    const opened = await background();
+    assert.notEqual(opened, closed, selector);
+    await page.keyboard.press('Escape');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toBeFocused();
+    assert.equal(await background(), closed, selector);
+  }
+});
+
+test('expanded panels stay visually neutral while the selected Files tab remains selected', requiresNavigation('Files'), async t => {
+  const { page } = await fixture(t, focusFixture);
+  await openWorkTab(page, 'Files');
+  const sidebar = page.locator('[data-shell-toggle]:visible').first();
+  const chat = button(page, 'toggle-workspace-chat');
+  const editor = button(page, 'toggle-composer-editor');
+  await expect(sidebar).toHaveAttribute('aria-expanded', 'true');
+  await expect(chat).toHaveAttribute('aria-expanded', 'true');
+  await editor.click();
+  await expect(editor).toHaveAttribute('aria-expanded', 'true');
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(180);
+  for (const control of [sidebar, chat, editor]) {
+    assert.equal(await control.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+  }
+  await expect(button(page, 'tab-Files')).toHaveClass(/active/);
+  await expect(button(page, 'tab-Services')).not.toHaveClass(/active/);
+});
+
 test('UX revision late Work defaults retain a chosen Service and focused Files draft', requiresNavigation('Files', 'Services'), async t => {
   let release!: () => void;
   const gate = new Promise<void>(done => (release = done));

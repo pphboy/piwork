@@ -56,6 +56,7 @@ test('Add Model keyboard protection and explicit request boundary on narrow scre
   assert.deepEqual(writes(), [], 'typing must not test or write');
   await dialog.locator('[data-model-action="test"]').click();
   await expect.poll(() => writes()).toEqual(['POST core/admin/model-tests']);
+  await expect(page.locator('[data-model-test-reply]')).toHaveText('OK');
   await page.keyboard.press('Escape');
   const confirmation = page.locator('dialog[open]').filter({ has: page.locator('[data-discard-choice]') });
   await expect(confirmation).toBeVisible();

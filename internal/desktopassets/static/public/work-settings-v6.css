@@ -117,8 +117,7 @@
 .settings-page .settings-file-toolbar select { flex: 1 1 120px; max-width: 100%; }
 .settings-page .settings-file-state { flex: 0 1 auto; overflow-wrap: anywhere; }
 .settings-page .code-editor { width: 100%; max-width: 100%; background: var(--canvas); color: var(--ink); }
-.settings-page .skill-menu > summary { border-color: var(--control-border); border-radius: var(--radius); color: var(--ink); }
-.settings-page .skill-menu > summary:hover { background: var(--control-hover); }
+.settings-page .skill-menu > summary { border-radius: var(--radius); color: var(--ink); }
 .settings-page :is(.capability, .catalog-row, .details-box) { border-color: var(--border); }
 .settings-page :is(.package-capability, .package-catalog-row) { min-width: 0; }
 .settings-page :is(.package-copy strong, .package-copy small, .package-copy p) { overflow-wrap: anywhere; }

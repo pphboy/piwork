@@ -629,10 +629,16 @@
   .\[data-action\=restore-layout\]\:visible:is(data-action=restore-layout) {
     visibility: visible;
   }
+  .\[data-action\=service-focus\]\:visible:is(data-action=service-focus) {
+    visibility: visible;
+  }
   .\[data-action\=tab-Files\]\:visible:is(data-action=tab-Files) {
     visibility: visible;
   }
   .\[data-global-commands\]\:visible:is(data-global-commands) {
+    visibility: visible;
+  }
+  .\[data-shell-toggle\]\:visible:is(data-shell-toggle) {
     visibility: visible;
   }
 }
@@ -1498,6 +1504,34 @@ button:where(:not(.button, .btn)) {
   border-color: var(--border);
   box-shadow: none;
 }
+:is([data-shell-toggle], [data-global-commands], .desktop-dialog-close) {
+  transition: background-color var(--control-transition-duration) var(--control-transition-ease), color var(--control-transition-duration) var(--control-transition-ease);
+}
+:is([data-shell-toggle], [data-global-commands], .desktop-dialog-close, .btn.desktop-dialog-close):hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--control-hover);
+}
+:is([data-shell-toggle], [data-global-commands], .desktop-dialog-close, .btn.desktop-dialog-close):active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--control-active);
+}
+:is([data-shell-toggle], [data-global-commands], .desktop-dialog-close, .btn.desktop-dialog-close):is(:disabled, [aria-disabled="true"]) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-shell-toggle], [data-global-commands], .desktop-dialog-close) {
+    transition: none;
+  }
+}
+:is(.button, .btn).icon-button:not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not(.ui-link):not([aria-pressed="true"]):not([aria-selected="true"]):is(:disabled, [aria-disabled="true"]), :is(.button, .btn).desktop-dialog-close:is(:disabled, [aria-disabled="true"]) {
+  background: transparent;
+  border-color: transparent;
+}
+:is(.button, .btn).icon-button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-state="open"]):not(:disabled):not([aria-disabled="true"]), .skill-menu[open] > summary.icon-button {
+  background: var(--accent-soft);
+  color: var(--selected-ink);
+}
 :is(.button, .btn)[aria-busy="true"] {
   cursor: progress;
 }
@@ -1790,7 +1824,6 @@ button:where(:not(.button, .btn)) {
   color: var(--ink);
 }
 #app .works-page .work-row-actions [data-action="work-menu"]:is([aria-expanded="true"], [data-state="open"]) {
-  background: var(--accent-soft);
   color: var(--selected-ink);
 }
 #app .works-page .works-empty {
@@ -2375,12 +2408,8 @@ button:where(:not(.button, .btn)) {
   color: var(--ink);
 }
 .settings-page .skill-menu > summary {
-  border-color: var(--control-border);
   border-radius: var(--radius);
   color: var(--ink);
-}
-.settings-page .skill-menu > summary:hover {
-  background: var(--control-hover);
 }
 .settings-page :is(.capability, .catalog-row, .details-box) {
   border-color: var(--border);
@@ -7905,10 +7934,10 @@ a.work-name {
   background: transparent;
   color: inherit;
 }
-.agent-panel .message-submission .icon-button:hover:not(:active):not([aria-expanded="true"]) {
+.agent-panel .message-submission .icon-button:hover:not(:active):not([aria-expanded="true"]):not(:disabled):not([aria-disabled="true"]) {
   background: var(--control-hover);
 }
-.agent-panel .message-submission .icon-button:active:not(:disabled) {
+.agent-panel .message-submission .icon-button:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--control-active);
 }
 .agent-panel .message-submission.failed {
@@ -9018,8 +9047,6 @@ a.work-name {
   display: flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid var(--border);
-  background: var(--surface);
   font-size: var(--text-small);
   white-space: nowrap;
 }
@@ -9477,9 +9504,6 @@ html:has(.settings-task-dialog:modal) {
   height: 38px;
   flex: none;
   border-radius: 6px;
-}
-.desktop-shell :is([data-shell-toggle], [data-global-commands]):hover {
-  background: var(--control-hover);
 }
 .desktop-shell :is([data-shell-toggle], [data-global-commands]):focus-visible {
   outline: 2px solid var(--accent);
@@ -10108,12 +10132,6 @@ dialog.desktop-dialog-surface::backdrop {
   background: transparent;
   color: var(--ink);
   cursor: pointer;
-}
-.desktop-dialog-close:hover, .btn.desktop-dialog-close:hover {
-  background: var(--control-hover);
-}
-.desktop-dialog-close:active, .btn.desktop-dialog-close:active {
-  background: var(--control-active);
 }
 .desktop-dialog-close:focus-visible {
   outline: 2px solid var(--accent);

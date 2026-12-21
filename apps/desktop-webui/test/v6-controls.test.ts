@@ -46,6 +46,12 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         assert.deepEqual([compact.w, compact.h], [28, 28]);
         const hit = await sameRole('native-icon-hit', 'react-icon-hit', 'icon hit area');
         assert.ok(hit.h >= 40 && hit.w >= 40, 'existing independent icon hit area is not shrunk');
+        const disabledIcon = await sameRole('native-icon-disabled', 'react-icon-disabled', 'disabled icon');
+        assert.equal(disabledIcon.bg, 'rgba(0, 0, 0, 0)');
+        assert.equal(disabledIcon.border, 'rgba(0, 0, 0, 0)');
+        const ariaIcon = await box('aria-icon-disabled');
+        assert.equal(ariaIcon.bg, disabledIcon.bg);
+        assert.equal(ariaIcon.border, disabledIcon.border);
         await sameRole('native-selected', 'react-selected', 'selected');
         const disabled = await sameRole('native-disabled', 'react-disabled', 'disabled');
         assert.notEqual(disabled.cursor, 'progress');
@@ -57,6 +63,17 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         assert.equal(nativeFocus.visible && reactFocus.visible, true);
         assert.deepEqual([nativeFocus.width, nativeFocus.style, nativeFocus.color, nativeFocus.offset], [reactFocus.width, reactFocus.style, reactFocus.color, reactFocus.offset]);
         assert.deepEqual([nativeFocus.width, nativeFocus.style, nativeFocus.offset], ['2px', 'solid', '2px']);
+        assert.equal(disabledIcon.color, disabled.color, 'disabled icon uses the muted control foreground');
+        assert.notEqual(disabled.bg, disabledIcon.bg, 'disabled text button keeps its fill');
+        assert.equal(await page.getByTestId('native-icon-disabled').evaluate(el => (el as HTMLButtonElement).disabled), true);
+        await page.getByTestId('aria-icon-disabled').focus();
+        assert.equal(await page.getByTestId('aria-icon-disabled').evaluate(el => document.activeElement === el), true, 'aria-disabled remains focusable');
+        await page.getByTestId('aria-icon-disabled').hover();
+        await page.waitForTimeout(180);
+        assert.equal((await box('aria-icon-disabled')).bg, disabledIcon.bg);
+        await page.mouse.down();
+        assert.equal((await box('aria-icon-disabled')).bg, disabledIcon.bg);
+        await page.mouse.up();
         const styles = async (selector: string) => page.locator(selector).evaluate(el => { const s = getComputedStyle(el); return { color: s.color, bg: s.backgroundColor, outline: s.outlineWidth, outlineStyle: s.outlineStyle, cursor: s.cursor, animation: s.animationName, transition: s.transitionDuration, height: el.getBoundingClientRect().height, scroll: el.scrollWidth, width: el.clientWidth }; });
         const ratio = (a: string, b: string) => {
           const lum = (s: string) => { const v = s.match(/[\d.]+/g)!.slice(0, 3).map(Number).map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * v[0]! + .7152 * v[1]! + .0722 * v[2]!; };
@@ -65,6 +82,16 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         for (const id of ['primary', 'secondary', 'selected', 'disabled', 'busy']) { const s = await styles(`#${id}`); assert.ok(ratio(s.color, s.bg) >= 4.5, `${scheme} ${id} contrast`); }
         const body = await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor);
         assert.ok(ratio((await styles('#text')).color, body) >= 4.5);
+        const iconRest = await styles('#icon');
+        await page.locator('#icon').hover();
+        await page.waitForTimeout(180);
+        const iconHover = await styles('#icon');
+        assert.notEqual(iconRest.bg, iconHover.bg, 'ordinary icon has hover feedback');
+        await page.mouse.down();
+        await page.waitForTimeout(180);
+        assert.notEqual((await styles('#icon')).bg, iconHover.bg, 'ordinary icon deepens while pressed');
+        await page.mouse.up();
+        if (reducedMotion === 'reduce') assert.ok((await styles('#icon')).transition.split(',').every(value => parseFloat(value) === 0));
         const normal = await styles('#secondary');
         await page.locator('#secondary').hover();
         // The shared control transition is 120ms; measure the settled hover fill.
