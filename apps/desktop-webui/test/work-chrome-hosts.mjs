@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { createServer as createHTTPServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -135,7 +135,9 @@ try {
     console.log(`Hosted Desktop preview on ${process.env.HOST}:${process.env.PORT} (read-only synthetic Work)`);
     await once(server, 'close');
   } else {
-    if (recentMode) await checkRecentHosts(ui, coreUrl, desktop);
+    if (process.argv.includes('--standalone-service-only')) await checkStandaloneHosts(ui, coreUrl, desktop);
+    else if (process.argv.includes('--icon-acceptance')) await checkIconHosts(ui, coreUrl, desktop);
+    else if (recentMode) await checkRecentHosts(ui, coreUrl, desktop);
     else await checkHosts(ui, coreUrl, desktop);
   }
 } finally {
@@ -333,5 +335,170 @@ async function checkRecentHosts(ui, coreUrl, desktop) {
     assert.equal(observed['/_desktop/api/about'].build.desktopUIHash, observed['/_desktop/api/core-about'].build.desktopUIHash);
     console.log(JSON.stringify({ host, url, session: observed['/_desktop/api/session'].state, desktop: observed['/_desktop/api/about'].build, core: observed['/_desktop/api/core-about'].build, recentReload: ['work-b', 'work-a'], startRequests: 0 }));
     await page.close();
+  }
+}
+
+// Direct standalone route, with synthetic Work/Service data but genuine host assets.
+async function checkStandaloneHosts(ui, coreUrl, desktop) {
+  const cli = start(binary('cli'), ['--core', coreUrl, 'desktop', '--port', String(desktop), '--no-open'], { PIWORK_CONFIG_PATH: join(root, 'config.json'), PATH: '/nonexistent' });
+  const cliUrl = await wait(() => {
+    if (cli.child.exitCode !== null) throw new Error(cli.output());
+    return cli.output().match(/http:\/\/desktop\.localhost:\d+\//)?.[0];
+  }, 'CLI Desktop URL');
+  const output = process.env.PIDONE_DELIVERY_OUTPUT_DIR;
+  if (!output) throw new Error('PIDONE_DELIVERY_OUTPUT_DIR is required');
+  await mkdir(output, { recursive: true });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || undefined });
+  for (const [host, base] of [['hosted', `http://127.0.0.1:${ui}/`], ['cli', cliUrl]]) {
+    for (const [width, scheme] of [[1440, 'light'], [360, 'dark']]) {
+      const page = await browser.newPage({ viewport: { width, height: 850 }, locale: 'en', colorScheme: scheme, reducedMotion: 'reduce' });
+      const requests = [];
+      await page.route('**/_desktop/**', route => {
+        const req = route.request(), path = new URL(req.url()).pathname;
+        requests.push({ path, method: req.method() });
+        let reply;
+        if (path === '/_desktop/api/works/work-1/services') reply = { services: [{ serviceId: 'service-a', name: 'Tool A', enabled: true, observedState: 'ready', access: { hostname: 'a.work.test', ports: [{ port: 80, url: 'http://a.work.test', name: 'web' }] } }] };
+        else if (path === '/_desktop/api/service-entries') reply = { entryId: 'entry-focus', origin: new URL(base).origin, entryUrl: new URL('/_desktop/focus-app/', base).href, embed: 'allowed' };
+        else if (path === '/_desktop/api/service-entries/entry-focus') reply = { embed: 'allowed' };
+        else if (path === '/_desktop/focus-app/') return route.fulfill({ contentType: 'text/html', body: '<html><body>Synthetic Service</body></html>' });
+        if (reply) return route.fulfill({ contentType: 'application/json', body: JSON.stringify(reply) });
+        const fallback = fixtureReply(path, req.method());
+        return fallback ? route.fulfill(fallback) : route.continue();
+      });
+      await page.goto(base + '#/app/work-1/service-a/80');
+      await expect(page.locator('.standalone-app')).toBeVisible();
+      await expect(page.locator('iframe')).toBeVisible();
+      const focus = page.locator('[data-action=service-focus]');
+      await expect(focus).toBeEnabled();
+      await page.mouse.move(0, 0);
+      const rest = await focus.evaluate(el => getComputedStyle(el).backgroundColor);
+      await focus.hover();
+      const hover = await focus.evaluate(el => getComputedStyle(el).backgroundColor);
+      assert.notEqual(rest, hover, 'standalone focus hover');
+      await focus.click();
+      await expect(page.locator('#app')).toHaveAttribute('data-layout', 'service-only');
+      await expect(page.locator('#composer, [data-action=focus-toggle-chat]')).toHaveCount(0);
+      await page.screenshot({ path: join(output, `${host}-${width}-${scheme}-standalone-focus.png`) });
+      await page.locator('[data-action=exit-service-focus]').click();
+      await expect(page.locator('#app')).toHaveAttribute('data-layout', 'workspace');
+      await expect(focus).toBeFocused();
+      await expect(page.locator('#composer')).toHaveCount(0);
+      assert.deepEqual(requests.filter(r => /\/(sessions|runs|models|chat-models|chat-capabilities|commands)(\/|$)/.test(r.path)), []);
+      console.log(JSON.stringify({ host, width, scheme, route: '#/app/work-1/service-a/80', rest, hover, focusReturned: true, requests: requests.length }));
+      await page.close();
+    }
+  }
+}
+
+// Uses genuine host documents and assets; only fixtureReply's API/DAV data is synthetic.
+async function checkIconHosts(ui, coreUrl, desktop) {
+  const cli = start(binary('cli'), ['--core', coreUrl, 'desktop', '--port', String(desktop), '--no-open'], { PIWORK_CONFIG_PATH: join(root, 'config.json'), PATH: '/nonexistent' });
+  const cliUrl = await wait(() => {
+    if (cli.child.exitCode !== null) throw new Error(cli.output());
+    return cli.output().match(/http:\/\/desktop\.localhost:\d+\//)?.[0];
+  }, 'CLI Desktop URL');
+  const output = process.env.PIDONE_DELIVERY_OUTPUT_DIR;
+  if (!output) throw new Error('PIDONE_DELIVERY_OUTPUT_DIR is required');
+  await mkdir(output, { recursive: true });
+  const results = [];
+  browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || undefined });
+  const sample = locator => locator.evaluate(el => {
+    const s = getComputedStyle(el), r = el.getBoundingClientRect();
+    return { background: s.backgroundColor, border: s.borderTopColor, borderWidth: s.borderTopWidth, opacity: s.opacity, x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  for (const [host, url] of [['hosted', `http://127.0.0.1:${ui}/#/works`], ['cli', cliUrl + '#/works']]) {
+    for (const width of [1440, 360]) for (const scheme of ['light', 'dark']) {
+      const page = await browser.newPage({ viewport: { width, height: 850 }, locale: 'en', colorScheme: scheme, reducedMotion: 'reduce' });
+      const observed = {};
+      page.on('response', async response => {
+        const path = new URL(response.url()).pathname;
+        if (['/_desktop/api/about', '/_desktop/api/core-about'].includes(path) && response.ok()) {
+          try { observed[path] = await response.json(); } catch { /* cancelled */ }
+        }
+      });
+      await page.route('**/_desktop/**', route => {
+        const req = route.request(), reply = fixtureReply(new URL(req.url()).pathname, req.method());
+        return reply ? route.fulfill(reply) : route.continue();
+      });
+      await page.goto(url);
+      if (await page.locator('.workbench-link').isVisible().catch(() => false)) await page.locator('.workbench-link').click();
+      const row = page.locator('.work-row').first();
+      await expect(row).toBeVisible();
+      const copy = row.locator('[data-action=copy]');
+      await expect(copy).toBeVisible();
+      await page.mouse.move(0, 0);
+      const copyRest = await sample(copy);
+      await copy.hover();
+      const copyHover = await sample(copy);
+      await page.mouse.down();
+      const copyActive = await sample(copy);
+      await page.mouse.move(0, 0);
+      await page.mouse.up();
+      for (const state of [copyHover, copyActive]) {
+        assert.deepEqual([state.x, state.y, state.width, state.height], [copyRest.x, copyRest.y, copyRest.width, copyRest.height], 'copy geometry stable');
+      }
+      assert.notEqual(copyRest.background, copyHover.background, 'copy hover differs');
+      assert.notEqual(copyHover.background, copyActive.background, 'copy active differs');
+      const menu = row.locator('[data-action=work-menu]');
+      await menu.click();
+      await expect(menu).toHaveAttribute('aria-expanded', 'true');
+      await page.mouse.move(0, 0);
+      const menuOpen = await sample(menu);
+      assert.notEqual(menuOpen.background, copyRest.background, 'open menu remains highlighted');
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeFocused();
+      await row.locator('.work-name').click();
+      const headerMenu = page.locator('.work-header [data-action="work-menu"]');
+      await headerMenu.click();
+      await expect(headerMenu).toHaveAttribute('aria-expanded', 'true');
+      await page.mouse.move(0, 0);
+      const headerMenuOpen = await sample(headerMenu);
+      assert.notEqual(headerMenuOpen.background, copyRest.background, 'work header menu stays highlighted');
+      await page.keyboard.press('Escape');
+      await expect(headerMenu).toBeFocused();
+      if (await page.locator('#desktop-sidebar').getAttribute('inert') !== null) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+      await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
+      await expect(page.locator('.file-row')).toHaveCount(1);
+      await page.reload();
+      if (await page.locator('#desktop-sidebar').getAttribute('inert') !== null) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+      await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
+      await expect(page.locator('.file-row')).toHaveCount(1);
+      const focus = page.locator('[data-action=service-focus]:visible').first();
+      await expect(focus).toBeDisabled();
+      await page.mouse.move(0, 0);
+      const disabledRest = await sample(focus);
+      await focus.hover({ force: true });
+      const disabledHover = await sample(focus);
+      await page.mouse.down();
+      const disabledActive = await sample(focus);
+      await page.mouse.up();
+      await page.mouse.move(0, 0);
+      await page.screenshot({ path: join(output, `${host}-${width}-${scheme}-files.png`) });
+      const fileMenu = page.locator('.file-row [data-action="file-menu"]').first();
+      await fileMenu.click();
+      await expect(fileMenu).toHaveAttribute('aria-expanded', 'true');
+      await page.mouse.move(0, 0);
+      const fileMenuOpen = await sample(fileMenu);
+      assert.notEqual(fileMenuOpen.background, copyRest.background, 'file menu stays highlighted');
+      await page.keyboard.press('Escape');
+      await expect(fileMenu).toBeFocused();
+      if (await page.locator('#desktop-sidebar').getAttribute('inert') !== null) await page.locator('#desktop-canvas [data-shell-toggle]').click();
+      await page.locator('[data-action="account"]:visible').first().click();
+      await page.locator('[data-menu-scope="global-account"] [data-action="about-piwork"]').click();
+      await expect(page.locator('#modal .about-intro img')).toBeVisible();
+      await wait(() => observed['/_desktop/api/about'] && observed['/_desktop/api/core-about'], 'genuine About responses');
+      const build = observed['/_desktop/api/about'].build;
+      assert.equal(build.program, host === 'cli' ? 'piwork-cli' : 'piwork-core');
+      assert.ok(build.desktopUIHash);
+      assert.equal(build.desktopUIHash, observed['/_desktop/api/core-about'].build.desktopUIHash);
+      const result = { host, width, scheme, desktopUIHash: build.desktopUIHash, copyRest, copyHover, copyActive, menuOpen, headerMenuOpen, fileMenuOpen, disabledRest, disabledHover, disabledActive };
+      results.push(result);
+      await writeFile(join(output, 'icon-states.json'), JSON.stringify(results, null, 2));
+      assert.equal(disabledRest.background, 'rgba(0, 0, 0, 0)', 'disabled background transparent');
+      assert.equal(disabledRest.border, 'rgba(0, 0, 0, 0)', 'disabled border transparent');
+      assert.equal(disabledHover.background, disabledRest.background, 'disabled hover transparent');
+      assert.equal(disabledActive.background, disabledRest.background, 'disabled active transparent');
+      await page.close();
+    }
   }
 }

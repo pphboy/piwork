@@ -832,6 +832,7 @@ test('Files row command menu keeps explicit path and keyboard focus', async t =>
   await expect(menu).toBeVisible();
   await expect(menu.locator('[role="menuitem"]')).toHaveCount(6);
   await expect(menu.locator('[data-action="file-delete"]')).toHaveAttribute('data-path', '/note.txt');
+  await expect(menu.locator('[data-action="file-delete"]')).toHaveClass(/danger/);
   await page.keyboard.press('End');
   await expect(menu.locator('[data-action="file-delete"]')).toBeFocused();
   await page.keyboard.press('Home');

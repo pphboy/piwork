@@ -154,6 +154,33 @@
   border-color: var(--border);
   box-shadow: none;
 }
+/* Explicit equivalent icon roles retain their own geometry and markup. */
+:is([data-shell-toggle], [data-global-commands], .desktop-dialog-close) {
+  transition: background-color var(--control-transition-duration) var(--control-transition-ease), color var(--control-transition-duration) var(--control-transition-ease);
+}
+:is([data-shell-toggle], [data-global-commands], .desktop-dialog-close, .btn.desktop-dialog-close):hover:not(:disabled):not([aria-disabled="true"]) { background: var(--control-hover); }
+:is([data-shell-toggle], [data-global-commands], .desktop-dialog-close, .btn.desktop-dialog-close):active:not(:disabled):not([aria-disabled="true"]) { background: var(--control-active); }
+:is([data-shell-toggle], [data-global-commands], .desktop-dialog-close, .btn.desktop-dialog-close):is(:disabled, [aria-disabled="true"]) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-shell-toggle], [data-global-commands], .desktop-dialog-close) { transition: none; }
+}
+/* The generic disabled fill belongs to text buttons, not secondary icons. */
+:is(.button, .btn).icon-button:not(.primary):not(.danger):not(.danger-text):not(.danger-solid):not(.ui-link):not([aria-pressed="true"]):not([aria-selected="true"]):is(:disabled, [aria-disabled="true"]),
+:is(.button, .btn).desktop-dialog-close:is(:disabled, [aria-disabled="true"]) {
+  background: transparent;
+  border-color: transparent;
+}
+/* Only menu triggers use expanded as a selected visual state. */
+:is(.button, .btn).icon-button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-state="open"]):not(:disabled):not([aria-disabled="true"]),
+.skill-menu[open] > summary.icon-button {
+  background: var(--accent-soft);
+  color: var(--selected-ink);
+}
 :is(.button, .btn)[aria-busy="true"] { cursor: progress; }
 
 /* The delegated hint controller positions the non-interactive hint at its trigger. */

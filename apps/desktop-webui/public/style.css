@@ -3677,8 +3677,8 @@ a.work-name {
   background: transparent;
   color: inherit;
 }
-.agent-panel .message-submission .icon-button:hover:not(:active):not([aria-expanded="true"]) { background: var(--control-hover); }
-.agent-panel .message-submission .icon-button:active:not(:disabled) { background: var(--control-active); }
+.agent-panel .message-submission .icon-button:hover:not(:active):not([aria-expanded="true"]):not(:disabled):not([aria-disabled="true"]) { background: var(--control-hover); }
+.agent-panel .message-submission .icon-button:active:not(:disabled):not([aria-disabled="true"]) { background: var(--control-active); }
 .agent-panel .message-submission.failed { color:var(--danger); }
 .agent-panel .message-submission.unknown { color:var(--warning); }
 .agent-panel .message-history-status {
@@ -4684,8 +4684,6 @@ a.work-name {
   display: flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid var(--border);
-  background: var(--surface);
   font-size: var(--text-small);
   white-space: nowrap;
 }
