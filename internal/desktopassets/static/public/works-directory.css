@@ -29,7 +29,7 @@
 #app .works-page :is(.work-table-head, .work-row) { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(110px, 160px) minmax(110px, 200px) auto; align-items: center; gap: 12px; padding-inline: 22px; }
 #app .works-page .work-table-head { min-height: 32px; color: var(--muted); background: var(--surface-subtle); font-size: 12px; }
 #app .works-page .work-row { min-height: 44px; border-bottom: 1px solid var(--border); border-radius: 0; }
-#app .works-page .work-row:hover, #app .works-page .work-row:focus-within { background: var(--control-hover); }
+#app .works-page .work-row:hover, #app .works-page .work-row:focus-within { background: var(--surface-subtle); }
 #app .works-page .work-name { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0; }
 #app .works-page .work-name > :last-child { min-width: 0; }
 #app .works-page .work-name :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -42,7 +42,7 @@
 #app .works-page .work-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
 #app .works-page .work-row-actions [data-work-command="row"] { display: flex; align-items: center; }
 #app .works-page .work-row-actions :is(.work-quick-action, [data-action="work-menu"]) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; color: var(--muted); }
-#app .works-page .work-row-actions :is(.work-quick-action, [data-action="work-menu"]):hover { background: var(--control-hover); color: var(--ink); }
+#app .works-page .work-row-actions :is(.work-open, .work-quick-action, [data-action="work-menu"]):hover:where(:not(:active):not(:disabled):not([aria-disabled="true"]):not([aria-expanded="true"]):not([data-state="open"])) { background: var(--control-hover); color: var(--ink); }
 #app .works-page .work-row-actions [data-action="work-menu"]:is([aria-expanded="true"], [data-state="open"]) { background: var(--accent-soft); color: var(--selected-ink); }
 #app .works-page .works-empty { min-height: 220px; padding: 32px 22px; text-align: center; }
 #app .works-page .works-empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; color: var(--muted); background: var(--surface-subtle); border-radius: var(--radius); }
