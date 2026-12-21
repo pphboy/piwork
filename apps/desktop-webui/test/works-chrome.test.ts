@@ -259,6 +259,65 @@ for (const width of [360, 390]) test(`compact directory row copies the full ID a
   console.log(JSON.stringify({scenario:'directory-row',width,box,copy:id}));
 });
 
+for (const colorScheme of ['light', 'dark'] as const) test(`Works row hover distinguishes the current action (${colorScheme})`, async t => {
+  const { page } = await openWorks(t, { colorScheme });
+  const row = page.locator('#work-row-work-1');
+  const targets = [row.locator('[data-action="copy"]'), row.locator('.work-open'), row.locator('[data-action="work-menu"]')];
+  const boxes = await Promise.all(targets.map(target => target.boundingBox()));
+  const background = (target: Locator) => target.evaluate(node => getComputedStyle(node).backgroundColor);
+  const rowBox = await row.boundingBox();
+  assert(rowBox);
+  const blank = () => page.mouse.move(rowBox.x + 2, rowBox.y + rowBox.height / 2);
+  await blank();
+  await page.waitForTimeout(200);
+  const rowColor = await background(row);
+  const previousColors = await Promise.all(targets.map(background));
+  for (let i = 0; i < targets.length; i += 1) {
+    await targets[i]!.hover();
+    await page.waitForTimeout(200);
+    const color = await background(targets[i]!);
+    assert.notEqual(color, rowColor, `${colorScheme} action ${i} matches row ${rowColor}`);
+    assert.notEqual(color, previousColors[i], `${colorScheme} action ${i} has no hover feedback`);
+    assert.equal(await background(row), rowColor, 'row highlight remains stable over actions');
+    if (i > 0) assert.equal(await background(targets[i - 1]!), previousColors[i - 1]);
+    assert.deepEqual(await targets[i]!.boundingBox(), boxes[i]);
+  }
+  const menu = targets[2]!;
+  const menuHover = await background(menu);
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await page.waitForTimeout(200);
+  const expanded = await background(menu);
+  assert.notEqual(expanded, menuHover, 'expanded state must not be replaced by hover');
+  await blank();
+  await page.waitForTimeout(200);
+  assert.equal(await background(menu), expanded, 'expanded feedback persists after pointer leaves');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeFocused();
+  await page.waitForTimeout(200);
+  assert.equal(await background(menu), previousColors[2]);
+  assert.equal(await background(row), rowColor);
+  const stopped = page.locator('#work-row-work-2');
+  const quick = stopped.locator('.work-quick-action');
+  await expect(quick).toBeVisible();
+  await quick.hover();
+  await page.waitForTimeout(200);
+  const hoverColor = await background(quick);
+  assert.notEqual(hoverColor, await background(stopped));
+  await page.mouse.down();
+  await page.waitForTimeout(200);
+  const activeColor = await background(quick);
+  assert.notEqual(activeColor, hoverColor, 'pressed state is not replaced by hover');
+  await page.mouse.move(1, 1);
+  await page.mouse.up();
+  await quick.evaluate(node => (node as HTMLButtonElement).disabled = true);
+  await quick.hover({ force: true });
+  await page.waitForTimeout(200);
+  assert.notEqual(await background(quick), hoverColor, 'disabled state is not replaced by hover');
+  await page.close();
+});
+
 test('Directory action hints remain anchored and empty state has one creation entry', async t => {
   for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
     const { page } = await openWorks(t, { width, locale, colorScheme });

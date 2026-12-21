@@ -1719,7 +1719,7 @@ button:where(:not(.button, .btn)) {
   border-radius: 0;
 }
 #app .works-page .work-row:hover, #app .works-page .work-row:focus-within {
-  background: var(--control-hover);
+  background: var(--surface-subtle);
 }
 #app .works-page .work-name {
   display: flex;
@@ -1785,7 +1785,7 @@ button:where(:not(.button, .btn)) {
   padding: 0;
   color: var(--muted);
 }
-#app .works-page .work-row-actions :is(.work-quick-action, [data-action="work-menu"]):hover {
+#app .works-page .work-row-actions :is(.work-open, .work-quick-action, [data-action="work-menu"]):hover:where(:not(:active):not(:disabled):not([aria-disabled="true"]):not([aria-expanded="true"]):not([data-state="open"])) {
   background: var(--control-hover);
   color: var(--ink);
 }
