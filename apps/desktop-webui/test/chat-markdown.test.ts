@@ -120,7 +120,8 @@ test('Work file references become Files links bound to the reply Work', () => {
   const html = renderChatMarkdown('[报告.txt](piwork-file:/output/%E6%8A%A5%E5%91%8A.txt)', { workId: 'work-1' });
   assert.match(html, /<a class="chat-file-link" href="#\/work\/work-1\/files\/%2Foutput%2F%E6%8A%A5%E5%91%8A\.txt"/);
   assert.match(html, /data-path="\/output\/报告\.txt"/);
-  assert.match(html, /title="Open in Files"/);
+  assert.match(html, /data-ui-tip="Open in Files"/);
+  assert.doesNotMatch(html, /\btitle=/);
   assert.doesNotMatch(html, /target="_blank"/);
   // Without a confirmed Work the same text stays readable and non-navigable.
   const plain = renderChatMarkdown('[x](piwork-file:/a.txt)');

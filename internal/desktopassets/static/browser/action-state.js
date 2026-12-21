@@ -271,7 +271,7 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
         if (record.pending && !record.error && !record.blocked && record.refresh !== 'failed' && owner?.tagName === 'BUTTON' && (!owner.querySelector('.pending-dots') || owner.querySelector(':scope > .action-pending-content'))) {
             pendingOwners.add(owner);
             if (!owner.querySelector(':scope > .action-pending-content')) {
-                owner.dataset.pendingOriginalTitle = owner.getAttribute('title') ?? '';
+                owner.dataset.pendingOriginalTip = owner.getAttribute('data-ui-tip') ?? '';
                 if (!owner.hasAttribute('aria-label')) {
                     owner.dataset.pendingGeneratedLabel = 'true';
                     owner.setAttribute('aria-label', (owner.textContent || '').trim());
@@ -296,7 +296,7 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
                 if (slow)
                     positionSlowStatus(status, owner);
             }
-            owner.title = actions.message(record);
+            owner.dataset.uiTip = actions.message(record);
             owner.setAttribute('aria-busy', 'true');
             continue;
         }
@@ -407,24 +407,26 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
             owner.removeAttribute('aria-label');
             delete owner.dataset.pendingGeneratedLabel;
         }
-        if (owner.dataset.pendingOriginalTitle)
-            owner.title = owner.dataset.pendingOriginalTitle;
+        if (owner.dataset.pendingOriginalTip)
+            owner.dataset.uiTip = owner.dataset.pendingOriginalTip;
         else
-            owner.removeAttribute('title');
-        delete owner.dataset.pendingOriginalTitle;
+            owner.removeAttribute('data-ui-tip');
+        delete owner.dataset.pendingOriginalTip;
         if (!owner.dataset.actionLocked && !owner.dataset.readBusy)
             owner.removeAttribute('aria-busy');
     }
-    for (const owner of root.querySelectorAll('button[data-pending-generated-label]')) {
+    for (const owner of root.querySelectorAll('button[data-pending-original-tip]')) {
         if (pendingOwners.has(owner) || owner.querySelector(':scope > .action-pending-content'))
             continue;
-        owner.removeAttribute('aria-label');
-        delete owner.dataset.pendingGeneratedLabel;
-        if (owner.dataset.pendingOriginalTitle)
-            owner.title = owner.dataset.pendingOriginalTitle;
+        if (owner.dataset.pendingGeneratedLabel) {
+            owner.removeAttribute('aria-label');
+            delete owner.dataset.pendingGeneratedLabel;
+        }
+        if (owner.dataset.pendingOriginalTip)
+            owner.dataset.uiTip = owner.dataset.pendingOriginalTip;
         else
-            owner.removeAttribute('title');
-        delete owner.dataset.pendingOriginalTitle;
+            owner.removeAttribute('data-ui-tip');
+        delete owner.dataset.pendingOriginalTip;
     }
     previous.forEach(node => node.remove());
     pruneSlowStatuses();

@@ -138,7 +138,8 @@ test('Work default shows the captured ID after directory rename without changing
   renamed = true;
   await api(page, "await adapter.loadModels('work-1');");
   await expect(page.locator('#response-settings-trigger')).toContainText('Friendly new (' + oldId + ')');
-  await expect(page.locator('#response-settings-trigger')).toHaveAttribute('title', new RegExp(oldId));
+  await expect(page.locator('#response-settings-trigger')).toHaveAttribute('data-ui-tip', new RegExp(oldId));
+  await expect(page.locator('#response-settings-trigger')).not.toHaveAttribute('title');
   await page.setViewportSize({ width: 360, height: 800 });
   await openResponseSettings(page, 'model');
   await expect(page.locator('#response-settings-trigger')).toContainText(oldId);

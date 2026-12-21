@@ -72,6 +72,8 @@ for (const [width, locale, reducedMotion] of [
     gate = deferred();
     await trigger.click();
     await expect(trigger).toHaveAttribute('aria-busy', 'true');
+    await expect(trigger).toHaveAttribute('data-ui-tip', /.+/);
+    await expect(trigger).not.toHaveAttribute('title', /./);
     assert.deepEqual(await trigger.boundingBox(), before);
     gate.resolve();
     held = '';
@@ -297,8 +299,14 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await expect(button(page, 'new-work')).toBeVisible();
   await expect(page.locator('[data-action=new-work]:visible')).toHaveCount(1);
   await page.screenshot({ path: 'dist/ui-apply/empty-wide.png' });
+  const commands = page.locator('[data-global-commands]:visible').first();
+  await expect(commands).toHaveAttribute('data-ui-tip', /.+/);
+  await expect(commands).not.toHaveAttribute('title', /./);
   await button(page, 'import').click();
   await expect(page.locator('#modal').getByRole('heading', { name: 'Import Work' })).toBeVisible();
+  for (const tip of await page.locator('#modal [data-ui-tip]').all()) {
+    await expect(tip).not.toHaveAttribute('title', /./);
+  }
   await page.keyboard.press('Escape');
   await button(page, 'new-work').click();
   await expect(page.locator('#modal')).not.toHaveClass(/compact-menu/);

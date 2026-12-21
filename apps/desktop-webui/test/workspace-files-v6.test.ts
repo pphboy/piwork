@@ -9,6 +9,25 @@ const davRoot = '/_desktop/files/works/work-1/files/';
 const longDirectory = '很长的中文目录名称用于验证局部滚动long-english-directory-name';
 const listing = (paths: string[]) => `<d:multistatus xmlns:d="DAV:">${paths.map(path => `<d:response><d:href>${davRoot}${encodeURI(path)}</d:href><d:propstat><d:prop><d:resourcetype>${path.endsWith('/') ? '<d:collection/>' : ''}</d:resourcetype><d:getcontentlength>8</d:getcontentlength><d:getlastmodified>${mtime1}</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join('')}</d:multistatus>`;
 
+test('Service splitter keeps grip, tooltip and keyboard resizing', async t => {
+  const { page } = await fixture(t, () => undefined);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openWorkTab(page, 'Services');
+  const splitter = page.locator('#workspace-splitter');
+  await expect(splitter).toBeVisible();
+  const grip = splitter.locator('.workspace-splitter-grip');
+  await expect(grip).toHaveAttribute('aria-hidden', 'true');
+  assert.equal(await grip.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  assert.equal(await grip.evaluate(el => el.getBoundingClientRect().height), 36);
+  await splitter.hover();
+  await expect(splitter).toHaveAttribute('data-ui-tip-visible', '', { timeout: 2000 });
+  assert.notEqual(await splitter.evaluate(el => getComputedStyle(el, '::after').content), 'none');
+  await splitter.focus();
+  const before = await splitter.getAttribute('aria-valuenow');
+  await page.keyboard.press('ArrowLeft');
+  await expect(splitter).not.toHaveAttribute('aria-valuenow', before!);
+});
+
 for (const colorScheme of ['light', 'dark'] as const) test(`Files list header and commands ${colorScheme}`, async t => {
   const { page } = await fixture(t, r => {
     if (r.path.startsWith(davRoot) && r.method === 'PROPFIND') return { status: 207, body: listing(['note.txt']) };

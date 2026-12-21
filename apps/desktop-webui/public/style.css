@@ -3362,10 +3362,28 @@ dd > .button {
  .modal.inspector-drawer { border-radius:0; }
 }
 
+/* Keep disabled Apply native while its surrounding hit area receives hover. */
+.disabled-tip-owner { display:inline-flex; }
+.disabled-tip-owner > button:disabled { pointer-events:none; }
+
 /* The grip is visible without hover; its hit target stays within the divider gutter. */
-.workspace-splitter::after { content:'';position:absolute;left:3px;right:3px;top:50%;height:36px;transform:translateY(-50%);border-radius:4px;border:1px solid var(--border);background:repeating-linear-gradient(to bottom,var(--muted) 0 2px,transparent 2px 6px) center/2px 20px no-repeat,var(--surface);pointer-events:none; }
+.workspace-splitter-grip {
+  position:absolute;
+  left:3px;
+  right:3px;
+  top:50%;
+  height:36px;
+  transform:translateY(-50%);
+  border-radius:4px;
+  border:1px solid var(--border);
+  background:repeating-linear-gradient(to bottom,var(--muted) 0 2px,transparent 2px 6px) center/2px 20px no-repeat,var(--surface);
+  pointer-events:none;
+}
 .workspace-splitter:hover,.workspace-splitter:focus-visible { background:var(--surface-subtle); }
-.workspace-splitter:hover::after,.workspace-splitter:focus-visible::after { border-color:var(--accent);background-color:var(--surface-subtle); }
+.workspace-splitter:hover .workspace-splitter-grip,.workspace-splitter:focus-visible .workspace-splitter-grip {
+  border-color:var(--accent);
+  background-color:var(--surface-subtle);
+}
 
 a.work-name {
   text-decoration:none;
@@ -3673,8 +3691,6 @@ a.work-name {
 }
 .agent-panel .message.user > .message-history-status { position:absolute; right:calc(100% + 6px); top:11px; }
 .agent-panel .message-submission.sending > svg { animation:chat-send-spin 1s linear infinite; }
-.agent-panel .message-submission [data-status-label]:is(:hover,:focus-visible)::after,
-.agent-panel .message-submission[data-status-label]:is(:hover,:focus-visible)::after { content:attr(data-status-label); position:absolute; bottom:calc(100% + 6px); right:0; z-index:2; width:max-content; max-width:210px; padding:5px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--ink); font-size:11px; line-height:1.5; pointer-events:none; }
 .agent-panel .reply-slot { display:inline-flex; vertical-align:middle; gap:0; min-height:0; height:16px; width:24px; margin:0 0 0 5px; padding:0; font-size:12px; }
 .agent-panel .activity { color:var(--muted); font-size:12px; margin-bottom:14px; }
 .agent-panel .activity > summary { font-size:12px; align-items:center; }
@@ -3708,8 +3724,6 @@ a.work-name {
 @keyframes chat-send-spin { to { transform:rotate(360deg); } }
 @media(prefers-reduced-motion:reduce) { .agent-panel .message-submission.sending > svg { animation:none; } }
 @media(max-width:600px) { .agent-panel .message.user { max-width:84%; margin-left:auto; } .agent-panel .composer-actions { gap:5px; } }
-.agent-panel .message-submission [data-status-label]::after,
-.agent-panel .message-submission[data-status-label]::after { left:var(--chat-tooltip-offset,0px); right:auto; }
 .agent-panel .message-submission [aria-expanded=true]::after { display:none; }
 .modal.chat-submission-popover { width:320px; max-width:calc(100vw - 16px); }
 .chat-submission-popover .modal-head { padding:11px 13px; }

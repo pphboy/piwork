@@ -555,7 +555,8 @@ test('Service details: explanation, safe diagnostics and bounded logs stay bound
   await expect(page.locator('#modal .service-diagnostics code', { hasText: 'corr-a' })).toHaveCount(1);
   await expect(page.locator('#modal .service-diagnostics code', { hasText: '1' })).toHaveCount(1);
   await expect(page.locator('#modal [data-action="operation"]')).toHaveCount(0);
-  await expect(page.locator('#modal [data-pending-action~="refresh-logs"]')).toHaveAttribute('title', /log snapshot/);
+  await expect(page.locator('#modal [data-pending-action~="refresh-logs"]')).toHaveAttribute('data-ui-tip', /log snapshot/);
+  await expect(page.locator('#modal [data-pending-action~="refresh-logs"]')).not.toHaveAttribute('title');
   assert.equal(await page.evaluate(() => (window as any).__serviceLeak), undefined);
   await button(page, 'close-modal').click();
   await button(page, 'service-picker').click();
@@ -951,7 +952,8 @@ for (const fail of [false, true])
     await expect(page.locator('#modal')).toContainText('Tool A');
     await expect(page.locator('#modal .service-controls')).toBeVisible();
     const reading = page.locator('#modal [data-pending-action~="refresh-logs"]');
-    await expect(reading).toHaveAttribute('title', /Reading Tool A log snapshot/);
+    await expect(reading).toHaveAttribute('data-ui-tip', /Reading Tool A log snapshot/);
+    await expect(reading).not.toHaveAttribute('title');
     await expect(reading).toHaveAttribute('aria-busy', 'true');
     await expect(reading.locator('.pending-dots')).toHaveCount(1);
     await expect(reading.locator('.action-slow-status')).toHaveCount(0);

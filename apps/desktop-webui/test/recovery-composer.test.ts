@@ -642,9 +642,10 @@ test('UX revision composer geometry aligns all controls and long model names rem
   }
   assert.ok(boxes[0]!.width <= 320);
   await expect(page.locator('#response-settings-trigger')).toHaveAttribute(
-    'title',
+    'data-ui-tip',
     label + ' (one) · Work default · Thinking Off',
   );
+  await expect(page.locator('#response-settings-trigger')).not.toHaveAttribute('title');
   await page.setViewportSize({ width: 360, height: 800 });
   await openResponseSettings(page, 'model');
   await expect(page.locator('#modal [role=option]')).toHaveText(label + ' (one)Use Work default');

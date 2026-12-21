@@ -171,9 +171,6 @@
   .pointer-events-auto {
     pointer-events: auto;
   }
-  .pointer-events-none {
-    pointer-events: none;
-  }
   .collapse {
     visibility: collapse;
   }
@@ -233,9 +230,6 @@
   .bottom-0 {
     bottom: 0px;
   }
-  .bottom-full {
-    bottom: 100%;
-  }
   .left-0 {
     left: 0px;
   }
@@ -277,9 +271,6 @@
   }
   .my-1 {
     margin-block: var(--spacing);
-  }
-  .mb-1 {
-    margin-bottom: var(--spacing);
   }
   .ml-auto {
     margin-left: auto;
@@ -347,14 +338,8 @@
   .w-full {
     width: 100%;
   }
-  .w-max {
-    width: max-content;
-  }
   .w-px {
     width: 1px;
-  }
-  .max-w-60 {
-    max-width: calc(var(--spacing) * 60);
   }
   .min-w-40 {
     min-width: calc(var(--spacing) * 40);
@@ -465,9 +450,6 @@
   }
   .py-0\.5 {
     padding-block: calc(var(--spacing) * 0.5);
-  }
-  .py-1 {
-    padding-block: var(--spacing);
   }
   .py-1\.5 {
     padding-block: calc(var(--spacing) * 1.5);
@@ -648,6 +630,9 @@
     visibility: visible;
   }
   .\[data-action\=tab-Files\]\:visible:is(data-action=tab-Files) {
+    visibility: visible;
+  }
+  .\[data-global-commands\]\:visible:is(data-global-commands) {
     visibility: visible;
   }
 }
@@ -1516,7 +1501,7 @@ button:where(:not(.button, .btn)) {
 :is(.button, .btn)[aria-busy="true"] {
   cursor: progress;
 }
-[data-ui-tip]:not([data-status-label]):not([data-status-label] *)::after {
+[data-ui-tip]::after {
   content: attr(data-ui-tip) / '';
   position: fixed;
   z-index: 20;
@@ -1525,11 +1510,11 @@ button:where(:not(.button, .btn)) {
   width: max-content;
   max-width: min(220px, calc(100vw - 16px));
   padding: 4px 7px;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--control-radius);
-  background: var(--surface);
-  box-shadow: var(--dialog-shadow);
-  color: var(--ink);
+  background: #26332e;
+  box-shadow: none;
+  color: white;
   font-family: var(--font, inherit);
   font-size: 12px;
   font-weight: 400;
@@ -1540,8 +1525,14 @@ button:where(:not(.button, .btn)) {
   pointer-events: none;
   visibility: hidden;
 }
-[data-ui-tip]:not([data-status-label]):not([data-status-label] *):not([aria-expanded="true"]):not([data-state="open"]):is(:hover, :focus-visible)::after {
+[data-ui-tip][data-ui-tip-visible]::after {
   visibility: visible;
+}
+@media (prefers-color-scheme: dark) {
+  [data-ui-tip]::after {
+    background: #d9e4df;
+    color: #17201c;
+  }
 }
 #app .works-page {
   width: 100%;
@@ -7169,8 +7160,13 @@ dd > .button {
     border-radius: 0;
   }
 }
-.workspace-splitter::after {
-  content: '';
+.disabled-tip-owner {
+  display: inline-flex;
+}
+.disabled-tip-owner > button:disabled {
+  pointer-events: none;
+}
+.workspace-splitter-grip {
   position: absolute;
   left: 3px;
   right: 3px;
@@ -7185,7 +7181,7 @@ dd > .button {
 .workspace-splitter:hover,.workspace-splitter:focus-visible {
   background: var(--surface-subtle);
 }
-.workspace-splitter:hover::after,.workspace-splitter:focus-visible::after {
+.workspace-splitter:hover .workspace-splitter-grip,.workspace-splitter:focus-visible .workspace-splitter-grip {
   border-color: var(--accent);
   background-color: var(--surface-subtle);
 }
@@ -7937,23 +7933,6 @@ a.work-name {
 .agent-panel .message-submission.sending > svg {
   animation: chat-send-spin 1s linear infinite;
 }
-.agent-panel .message-submission [data-status-label]:is(:hover,:focus-visible)::after, .agent-panel .message-submission[data-status-label]:is(:hover,:focus-visible)::after {
-  content: attr(data-status-label);
-  position: absolute;
-  bottom: calc(100% + 6px);
-  right: 0;
-  z-index: 2;
-  width: max-content;
-  max-width: 210px;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 11px;
-  line-height: 1.5;
-  pointer-events: none;
-}
 .agent-panel .reply-slot {
   display: inline-flex;
   vertical-align: middle;
@@ -8056,10 +8035,6 @@ a.work-name {
   .agent-panel .composer-actions {
     gap: 5px;
   }
-}
-.agent-panel .message-submission [data-status-label]::after, .agent-panel .message-submission[data-status-label]::after {
-  left: var(--chat-tooltip-offset,0px);
-  right: auto;
 }
 .agent-panel .message-submission [aria-expanded=true]::after {
   display: none;

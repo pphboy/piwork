@@ -54,7 +54,7 @@ class ChatRenderer extends Renderer {
         // and the reply's real Work both validate. Otherwise it stays label text.
         const file = fileReferenceLink(href, this.workId);
         if (file)
-            return `<a class="chat-file-link" href="${escapeHTML(file.href)}" data-path="${escapeHTML(file.path)}" title="${escapeHTML(t('d.chat.openInFiles'))}">${label}</a>`;
+            return `<a class="chat-file-link" href="${escapeHTML(file.href)}" data-path="${escapeHTML(file.path)}" data-ui-tip="${escapeHTML(t('d.chat.openInFiles'))}">${label}</a>`;
         const destination = safeLink(href);
         if (!destination)
             return label;
