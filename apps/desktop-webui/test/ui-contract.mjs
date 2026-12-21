@@ -170,7 +170,7 @@ createRoot(document.getElementById('root')).render(<App/>);
   const disabledButton = page.getByRole('button', { name: 'Disabled button' });
   await expect(disabledButton).toBeDisabled();
   assert.notDeepEqual(await presentation(disabledButton), await presentation(page.getByTestId('variant-outline')));
-  for (const [size, height] of Object.entries({ sm: 24, md: 28, lg: 30, icon: 28 })) {
+  for (const [size, height] of Object.entries({ sm: 24, md: 28, lg: 30, icon: 32 })) {
     assert.equal(await page.getByTestId(`size-${size}`).evaluate(el => el.getBoundingClientRect().height), height, size);
   }
   // Inline native `.small` and React `size="sm"` are the same 24px role.
@@ -179,7 +179,7 @@ createRoot(document.getElementById('root')).render(<App/>);
     return [el.getBoundingClientRect().height, style.fontSize];
   });
   assert.deepEqual(await inline('react-inline'), await inline('native-inline'));
-  assert.deepEqual(await inline('native-inline'), [24, '13px']);
+  assert.deepEqual(await inline('native-inline'), [24, '12px']);
   // React `size="icon"` must not shrink an existing independent `.icon-button` hit area.
   for (const id of ['native-icon-hit', 'react-icon-hit']) assert.equal(await page.getByTestId(id).evaluate(el => el.getBoundingClientRect().height), 40, id);
   const icons = page.getByRole('button', { name: 'Before Icons After' });

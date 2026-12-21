@@ -11,6 +11,14 @@ function Fixture() {
     <DropdownMenu><DropdownMenuTrigger>Menu</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onSelect={() => setCount(c => c + 1)}>Action</DropdownMenuItem><DropdownMenuSub><DropdownMenuSubTrigger>More</DropdownMenuSubTrigger><DropdownMenuSubContent><DropdownMenuItem>Nested</DropdownMenuItem></DropdownMenuSubContent></DropdownMenuSub></DropdownMenuContent></DropdownMenu>
     <Dialog><DialogTrigger>Dialog</DialogTrigger><DialogContent aria-describedby={undefined}><DialogHeader><DialogTitle>Confirmation</DialogTitle><DialogHeaderClose label="Close dialog" /></DialogHeader><Button>Confirm</Button></DialogContent></Dialog>
     {(['left', 'right', 'top', 'bottom'] as const).map(side => <Sheet key={side}><SheetTrigger>Sheet {side}</SheetTrigger><SheetContent side={side}><SheetTitle>Sheet {side} title</SheetTitle></SheetContent></Sheet>)}
+    <div>
+      <Button data-testid="role-primary">Go</Button>
+      <Button variant="secondary" data-testid="role-secondary"><span aria-hidden="true" dangerouslySetInnerHTML={{ __html: sharedIcon('refresh', 14) ?? '' }} />Read</Button>
+      <button className="button text-button" data-testid="role-quiet-text">View</button>
+      <button className="button quiet danger" data-testid="role-danger-text">Remove</button>
+      <Button variant="destructive" data-testid="role-danger-solid">Delete</Button>
+      <Button asChild variant="link"><a data-testid="role-native-link" href="#destination">Link</a></Button>
+    </div>
     {/* Same shared role rendered both ways; used by v6-controls to compare computed styles. */}
     <section aria-label="Parity">
       <div><button className="button primary" data-testid="native-size">A</button><Button variant="primary" data-testid="react-size">A</Button></div>

@@ -259,63 +259,163 @@ for (const width of [360, 390]) test(`compact directory row copies the full ID a
   console.log(JSON.stringify({scenario:'directory-row',width,box,copy:id}));
 });
 
-for (const colorScheme of ['light', 'dark'] as const) test(`Works row hover distinguishes the current action (${colorScheme})`, async t => {
-  const { page } = await openWorks(t, { colorScheme });
+for (const [colorScheme, width, locale] of [['light', 1440, 'en'], ['dark', 360, 'zh-CN']] as const) test(`Works icon feedback follows the real hit area (${colorScheme}, ${width})`, async t => {
+  const { page } = await openWorks(t, { colorScheme, width, locale, private: true });
+  const toolbar = page.locator('.works-toolbar');
+  const refresh = toolbar.locator('[data-action="retry-works"]');
+  const topMore = toolbar.locator('[data-action="account"]');
   const row = page.locator('#work-row-work-1');
   const targets = [row.locator('[data-action="copy"]'), row.locator('.work-open'), row.locator('[data-action="work-menu"]')];
   const boxes = await Promise.all(targets.map(target => target.boundingBox()));
-  const background = (target: Locator) => target.evaluate(node => getComputedStyle(node).backgroundColor);
+  const background = (target: Locator, layer: string | null = null) => target.evaluate((node, layer) => getComputedStyle(node, layer).backgroundColor, layer);
+  const wash = (target: Locator) => background(target, '::before');
+  const clear = 'rgba(0, 0, 0, 0)';
+  const hover = colorScheme === 'light' ? 'rgb(242, 244, 243)' : 'rgb(48, 59, 74)';
+  const press = colorScheme === 'light' ? 'rgb(233, 236, 234)' : 'rgb(59, 71, 87)';
+  for (const [index, target] of [refresh, topMore, ...targets].entries()) {
+    const size = [32, 32, width === 360 ? 32 : 40, 40, 36][index];
+    const sample = await target.evaluate(node => {
+      const r = node.getBoundingClientRect(), style = getComputedStyle(node), layer = getComputedStyle(node, '::before');
+      const svg = node.querySelector('svg')!, glyph = svg.getBoundingClientRect();
+      const hits = [[r.left + 1, r.top + r.height / 2], [r.right - 1, r.top + r.height / 2],
+        [r.left + r.width / 2, r.top + 1], [r.left + r.width / 2, r.bottom - 1]];
+      return { hit: [r.width, r.height], layer: [layer.width, layer.height, layer.pointerEvents, layer.marginLeft, layer.marginTop],
+        shape: [glyph.width, glyph.height, Number(svg.getAttribute('stroke-width')) * glyph.width / 24],
+        foreground: style.color, edges: hits.every(([x, y]) => node.contains(document.elementFromPoint(x!, y!))) };
+    });
+    assert.deepEqual(sample.hit, [size, size]);
+    assert.deepEqual(sample.layer, ['32px', '32px', 'none', `${(size! - 32) / 2}px`, `${(size! - 32) / 2}px`]);
+    assert.deepEqual(sample.shape, [16, 16, 1.45]);
+    assert.equal(sample.foreground, colorScheme === 'light' ? 'rgb(82, 93, 87)' : 'rgb(184, 196, 211)');
+    assert.equal(sample.edges, true, `icon ${index} receives all four edges`);
+    assert.equal(await background(target), clear);
+  }
+  await expect(targets[1]!).toHaveAttribute('href', '#/work/work-1');
+  await expect(targets[1]!).toHaveRole('link');
+  for (const target of [refresh, topMore]) {
+    await target.hover({ position: { x: 1, y: 16 } });
+    await expect.poll(() => wash(target)).toBe(hover);
+  }
+  await topMore.click();
+  await expect(page.locator('[role="menu"][data-menu-scope="global-account"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(topMore).toBeFocused();
   const rowBox = await row.boundingBox();
   assert(rowBox);
   const blank = () => page.mouse.move(rowBox.x + 2, rowBox.y + rowBox.height / 2);
   await blank();
   await page.waitForTimeout(200);
   const rowColor = await background(row);
-  const previousColors = await Promise.all(targets.map(background));
-  for (let i = 0; i < targets.length; i += 1) {
-    await targets[i]!.hover();
-    await page.waitForTimeout(200);
-    const color = await background(targets[i]!);
-    assert.notEqual(color, rowColor, `${colorScheme} action ${i} matches row ${rowColor}`);
-    assert.notEqual(color, previousColors[i], `${colorScheme} action ${i} has no hover feedback`);
+  for (const [i, target] of targets.entries()) {
+    await target.hover({ position: { x: 1, y: 16 } });
+    await expect.poll(() => wash(target)).toBe(hover);
+    assert.notEqual(hover, rowColor);
     assert.equal(await background(row), rowColor, 'row highlight remains stable over actions');
-    if (i > 0) assert.equal(await background(targets[i - 1]!), previousColors[i - 1]);
-    assert.deepEqual(await targets[i]!.boundingBox(), boxes[i]);
+    if (i > 0) await expect.poll(() => wash(targets[i - 1]!)).toBe(clear);
+    assert.deepEqual(await target.boundingBox(), boxes[i]);
+    if (i < 2) {
+      await page.mouse.down();
+      await expect.poll(() => wash(target)).toBe(press);
+      // Release over a blank part of the row: do not copy or follow the link.
+      await blank();
+      await page.mouse.up();
+      await expect.poll(() => wash(target)).toBe(clear);
+    }
   }
   const menu = targets[2]!;
-  const menuHover = await background(menu);
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
   await page.waitForTimeout(200);
-  const expanded = await background(menu);
-  assert.notEqual(expanded, menuHover, 'expanded state must not be replaced by hover');
+  const expanded = await wash(menu);
+  assert.notEqual(expanded, hover, 'expanded state must not be replaced by hover');
   await blank();
-  await page.waitForTimeout(200);
-  assert.equal(await background(menu), expanded, 'expanded feedback persists after pointer leaves');
+  await expect.poll(() => wash(menu)).toBe(expanded);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
   await expect(menu).toBeFocused();
   await page.waitForTimeout(200);
-  assert.equal(await background(menu), previousColors[2]);
+  assert.equal(await wash(menu), clear);
   assert.equal(await background(row), rowColor);
   const stopped = page.locator('#work-row-work-2');
   const quick = stopped.locator('.work-quick-action');
   await expect(quick).toBeVisible();
   await quick.hover();
-  await page.waitForTimeout(200);
-  const hoverColor = await background(quick);
-  assert.notEqual(hoverColor, await background(stopped));
+  await expect.poll(() => wash(quick)).toBe(hover);
   await page.mouse.down();
-  await page.waitForTimeout(200);
-  const activeColor = await background(quick);
-  assert.notEqual(activeColor, hoverColor, 'pressed state is not replaced by hover');
+  await expect.poll(() => wash(quick)).toBe(press);
   await page.mouse.move(1, 1);
   await page.mouse.up();
   await quick.evaluate(node => (node as HTMLButtonElement).disabled = true);
   await quick.hover({ force: true });
-  await page.waitForTimeout(200);
-  assert.notEqual(await background(quick), hoverColor, 'disabled state is not replaced by hover');
+  await expect.poll(() => wash(quick)).toBe(clear);
   await page.close();
+});
+
+test('Directory copy and refresh report real outcomes without moving the controls or writing Work data', async t => {
+  const wait = deferred();
+  t.after(async () => wait.resolve());
+  let refresh = false, fail = true, reads = 0;
+  const { page, requests } = await openWorks(t, { status: async request => {
+    if (request.path !== 'works' || !refresh) return;
+    reads += 1;
+    if (fail) {
+      await wait.promise;
+      return { status: 503, json: { message: 'Synthetic directory read failure' } };
+    }
+    return { json: { works: defaultWorks } };
+  } });
+  const copy = page.locator('#work-row-work-1 [data-action="copy"]');
+  const toolbar = page.locator('.works-toolbar');
+  const trigger = toolbar.locator('[data-action="retry-works"]');
+  const neighbor = toolbar.locator('[data-action="import"]');
+  const refreshBox = await trigger.boundingBox(), neighborBox = await neighbor.boundingBox();
+  const copyBox = await copy.boundingBox();
+  await page.evaluate(() => {
+    const calls: string[] = [];
+    let done: ((error?: string) => void) | undefined;
+    Object.assign(window, { clipboardCalls: calls, settleClipboard: (error?: string) => done?.(error) });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: (value: string) => new Promise<void>((resolve, reject) => {
+        calls.push(value);
+        done = error => error ? reject(new DOMException(error, 'NotAllowedError')) : resolve();
+      }),
+    } });
+  });
+  const notices = page.locator('.notice-message');
+  const calls = () => page.evaluate(() => (window as unknown as { clipboardCalls: string[] }).clipboardCalls);
+  const settle = (error?: string) => page.evaluate(error => (window as unknown as { settleClipboard(error?: string): void }).settleClipboard(error), error);
+  await copy.click();
+  assert.deepEqual(await calls(), ['work-1']);
+  assert.deepEqual(await copy.boundingBox(), copyBox);
+  await expect(notices.filter({ hasText: /Copied|Clipboard unavailable/ })).toHaveCount(0);
+  await settle('Synthetic denial');
+  await expect(notices.filter({ hasText: 'Clipboard unavailable' })).toContainText('work-1');
+  await expect(notices.filter({ hasText: 'Copied' })).toHaveCount(0);
+  await copy.click();
+  await settle();
+  await expect(notices.filter({ hasText: 'Copied' })).toBeVisible();
+  assert.deepEqual(await calls(), ['work-1', 'work-1']);
+  refresh = true;
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-busy', 'true');
+  await expect(trigger.locator('.pending-dots')).toHaveCount(1);
+  await expect(trigger).toBeDisabled();
+  assert.deepEqual(await trigger.boundingBox(), refreshBox);
+  assert.deepEqual(await neighbor.boundingBox(), neighborBox);
+  await trigger.evaluate(node => (node as HTMLButtonElement).click());
+  assert.equal(reads, 1);
+  wait.resolve();
+  await expect(page.locator('.works-page')).toContainText('Synthetic directory read failure');
+  await expect(trigger).not.toHaveAttribute('aria-busy', 'true');
+  assert.deepEqual(await trigger.boundingBox(), refreshBox);
+  fail = false;
+  await trigger.click();
+  await expect(page.locator('.works-page')).not.toContainText('Synthetic directory read failure');
+  await expect(trigger.locator('svg')).toHaveClass(/icon-refresh/);
+  assert.deepEqual(await trigger.boundingBox(), refreshBox);
+  assert.deepEqual(await neighbor.boundingBox(), neighborBox);
+  assert.equal(reads, 2);
+  assert.equal(requests.some(request => request.method !== 'GET'), false);
 });
 
 test('Directory action hints remain anchored and empty state has one creation entry', async t => {

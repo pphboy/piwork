@@ -6,7 +6,7 @@ export function overlayRole(name) {
         return 'drawer';
     if (['chat-history-status', 'chat-submission', 'service-picker', 'sessions', 'chat-response-settings', 'chat-input-options', 'connection', 'service-details', 'skill-detail'].includes(name))
         return 'popover';
-    if (['operations', 'operation', 'run-details', 'package-detail', 'export-recovery'].includes(name))
+    if (['operations', 'operation', 'package-detail', 'export-recovery'].includes(name))
         return 'drawer';
     return 'modal';
 }

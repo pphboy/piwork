@@ -193,7 +193,13 @@ test('UX revision lost slash settings preserve edited drafts and recover with on
 });
 
 test('UX revision Activity failures remain visible and secondary Service identity preserves its command boundary', async t => {
+  const run = {
+    ...controlRun('technical-run-id', 5, 'session-1', { kind: 'chat' }),
+    actualModel: { ...chatModel, label: 'Runtime model revision 123', model: 'deepseek-flash' },
+    thinkingLevel: 'off',
+  };
   const { page } = await fixture(t, r => {
+    if (r.path === `works/${run.workId}/runs/${run.runId}`) return { json: run };
     if (r.path.endsWith('/chat-capabilities')) return { json: { contractVersion: 5 } };
     if (r.path.endsWith('/chat-models')) return { json: chatModels() };
     if (r.path.endsWith('/commands'))
@@ -221,7 +227,10 @@ test('UX revision Activity failures remain visible and secondary Service identit
   await page.waitForLoadState('networkidle');
   await api(
     page,
-    "const w=adapter.getWork('work-1');w.sessions[0].messages=[{id:'failed-tool',runId:'technical-run-id',role:'assistant',text:'',tool:{id:'technical-tool-id',name:'read',status:'Failed',content:'File could not be read. Choose another file.'}}];w.sessions[0].runs=[{id:'technical-run-id',status:'failed',thinkingLevel:'off',actualModel:{label:'Runtime model revision 123',model:'deepseek-flash'}}];await adapter.loadModels('work-1');",
+    `const session=adapter.getWork('work-1').sessions.find(s=>s.id==='session-1');
+    session.messages=[{id:'failed-tool',runId:'technical-run-id',role:'assistant',text:'',tool:{id:'technical-tool-id',name:'read',status:'Failed',content:'File could not be read. Choose another file.'}}];
+    session.runs=[{id:'technical-run-id',sessionId:'session-1',status:'failed',thinkingLevel:'off',actualModel:${JSON.stringify(run.actualModel)}}];
+    await adapter.loadModels('work-1');`,
   );
   await expect(page.locator('.activity > summary')).toContainText('1 failed');
   await expect(page.locator('.activity > summary')).toContainText('File could not be read');
@@ -251,8 +260,10 @@ test('UX revision Activity failures remain visible and secondary Service identit
   await page.keyboard.press('Escape');
   await expect(page.locator('.run-history')).toHaveCount(0);
   await button(page, 'run-details').click();
-  await expect(page.locator('#modal')).toContainText('deepseek-flash');
-  await expect(page.locator('#modal details').first()).toContainText('technical-run-id');
+  const inspector = page.locator('#run-inspector');
+  await expect(inspector).toContainText('deepseek-flash');
+  await inspector.getByText('Technical details', { exact: true }).click();
+  await expect(inspector.locator('code', { hasText: /^technical-run-id$/ })).toBeVisible();
 });
 
 test('UX commands preserve existing parameters and IME/Shift Enter do not execute', async t => {

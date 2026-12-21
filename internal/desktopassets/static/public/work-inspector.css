@@ -1,4 +1,4 @@
-/* A1 information and request views take turns in the existing rail. */
+/* Information, requests and Run details take turns in the existing rail. */
 .workspace-service-content { display: contents; }
 .workspace-service-content[hidden] { display: none; }
 .shared-chat, .shared-inspector { height: 100%; min-height: 0; }
@@ -77,8 +77,11 @@
 .work-inspector :is(.work-info-actions, .work-info-recovery) { margin-top: 16px; }
 .work-inspector .work-info-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
 
-.request-inspector .work-inspector-body { flex: 1; overflow-wrap: anywhere; }
-.request-inspector .work-inspector-footer {
+:is(.request-inspector, .run-inspector) .work-inspector-body {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.work-inspector-footer {
   display: flex;
   flex-wrap: wrap;
   flex: none;
@@ -86,7 +89,29 @@
   padding: 10px 16px;
   border-top: 1px solid var(--border);
 }
-.request-inspector .work-inspector-footer button { max-width: 100%; white-space: normal; }
+.work-inspector-footer button {
+  max-width: 100%;
+  white-space: normal;
+}
+.run-inspector .feedback {
+  flex-wrap: wrap;
+  margin-block: 8px;
+}
+.run-inspector .feedback > div { min-width: 0; }
+.inspector-disclosure {
+  margin-block: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.inspector-disclosure summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.inspector-disclosure button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
 .request-work-name {
   display: flex;
   flex-wrap: wrap;

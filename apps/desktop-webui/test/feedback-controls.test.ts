@@ -5,6 +5,14 @@ import { expect } from '@playwright/test';
 import { mtime1, fixture, button, openRequests, listing, deferred } from './feedback-fixture.js';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import type { Locator } from '@playwright/test';
+
+const iconGeometry = (control: Locator) => control.evaluate(el => {
+  const { width, height } = el.getBoundingClientRect();
+  const feedback = getComputedStyle(el, '::before');
+  const glyph = el.querySelector('svg')!.getBoundingClientRect();
+  return [width, height, feedback.width, feedback.height, glyph.width, glyph.height];
+});
 
 for (const [width, locale, reducedMotion] of [
   [1440, 'en', 'no-preference'],
@@ -27,8 +35,10 @@ for (const [width, locale, reducedMotion] of [
       if (r.method === 'PROPFIND') return { status: 207, body: listing('original', mtime1) };
       if (r.path.endsWith('/services'))
         return {
-          json: { services: [{ serviceId: 'tool', name: 'Tool', enabled: true, observedState: 'ready', access: { ports: [] } }] },
+          json: { services: [{ serviceId: 'tool', name: 'Tool', enabled: true, observedState: 'ready', access: { ports: [{ port: 8000, name: 'web', url: 'http://tool.work.test:8000/' }] } }] },
         };
+      if (r.path === 'service-entries') return { json: { entryId: 'tool-entry', entryUrl: 'about:blank', origin: 'http://tool.work.test', embed: 'allowed' } };
+      if (r.path === 'service-entries/tool-entry') return { json: { embed: 'allowed' } };
       if (r.path.includes('/logs')) return { json: { text: 'fixture log', status: 'collected' } };
       if (r.path.endsWith('/agent-requests')) return { json: { items: [], checkedAt: '2026-10-28T00:00:00Z' } };
     });
@@ -39,6 +49,7 @@ for (const [width, locale, reducedMotion] of [
     await openWorkTab(page, 'Files');
     await expect(page.locator('.file-row')).toHaveCount(1);
     let trigger = button(page, 'refresh-files');
+    assert.deepEqual(await iconGeometry(trigger), [40, 40, '32px', '32px', 16, 16]);
     let before = await trigger.boundingBox();
     let neighbor = await page.locator('.file-row').first().boundingBox();
     held = 'files';

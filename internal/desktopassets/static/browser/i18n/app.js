@@ -391,7 +391,6 @@ export const appStrings = {
     'actions.readingWorkspace': 'Reading workspace',
     'actions.readingServices': 'Reading Services',
     'actions.readingRunDetails': 'Reading Run details',
-    'actions.readingActiveRun': 'Reading active Run',
     'actions.checkingOriginalSubmission': 'Checking original submission',
     'actions.readingModels': 'Reading models',
     'actions.savingSessionModel': 'Saving Session model',
@@ -1005,6 +1004,8 @@ export const appStrings = {
     'runDetails.cursor': 'Event cursor',
     'runDetails.note': 'One active Run per Work. Closing details does not cancel execution.',
     'runDetails.unconfirmed': 'Run details have not been confirmed.',
+    'runDetails.readFailedRetained': 'Could not refresh Run details. Showing the last confirmed information.',
+    'runDetails.close': 'Close Run details',
     'runDetails.earlier': 'Earlier execution details',
     'runDetails.timeUnavailable': 'Time unavailable',
 
@@ -1955,7 +1956,6 @@ export const appStrings = {
     'actions.readingWorkspace': '正在读取工作区',
     'actions.readingServices': '正在读取 Services',
     'actions.readingRunDetails': '正在读取 Run 详情',
-    'actions.readingActiveRun': '正在读取当前 Run',
     'actions.checkingOriginalSubmission': '正在检查原提交',
     'actions.readingModels': '正在读取模型',
     'actions.savingSessionModel': '正在保存 Session 模型',
@@ -2569,6 +2569,8 @@ export const appStrings = {
     'runDetails.cursor': '事件游标',
     'runDetails.note': '每个 Work 同时只有一个活动 Run。关闭详情不会取消执行。',
     'runDetails.unconfirmed': 'Run 详情尚未确认。',
+    'runDetails.readFailedRetained': '无法刷新 Run 详情，仍显示上次确认的信息。',
+    'runDetails.close': '关闭 Run 详情',
     'runDetails.earlier': '更早的执行详情',
     'runDetails.timeUnavailable': '时间不可用',
 

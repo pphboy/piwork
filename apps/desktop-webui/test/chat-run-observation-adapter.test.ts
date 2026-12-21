@@ -12,13 +12,14 @@ async function until(check: () => boolean) {
 test('Run feedback adapter: only validated original Run read advances local observation evidence', async t => {
   const adapter = new DesktopAdapter();
   t.after(() => adapter.clearIdentity());
-  let mismatch = false;
+  let mismatch = false, state = 2;
   t.mock.method(globalThis, 'fetch', async (url: unknown) => String(url).includes('history-capabilities') ? reply(historyCapabilities) : reply({
-    workId: 'work', sessionId: 'session', runId: mismatch ? 'other-run' : 'run', state: 2,
+    workId: 'work', sessionId: 'session', runId: mismatch ? 'other-run' : 'run', state, latestSequence: '42',
   }));
   await adapter.loadRunDetails('work', 'run');
   const first = adapter.getRunFeedback('work', 'session', 'run');
   assert.equal(first.run.status, 'running');
+  assert.equal(adapter.runDetails.get('work:run').cursor, 42);
   assert.ok(first.revision > 0);
   await assert.rejects(adapter.loadRunDetails('work', 'run', true, 'other-session'));
   assert.equal(adapter.getRunFeedback('work', 'session', 'run').revision, first.revision);
@@ -26,8 +27,39 @@ test('Run feedback adapter: only validated original Run read advances local obse
   await assert.rejects(adapter.loadRunDetails('work', 'run'));
   assert.equal(adapter.getRunFeedback('work', 'session', 'run').revision, first.revision);
   assert.equal(adapter.getRunFeedback('work', 'session', 'other-run'), undefined);
+  state = 0;
+  mismatch = false;
+  await assert.rejects(adapter.loadRunDetails('work', 'run'));
+  assert.equal(adapter.runDetails.get('work:run').status, 'running');
+  assert.equal(adapter.getRunFeedback('work', 'session', 'run').revision, first.revision);
   adapter.clearIdentity();
   assert.equal(adapter.getRunFeedback('work', 'session', 'run'), undefined);
+});
+
+test('Run details adapter does not cache an explicit read after its inspector or identity changed', async t => {
+  for (const targetChange of ['inspector', 'identity']) {
+    const adapter = new DesktopAdapter();
+    t.after(() => adapter.clearIdentity());
+    let response!: (value: Response) => void;
+    const held = new Promise<Response>(done => { response = done; });
+    let reading = false;
+    const fetch = t.mock.method(globalThis, 'fetch', async (url: unknown) => {
+      if (String(url).includes('history-capabilities')) return reply(historyCapabilities);
+      reading = true;
+      return held;
+    });
+    let selected = true;
+    const pending = adapter.loadRunDetails('work', 'run', true, 'session', () => selected);
+    await until(() => reading);
+    if (targetChange === 'inspector') selected = false;
+    else adapter.clearIdentity();
+    response(reply({ workId: 'work', sessionId: 'session', runId: 'run', state: 4 }));
+    if (targetChange === 'identity') await assert.rejects(pending);
+    else assert.equal(await pending, undefined);
+    assert.equal(adapter.runDetails.has('work:run'), false);
+    assert.equal(adapter.getRunFeedback('work', 'session', 'run'), undefined);
+    fetch.mock.restore();
+  }
 });
 
 test('Run feedback adapter: reconnect start cannot confirm unknown; actual original event can', async t => {

@@ -1194,9 +1194,13 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     await expect(completedExecution).toBeVisible();
     await expect(page.locator('.reply-status-slot')).toHaveCount(0);
     await expect(completedExecution).not.toContainText('Run succeeded');
-    await completedExecution.locator('[data-action="run-details"]').click();
-    await expect(page.locator('#modal dl dd').first()).toHaveText('succeeded');
-    await page.locator('#modal .modal-footer').getByRole('button',{name:'Close',exact:true}).click();
+    const detailButton = completedExecution.getByRole('button', { name: 'Run details', exact: true });
+    await detailButton.click();
+    const runRail = page.locator('#workspace-chat #run-inspector');
+    await expect(page.locator('#modal')).toHaveCount(0);
+    await expect(runRail.locator('dl dd').first()).toHaveText('succeeded');
+    await runRail.getByRole('button', { name: 'Close Run details', exact: true }).click();
+    await expect(detailButton).toBeFocused();
     assert.equal(appRootLoads, roots, 'Run updates reloaded the Service iframe');
     assert.equal(submittedPrompt, 'Read shared workspace /note.txt and Notes Service API /api/data; summarize both and cite each source.');
 

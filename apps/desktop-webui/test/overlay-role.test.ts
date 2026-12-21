@@ -21,7 +21,7 @@ test('compact response picker placement retains positive bounds at narrow and sh
 });
 test('commands, value choices and sustained Service tools have explicit bounded roles',()=>{
  for(const name of ['service-picker','sessions','chat-response-settings','chat-input-options','connection','skill-detail','chat-submission','chat-history-status','service-details'])assert.equal(overlayRole(name),'popover');
- for(const name of ['operations','operation','run-details','package-detail','export-recovery'])assert.equal(overlayRole(name),'drawer');
+ for(const name of ['operations','operation','package-detail','export-recovery'])assert.equal(overlayRole(name),'drawer');
  for(const name of ['manage-services','export','delete-work','stop-work','service-control','import','new-work','dirty-file','upload-overwrite','unrecognized']){assert.equal(overlayRole(name),'modal');
    assert.equal(anchoredOverlay(name),false);}
 });

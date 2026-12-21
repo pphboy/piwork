@@ -66,6 +66,33 @@ for (const method of ['mouse', 'keyboard'] as const)
     await expect(page.locator('.notice-host')).not.toContainText('Message accepted');
   });
 
+test('Run feedback opens the same inspector for its original failed Run without replay', async t => {
+  const original = { workId: 'work-1', runId: 'notice-run', sessionId: 'session-1', state: 5,
+    source: { kind: 'chat' }, error: { message: 'Synthetic execution failure' } };
+  const { page, requests } = await fixture(t, r => {
+    if (r.method === 'POST' && r.path === 'works/work-1/runs') return { json: { run: { ...original, state: 1, error: undefined } } };
+    if (r.path.endsWith('/runs/notice-run/events')) return { body: '', headers: { 'Content-Type': 'application/x-ndjson' } };
+    if (r.path.endsWith('/runs/notice-run')) return { json: original };
+    if (r.path.endsWith('/temporary-cleanups')) return { json: { items: [] } };
+  });
+  const composer = page.locator('#composer');
+  await composer.fill('Prompt retained once');
+  await button(page, 'send-message').click();
+  const notice = page.locator('.notice-host').getByRole('button', { name: 'Run details', exact: true });
+  await expect(notice).toBeVisible();
+  await composer.fill('New draft while checking execution');
+  await notice.click();
+  const rail = page.locator('#workspace-chat #run-inspector');
+  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(rail).toContainText(original.error.message);
+  await rail.getByText('Technical details', { exact: true }).click();
+  await expect(rail.getByText(original.runId, { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(composer).toHaveValue('New draft while checking execution');
+  assert.equal(requests.filter(r => r.method === 'POST' && r.path.endsWith('/runs')).length, 1);
+  assert.equal(requests.filter(r => r.method === 'POST' && r.path.endsWith('/cancel')).length, 0);
+});
+
 test('pending Chat submission cannot reappear after identity is cleared', async t => {
   const gate = deferred();
   t.after(() => gate.resolve());

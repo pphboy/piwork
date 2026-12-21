@@ -28,6 +28,16 @@ export async function chatRecoveryAcceptance({page,coreUrl,token,api,waitFor,dat
   const state=await page.evaluate(async({work,old})=>{const {adapter}=await import('/desktop/browser/adapter.js');const run=await adapter.loadRunDetails(work,old);run.status='running';run.cursor=0;adapter.getWork(work).run=run;await adapter.resumeRun(work);return {status:run.status,error:run.error};},{work,old});
   assert.ok(statuses.includes(416),'the real Core did not expire the compacted cursor');assert.equal(state.status,'cancelled');assert.equal(state.error,undefined);assert.deepEqual(mutations,[]);
   await expect(page.locator('#messages')).toContainText('partial preserved');
+  const originalDetails=page.locator(`[data-action=run-details][data-run-id="${old}"]`);
+  await originalDetails.click();
+  const rail=page.locator('#workspace-chat #run-inspector');
+  await expect(page.locator('#modal')).toHaveCount(0);
+  await rail.getByText('Technical details',{exact:true}).click();
+  await expect(rail.getByText(old,{exact:true})).toBeVisible();
+  await expect(rail.getByText(session,{exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(originalDetails).toBeFocused();
+  assert.deepEqual(mutations,[]);
   const after=await page.locator('#messages .message').evaluateAll(nodes=>nodes.map(node=>node.querySelector('.message-text')?.textContent?.trim()).filter(Boolean));
   assert.deepEqual(after,observed);
  } finally {page.off('response',responseObserver);page.off('request',requestObserver);}

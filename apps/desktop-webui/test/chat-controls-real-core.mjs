@@ -166,8 +166,17 @@ http.createServer((req,res)=>{
   // presentation before using the underlying message; its Run stays intact.
   const notices = page.locator('.notice-host .notice-close:visible');
   for (const close of (await notices.all()).reverse()) await close.click();
-  await page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`).click();await expect(page.locator('#modal')).toContainText(failedManual.runId);
-  await page.locator('#modal .modal-footer [data-action=close-modal]').click();
+  const originalDetails = page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`);
+  await originalDetails.click();
+  const runInspector = page.locator('#workspace-chat #run-inspector');
+  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(runInspector).toContainText(failedResult.error.message);
+  await runInspector.getByText('Technical details', {exact:true}).click();
+  await expect(runInspector.getByText(failedManual.runId, {exact:true})).toBeVisible();
+  await expect(runInspector.getByText(main, {exact:true})).toBeVisible();
+  await expect(runInspector.locator('[data-action=cancel-run]')).toHaveCount(0);
+  await runInspector.getByRole('button', {name:'Close Run details'}).click();
+  await expect(originalDetails).toBeFocused();
   // Expire only the browser event read. Original Run/Session data still comes
   // from the real Core/Agentd, including the actual execution failure.
   const expiredEvents=`**/_desktop/api/works/${id}/runs/${failedManual.runId}/events?*`;
@@ -189,11 +198,13 @@ http.createServer((req,res)=>{
       const run=await adapter.loadRunDetails(id,runId);
       if(!run||run.id!==runId)throw new Error('Original failed Run was not confirmed');
       adapter.getWork(id).run=run;
-      run.historyRecovery=false;await adapter.resumeRun(id);
+      run.historyRecovery=false;
+      run.cursor=0;
+      await adapter.resumeRun(id);
       return{runId:run.id,error:run.error,activeId:adapter.activeRuns.get(id)?.run?.id};
     },{id,runId:failedManual.runId});
     assert.deepEqual(recovered,{runId:failedManual.runId,error:failedResult.error.message,activeId:background.runIds.at(-1)});
-  await expect(page.locator('.message-execution').filter({has:page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`)})).toContainText(failedResult.error.message);
+    await expect(page.locator('.message-execution').filter({has:page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`)})).toContainText(failedResult.error.message);
     await expect(page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`)).toHaveAttribute('data-run-id',failedManual.runId);
     await expect(page.locator('[data-action=send-message]')).toHaveAttribute('data-cancel-run-id',background.runIds.at(-1));
     assert.equal(expiredReads,1);assert.equal(historyWrites,0);

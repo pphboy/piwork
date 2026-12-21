@@ -702,7 +702,13 @@ test('Quick setup keeps Workbench next to its menu at both desktop widths',async
   const menu=page.getByRole('menu');
   for(const width of [1440,360]){
     await page.setViewportSize({width,height:1000});
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    await expect(trigger.locator('svg')).toBeVisible();
+    assert.deepEqual(await trigger.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const layer = getComputedStyle(el, '::before');
+      const icon = el.querySelector('svg')!.getBoundingClientRect();
+      return [bounds.width, bounds.height, layer.width, layer.height, icon.width, icon.height];
+    }), [40, 40, '32px', '32px', 16, 16]);
     await link.focus();
     assert.equal(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
     await page.keyboard.press('Tab');
