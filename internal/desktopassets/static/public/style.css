@@ -638,6 +638,9 @@
   .\[data-global-commands\]\:visible:is(data-global-commands) {
     visibility: visible;
   }
+  .\[data-shell-toggle\]\:visible:is(data-shell-toggle) {
+    visibility: visible;
+  }
 }
 :root {
   color-scheme: light;
