@@ -27,12 +27,12 @@ cpSync(new URL("../../../apps/ui-shared/boot.js", import.meta.url), new URL("../
 cpSync(new URL("../../../apps/ui-shared/read-deadline.js", import.meta.url), new URL("../dist/browser/read-deadline.js", import.meta.url));
 cpSync(new URL("../src/i18n", import.meta.url), new URL("../dist/browser/i18n", import.meta.url), { recursive: true });
 
-for (const name of ["notices.js", "feedback-primitives.js", "startup-shell.js"]) {
+for (const name of ["feedback-primitives.js", "startup-shell.js"]) {
   cpSync(new URL(`../../ui-shared/${name}`, import.meta.url), new URL(`../dist/browser/${name}`, import.meta.url));
 }
 
 const settings = new URL("core-settings/", browser);
 cpSync(new URL("../src/core-settings/i18n", import.meta.url), new URL("i18n/", settings), { recursive: true });
-for (const name of ["browser-crypto.js", "i18n.js", "read-deadline.js", "notices.js", "feedback-primitives.js", "startup-shell.js"]) {
+for (const name of ["browser-crypto.js", "i18n.js", "read-deadline.js", "feedback-primitives.js", "startup-shell.js"]) {
   cpSync(new URL(name, browser), new URL(name, settings));
 }

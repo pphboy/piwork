@@ -19,7 +19,6 @@
   --dialog-target: 44px;
   --control-transition-duration: 120ms;
   --control-transition-ease: cubic-bezier(.22, 1, .36, 1);
-  --layer-notice: 1000;
   --layer-transient-menu: 1001;
   --chrome-height: 52px;
   --chrome-narrow-height: 88px;

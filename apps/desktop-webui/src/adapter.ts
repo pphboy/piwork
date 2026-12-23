@@ -25,11 +25,31 @@ export function fileVersion(value: string | null | undefined): string {
   const time = value ? Date.parse(value) : NaN;
   return Number.isFinite(time) ? new Date(time).toUTCString() : '';
 }
+export interface LogExportScope {
+  readonly includeCoreLogs: true;
+  readonly ownedWorkCount: number;
+  readonly sourceCount: number;
+}
+
+// Wire contract: LogExportScopeSchema in packages/contracts/src/log-export.ts.
+// The browser adapter is served as native ESM without the contracts runtime.
+function readLogExportScope(value: unknown): LogExportScope | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3) return;
+  const { includeCoreLogs, ownedWorkCount, sourceCount } = value as Record<string, unknown>;
+  if (includeCoreLogs !== true || typeof ownedWorkCount !== 'number' || !Number.isSafeInteger(ownedWorkCount) || ownedWorkCount < 0 ||
+    typeof sourceCount !== 'number' || !Number.isSafeInteger(sourceCount) || sourceCount < 0 || sourceCount > 4096) return;
+  return { includeCoreLogs, ownedWorkCount, sourceCount };
+}
+
 export interface LogExportState {
+  scope?: LogExportScope;
   id: string; key: string; cutoff: string; phase: 'creating' | 'collecting' | 'packing' | 'ready' | 'failed' | 'interrupted' | 'expired' | 'unknown';
   processed: number; total: number; collectedBytes: number; complete: boolean | null; warningCount: number;
   warnings: Array<{ code: string; message: string }>; filename: string; size: number; digest: string; expiresAt: string;
   error: string; intent: boolean; restored: boolean; autoDelivered: boolean; delivered: boolean; polling: boolean;
+}
+export function logExportDownloadable(state: Readonly<Pick<LogExportState, 'id' | 'phase' | 'filename' | 'expiresAt'>>, now = Date.now()): boolean {
+  return !!state.id && state.phase === 'ready' && !!state.filename && (!state.expiresAt || Date.parse(state.expiresAt) > now);
 }
 interface InspectionContext { id: string; nonce: number; core: string; localSession: string; anonymous: boolean; ready: boolean; importState: 'unsubmitted' | 'submitting' | 'unknown' | 'accepted'; xhr?: XMLHttpRequest; operationId?: string; observationSuspended?: boolean; observationGeneration?: number; autoPausedOperation?: boolean }
 interface UploadIntent { file: File; modified: string; absent: boolean }
@@ -694,8 +714,9 @@ export class DesktopAdapter {
   private logExportStorageKey() { return `piwork:log-export:${this.state.core.address}:${this.state.core.account}`; }
   private saveLogExportID() { try { if (this.logExport?.id) sessionStorage.setItem(this.logExportStorageKey(), this.logExport.id); } catch {} }
   private loadLogExportID() { try { return sessionStorage.getItem(this.logExportStorageKey()); } catch { return null; } }
+  private logExportAuthorized() { return this.state.signedIn && this.state.core.role === 'admin'; }
   recoverLogExport() {
-    if (this.logExport) return;
+    if (!this.logExportAuthorized() || this.logExport) return;
     const id = this.loadLogExportID();
     if (!id || !/^log-export-[A-Za-z0-9-]{16,128}$/.test(id)) return;
     this.logExport = { id, key: '', cutoff: '', phase: 'collecting', processed: 0, total: 0, collectedBytes: 0, complete: null,
@@ -703,24 +724,37 @@ export class DesktopAdapter {
     void this.refreshLogExport(false);
   }
   startLogExport() {
-    if (this.state.core.role !== 'admin') return;
+    const previous = this.logExport;
+    if (!this.logExportAuthorized()) return;
+    if (previous && !(previous.phase === 'ready' ? previous.filename : ['failed', 'interrupted', 'expired'].includes(previous.phase))) return;
     this.stopLogExportPolling();
     this.logExport = { id: '', key: randomUUID(), cutoff: '', phase: 'creating', processed: 0, total: 0, collectedBytes: 0, complete: null,
       warningCount: 0, warnings: [], filename: '', size: 0, digest: '', expiresAt: '', error: '', intent: true, restored: false, autoDelivered: false, delivered: false, polling: false };
     this.emit();
     void this.createLogExport(this.logExport.key);
   }
-  retryLogExportSameKey() { const state = this.logExport; if (!state || state.id || !state.key) return; state.phase = 'creating'; state.error = ''; this.emit(); void this.createLogExport(state.key); }
+  retryLogExportSameKey() {
+    const state = this.logExport;
+    if (!this.logExportAuthorized() || state?.phase !== 'unknown' || state.id || !state.key) return;
+    state.phase = 'creating';
+    state.error = '';
+    this.emit();
+    void this.createLogExport(state.key);
+  }
   private async createLogExport(key: string) {
     const epoch = this.epoch;
     try {
       const value = await this.request('log-exports', 'POST', { idempotencyKey: key });
-      if (epoch !== this.epoch || this.logExport?.key !== key || typeof value.exportId !== 'string') return;
+      if (epoch !== this.epoch || !this.logExportAuthorized() || this.logExport?.key !== key) return;
+      if (typeof value.exportId !== 'string' || !value.exportId) throw failure('INVALID_RESPONSE', 'd.error.exportIdentityEnded');
       const state = this.logExport;
-      Object.assign(state, { id: value.exportId, cutoff: typeof value.cutoffTime === 'string' ? value.cutoffTime : '', phase: this.logPhase(value.state), error: '' });
+      Object.assign(state, {
+        id: value.exportId, cutoff: typeof value.cutoffTime === 'string' ? value.cutoffTime : '',
+        scope: readLogExportScope(value.scope), phase: this.logPhase(value.state), error: '',
+      });
       this.saveLogExportID(); this.emit(); await this.refreshLogExport(false);
     } catch (error) {
-      if (epoch !== this.epoch || !this.logExport || this.logExport.key !== key) return;
+      if (epoch !== this.epoch || !this.logExportAuthorized() || !this.logExport || this.logExport.key !== key) return;
       if (!this.logExport.id) this.logExport.phase = 'unknown'; this.logExport.error = errorText(error); this.logExport.polling = false; this.emit();
     }
   }
@@ -728,22 +762,34 @@ export class DesktopAdapter {
     return value === 'collecting' || value === 'packing' || value === 'ready' || value === 'failed' || value === 'interrupted' || value === 'expired' ? value : 'unknown';
   }
   async checkLogExport(explicit = true) {
-    const state = this.logExport;
-    if (!state) return;
-    if (!state.id) { this.retryLogExportSameKey(); return; }
     await this.refreshLogExport(explicit);
   }
+  private logExportRead?: { state: LogExportState; promise: Promise<void> };
   async refreshLogExport(explicit = true) {
     const state = this.logExport;
-    if (!state?.id) return;
-    const epoch = this.epoch;
+    if (!this.logExportAuthorized() || !state?.id) return;
+    const existing = this.logExportRead;
+    if (existing?.state === state) {
+      await existing.promise.catch(error => { if (explicit) throw error; });
+      return;
+    }
+    const promise = this.readLogExport(state, this.epoch);
+    this.logExportRead = { state, promise };
+    try { await promise; }
+    catch (error) { if (explicit) throw error; }
+    finally { if (this.logExportRead?.promise === promise) this.logExportRead = undefined; }
+  }
+  private async readLogExport(state: LogExportState, epoch: number) {
+    const owns = () => epoch === this.epoch && this.logExport === state && this.logExportAuthorized();
     try {
       const value = await this.request(`log-exports/${part(state.id)}`);
-      if (epoch !== this.epoch || this.logExport !== state) throw failure('CONNECTION_CHANGED','d.error.exportIdentityEnded');
+      if (!owns()) return;
+      if (value.exportId !== state.id) throw failure('INVALID_RESPONSE', 'd.error.exportIdentityEnded');
       const progress = value.progress || {};
       const result = value.result || {};
       Object.assign(state, {
         cutoff: typeof value.cutoffTime === 'string' ? value.cutoffTime : state.cutoff, phase: this.logPhase(value.state),
+        scope: readLogExportScope(value.scope) ?? state.scope,
         processed: Number(progress.processedSources) || 0, total: Number(progress.totalSources) || 0, collectedBytes: Number(progress.collectedBytes) || 0,
         complete: typeof value.complete === 'boolean' ? value.complete : null,
         warningCount: Number(value.warningCount) || 0,
@@ -753,27 +799,42 @@ export class DesktopAdapter {
         error: value.error?.message || '', polling: false,
       });
       this.emit();
-      if (state.phase === 'ready' && !state.autoDelivered && !state.restored) {
+      if (owns() && logExportDownloadable(state) && !state.autoDelivered && !state.restored) {
         state.autoDelivered = true;
         this.deliverLogExport();
       }
-      if (state.phase === 'collecting' || state.phase === 'packing') this.scheduleLogExportPolling();
+      if (owns() && (state.phase === 'collecting' || state.phase === 'packing')) this.scheduleLogExportPolling();
     } catch (error) {
-      if (epoch !== this.epoch || this.logExport !== state) return;
-      state.error = errorText(error); state.polling = false; this.emit();
-      if (explicit) throw error;
+      if (!owns()) return;
+      if (error instanceof DesktopError) {
+        if (error.code === 'LOG_EXPORT_EXPIRED' || error.httpStatus === 410) state.phase = 'expired';
+        else if (error.httpStatus === 404) state.phase = 'unknown';
+      }
+      state.error = errorText(error);
+      state.polling = false;
+      this.emit();
+      throw error;
     }
   }
   deliverLogExport() {
     const state = this.logExport;
-    if (!state?.id || state.phase !== 'ready' || !state.filename) return;
-    state.delivered = true; this.emit();
-    if (typeof document === 'undefined') return;
-    const link = document.createElement('a');
-    link.href = `/_desktop/api/log-exports/${part(state.id)}/content`;
-    link.download = state.filename;
-    link.rel = 'noopener';
-    document.body.append(link); link.click(); link.remove();
+    if (!this.logExportAuthorized() || !state || !logExportDownloadable(state)) return;
+    if (typeof document !== 'undefined') {
+      const link = document.createElement('a');
+      link.href = `/_desktop/api/log-exports/${part(state.id)}/content`;
+      link.download = state.filename;
+      link.rel = 'noopener';
+      document.body.append(link);
+      try { link.click(); }
+      catch (error) {
+        state.error = errorText(error);
+        this.emit();
+        return;
+      }
+      finally { link.remove(); }
+    }
+    state.delivered = true;
+    this.emit();
   }
   private scheduleLogExportPolling() {
     this.stopLogExportPolling();
@@ -807,7 +868,13 @@ export class DesktopAdapter {
     this.requestPresence.clear();this.requestResponses.clear();this.runDetails.clear();this.temporaryCleanups.clear();this.temporaryCleanupRequests.clear();this.activeRuns.clear();this.activeRevisions.clear();this.cancelAndSendCapabilities.clear();
     this.runDetailsSequences.clear();
     this.terminalEvidence.clear(); this.pendingOperationHides.clear(); this.metadata.clear(); this.pollTargets.clear(); this.workMutations.clear(); this.workReads.clear(); this.deletedWorks.clear(); this.workSync.clear(); this.capabilityReads.clear(); this.worksError = '';
-    this.stopDownloadObservers(); this.downloads.clear(); this.downloadRequests.clear(); this.uploadProgress.clear(); this.stopLogExportPolling(); this.logExport = null;
+    this.stopDownloadObservers();
+    this.downloads.clear();
+    this.downloadRequests.clear();
+    this.uploadProgress.clear();
+    this.stopLogExportPolling();
+    this.logExport = null;
+    this.logExportRead = undefined;
     Object.assign(this.about,{localError:'',localLoading:false,core:null,coreError:'',coreLoading:false,coreChecked:''});
     this.cancelHistoryReads();
     this.historySupport.clear();

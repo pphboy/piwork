@@ -19,7 +19,6 @@ function fixture(t) {
   writeFileSync(join(base,'apps/ui-shared/controls.css'),'synthetic shared controls');
   writeFileSync(join(base,'apps/ui-shared/form-controls.css'),'synthetic shared form controls');
   writeFileSync(join(base,'apps/ui-shared/feedback-primitives.js'),'synthetic feedback');
-  writeFileSync(join(base,'apps/ui-shared/notices.js'),'synthetic notices');
   writeFileSync(join(base,'tsconfig.base.json'),'{}');
   writeFileSync(join(base,'package.json'),'{}');
   writeFileSync(join(base, 'package.json'), '{"version":"0.0.1"}');

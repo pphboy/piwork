@@ -22,7 +22,7 @@ export class ActionState {
         if (this.conflict(intent))
             return;
         for (const [key, old] of this.records)
-            if (!old.pending && old.refresh !== 'refreshing' && old.view === intent.view && old.anchor === intent.anchor && !old.blocked)
+            if (!old.pending && !old.refresh && old.view === intent.view && old.anchor === intent.anchor && !old.blocked && (!old.error || old.resource === intent.resource))
                 this.records.delete(key);
         const record = { ...intent, token: ++this.sequence, generation: this.generation,
             started: this.now(), pending: true, phase: intent.label, refresh: '' };
@@ -141,7 +141,7 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let pageText = '';
     while (walker.nextNode())
-        if (!walker.currentNode.parentElement?.closest('[data-action-status], .notice-host'))
+        if (!walker.currentNode.parentElement?.closest('[data-console-action-status]'))
             pageText += walker.currentNode.textContent || '';
     for (const button of root.querySelectorAll('button[data-action]')) {
         if (button.dataset.actionLocked) {
@@ -165,10 +165,7 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
         if (record.view && record.view !== view || !visibleRecord(record))
             continue;
         const anchor = record.anchor ? root.querySelector(record.anchor) : null;
-        if (!record.pending && record.refresh !== 'refreshing' && !requiresOwnedRecovery({
-            error: !!record.error, unknown: record.blocked || ['RESULT_UNKNOWN', 'INVALID_RESPONSE', 'ACCEPTANCE_UNKNOWN'].includes(record.errorCode || ''),
-            refreshFailed: record.refresh === 'failed', restorableDetached: !!record.recover && !anchor,
-        }))
+        if (!record.pending && !record.refresh && !requiresOwnedRecovery({ error: !!record.error, unknown: record.blocked }))
             continue;
         const ownedError = record.errorText?.() ?? record.error;
         if (ownedError && pageText.includes(ownedError))
@@ -206,20 +203,19 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
                 owner.querySelector('.action-pending-content')?.append(announcement);
             }
             const slow = actions.slow(record);
-            announcement.className = slow ? 'action-slow-status' : 'sr-only';
-            announcement.textContent = actions.message(record) + (slow ? ` · ${t('action.waitingHint')}` : '');
-            if (slow)
-                positionSlowStatus(announcement, owner);
+            announcement.textContent = slow ? '' : actions.message(record);
             owner.dataset.uiTip = actions.message(record);
-            // The button owns ordinary feedback; persistent failures and unknowns still use the region below.
-            continue;
+            // A long wait is described in the same content region, not over another control.
+            if (!slow)
+                continue;
         }
         const region = anchor?.closest('.dialog-body, .dialog-footer, .modal-body, .modal-footer, .work-card, .work-row, .main-panel, .agent-panel, .service-controls, .composer, .auth-card, .file-detail, .settings-content, main') ??
             root.querySelector('main, .main-panel, .agent-panel') ?? root;
         if (!region)
             continue;
-        const node = [...root.querySelectorAll('[data-action-status]')].find(node => node.dataset.actionStatus === record.key) || document.createElement('div');
-        node.dataset.actionStatus = record.key;
+        // The hosted Desktop renderer also walks its descendants; it must not retire Settings records.
+        const node = [...root.querySelectorAll('[data-console-action-status]')].find(node => node.dataset.consoleActionStatus === record.key) || document.createElement('div');
+        node.dataset.consoleActionStatus = record.key;
         retained.add(node);
         node.className = `owned-feedback ${record.error || record.refresh === 'failed' ? 'warning' : 'info'} action-status`;
         node.setAttribute('role', 'status');
@@ -238,7 +234,7 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
         if (!visible.phaseKey && record.phase === record.label && anchor)
             visible.phase = intentFor(anchor)?.label ?? record.phase;
         const pending = record.pending || record.refresh === 'refreshing';
-        const message = actions.message(visible);
+        const message = actions.message(visible) + (actions.slow(record) ? ` · ${t('action.waitingHint')}` : '');
         if (node.dataset.pending !== String(pending)) {
             node.innerHTML = `${pending ? pendingDots() : ''}<span data-action-message></span>`;
             node.dataset.pending = String(pending);
@@ -246,8 +242,21 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
         const text = node.querySelector('[data-action-message]');
         if (text && text.textContent !== message)
             text.textContent = message;
+        if (record.error && record.recover && !anchor && !node.querySelector('button')) {
+            const button = document.createElement('button');
+            button.className = 'btn secondary';
+            button.type = 'button';
+            button.addEventListener('click', () => record.recover?.());
+            node.append(button);
+        }
+        const recovery = node.querySelector('button');
+        if (recovery) {
+            const label = record.recoveryLabel?.() ?? t('common.details');
+            if (recovery.textContent !== label)
+                recovery.textContent = label;
+        }
         if (!node.isConnected) {
-            const slot = record.kind === 'read' && !anchor?.closest('dialog') ? root.querySelector('#page-read-status') : null;
+            const slot = !anchor?.closest('dialog') ? root.querySelector('#page-read-status') : null;
             if (slot)
                 slot.append(node);
             else if (region.querySelector('iframe'))
@@ -290,39 +299,8 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
             button.removeAttribute('data-ui-tip');
         delete button.dataset.pendingOriginalTip;
     }
-    for (const node of root.querySelectorAll('[data-action-status]'))
+    for (const node of root.querySelectorAll('[data-console-action-status]'))
         if (!retained.has(node))
             node.remove();
-    repositionSlowStatuses();
-}
-const slowStatuses = new Map();
-function repositionSlowStatuses() {
-    if (!slowStatuses.size)
-        return;
-    for (const [status, owner] of slowStatuses) {
-        if (!status.isConnected || !owner.isConnected || !status.classList.contains('action-slow-status')) {
-            slowStatuses.delete(status);
-            continue;
-        }
-        placeSlowStatus(status, owner);
-    }
-    if (!slowStatuses.size) {
-        window.removeEventListener('scroll', repositionSlowStatuses, true);
-        window.removeEventListener('resize', repositionSlowStatuses);
-    }
-}
-function positionSlowStatus(status, owner) {
-    if (!slowStatuses.size) {
-        window.addEventListener('scroll', repositionSlowStatuses, true);
-        window.addEventListener('resize', repositionSlowStatuses);
-    }
-    slowStatuses.set(status, owner);
-    placeSlowStatus(status, owner);
-}
-function placeSlowStatus(status, owner) {
-    const anchor = owner.getBoundingClientRect(), box = status.getBoundingClientRect();
-    status.style.visibility = anchor.bottom <= 0 || anchor.top >= window.innerHeight || anchor.right <= 0 || anchor.left >= window.innerWidth ? 'hidden' : '';
-    status.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8))}px`;
-    status.style.top = `${Math.max(8, anchor.top >= box.height + 8 ? anchor.top - box.height - 6 : Math.min(anchor.bottom + 6, window.innerHeight - box.height - 8))}px`;
 }
 //# sourceMappingURL=action-state.js.map

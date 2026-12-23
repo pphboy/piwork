@@ -8,8 +8,6 @@ const { SetupRequestError } = await import(new URL('quick-setup-port.js', module
 function fixture(t, overrides = {}, options = {}) {
   const root = setupRoot(),
     calls = [],
-    notices = [],
-    resolutions = [],
     navigations = [];
   let active = true;
   const port = {
@@ -47,16 +45,12 @@ function fixture(t, overrides = {}, options = {}) {
     dirty: () => {},
     step: () => {},
     preparation: false,
-    notify: notice => notices.push(notice),
-    resolve: owner => resolutions.push(owner),
     ...options,
   });
   t.after(() => setup.dispose());
   return {
     root,
     calls,
-    notices,
-    resolutions,
     navigations,
     port,
     setup,
@@ -75,7 +69,7 @@ for (const count of [0, 1, 2])
     f.root.fire('submit');
     await settle();
     assert.equal(f.calls.filter(call => call === 'create-model').length, 1);
-    assert.ok(f.notices.some(notice => notice.tone === 'unknown'));
+    assert.match(f.root.output(), /owned-feedback unknown/);
     models = Array.from({ length: count }, (_, index) => model('match-' + index));
     f.root.action('refresh');
     await settle();
@@ -83,8 +77,8 @@ for (const count of [0, 1, 2])
     assert.ok(!f.calls.includes('bind-runtime'));
     assert.deepEqual(f.navigations, []);
     if (count === 0) assert.match(f.root.output(), /is unconfirmed/);
-    if (count === 1) assert.ok(f.notices.some(notice => /Continue to bind Runtime/.test(notice.message())));
-    if (count === 2) assert.ok(f.notices.some(notice => /More than one saved model matches/.test(notice.message())));
+    if (count === 1) assert.match(f.root.output(), /Continue to bind Runtime/);
+    if (count === 2) assert.match(f.root.output(), /More than one saved model matches/);
   });
 for (const field of ['name', 'model', 'api', 'baseUrl', 'enabled', 'credentialAvailable'])
   test(`unknown model readback rejects mismatched ${field}`, async t => {
@@ -227,7 +221,7 @@ test('a previous catalog member does not resolve a later unknown create with the
   models = [...models, model('new-model')];
   f.root.action('refresh');
   await settle();
-  assert.ok(f.notices.some(notice => /Continue to bind Runtime/.test(notice.message())));
+  assert.match(f.root.output(), /Continue to bind Runtime/);
   assert.ok(!f.calls.includes('bind-runtime'));
 });
 test('omitted display name resolves only the server default Model ID name', async t => {
@@ -241,7 +235,7 @@ test('omitted display name resolves only the server default Model ID name', asyn
   models = [model('default-name', { name: model().model })];
   f.root.action('refresh');
   await settle();
-  assert.ok(f.notices.some(notice => /Continue to bind Runtime/.test(notice.message())));
+  assert.match(f.root.output(), /Continue to bind Runtime/);
 });
 for (const state of ['healthy', 'unknown', 'catalog-failed'])
   test(`${state} automatic observation selects only the required read path and never writes`, async t => {

@@ -1,376 +1,111 @@
-/* Operation surfaces are presentation only; task ownership and admission stay elsewhere. */
-.modal.export-panel,
-.modal.inspector-drawer {
-  color: var(--ink);
-  background: var(--surface);
-  border-color: var(--border);
-  border-radius: 8px;
-}
-
-.modal.export-panel .modal-head,
-.modal.inspector-drawer .modal-head {
-  padding: 13px 16px;
-}
-
-.modal.export-panel .modal-head h2,
-.modal.inspector-drawer .modal-head h2 {
-  min-width: 0;
-  max-height: 5.4em;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  font-size: 15px;
-  line-height: 1.35;
-}
-
-.modal.export-panel .modal-body,
-.modal.inspector-drawer .modal-body {
-  min-height: 0;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  padding: 14px 16px;
-  line-height: 1.5;
-}
-
-.modal.export-panel .modal-footer,
-.modal.inspector-drawer .modal-footer {
-  flex: none;
-  padding: 10px 16px;
-  background: var(--surface);
-}
-
+/* Confirmation stays modal. Records, recovery and export use the shared rail. */
 .operation-confirmation .file-drop {
   padding: 16px;
   margin-bottom: 14px;
   background: var(--surface-subtle);
 }
-
-.operation-confirmation .import-facts,
-.inspector-drawer dl {
-  min-width: 0;
-}
-
-.operation-confirmation dd,
-.inspector-drawer dd,
-.inspector-drawer code {
+.operation-confirmation :is(.import-facts, dd) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-
-.export-panel .export-privacy,
 .operation-confirmation .import-result .muted {
   color: var(--muted);
   font-size: 12px;
 }
-
 @media (max-height: 500px) {
-  .modal.operation-confirmation,
-  .modal.export-panel {
-    max-height: calc(100dvh - 16px);
-  }
-
-  .modal.export-panel {
-    bottom: 8px;
-  }
+  .modal.operation-confirmation { max-height: calc(100dvh - 16px); }
 }
 
-/* Compact right-edge records, original Operation detail and independent
-   export recovery. These scopes deliberately leave the request inspector,
-   current export progress and other drawers on their existing presentation. */
-.modal.inspector-drawer.operation-list-inspector,
-.modal.inspector-drawer.operation-detail-inspector,
-.modal.inspector-drawer.export-recovery-panel {
-  width: min(520px, 100vw);
-}
-.modal.operation-list-inspector .modal-head,
-.modal.operation-detail-inspector .modal-head,
-.modal.export-recovery-panel .modal-head {
-  min-height: 44px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.modal.operation-list-inspector .modal-head h2,
-.modal.operation-detail-inspector .modal-head h2,
-.modal.export-recovery-panel .modal-head h2 {
-  max-height: 2.8em;
-  font-size: 14px;
-  font-weight: 400;
-}
-.modal.operation-list-inspector .modal-body,
-.modal.operation-detail-inspector .modal-body,
-.modal.export-recovery-panel .modal-body {
-  padding: 12px 16px;
-}
-.modal.operation-list-inspector .modal-footer,
-.modal.operation-detail-inspector .modal-footer,
-.modal.export-recovery-panel .modal-footer {
-  gap: 6px;
-  padding: 8px 16px;
-}
-.modal:is(.operation-list-inspector, .operation-detail-inspector, .export-recovery-panel) .modal-footer .button {
-  min-height: var(--icon-feedback-size);
-}
-
-/* Records stay a flat list with short rows and a quiet status on the title line. */
-.modal.operation-list-inspector .operation-history-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 6px;
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: 12px;
+.task-inspector .work-inspector-body {
+  flex: 1;
+  padding-block: 12px 16px;
+  overflow-wrap: anywhere;
   line-height: 1.5;
 }
-.modal.operation-list-inspector .operation-history-work {
+.task-inspector .work-inspector-body > p { margin: 0 0 10px; }
+.task-inspector .work-inspector-footer { padding-block: 8px; }
+.task-inspector :is(.task-inspector-error, .export-error) { color: var(--danger); }
+.task-inspector .export-privacy { color: var(--muted); }
+.task-inspector .export-summary, .task-inspector .log-export-result { font-weight: 600; }
+.task-inspector .export-details dl { grid-template-columns: minmax(70px, max-content) minmax(0, 1fr); }
+.task-inspector .export-details ul { padding-inline-start: 20px; }
+.task-inspector .input-action input { min-width: 0; }
+.task-inspector .input-action .button { flex: none; }
+
+.operation-list-inspector .operation-history-summary {
+  color: var(--muted);
+  font-size: 12px;
+}
+.operation-history-work {
+  display: block;
   color: var(--ink);
-  font-weight: 400;
-  overflow-wrap: anywhere;
+  font-weight: 600;
 }
-.modal.operation-list-inspector .operation-history-filters {
-  gap: 2px;
-  margin: 0 0 6px;
+.operation-history-filters {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
 }
-.modal.operation-list-inspector .operation-history-filters .button {
-  min-height: var(--control-height);
+.operation-history-filters [aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
-.modal.operation-list-inspector .operation-list {
-  border: 0;
-  border-top: 1px solid var(--border);
+.operation-list-inspector .operation-list {
+  border-width: 1px 0 0;
   border-radius: 0;
-  overflow: visible;
 }
-.modal.operation-list-inspector .operation-list > button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+.operation-list-inspector .operation-list > .operation-record {
+  display: block;
   min-height: 0;
   padding: 9px 4px;
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 13px;
 }
-.modal.operation-list-inspector .operation-list > button:hover {
-  background: var(--surface-subtle);
-}
-.modal.operation-list-inspector .operation-list > button:last-child {
-  border-bottom: 1px solid var(--border);
-}
-.modal.operation-list-inspector .operation-record-main {
-  display: flex;
+.operation-record:hover { background: var(--surface-subtle); }
+.operation-record:focus-visible { outline-offset: -2px; }
+.operation-list .operation-record > .operation-record-main {
   flex-wrap: wrap;
-  align-items: center;
   gap: 4px 8px;
-  min-width: 0;
 }
-.modal.operation-list-inspector .operation-record-title {
-  min-width: 0;
-  font-weight: 400;
-  overflow-wrap: anywhere;
-}
-.modal.operation-list-inspector .operation-record-main .status {
-  flex: none;
-  font-size: 11px;
-}
-.modal.operation-list-inspector .history-record-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 6px;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
-}
-.modal.operation-list-inspector .history-record-meta code {
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-.modal.operation-list-inspector .operation-list > .muted,
-.modal.operation-list-inspector .operation-list > .read-placeholder-list {
-  padding: 10px 4px;
-  font-size: 12px;
-}
-
-/* Original Operation detail: flat facts, a readable failure block and the
-   technical fields keep their existing disclosure and copy path. */
-.modal.operation-detail-inspector .phase-track {
+.operation-list .operation-record-title { font-weight: 500; }
+.operation-list .history-record-meta { font-size: 11px; }
+.operation-list-inspector .operation-list > :is(.muted, .read-placeholder-list) { padding: 10px 4px; }
+.operation-detail-inspector .operation-history-summary { color: var(--muted); }
+.operation-detail-inspector .phase-track {
   margin: 0 0 10px;
   padding: 4px 0;
 }
-.modal.operation-detail-inspector .operation-history-summary {
-  margin: 0 0 10px;
+.operation-detail-inspector .operation-work-status {
+  margin-bottom: 12px;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
 }
-.modal.operation-detail-inspector .operation-work-status {
-  gap: 4px 8px;
-  margin: 0 0 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 12px;
-}
-.modal.operation-detail-inspector .operation-work-status .button {
-  min-height: 28px;
-  padding: 3px 6px;
-  font-size: 11px;
-}
-.modal.operation-detail-inspector .operation-failure {
-  margin: 0 0 12px;
-  padding: 8px 10px;
-  border-left: 2px solid var(--warning);
-  border-radius: 4px;
-  background: var(--warning-soft);
-}
-.modal.operation-detail-inspector .operation-failure p {
-  margin: 0 0 6px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.modal.operation-detail-inspector .operation-failure p:last-child { margin-bottom: 0; }
-.modal.operation-detail-inspector .modal-body > .feedback {
-  margin: 0 0 10px;
-  font-size: 12px;
-}
-.modal.operation-detail-inspector .operation-technical {
-  margin: 12px 0 0;
+.operation-detail-inspector .operation-technical {
+  margin-block: 12px 0;
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-.modal.operation-detail-inspector .operation-technical > summary {
+.operation-detail-inspector .operation-technical summary {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
+  cursor: pointer;
 }
-.modal.operation-detail-inspector .operation-technical .property-list {
-  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+.operation-detail-inspector .operation-technical .property-list,
+.export-recovery-panel .export-snapshot {
+  grid-template-columns: minmax(76px, max-content) minmax(0, 1fr);
   gap: 2px 12px;
-  margin: 8px 0 10px;
-  font-size: 12px;
-  line-height: 1.45;
-}
-.modal.operation-detail-inspector .operation-technical .property-list dt,
-.modal.operation-detail-inspector .operation-technical .property-list dd {
-  padding: 2px 0;
-}
-.modal.operation-detail-inspector .operation-technical h3 {
-  margin: 12px 0 4px;
   font-size: 12px;
 }
-.modal.operation-detail-inspector .operation-technical ol {
-  margin: 0;
-  padding-inline-start: 20px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* The recovery panel keeps its original lookup, snapshot facts and known
-   packages, with the same local failure and download branches. */
-.modal.export-recovery-panel .modal-body > p {
-  margin: 0 0 8px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.modal.export-recovery-panel .modal-body > .export-work-name {
-  margin-bottom: 3px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 400;
-}
-.modal.export-recovery-panel .export-privacy {
-  color: var(--muted);
-  font-size: 11px;
-}
-.modal.export-recovery-panel .export-recovery {
+.export-recovery-panel .export-recovery {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-.modal.export-recovery-panel .export-recovery-facts {
-  margin: 0 0 10px;
-  font-size: 12px;
-  line-height: 1.45;
-}
-.modal.export-recovery-panel .export-snapshot {
-  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
-  gap: 2px 12px;
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-}
-.modal.export-recovery-panel .export-snapshot dt,
-.modal.export-recovery-panel .export-snapshot dd {
-  padding: 2px 0;
-}
-.modal.export-recovery-panel .export-snapshot code {
-  font-size: 11px;
-}
-.modal.export-recovery-panel .export-snapshot dd > .button.text-button {
-  display: inline;
-  width: auto;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  text-align: start;
-  white-space: normal;
-}
-.modal.export-recovery-panel .input-action {
-  gap: 6px;
-}
-.modal.export-recovery-panel .input-action input {
-  min-height: 34px;
-  font-size: 12px;
-}
-.modal.export-recovery-panel .input-action .button {
-  min-height: 34px;
-  padding: 5px 8px;
-  font-size: 11px;
-}
-.modal.export-recovery-panel .export-recovery h3,
-.modal.export-recovery-panel .export-recovery-heading {
-  margin: 12px 0 6px;
-  font-size: 12px;
-  font-weight: 400;
-}
-.modal.export-recovery-panel .export-recovery-known {
-  border-top: 1px solid var(--border);
-  padding-top: 8px;
-}
-.modal.export-recovery-panel .menu-list {
-  gap: 1px;
-  margin: 0;
-}
-.modal.export-recovery-panel .menu-list .button {
+.export-recovery-panel .menu-list .button {
   justify-content: flex-start;
-  min-height: 34px;
-  padding: 6px 4px;
-  border: 0;
-  font-size: 12px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.modal.export-recovery-panel .actions {
+.export-recovery-panel .actions {
   flex-wrap: wrap;
   gap: 6px;
-}
-
-@media (max-width: 480px) {
-  .modal.operation-list-inspector .modal-head,
-  .modal.operation-detail-inspector .modal-head,
-  .modal.export-recovery-panel .modal-head {
-    padding-inline: 12px;
-  }
-  .modal.operation-list-inspector .modal-body,
-  .modal.operation-detail-inspector .modal-body,
-  .modal.export-recovery-panel .modal-body,
-  .modal.operation-list-inspector .modal-footer,
-  .modal.operation-detail-inspector .modal-footer,
-  .modal.export-recovery-panel .modal-footer {
-    padding-inline: 12px;
-  }
-}
-@media (max-height: 450px) {
-  .modal.operation-list-inspector .modal-body,
-  .modal.operation-detail-inspector .modal-body,
-  .modal.export-recovery-panel .modal-body {
-    padding-block: 10px;
-  }
 }

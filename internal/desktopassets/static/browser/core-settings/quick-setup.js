@@ -1,7 +1,6 @@
 import { buttonVariants, cn, fieldClass } from '../ui/index.js';
 import { createQuickSetupPort, SetupRequestError as RequestError } from './quick-setup-port.js';
 import { preparationComponents, preparationIsReady } from './setup-readiness.js';
-import { resultNotice } from './feedback-policy.js';
 import { esc, Field, OwnedFeedback, StatusLabel, icon } from './components.js';
 import { pendingDots } from './pending.js';
 import { ICON_SIZE } from './feedback-primitives.js';
@@ -26,7 +25,7 @@ export function mountQuickSetup(root, options) {
     }
     const noticeText = (value) => value == null ? '' : String(value);
     let stage = 'loading', notice = '', noticeError = false, modelReadError = '', disposed = false;
-    let noticeNode = null, noticeMarkup = '', noticeSequence = 0;
+    let noticeNode = null, noticeMarkup = '';
     let snapshot = {}, models = [], catalogError = '', selectedRef = '', mode = 'add';
     let draft = blankModel(), revision = 0, view = 0, identity = 0, reading = false, writing = false, testing = false;
     let modelUnknown = false, runtimeUnknown = false, confirmedModel = '', pendingRuntime = null;
@@ -34,7 +33,6 @@ export function mountQuickSetup(root, options) {
     let timer, readGeneration = 0, readLock = null, polling = false;
     let testResult = null, leaveAction = null, leaveGeneration = 0;
     let chooseIntent = null;
-    let readNoticeOwner = null, catalogNoticeOwner = null;
     let preparationReadError = '', preparationReadAt = '', advancedOpen = false, baselineReady = false;
     let baselineDraft = blankModel(), baselineRef = '', confirmedReadGeneration = -1;
     let slowTimer, busySince = 0, busyPhase = '';
@@ -97,7 +95,7 @@ export function mountQuickSetup(root, options) {
         return `<option value="">${esc(t('setup.model.choosePlaceholder'))}</option>${models.map(model => `<option value="${esc(model.modelRef)}" ${model.modelRef === selectedRef ? 'selected' : ''} ${!model.enabled || !model.credentialAvailable ? 'disabled' : ''}>${esc(model.name || model.model)}${!model.enabled ? t('setup.model.disabledSuffix') : !model.credentialAvailable ? t('setup.model.keyUnavailableSuffix') : ''}</option>`).join('')}`;
     }
     function catalogNotice() {
-        return catalogError ? OwnedFeedback(noticeText(new NoticeParts([new LocalizedMessage('setup.model.catalogUnavailable'), noticeText(catalogError), new LocalizedMessage('setup.model.catalogRetry')])), 'warning') : '';
+        return catalogError ? OwnedFeedback(noticeText(new NoticeParts([new LocalizedMessage('setup.model.catalogUnavailable'), noticeText(catalogError)])), 'warning', button(t('common.retry'), 'refresh')) : '';
     }
     function apiGuidance() {
         const link = `<a href="https://platform.deepseek.com" target="_blank" rel="noopener noreferrer" aria-label="${esc(t('setup.model.deepseekAria'))}">platform.deepseek.com${icon('external', ICON_SIZE.inline)}</a>`;
@@ -105,7 +103,7 @@ export function mountQuickSetup(root, options) {
     }
     function modelPage() {
         const unavailable = selectedRef && !models.some(model => model.modelRef === selectedRef && model.enabled && model.credentialAvailable);
-        return `<p class="setup-description">${t('setup.model.description')}</p><div id="setup-docker" class="setup-dependency"></div><div id="catalog-note">${catalogNotice()}</div>${confirmedModel ? OwnedFeedback(t('setup.model.savedContinue'), 'success') : ''}${models.length && !modelUnknown ? `<div class="setup-mode" aria-label="${esc(t('setup.model.configAria'))}"><button class="${cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'btn')}" type="button" data-action="choose-model" aria-pressed="${mode === 'choose'}">${t('setup.model.chooseSaved')}</button><button class="${cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'btn')}" type="button" data-action="add-model" aria-pressed="${mode === 'add'}">${icon('plus', ICON_SIZE.inline)} ${t('setup.model.add')}</button></div>` : ''}${mode === 'add' ? `<form id="model-form" class="form-grid" data-setup-model novalidate>${apiGuidance()}${modelFields(draft, false, { open: advancedOpen })}<div class="form-actions"><button type="submit" class="${cn(buttonVariants({ variant: 'primary' }), 'btn')}" data-continue>${t('setup.model.saveContinue')}<span class="pending-slot">${icon('arrow', ICON_SIZE.control)}</span></button><button type="button" class="${cn(buttonVariants({ variant: 'secondary' }), 'btn')}" data-model-action="test">${t('setup.model.test')}</button></div><p class="help">${t('setup.model.testHelp')}</p></form><div id="model-test-result">${modelTestSummary(testResult, revision)}</div>` : `<form id="choose-form" class="form-grid" novalidate>${Field('saved-model', t('setup.model.savedModel'), `<select class="${fieldClass}" id="saved-model" name="modelRef" required>${modelOptions()}</select>`, t('setup.model.savedModelHelp'))}${unavailable ? OwnedFeedback(t('setup.model.unavailable'), 'warning') : ''}<div class="form-actions"><button type="submit" class="${cn(buttonVariants({ variant: 'primary' }), 'btn')}" data-continue>${t('setup.model.saveContinue')}<span class="pending-slot">${icon('arrow', ICON_SIZE.control)}</span></button></div></form>`}<div id="release-note">${snapshot.releaseError ? OwnedFeedback(t('setup.model.releaseIncomplete'), 'warning') : ''}</div>`;
+        return `<p class="setup-description">${t('setup.model.description')}</p><div id="setup-docker" class="setup-dependency"></div><div id="catalog-note">${catalogNotice()}</div>${models.length && !modelUnknown ? `<div class="setup-mode" aria-label="${esc(t('setup.model.configAria'))}"><button class="${cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'btn')}" type="button" data-action="choose-model" aria-pressed="${mode === 'choose'}">${t('setup.model.chooseSaved')}</button><button class="${cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'btn')}" type="button" data-action="add-model" aria-pressed="${mode === 'add'}">${icon('plus', ICON_SIZE.inline)} ${t('setup.model.add')}</button></div>` : ''}${mode === 'add' ? `<form id="model-form" class="form-grid" data-setup-model novalidate>${apiGuidance()}${modelFields(draft, false, { open: advancedOpen })}<div class="form-actions"><button type="submit" class="${cn(buttonVariants({ variant: 'primary' }), 'btn')}" data-continue>${t('setup.model.saveContinue')}<span class="pending-slot">${icon('arrow', ICON_SIZE.control)}</span></button><button type="button" class="${cn(buttonVariants({ variant: 'secondary' }), 'btn')}" data-model-action="test">${t('setup.model.test')}</button></div><p class="help">${t('setup.model.testHelp')}</p></form><div id="model-test-result">${modelTestSummary(testResult, revision)}</div>` : `<form id="choose-form" class="form-grid" novalidate>${Field('saved-model', t('setup.model.savedModel'), `<select class="${fieldClass}" id="saved-model" name="modelRef" required>${modelOptions()}</select>`, t('setup.model.savedModelHelp'))}${unavailable ? OwnedFeedback(t('setup.model.unavailable'), 'warning') : ''}<div class="form-actions"><button type="submit" class="${cn(buttonVariants({ variant: 'primary' }), 'btn')}" data-continue>${t('setup.model.saveContinue')}<span class="pending-slot">${icon('arrow', ICON_SIZE.control)}</span></button></div></form>`}<div id="release-note">${snapshot.releaseError ? OwnedFeedback(t('setup.model.releaseIncomplete'), 'warning') : ''}</div>`;
     }
     function render() {
         const title = stage === 'model' ? t('setup.title.model') : stage === 'preparation' ? t('setup.title.preparation') : stage === 'error' ? t('setup.title.error') : t('setup.title.loading');
@@ -118,7 +116,7 @@ export function mountQuickSetup(root, options) {
             content = `<p class="setup-description">${t('setup.preparation.description')}</p><div id="preparation-answer" class="preparation-state" aria-live="polite" aria-atomic="true"></div><div id="preparation-failures"></div><details class="disclosure" id="preparation-details"><summary>${t('setup.preparation.details')}</summary><ul id="preparation-components" class="preparation-list" aria-label="${esc(t('setup.preparation.componentsAria'))}"></ul></details><div class="form-actions"><a class="btn secondary" id="workbench-exit" role="link" tabindex="0" aria-disabled="true" aria-describedby="preparation-exit-help">${t('setup.preparation.openWorkbench')}${icon('arrow', ICON_SIZE.inline)}</a>${button(icon('refresh', ICON_SIZE.inline) + ' ' + t('setup.preparation.readState'), 'refresh')}</div><p id="preparation-exit-help" class="help"></p>${diagnostics()}`;
         if (stage === 'error')
             content = `<p>${t('onboarding.error.body')}</p>${button(t('setup.preparation.readState'), 'refresh', true)}`;
-        root.innerHTML = `${steps()}<div class="setup-heading"><h2 id="setup-title" ${stage === 'loading' ? 'class="sr-only"' : ''}>${title}</h2></div><div id="setup-notice" aria-live="polite"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}<dialog id="test-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="test-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="test-title">${t('setup.dialog.testTitle')}</h2><button class="btn desktop-dialog-close" type="button" data-action="close-test" aria-label="${esc(t('setup.dialog.closeTestAria'))}" data-ui-tip="${esc(t('setup.dialog.closeTestAria'))}">${icon('close')}</button></div><div class="desktop-dialog-body"><p>${t('setup.dialog.testDescription')}</p><div id="test-body"></div></div><div class="desktop-dialog-footer"><button class="${cn(buttonVariants({ variant: 'secondary' }), 'btn')}" type="button" data-action="close-test">${t('setup.dialog.close')}</button></div></dialog><dialog id="leave-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="leave-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="leave-title">${t('setup.dialog.leaveTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.dialog.leaveBody')}</p></div><div class="desktop-dialog-footer">${button(t('setup.dialog.keepEditing'), 'keep-editing')}${button(t('setup.dialog.discard'), 'discard-draft')}${button(t('setup.model.saveContinue'), 'save-leave', true)}</div></dialog><dialog id="choose-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="choose-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="choose-title">${t('setup.dialog.chooseTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.discardConfirm')}</p></div><div class="desktop-dialog-footer"><button type="button" class="btn secondary" data-action="cancel-choose" autofocus>${t('setup.dialog.keepEditing')}</button><button type="button" class="btn danger" data-action="confirm-choose">${t('setup.dialog.discardChoose')}</button></div></dialog>`;
+        root.innerHTML = `${steps()}<div class="setup-heading"><h2 id="setup-title" ${stage === 'loading' ? 'class="sr-only"' : ''}>${title}</h2></div><div id="setup-notice"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}<dialog id="test-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="test-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="test-title">${t('setup.dialog.testTitle')}</h2><button class="btn desktop-dialog-close" type="button" data-action="close-test" aria-label="${esc(t('setup.dialog.closeTestAria'))}" data-ui-tip="${esc(t('setup.dialog.closeTestAria'))}">${icon('close')}</button></div><div class="desktop-dialog-body"><p>${t('setup.dialog.testDescription')}</p><div id="test-body"></div></div></dialog><dialog id="leave-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="leave-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="leave-title">${t('setup.dialog.leaveTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.dialog.leaveBody')}</p></div><div class="desktop-dialog-footer">${button(t('setup.dialog.keepEditing'), 'keep-editing')}${button(t('setup.dialog.discard'), 'discard-draft')}${button(t('setup.model.saveContinue'), 'save-leave', true)}</div></dialog><dialog id="choose-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="choose-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="choose-title">${t('setup.dialog.chooseTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.discardConfirm')}</p></div><div class="desktop-dialog-footer"><button type="button" class="btn secondary" data-action="cancel-choose" autofocus>${t('setup.dialog.keepEditing')}</button><button type="button" class="btn danger" data-action="confirm-choose">${t('setup.dialog.discardChoose')}</button></div></dialog>`;
         updateNotice();
         updatePreparation();
         updateLocks();
@@ -136,9 +134,13 @@ export function mountQuickSetup(root, options) {
             return;
         const unresolved = stage === 'model' ? unknownNotice() : '';
         const unresolvedText = noticeText(unresolved);
-        const recovery = unresolvedText ? `<a href="/#/core/models">${t('setup.unknown.review')}</a>` : '';
+        const needsRead = !!(unresolvedText || modelReadError);
+        const recovery = (needsRead && stage === 'model' && !catalogError ? button(t('common.retry'), 'refresh') : '') +
+            (unresolvedText ? ` <a href="/#/core/models">${t('setup.unknown.review')}</a>` : '');
         const currentNotice = noticeText(notice);
-        const markup = (modelReadError ? OwnedFeedback(noticeText(modelReadError), 'warning') : '') + (notice && noticeError ? `<div class="owned-feedback warning" role="status"><span>${esc(currentNotice)}</span>${unresolvedText && currentNotice.includes(unresolvedText) ? recovery : ''}</div>` : '') + (unresolved && !currentNotice.includes(unresolvedText) ? OwnedFeedback(unresolvedText, 'warning', recovery) : '');
+        const outcome = unresolvedText && !currentNotice.includes(unresolvedText) ? unresolvedText : currentNotice;
+        const main = [outcome, noticeText(modelReadError)].filter(Boolean).join(' ');
+        const markup = main ? OwnedFeedback(main, unresolvedText ? 'unknown' : needsRead || noticeError ? 'warning' : 'success', recovery) : '';
         // A repeated read must not replace the focused exceptional recovery link.
         if (node !== noticeNode || markup !== noticeMarkup) {
             node.innerHTML = markup;
@@ -150,16 +152,6 @@ export function mountQuickSetup(root, options) {
         notice = text;
         noticeError = error;
         updateNotice();
-        if (!text || !options.notify)
-            return;
-        const ticket = context(), ownerIdentity = options.identity?.() || String(identity);
-        const event = resultNotice({ identity: ownerIdentity, object: 'quick-setup', task: stage, generation: view }, {
-            phase: String(++noticeSequence), message: () => noticeText(text), error, unknown: modelUnknown || runtimeUnknown,
-            ...(error ? { recovery: { label: () => t('common.retry'), run: () => { if (current(ticket))
-                        void readCurrent(true); } } } : {}),
-        });
-        if (event)
-            options.notify(event);
     }
     function updateLocks() {
         if (disposed || !options.current())
@@ -207,7 +199,8 @@ export function mountQuickSetup(root, options) {
         }
         root.querySelectorAll('[data-action="refresh"]').forEach(node => {
             const pending = reading || polling;
-            const markup = `<span class="button-pending-content${pending ? ' is-pending' : ''}"><span>${icon('refresh', ICON_SIZE.inline)} ${esc(t('setup.preparation.readState'))}</span><span class="button-pending-indicator">${pending ? pendingDots() : ''}</span></span>`;
+            const label = stage === 'model' ? t('common.retry') : t('setup.preparation.readState');
+            const markup = `<span class="button-pending-content${pending ? ' is-pending' : ''}"><span>${icon('refresh', ICON_SIZE.inline)} ${esc(label)}</span><span class="button-pending-indicator">${pending ? pendingDots() : ''}</span></span>`;
             if (node.innerHTML !== markup)
                 node.innerHTML = markup;
         });
@@ -215,10 +208,6 @@ export function mountQuickSetup(root, options) {
     function acceptSnapshot(value, generation) {
         snapshot = value;
         confirmedReadGeneration = generation;
-        if (readNoticeOwner) {
-            options.resolve?.(readNoticeOwner);
-            readNoticeOwner = null;
-        }
         if (modelReadError) {
             modelReadError = '';
             updateNotice();
@@ -304,13 +293,7 @@ export function mountQuickSetup(root, options) {
     }
     function preparationReadFailed(error) {
         autoEnter = null;
-        readNoticeOwner = { identity: options.identity?.() || String(identity), object: 'quick-setup', task: 'read-status', generation: view };
-        const detail = message(error), readIdentity = identity;
-        const event = resultNotice(readNoticeOwner, { phase: 'failed', error: true, message: () => noticeText(detail),
-            recovery: { label: () => t('common.retry'), run: () => { if (!disposed && options.current() && identity === readIdentity)
-                    void readCurrent(stage !== 'error'); } } });
-        if (event)
-            options.notify?.(event);
+        const detail = message(error);
         if (stage === 'preparation') {
             preparationReadError = detail;
             updatePreparation();
@@ -331,28 +314,6 @@ export function mountQuickSetup(root, options) {
         if (!answer)
             return;
         const ready = preparationReady(), presentation = preparationPresentation();
-        for (const name of preparationNames) {
-            const value = snapshot.preparation?.components?.[name];
-            const owner = { identity: options.identity?.() || String(identity), object: 'quick-setup', task: `preparation:${name}`, generation: view };
-            if (value?.state === 'ready')
-                options.resolve?.(owner);
-            if (value?.state === 'failed' || value?.state === 'unconfigured') {
-                const ticket = context();
-                const event = resultNotice(owner, { phase: `${value.state}:${value.code || ''}`, error: true,
-                    message: () => `${preparationLabel(name)} · ${preparationRecovery(value)}`,
-                    recovery: { label: () => t('common.details'), run: () => {
-                            if (!current(ticket))
-                                return;
-                            const details = root.querySelector('#preparation-details');
-                            if (details)
-                                details.open = true;
-                            root.querySelector(`[data-component="${name}"]`)?.focus();
-                        } },
-                });
-                if (event)
-                    options.notify?.(event);
-            }
-        }
         if (presentation.busy && !preparationSince) {
             preparationSince = Date.now();
             preparationTimer = setTimeout(() => { if (!disposed && options.current())
@@ -513,21 +474,12 @@ export function mountQuickSetup(root, options) {
                     throw new Error(t('setup.catalog.incomplete'));
                 models = result.models;
                 catalogError = '';
-                if (catalogNoticeOwner) {
-                    options.resolve?.(catalogNoticeOwner);
-                    catalogNoticeOwner = null;
-                }
             }
             catch (error) {
                 if (!current(ticket) || generation !== readGeneration || sessionFailure(error))
                     return;
                 catalogError = message(error);
                 autoEnter = null;
-                catalogNoticeOwner = { identity: options.identity?.() || String(identity), object: 'quick-setup', task: 'read-catalog', generation: view };
-                const detail = catalogError, event = resultNotice(catalogNoticeOwner, { phase: 'failed', error: true, message: () => noticeText(detail), recovery: { label: () => t('common.retry'), run: () => { if (!disposed && options.current() && identity === ticket.identity)
-                            void readCurrent(stage !== 'error'); } } });
-                if (event)
-                    options.notify?.(event);
             }
             const modelWasUnknown = modelUnknown, runtimeWasUnknown = runtimeUnknown;
             resolveUnknown();
@@ -570,8 +522,10 @@ export function mountQuickSetup(root, options) {
                 if (select)
                     select.innerHTML = modelOptions();
                 const note = root.querySelector('#catalog-note');
-                if (note)
-                    note.innerHTML = catalogNotice();
+                const catalogMarkup = catalogNotice();
+                if (note && note.innerHTML !== catalogMarkup)
+                    note.innerHTML = catalogMarkup;
+                updateNotice();
             }
         }
         catch (error) {
@@ -722,7 +676,7 @@ export function mountQuickSetup(root, options) {
             }
             else {
                 modelUnknown = unknown;
-                tell(unknown ? unknownNotice() : message(error), true);
+                tell(unknown ? unknownNotice() : error instanceof RequestError && error.field ? '' : message(error), true);
                 if (error instanceof RequestError && error.field) {
                     fieldError(modelField(error.field), message(error));
                     focusModelField(modelField(error.field));

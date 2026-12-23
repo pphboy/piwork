@@ -162,10 +162,6 @@ http.createServer((req,res)=>{
   await expect(page.locator('[data-action=send-message]')).toHaveAttribute('data-cancel-run-id',background.runIds.at(-1),{timeout:15000});
   await expect(page.locator('.message-execution').filter({has:page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`)})).toContainText(failedResult.error.message);
   await expect(page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`)).toHaveAttribute('data-run-id',failedManual.runId);
-  // The earlier lost receipt leaves a dismissible notice. Dismiss the
-  // presentation before using the underlying message; its Run stays intact.
-  const notices = page.locator('.notice-host .notice-close:visible');
-  for (const close of (await notices.all()).reverse()) await close.click();
   const originalDetails = page.locator(`[data-action=run-details][data-run-id="${failedManual.runId}"]`);
   await originalDetails.click();
   const runInspector = page.locator('#workspace-chat #run-inspector');

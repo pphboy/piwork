@@ -14,7 +14,7 @@ export interface ExportPanelInput {
     transferred?: number;
     total?: number;
   }>;
-  readonly activeFlow?: Readonly<Pick<ExportFlow, 'workId' | 'snapshotId' | 'terminal'>>;
+  readonly activeFlow?: Readonly<Pick<ExportFlow, 'id' | 'phase' | 'workId' | 'snapshotId' | 'terminal'>>;
   readonly snapshots?: readonly Readonly<Snapshot>[];
   readonly snapshotQuery?: string;
 }
@@ -33,6 +33,15 @@ export interface ExportPanelModel {
   readonly busy: boolean;
   readonly downloadBlocked: boolean;
 }
+interface LogExportPanelInput {
+  readonly scope?: Readonly<{ includeCoreLogs: true; ownedWorkCount: number; sourceCount: number }>;
+  id: string; key: string; cutoff: string;
+  phase: 'creating' | 'collecting' | 'packing' | 'ready' | 'failed' | 'interrupted' | 'expired' | 'unknown';
+  processed: number; total: number; complete: boolean | null; warningCount: number;
+  warnings: readonly { code: string; message: string }[];
+  filename: string; size: number; expiresAt: string; delivered: boolean; error: string;
+}
+
 export interface ExportPanelMarkup {
   title: string;
   body: string;
@@ -104,20 +113,16 @@ export function renderExportPanel(model: ExportPanelModel): ExportPanelMarkup {
   const pending = model.waiting ? `<span class="pending-status" role="status" aria-busy="true" data-pending-action="export prepare-export download-work check-export-flow resume-export-flow save-export-file check-download" data-pending-label="${esc(model.title)}">${pendingDots()}<span>${esc(model.title)}</span></span> ` : '';
   const body = [
     `<p class="export-work-name">${esc(model.workName)}</p>`,
-    `<p class="export-summary" role="status">${pending}${esc(model.summary)}</p>`,
-    model.error ? `<p class="export-error" role="status">${esc(model.error)}</p>` : '',
+    `<p class="export-summary">${pending || `<span role="status">${esc(model.title)}</span>`}</p>`,
+    model.error ? `<p class="export-error" role="status">${esc(model.error)}</p>` : `<p class="export-context">${esc(model.summary)}</p>`,
     `<p class="export-privacy">${esc(t('export.privacy'))}</p>`,
     `<details class="export-details"><summary>${esc(t('common.details'))}</summary>`,
-    `<p>${esc(model.title)}</p>`,
     transferProgress(model),
     controls ? `<div class="actions">${controls}</div>` : '',
     `<p class="muted">${esc(t('export.closingNote'))}</p></details>`,
   ].join('');
-  const retry = flow?.phase === 'unknown' && !model.canSave ? button(t('quick.checkStatus'), 'check-export-flow', flow.id, 'primary') : '';
-  return {
-    title: model.title, body,
-    footer: button(flow && !flow.terminal ? t('export.hide') : t('common.close'), 'close-modal') + (downloadButton(model) || retry),
-  };
+  const check = flow?.phase === 'unknown' && flow.terminal && !model.canSave ? button(t('quick.checkStatus'), 'check-export-flow', flow.id, 'primary') : '';
+  return { title: t('export.progress'), body, footer: downloadButton(model) || check };
 }
 
 /** Explicitly opened, Work-scoped diagnostics. Never embedded in progress Details. */
@@ -156,6 +161,44 @@ export function renderExportRecoveryPanel(input: ExportPanelInput): ExportPanelM
     '</section>',
   ].join('');
   const fresh = !flow && model.workId && ['expired', 'unavailable'].includes(snapshot?.status || '') ? button(t('export.exportCurrentWork'), 'prepare-export', model.workId, 'primary', model.busy) : '';
-  const progress = flow ? button(t('export.progress'), 'show-export-progress', flow.id, '', false, model.workId) : '';
-  return { title: t('recovery.previousExport'), body, footer: button(t('common.close'), 'close-modal') + progress + (downloadButton(model) || fresh) };
+  const current = input.activeFlow?.workId === model.workId ? input.activeFlow : flow;
+  const progress = current && current.phase !== 'revoked' ? button(t('export.progress'), 'show-export-progress', current.id, '', false, model.workId) : '';
+  return { title: t('recovery.previousExport'), body, footer: progress + (downloadButton(model) || fresh) };
+}
+
+/** The count is authoritative; these are only examples from Core's safe, bounded warning sample. */
+export function logExportReasons(warnings: LogExportPanelInput['warnings']): string[] {
+  const reasons = new Set<string>();
+  for (const warning of warnings) {
+    const message = warning.message.trim();
+    if (message) reasons.add(message);
+  }
+  return [...reasons];
+}
+
+export function renderLogExportPanel(state: LogExportPanelInput | null, format: { size: (value: number) => string; time: (value: string) => string }, now = Date.now()): ExportPanelMarkup {
+  const title = t('logs.title');
+  if (!state) return { title, body: `<p>${esc(t('logs.none'))}</p>`, footer: button(title, 'export-logs-again', '', 'primary') };
+  const elapsed = !!state.expiresAt && Date.parse(state.expiresAt) <= now;
+  const phase = state.phase === 'ready' && elapsed ? 'expired' : state.phase;
+  const ready = phase === 'ready' && !!state.filename;
+  const running = phase === 'creating' || phase === 'collecting' || phase === 'packing';
+  const partial = ready && (state.complete === false || state.warningCount > 0);
+  const label = t(phase === 'creating' ? 'logs.preparing' : phase === 'ready' && !ready ? 'logs.checkingArchive' : phase === 'ready' && partial ? 'logs.readyPartial' : `logs.${phase}`);
+  const labelMarkup = running && !state.error ? `${pendingDots()} ` : '';
+  const sourceCount = state.total ? `<p>${esc(t('logs.sources', { processed: state.processed, total: state.total }))}</p>` : '';
+  const reasons = logExportReasons(state.warnings);
+  const row = (label: string, value: string) => value ? `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>` : '';
+  const scope = state.scope;
+  const scopeFacts = scope ? row(t('logs.archiveScope'), t('logs.scopeSummary', { works: scope.ownedWorkCount, sources: scope.sourceCount })) : '';
+  const archiveFacts = row(t('logs.archiveId'), state.id) + scopeFacts + row(t('logs.archiveFile'), state.filename) +
+    row(t('logs.archiveCutoff'), state.cutoff && format.time(state.cutoff)) + row(t('logs.archiveSize'), state.filename ? t('logs.size', { size: format.size(state.size) }) : '') +
+    row(t('logs.archiveExpires'), state.expiresAt && format.time(state.expiresAt));
+  const details = archiveFacts || reasons.length ? `<details class="export-details"><summary>${esc(t('logs.archiveDetails'))}</summary>${archiveFacts ? `<dl>${archiveFacts}</dl>` : ''}${reasons.length ? `<ul>${reasons.map(reason => `<li>${esc(reason)}</li>`).join('')}</ul>` : ''}${partial ? `<p>${esc(t('logs.manifest'))}</p>` : ''}</details>` : '';
+  const status = `<p class="log-export-result" role="status">${labelMarkup}${esc(label)}${partial ? ` · ${esc(t('logs.gaps', { count: state.warningCount }))}` : ''}</p>`;
+  const body = `${status}${sourceCount}${state.error ? `<p class="export-error">${esc(state.error)}</p>` : ''}<p>${esc(t('logs.body'))}</p>${details}<p class="muted">${esc(t(state.delivered ? 'logs.downloadStarted' : 'logs.footnote'))}</p>`;
+  const recheck = state.id && phase !== 'expired' && (running || !ready && phase === 'ready' || state.error || phase === 'unknown') ? button(t('quick.checkStatus'), 'check-log-export') : '';
+  const retry = !state.id && phase === 'unknown' && state.key ? button(t('logs.retrySame'), 'retry-log-export', '', 'primary') : '';
+  const fresh = (ready || ['failed', 'interrupted', 'expired'].includes(phase)) ? button(t('logs.exportAgain'), 'export-logs-again', '', ready ? 'quiet' : 'primary') : '';
+  return { title, body, footer: (ready ? button(t(state.delivered ? 'logs.downloadAgain' : 'logs.download'), 'download-log-export', '', 'primary') : '') + recheck + retry + fresh };
 }

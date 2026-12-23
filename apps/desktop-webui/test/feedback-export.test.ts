@@ -78,12 +78,12 @@ test('D19 close preserves one automatic original download and a manual same-tran
   await expect(page.locator('.export-snapshot')).toContainText('snap-1');
   await button(page, 'download-work').click();
   await exportDetails(page);
-  await expect(page.locator('#modal')).toContainText('400 / 1000 bytes');
+  await expect(page.locator('#task-inspector')).toContainText('400 / 1000 bytes');
   assert.ok(reads > 0);
   assert.equal(downloadEvents, 0);
   assert.equal(requests.filter(r => r.path.endsWith('/content')).length, 0);
-  await expect(button(page, 'close-modal')).toBeEnabled();
-  await button(page, 'close-modal').click();
+  await expect(button(page, 'close-task-inspector')).toBeEnabled();
+  await button(page, 'close-task-inspector').click();
   if (await button(page, 'back-works').count()) await backToWorks(page);
   const automaticDownload = page.waitForEvent('download');
   preparation.resolve();
@@ -98,7 +98,7 @@ test('D19 close preserves one automatic original download and a manual same-tran
     digest,
   );
   assert.equal(download.suggestedFilename(), 'original.work');
-  await expect(page.locator('#modal')).toHaveCount(0);
+  await expect(page.locator('#task-inspector')).toHaveCount(0);
   await expect(page.locator('.works-page')).toBeVisible();
   assert.match(id, /^[0-9a-f-]{36}$/);
   assert.equal(downloadEvents, 1);
@@ -209,7 +209,7 @@ test('DWUI-OPREC-001 paused Export recovers interrupted transfer observation wit
   await expect(button(page, 'pause-export-flow')).toBeVisible();
   await button(page, 'pause-export-flow').click();
   await button(page, 'check-download').click();
-  await expect(page.locator('#modal')).toContainText('Transfer status interrupted');
+  await expect(page.locator('#task-inspector')).toContainText('Transfer status interrupted');
   offline = false;
   await button(page, 'check-download').click();
   await expect(button(page, 'resume-export-flow')).toBeVisible();
@@ -299,7 +299,7 @@ test('stopped Export delivers current content once despite a known old snapshot,
   await button(page, 'lookup-snapshot').click();
   await expect(page.locator('.export-snapshot')).toContainText('snap-old');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0, 'looking up an old snapshot must be read-only');
-  await button(page, 'close-modal').click();
+  await button(page, 'close-task-inspector').click();
   await button(page, 'work-menu').click();
   const currentDownload = page.waitForEvent('download');
   await button(page, 'export').click();
@@ -450,7 +450,7 @@ for (const race of ['close-switch-work', 'lost-preparation', 'ready-before-post'
     assert.equal(requests.filter(r => r.path.endsWith('/content')).length, 0);
     const delivered = page.waitForEvent('download');
     if (race === 'close-switch-work') {
-      await button(page, 'close-modal').click();
+      await button(page, 'close-task-inspector').click();
       await backToWorks(page);
       await page.locator('.work-name[data-id="work-2"]').click();
       await expect(page.getByRole('heading', { name: 'Other Work', exact: true })).toBeVisible();
@@ -458,7 +458,7 @@ for (const race of ['close-switch-work', 'lost-preparation', 'ready-before-post'
       preparation.resolve();
     } else if (race === 'lost-preparation') {
       await expect.poll(() => api(page, `return !!adapter.downloads.get('${snapshotId}')?.error`)).toBe(true);
-      await expect(page.locator('#modal')).toContainText('Original transfer observation unavailable');
+      await expect(page.locator('#task-inspector')).toContainText('Original transfer observation unavailable');
       observationFailure = false;
       ready = true;
       const beforeCheck = requests.length;
@@ -508,7 +508,7 @@ for (const race of ['close-switch-work', 'lost-preparation', 'ready-before-post'
     assert.equal(requests.filter(r => r.path === `work-snapshots/${oldSnapshotId}/downloads`).length, 0);
     if (race === 'close-switch-work') {
       await expect(page).toHaveURL(/#\/work\/work-2$/);
-      await expect(page.locator('#modal')).toHaveCount(0);
+      await expect(page.locator('#task-inspector')).toHaveCount(0);
     }
     if (race === 'ready-before-post') {
       await findPreviousExport(page);
@@ -626,7 +626,7 @@ for (const action of ['inspect', 'import', 'query', 'cleanup', 'export'] as cons
       }
     }
     if (action === 'export') {
-      await expect(page.locator('#modal')).toContainText('Starting export');
+      await expect(page.locator('#task-inspector')).toContainText('Starting export');
       await expect(button(page, 'prepare-export')).toHaveCount(0);
     } else if (action === 'inspect') {
       const transfer = page.locator('#modal [data-pending-action~="work-file-input"]');
@@ -655,9 +655,9 @@ for (const action of ['inspect', 'import', 'query', 'cleanup', 'export'] as cons
         await expect.poll(() => requests.some(r => r.method === 'GET' && r.path === 'operations/op-export')).toBe(true);
         assert.equal(requests.filter(r => r.method === 'POST' && r.path === 'works/work-1/exports').length, 1);
         await exportDetails(page);
-        await expect(page.locator('#modal.export-panel')).toContainText('Recovery Work');
-        await expect(page.locator('#modal.export-panel')).not.toContainText('op-export');
-        await expect(page.locator('#modal.export-panel')).not.toContainText('snapshot-original');
+        await expect(page.locator('#task-inspector.export-panel')).toContainText('Recovery Work');
+        await expect(page.locator('#task-inspector.export-panel')).not.toContainText('op-export');
+        await expect(page.locator('#task-inspector.export-panel')).not.toContainText('snapshot-original');
       } else {
         await expect(page.locator('#modal .import-name-feedback')).toBeVisible();
         assert.equal(await api(page, 'return adapter.inspectionContext.operationId'), 'op-import');
@@ -699,11 +699,11 @@ test('Export progress permits Account opening and restores its actual expanded/f
   await page.locator('.work-row [data-action="work-menu"][data-id="work-1"]').click();
   await expect(page.locator('#modal [data-action="pi-requests"]')).toHaveCount(0);
   await button(page, 'export').click();
-  await expect(page.locator('#modal.export-panel')).toBeVisible();
+  await expect(page.locator('#task-inspector.export-panel')).toBeVisible();
   await expect.poll(() => requests.some(r => r.path === 'operations/export-original' && r.method === 'GET')).toBe(true);
-  await expect(page.locator('#modal.export-panel')).toContainText('Recovery Work');
-  await expect(page.locator('#modal.export-panel')).not.toContainText('export-original');
-  assert.equal(await page.locator('#modal').evaluate(dialog => dialog.matches(':modal')), false);
+  await expect(page.locator('#task-inspector.export-panel')).toContainText('Recovery Work');
+  await expect(page.locator('#task-inspector.export-panel')).not.toContainText('export-original');
+  assert.equal(await page.locator('#task-inspector').evaluate(dialog => dialog.matches(':modal')), false);
   await expect(page.locator('.notice-success')).toHaveCount(0);
   const account = button(page, 'account');
   await account.click();
@@ -711,6 +711,12 @@ test('Export progress permits Account opening and restores its actual expanded/f
   await page.keyboard.press('Escape');
   await expect(account).toHaveAttribute('aria-expanded', 'false');
   await expect(account).toBeFocused();
+  await expect(page.locator('#task-inspector')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#task-inspector')).toHaveCount(0);
+  await button(page, 'work-menu').click();
+  await button(page, 'show-export-progress').click();
+  await expect(page.locator('#task-inspector')).toBeVisible();
   assert.equal(requests.filter(r => r.path === 'works/work-1/exports' && r.method === 'POST').length, 1);
   assert.equal(
     requests.filter(
@@ -769,7 +775,7 @@ test('DWUI-OPREC-002 orphaned imports and deletions remain reachable after reloa
   await expect(page.locator('.recovery-task[data-operation-id="import-original"]')).toBeVisible();
   await page.locator('.recovery-task[data-operation-id="import-original"] [data-action="check-task-operation"]').click();
   await page.locator('.recovery-task[data-operation-id="import-original"] [data-action="operation"]').click();
-  await expect(page.locator('#modal')).toContainText('Import Work');
+  await expect(page.locator('#task-inspector')).toContainText('Import Work');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
 });
 
@@ -873,13 +879,13 @@ test('DWUI-OPREC-001 a previous snapshot is found only within the original Work'
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
   await button(page, 'find-previous-export').click();
-  await expect(page.locator('#modal.export-recovery-panel')).toHaveAttribute('aria-modal', 'false');
+  await expect(page.getByRole('region', { name: 'Find a previous export' })).toBeVisible();
   await expect(page.locator('.export-recovery-intro')).toBeVisible();
   await expect(page.locator('#snapshot-query')).toBeVisible();
 
   await page.locator('#snapshot-query').fill('snapshot-other');
   await button(page, 'lookup-snapshot').click();
-  await expect(page.locator('#modal')).toContainText('does not match');
+  await expect(page.locator('#task-inspector')).toContainText('does not match');
   assert.equal(await api(page, "return !!adapter.getSnapshot('snapshot-other')"), false);
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
   await page.locator('#snapshot-query').fill('snapshot-original');
@@ -970,11 +976,11 @@ test('original snapshot lookup survives late stopped-Work Service hydration with
   await expect.poll(() => snapshotStarted).toBe(true);
   services.resolve();
   await expect(page.locator('.work-read-feedback')).toHaveCount(0);
-  await expect(page.locator('#modal #snapshot-query')).toHaveValue('original-snapshot');
+  await expect(page.locator('#task-inspector #snapshot-query')).toHaveValue('original-snapshot');
   snapshot.resolve();
-  await expect(page.locator('#modal .export-snapshot')).toBeVisible();
-  await expect(page.locator('#modal .export-snapshot')).toContainText('original-snapshot');
-  await expect(page.locator('#modal .export-snapshot')).toContainText('original-export');
+  await expect(page.locator('#task-inspector .export-snapshot')).toBeVisible();
+  await expect(page.locator('#task-inspector .export-snapshot')).toContainText('original-snapshot');
+  await expect(page.locator('#task-inspector .export-snapshot')).toContainText('original-export');
   assert.equal(requests.filter(r => r.path === 'work-snapshots/original-snapshot' && r.method === 'GET').length, 1);
   assert.equal(requests.filter(r => r.method !== 'GET').length, 0);
 });
@@ -1078,17 +1084,18 @@ for (const exit of ['close', 'view', 'start'] as const)
     await expect(page.locator('.import-result')).toContainText('sample package');
     await button(page, 'confirm-import').click();
     await button(page, 'check-operation').click();
-    await expect(page.locator('#modal-title')).toHaveText('Imported · Not started');
+    await page.locator('#modal [data-action="operation"]').click();
+    await expect(page.locator('#task-inspector-title')).toHaveText('Imported · Not started');
     assert.equal(requests.filter(r => r.path.endsWith('/start') && r.method === 'POST').length, 0);
-    if (exit === 'close') await button(page, 'close-modal').click();
+    if (exit === 'close') await button(page, 'close-task-inspector').click();
     if (exit === 'view') {
       await page.getByRole('link', { name: 'View Work', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Imported sample', exact: true })).toBeVisible();
     }
     if (exit === 'start') {
       await button(page, 'start-import-open').click();
-      await expect(page.locator('#modal')).toContainText('c03-import');
-      await expect(page.locator('#modal')).toContainText('c03-start');
+      await expect(page.locator('#task-inspector')).toContainText('c03-import');
+      await expect(page.locator('#task-inspector')).toContainText('c03-start');
       await expect(button(page, 'start-import-open')).toHaveCount(0);
       await expect(page).toHaveURL(/#\/works$/);
       ready = true;
@@ -1156,23 +1163,24 @@ for (const outcome of ['failed', 'observation-unknown', 'submission-unknown'] as
     await expect(page.locator('.import-result')).toContainText('recovery package');
     await button(page, 'confirm-import').click();
     await button(page, 'check-operation').click();
-    await expect(page.locator('#modal-title')).toHaveText('Imported · Not started');
+    await page.locator('#modal [data-action="operation"]').click();
+    await expect(page.locator('#task-inspector-title')).toHaveText('Imported · Not started');
     assert.deepEqual(submissions(), ['work-imports']);
     await button(page, 'start-import-open').click();
-    await expect(page.locator('#modal')).toContainText(importId);
+    await expect(page.locator('#task-inspector')).toContainText(importId);
     await expect(button(page, 'start-import-open')).toHaveCount(0);
     await expect(page).toHaveURL(/#\/works$/);
-    const progress = page.locator('#modal [data-action="check-work-progress"][data-id="imported"]');
+    const progress = page.locator('#task-inspector [data-action="check-work-progress"][data-id="imported"]');
     if (outcome === 'submission-unknown') {
-      await expect(page.locator('#modal .object-control-progress')).toContainText('Result unknown');
-      await expect(page.locator('#modal .object-control-progress [data-action="operation"]')).toHaveCount(0);
+      await expect(page.locator('#task-inspector .object-control-progress')).toContainText('Result unknown');
+      await expect(page.locator('#task-inspector .object-control-progress [data-action="operation"]')).toHaveCount(0);
       await progress.click();
       await expect(progress).toBeEnabled();
       await expect(page).toHaveURL(/#\/works$/);
       observed = 'ready';
       await progress.click();
       await expect(progress).toBeEnabled();
-      await expect(page.locator('#modal .object-control-progress')).toContainText(
+      await expect(page.locator('#task-inspector .object-control-progress')).toContainText(
         'Original outcome unknown · current target checked',
       );
       await expect(page).toHaveURL(/#\/works$/);
@@ -1184,27 +1192,27 @@ for (const outcome of ['failed', 'observation-unknown', 'submission-unknown'] as
       await page.getByRole('link', { name: 'View Work', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Imported recovery', exact: true })).toBeVisible();
     } else {
-      await expect(page.locator('#modal')).toContainText(startId);
+      await expect(page.locator('#task-inspector')).toContainText(startId);
       if (outcome === 'failed') {
         startState = 'failed';
         observed = 'failed';
       } else observationUnavailable = true;
       await progress.click();
       await expect(progress).toBeEnabled();
-      await expect(page.locator('#modal .object-control-progress')).toContainText(
+      await expect(page.locator('#task-inspector .object-control-progress')).toContainText(
         outcome === 'failed' ? 'failed' : 'Original Start observation temporarily unavailable',
       );
       await expect(page).toHaveURL(/#\/works$/);
-      await expect(page.locator('#modal')).toContainText(importId);
-      await expect(page.locator('#modal')).toContainText(startId);
-      await expect(page.locator('#modal').getByRole('button', { name: 'Open Work', exact: true })).toHaveCount(0);
+      await expect(page.locator('#task-inspector')).toContainText(importId);
+      await expect(page.locator('#task-inspector')).toContainText(startId);
+      await expect(page.locator('#task-inspector').getByRole('button', { name: 'Open Work', exact: true })).toHaveCount(0);
       if (outcome === 'observation-unknown') {
         observationUnavailable = false;
         startState = 'succeeded';
         await progress.click();
         await expect(progress).toBeEnabled();
         await expect(page).toHaveURL(/#\/works$/);
-        await expect(page.locator('#modal').getByRole('button', { name: 'Open Work', exact: true })).toHaveCount(0);
+        await expect(page.locator('#task-inspector').getByRole('button', { name: 'Open Work', exact: true })).toHaveCount(0);
         assert.equal(await api(page, `return adapter.getOperation('${startId}').state`), 'succeeded');
         assert.equal(await api(page, "return adapter.getWork('imported').status"), 'Starting');
         observed = 'ready';
@@ -1216,7 +1224,7 @@ for (const outcome of ['failed', 'observation-unknown', 'submission-unknown'] as
         await progress.click();
         await expect(progress).toBeEnabled();
         await expect(page).toHaveURL(/#\/works$/);
-        await expect(page.locator('#modal')).toContainText(startId);
+        await expect(page.locator('#task-inspector')).toContainText(startId);
       }
     }
     assert.deepEqual(submissions(), ['work-imports', 'works/imported/start']);

@@ -412,19 +412,19 @@ test('Directory copy and refresh report real outcomes without moving the control
       }),
     } });
   });
-  const notices = page.locator('.notice-message');
+  const feedback = page.locator('.works-page [data-control-feedback], .works-page [data-control-problem]');
   const calls = () => page.evaluate(() => (window as unknown as { clipboardCalls: string[] }).clipboardCalls);
   const settle = (error?: string) => page.evaluate(error => (window as unknown as { settleClipboard(error?: string): void }).settleClipboard(error), error);
   await copy.click();
   assert.deepEqual(await calls(), ['work-1']);
   assert.deepEqual(await copy.boundingBox(), copyBox);
-  await expect(notices.filter({ hasText: /Copied|Clipboard unavailable/ })).toHaveCount(0);
+  await expect(feedback.filter({ hasText: /Copied|Clipboard unavailable/ })).toHaveCount(0);
   await settle('Synthetic denial');
-  await expect(notices.filter({ hasText: 'Clipboard unavailable' })).toContainText('work-1');
-  await expect(notices.filter({ hasText: 'Copied' })).toHaveCount(0);
+  await expect(feedback.filter({ hasText: 'Clipboard unavailable' })).toContainText('work-1');
+  await expect(feedback.filter({ hasText: 'Copied' })).toHaveCount(0);
   await copy.click();
   await settle();
-  await expect(notices.filter({ hasText: 'Copied' })).toBeVisible();
+  await expect(feedback.filter({ hasText: 'Copied' })).toBeVisible();
   assert.deepEqual(await calls(), ['work-1', 'work-1']);
   refresh = true;
   await trigger.click();

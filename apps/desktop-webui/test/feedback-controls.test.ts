@@ -433,7 +433,7 @@ test('A v2 four-panel matrix stays compact, readable and right-aligned at deskto
       true,
       `${label}: no page horizontal overflow`,
     );
-    const body = page.locator('#modal .modal-body');
+    const body = page.locator('#task-inspector .work-inspector-body');
     assert.equal(
       await body.evaluate(node => node.scrollWidth <= node.clientWidth + 1),
       true,
@@ -497,14 +497,13 @@ test('A v2 four-panel matrix stays compact, readable and right-aligned at deskto
 
         await openInfo();
         await button(page, 'work-history').click();
-        const history = page.locator('#modal.operation-list-inspector');
-        await expect(history).toHaveAttribute('aria-modal', 'false');
+        const history = page.locator('#task-inspector.operation-list-inspector');
         assert.equal(
           await history.evaluate(node => node.matches(':modal')),
           false,
           `${tag}: history stays non-modal without a backdrop`,
         );
-        await expect(history.locator('#modal-title')).toHaveText(locale === 'en' ? 'Operation history' : '操作记录');
+        await expect(history.locator('#task-inspector-title')).toHaveText(locale === 'en' ? 'Operation history' : '操作记录');
         const historyBounds = await history.boundingBox();
         assert.ok(
           historyBounds && Math.abs(historyBounds.x + historyBounds.width - width) < 2,
@@ -514,18 +513,14 @@ test('A v2 four-panel matrix stays compact, readable and right-aligned at deskto
         await expect(history.locator('.operation-history-work')).toHaveText('Recovery Work');
         await expect(history.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
         assert.ok(
-          parseFloat(await history.locator('.modal-head h2').evaluate(node => getComputedStyle(node).fontSize)) <= 14,
+          parseFloat(await history.locator('.work-inspector-header h2').evaluate(node => getComputedStyle(node).fontSize)) <= 14,
           `${tag}: history title stays short`,
         );
         const record = history.locator(`[data-action="operation"][data-id="${operationId}"]`);
         await record.scrollIntoViewIfNeeded();
         await expect(record).toBeVisible();
-        await expect(record.locator('code')).toHaveText(operationId);
-        assert.equal(
-          await record.locator('code').evaluate(node => node.scrollWidth <= node.clientWidth + 1),
-          true,
-          `${tag}: original Operation ID wraps`,
-        );
+        await expect(record.locator('code')).toHaveCount(0);
+        await expect(record.locator('time')).toBeVisible();
         const recordBox = await record.boundingBox();
         assert.ok(
           recordBox && recordBox.height <= 120,
@@ -536,12 +531,11 @@ test('A v2 four-panel matrix stays compact, readable and right-aligned at deskto
           shortRecordBox && shortRecordBox.height <= (width <= 480 ? 84 : 72),
           `${tag}: history rows stay compact (${shortRecordBox?.height})`,
         );
-        const historyFooter = history.locator('.modal-footer');
-        const historyFooterBox = await historyFooter.boundingBox();
-        assert.ok(
-          historyFooterBox && historyFooterBox.y + historyFooterBox.height <= height + 1,
-          `${tag}: history footer stays reachable`,
-        );
+        await expect(history.locator('.work-inspector-footer')).toHaveCount(0);
+        const headerBox = await history.locator('.work-inspector-header').boundingBox();
+        assert.equal(headerBox?.height, 44, `${tag}: compact single-line header`);
+        const closeBox = await history.getByRole('button', { name: /Close .*history|关闭操作记录/ }).boundingBox();
+        assert.ok(closeBox && closeBox.width >= 44 && closeBox.height >= 44, `${tag}: named close hit target`);
         await expect(page.locator('#workspace-chat .shared-chat')).toHaveAttribute('inert', '');
         await expect(page.locator('#composer')).not.toBeVisible();
         const writesBefore = requests.filter(r => r.method !== 'GET').length;
@@ -554,13 +548,12 @@ test('A v2 four-panel matrix stays compact, readable and right-aligned at deskto
         await expect(history).toBeVisible();
         assert.equal(requests.filter(r => r.method !== 'GET').length, writesBefore);
         await page.screenshot({ path: `${shots}operation-history-${tag}.png` });
-        await button(page, 'close-modal').click();
+        await button(page, 'close-task-inspector').click();
 
         await openInfo();
         await button(page, 'work-history').click();
         await page.locator(`[data-action="operation"][data-id="${operationId}"]`).click();
-        const detail = page.locator('#modal.operation-detail-inspector');
-        await expect(detail).toHaveAttribute('aria-modal', 'false');
+        const detail = page.locator('#task-inspector.operation-detail-inspector');
         assert.equal(await detail.evaluate(node => node.matches(':modal')), false, `${tag}: original Operation stays non-modal`);
         const detailBounds = await detail.boundingBox();
         assert.ok(
@@ -581,20 +574,21 @@ test('A v2 four-panel matrix stays compact, readable and right-aligned at deskto
           true,
           `${tag}: technical Operation ID wraps`,
         );
-        const check = detail.locator('.modal-footer [data-action="check-operation"]');
+        const check = detail.locator('.work-inspector-footer [data-action="check-operation"]');
         await check.scrollIntoViewIfNeeded();
         await expect(check).toBeVisible();
         const checkBox = await check.boundingBox();
         assert.ok(checkBox && checkBox.y + checkBox.height <= height + 1, `${tag}: read-only check stays reachable`);
         await page.screenshot({ path: `${shots}operation-detail-${tag}.png` });
-        await button(page, 'close-modal').click();
-
-        await openInfo();
+        await button(page, 'close-task-inspector').click();
+        await expect(history).toBeVisible();
+        await expect(record).toBeFocused();
+        await button(page, 'close-task-inspector').click();
+        await expect(info).toBeVisible();
         await button(page, 'find-previous-export').click();
-        const recovery = page.locator('#modal.export-recovery-panel');
-        await expect(recovery).toHaveAttribute('aria-modal', 'false');
+        const recovery = page.locator('#task-inspector.export-recovery-panel');
         assert.equal(await recovery.evaluate(node => node.matches(':modal')), false, `${tag}: export recovery stays non-modal`);
-        await expect(recovery.locator('#modal-title')).toHaveText(locale === 'en' ? 'Find a previous export' : '查找以前的导出');
+        await expect(recovery.locator('#task-inspector-title')).toHaveText(locale === 'en' ? 'Find a previous export' : '查找以前的导出');
         const recoveryBounds = await recovery.boundingBox();
         assert.ok(
           recoveryBounds && Math.abs(recoveryBounds.x + recoveryBounds.width - width) < 2,
@@ -615,7 +609,7 @@ test('A v2 four-panel matrix stays compact, readable and right-aligned at deskto
           true,
           `${tag}: recovered snapshot ID wraps`,
         );
-        const download = recovery.locator('.modal-footer [data-action="download-work"]');
+        const download = recovery.locator('.work-inspector-footer [data-action="download-work"]');
         await download.scrollIntoViewIfNeeded();
         await expect(download).toBeVisible();
         const downloadBox = await download.boundingBox();

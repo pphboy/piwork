@@ -37,7 +37,7 @@ test('Work history late operation read cannot replace another Work panel', async
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
   await button(page, 'work-history').click();
-  await page.locator('#modal [data-action=operation][data-id=late-history-a]').click();
+  await page.locator('#task-inspector [data-action=operation][data-id=late-history-a]').click();
   await button(page, 'check-operation').click();
   await expect.poll(() => received).toBe(true);
   await backToWorks(page);
@@ -93,11 +93,11 @@ test('DWUI-OPREC-001 a newer Stop replaces the older Start in the Work progress 
   await expect(page.locator('.work-row .object-control-progress')).toHaveCount(0);
   await page.locator('.work-row').filter({ hasText: 'Recovery Work' }).locator('[data-action="work-menu"]').click();
   await button(page, 'work-current-tasks').click();
-  await expect(page.locator('#modal')).toContainText('Stop Work');
-  await expect(page.locator('#modal [data-id="new-stop"]')).toBeVisible();
+  await expect(page.locator('#task-inspector')).toContainText('Stop Work');
+  await expect(page.locator('#task-inspector [data-id="new-stop"]')).toBeVisible();
   // The superseded Start is not the current target, so the menu does not present
   // it as the Work's outstanding task; its original result stays queryable.
-  await expect(page.locator('#modal .operation-list [data-id="new-stop"]')).toHaveCount(1);
+  await expect(page.locator('#task-inspector .operation-list [data-id="new-stop"]')).toHaveCount(1);
 });
 
 test('DWUI-OPREC-002 an accepted Create remains on Works when its object cannot be read', async t => {
@@ -152,7 +152,7 @@ test('DWUI-OPREC-002 reload restores original tasks while the first Work list is
   await expect(page.locator('.works-error-cause')).toBeVisible();
   for (const task of records) await expect(page.locator(`.recovery-task[data-operation-id="${task.operationId}"]`)).toBeVisible();
   await page.locator('.recovery-task[data-operation-id="reload-import"] [data-action="operation"]').click();
-  await expect(page.locator('#modal')).toContainText('Import Work');
+  await expect(page.locator('#task-inspector')).toContainText('Import Work');
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
 });
 
@@ -184,7 +184,7 @@ test('DWUI-OPREC-002 a confirmed created Work takes over its original task from 
   await expect(created_row.locator('.object-control-state')).toContainText('Create Work');
   await created_row.locator('[data-action="work-menu"]').click();
   await button(page, 'work-current-tasks').click();
-  await expect(page.locator('#modal [data-action="operation"][data-id="create-original"]')).toBeVisible();
+  await expect(page.locator('#task-inspector [data-action="operation"][data-id="create-original"]')).toBeVisible();
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
 });
 
@@ -225,7 +225,7 @@ test('DWUI-OPREC-003 failure details present recorded facts, escape text and cop
   await backToWorks(page);
   await openWorksTasks(page);
   await page.locator('.recovery-task [data-action="operation"]').click();
-  const dialog = page.locator('#modal'),
+  const dialog = page.locator('#task-inspector'),
     technical = dialog.locator('.operation-technical');
   await expect(dialog).toContainText('Agent <img src=x onerror=alert(1)> exited');
   await expect(dialog).toContainText('Check the runtime');
@@ -284,11 +284,11 @@ test('DWUI-OPREC-003 missing or partial failure evidence never invents an underl
   for (const id of records) {
     await openWorksTasks(page);
     await page.locator(`.recovery-task[data-operation-id="${id}"] [data-action="operation"]`).click();
-    await expect(page.locator('#modal')).toContainText('A more specific cause was not recorded');
-    await expect(page.locator('#modal')).not.toContainText('[object Object]');
-    await expect(page.locator('#modal')).not.toContainText('credential conflict');
-    await expect(page.locator('#modal [data-action="operation-service-logs"]')).toHaveCount(0);
-    await button(page, 'close-modal').click();
+    await expect(page.locator('#task-inspector')).toContainText('A more specific cause was not recorded');
+    await expect(page.locator('#task-inspector')).not.toContainText('[object Object]');
+    await expect(page.locator('#task-inspector')).not.toContainText('credential conflict');
+    await expect(page.locator('#task-inspector [data-action="operation-service-logs"]')).toHaveCount(0);
+    await button(page, 'close-task-inspector').click();
   }
 });
 
@@ -344,14 +344,14 @@ test('DWUI-OPREC-003 generic failure codes do not masquerade as an underlying ca
   for (const item of records) {
     await openWorksTasks(page);
     await page.locator(`.recovery-task[data-operation-id="${item.id}"] [data-action="operation"]`).click();
-    const dialog = page.locator('#modal');
+    const dialog = page.locator('#task-inspector');
     await expect(dialog).toContainText(item.message);
     if (item.expected) await expect(dialog).toContainText(item.expected);
     else {
       await expect(dialog).not.toContainText('A more specific cause was not recorded');
       await expect(dialog).not.toContainText('The underlying cause has not been confirmed');
     }
-    await button(page, 'close-modal').click();
+    await button(page, 'close-task-inspector').click();
   }
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
 });
@@ -439,9 +439,9 @@ test('known Operation details shares an in-flight automatic observation without 
   await button(page, 'find-work-task').click();
   await page.locator('[data-action="operation"][data-id="original-polled-start"]').click();
   operation.resolve();
-  await expect(page.locator('#modal .operation-technical > summary')).toBeVisible();
-  await page.locator('#modal .operation-technical > summary').click();
-  await expect(page.locator('#modal .operation-technical')).toContainText('original-polled-start');
+  await expect(page.locator('#task-inspector .operation-technical > summary')).toBeVisible();
+  await page.locator('#task-inspector .operation-technical > summary').click();
+  await expect(page.locator('#task-inspector .operation-technical')).toContainText('original-polled-start');
   assert.equal(requests.filter(r => r.path === 'operations/original-polled-start' && r.method === 'GET').length, 1);
   assert.equal(requests.filter(r => r.method !== 'GET').length, 0);
 });
@@ -482,12 +482,12 @@ test('known Operation details survives late ready-Work Service hydration without
   await page.locator('[data-action="operation"][data-id="original-ready-start"]').click();
   await expect.poll(() => operationStarted).toBe(true);
   services.resolve();
-  await expect(page.locator('#modal-title')).toBeVisible();
+  await expect(page.locator('#task-inspector-title')).toBeVisible();
   await expect(page.locator('#operation-query')).toHaveCount(0);
   operation.resolve();
-  await expect(page.locator('#modal .operation-technical > summary')).toBeVisible();
-  await page.locator('#modal .operation-technical > summary').click();
-  await expect(page.locator('#modal .operation-technical')).toContainText('original-ready-start');
+  await expect(page.locator('#task-inspector .operation-technical > summary')).toBeVisible();
+  await page.locator('#task-inspector .operation-technical > summary').click();
+  await expect(page.locator('#task-inspector .operation-technical')).toContainText('original-ready-start');
   assert.equal(requests.filter(r => r.path === 'operations/original-ready-start' && r.method === 'GET').length, 1);
   assert.equal(requests.filter(r => r.method !== 'GET').length, 0);
 });
@@ -544,12 +544,12 @@ test('known Operation details survives late stopped-Work Service hydration witho
   await expect.poll(() => operationStarted).toBe(true);
   services.resolve();
   await expect(page.locator('.work-read-feedback')).toHaveCount(0);
-  await expect(page.locator('#modal-title')).toBeVisible();
+  await expect(page.locator('#task-inspector-title')).toBeVisible();
   await expect(page.locator('#operation-query')).toHaveCount(0);
   operation.resolve();
-  await expect(page.locator('#modal .operation-technical > summary')).toBeVisible();
-  await page.locator('#modal .operation-technical > summary').click();
-  await expect(page.locator('#modal .operation-technical')).toContainText('original-stop');
+  await expect(page.locator('#task-inspector .operation-technical > summary')).toBeVisible();
+  await page.locator('#task-inspector .operation-technical > summary').click();
+  await expect(page.locator('#task-inspector .operation-technical')).toContainText('original-stop');
   assert.equal(requests.filter(r => r.path === 'operations/original-stop' && r.method === 'GET').length, 1);
   assert.equal(requests.filter(r => r.method !== 'GET').length, 0);
 });

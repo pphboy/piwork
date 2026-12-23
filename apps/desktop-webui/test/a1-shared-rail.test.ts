@@ -104,8 +104,8 @@ test('information rail copies the scoped Work and Escape returns to its launcher
   assert.equal(await page.locator('#modal.work-info-popover').count(), 0);
 });
 
-test('Work inspector preserves composer and mounted iframe', async t => {
-  const { page } = await fixture(t);
+test('Work information and nested records preserve composer and the same mounted Service document', async t => {
+  const { page, writes } = await fixture(t);
   await page.locator('.work-row').filter({ hasText: 'Notebook' }).locator('.work-name').click();
   await expect(page.locator('#workspace-chat')).toBeVisible();
   const composer = page.locator('#composer');
@@ -124,6 +124,16 @@ test('Work inspector preserves composer and mounted iframe', async t => {
   await page.locator('[role=menu] [data-action="work-info"]').click();
   await expect(composer).toBeHidden();
   assert.deepEqual(await frame.boundingBox(), before, 'information uses the same column, not a second rail');
+  const writeCount = writes.length;
+  const historyEntry = page.locator('#work-inspector [data-action="work-history"]');
+  await historyEntry.click();
+  const records = page.locator('#task-inspector.operation-list-inspector');
+  await expect(records).toBeVisible();
+  await expect(page.locator('.work-inspector:visible')).toHaveCount(1);
+  assert.deepEqual(await frame.boundingBox(), before, 'records reuse the exact existing rail width');
+  await page.keyboard.press('Escape');
+  await expect(historyEntry).toBeFocused();
+  assert.equal(writes.length, writeCount, 'inspection and returning do not submit a lifecycle or run action');
   await page.locator('.work-inspector [data-copy="work-ready-123456789"]').click();
   await page.keyboard.press('Escape');
   await expect(composer).toBeFocused();

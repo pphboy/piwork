@@ -3,8 +3,8 @@ const escape = (text) => text.replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
 /** Shared right-rail chrome. Panels supply their own navigation and content. */
-export function inspectorPanel({ id, title, leading, close, body, footer }) {
-    return `<section id="${id}" class="work-inspector ${id}" aria-labelledby="${id}-title">
+export function inspectorPanel({ id, title, leading, close, body, footer, kind }) {
+    return `<section id="${id}" class="work-inspector ${id}${kind ? ` ${kind}` : ''}" aria-labelledby="${id}-title">
     <header class="work-inspector-header">${leading}<h2 id="${id}-title" tabindex="-1">${escape(title)}</h2>${close}</header>
     <div class="work-inspector-body">${body}</div>${footer ? `<footer class="work-inspector-footer">${footer}</footer>` : ''}
   </section>`;

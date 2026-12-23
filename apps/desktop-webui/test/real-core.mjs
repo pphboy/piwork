@@ -264,10 +264,10 @@ try {
       }
     } catch (error) {
       const presentation = await recoveredPage.evaluate(expectedID => {
-        const dialogs = [...document.querySelectorAll('#modal')];
+        const dialogs = [...document.querySelectorAll('#modal, #task-inspector')];
         return { hash: location.hash, modalCount: dialogs.length, modals: dialogs.map(dialog => ({
           open: dialog.hasAttribute('open'), className: dialog.className,
-          header: dialog.querySelector('.modal-head h2')?.textContent || '',
+          header: dialog.querySelector('.modal-head h2, .work-inspector-header h2')?.textContent || '',
           technicalSummaryCount: dialog.querySelectorAll('.operation-technical > summary').length,
           originalListed: [...dialog.querySelectorAll('.operation-list [data-id]')].some(item => item.getAttribute('data-id') === expectedID),
           alertCount: dialog.querySelectorAll('[role="alert"]').length,
@@ -288,8 +288,8 @@ try {
   const work = await waitFor(async () => (await api(coreUrl, token, 'GET', '/api/v1/works')).data.works?.find(item => item.name === 'Real Browser Work'), 'created Work');
   const workId = work.id;
   const waitState = (id, state) => waitFor(async () => (await api(coreUrl, token, 'GET', `/api/v1/works/${id}`)).data.observedState === state, `Work ${state}`, 180_000);
-  await expect(page.locator('#modal')).toContainText('Operation ID');
-  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.locator('#task-inspector')).toContainText('Operation ID');
+  await page.locator('#task-inspector [data-action="close-task-inspector"]').click();
   await expect(page.locator('.work-row').filter({ hasText: 'Real Browser Work' })).toContainText('Ready', { timeout: 180000 });
   await waitState(workId, 'ready');
   await recoverOnNewPage('Real Browser Work', createAccepted.operationId, 'operation');
@@ -308,7 +308,7 @@ try {
   await expect(page.locator('#create-name-error')).toContainText('Choose a different name.');
   await expect(page.locator('#create-name')).toHaveValue('Real Browser Work');
   await page.screenshot({ path: join(screenshotDir, '00-create-name-conflict.png'), fullPage: true });
-  await expect(page.locator('.notice-host .notice-error').filter({ hasText: 'Choose a different name.' })).toHaveCount(0);
+  await expect(page.locator('#modal').getByText('Choose a different name.', { exact: false })).toHaveCount(1);
   assert.equal(duplicateCreatePosts, 1, 'The field-level rejection must not replay Create Work');
   assert.equal((await api(coreUrl, token, 'GET', '/api/v1/works')).data.works.length, 1);
   page.off('request', countDuplicateCreate);
@@ -575,15 +575,13 @@ try {
   await page.route(localFileUrl, loseWriteReply);
   await page.getByLabel('Edit note.txt').fill('committed with lost browser reply');
   await page.getByRole('button', { name: 'Save file', exact: true }).click();
-  await expect(page.getByText('The previous write needs review. Reread the target before saving again.', { exact: true })).toBeVisible();
-  const uncertainSaveNotice = page.locator('.notice-host .notice-unknown').filter({ hasText: '/note.txt' });
-  await expect(uncertainSaveNotice).toHaveCount(1);
-  await expect(uncertainSaveNotice).toContainText('0 paths confirmed; 1 need review');
+  const uncertainSave = page.locator('#workspace-main').getByText('The previous write needs review. Reread the target before saving again.', { exact: true });
+  await expect(uncertainSave).toHaveCount(1);
+  await expect(uncertainSave).toBeVisible();
+  await expect(page.locator('.file-target-heading')).toContainText('/note.txt');
+  await expect(page.locator('.file-save-state')).toHaveText('Not confirmed');
   await expect(page.getByRole('button', { name: 'Save file', exact: true })).toBeDisabled();
   await expect(page.getByLabel('Edit note.txt')).toHaveValue('committed with lost browser reply');
-  await uncertainSaveNotice.locator('.notice-close').click();
-  await expect(page.getByRole('button', { name: 'Save file', exact: true })).toBeDisabled();
-  await expect(page.getByText('The previous write needs review. Reread the target before saving again.', { exact: true })).toBeVisible();
   assert.equal(await readFileThroughCore(), 'committed with lost browser reply');
   assert.equal(uncertainWrites, 1);
   await page.unroute(localFileUrl, loseWriteReply);
@@ -648,7 +646,9 @@ try {
   assert.equal(afterRestart.status, 200, JSON.stringify(afterRestart.data));
   assert.equal(afterRestart.data.files?.[0]?.text, '---\nname: real-editor-skill\ndescription: Edited Work Skill\n---\n# Real skill edited\n');
   await expect(page.locator('#modal')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Back to Work', exact: true }).click();
+  await openWorkTab(page, 'Services');
+  await expect.poll(() => new URL(page.url()).hash).toBe(`#/work/${encodeURIComponent(workId)}`);
+  await openSharedChat(page);
   // Apply changes the active context, not the Session's eligibility to continue.
   // Creating /new below is an explicit user choice for the later export/import flow.
   const priorOptions = await api(coreUrl, token, 'GET', `/api/v1/works/${workId}/sessions/${originalSessionId}/chat-options`);
@@ -811,8 +811,8 @@ try {
   const stopResponse = page.waitForResponse(response => new URL(response.url()).pathname === `/_desktop/api/works/${workId}/stop` && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Stop Work', exact: true }).last().click();
   const stopAccepted = await (await stopResponse).json(); assert.ok(stopAccepted.operationId);
-  await expect(page.locator('#modal')).toContainText('Operation ID');
-  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.locator('#task-inspector')).toContainText('Operation ID');
+  await page.locator('#task-inspector [data-action="close-task-inspector"]').click();
   await expect(page.getByRole('heading', { name: 'This Work is stopped', exact: true })).toBeVisible({ timeout: 180000 });
   await waitState(workId, 'stopped');
   await recoverOnNewPage('Real Browser Work', stopAccepted.operationId, 'operation');
@@ -893,7 +893,8 @@ try {
   await page.getByRole('button', { name: 'Work options' }).click();
   await page.getByRole('menuitem', { name: 'Stop Work', exact: true }).click();
   await page.getByRole('button', { name: 'Stop Work', exact: true }).last().click();
-  await expect(page.locator('#modal')).toContainText('Operation ID'); await page.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(page.locator('#task-inspector')).toContainText('Operation ID');
+  await page.locator('#task-inspector [data-action="close-task-inspector"]').click();
   await expect(page.getByRole('heading', { name: 'This Work is stopped', exact: true })).toBeVisible({ timeout: 180000 });
   await page.getByRole('button', { name: 'Work options' }).click();
   console.log('Real Desktop: second Stop confirmed; exporting current content and downloading');
@@ -939,10 +940,10 @@ try {
   page.off('download', recordExportDownload);
   console.log(JSON.stringify({ result: 'single browser export/download verified', exportPosts: 1, preparationPosts: 1, downloads: exportDownloads.length, bytes: exportedBytes.length }));
   await recoverOnNewPage('Real Browser Work', acceptance.snapshotId, 'snapshot');
-  await expect(page.locator('#modal')).toContainText('Download started');
+  await expect(page.locator('#task-inspector')).toContainText('Download started');
   await expect(page.getByRole('button', { name: 'Download again', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: 'Close dialog' }).click({ noWaitAfter: true });
-  await expect(page.locator('#modal')).toHaveCount(0);
+  await page.locator('#task-inspector [data-action="close-task-inspector"]').click({ noWaitAfter: true });
+  await expect(page.locator('#task-inspector')).toHaveCount(0);
   await backToWorks(page);
   await page.getByRole('button', { name: 'Import Work', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Import Work', exact: true })).toBeVisible();
@@ -965,12 +966,8 @@ try {
   await expect(page.locator('#modal')).not.toContainText('submitting');
   await page.screenshot({ path: join(screenshotDir, '02-import-name-conflict.png'), fullPage: true });
   await expect(page.locator('.import-result')).toBeVisible();
-  const importNameNotice = page.locator('.notice-host .notice-error').filter({ hasText: 'This Work name is already in use or reserved.' });
-  await expect(importNameNotice).toHaveCount(1);
-  await importNameNotice.locator('.notice-close').click();
-  await expect(importNameNotice).toHaveCount(0);
-  await expect(page.locator('#import-name-error')).toContainText('let Core choose one');
-  await expect(page.locator('#import-name')).toHaveValue('Real Browser Work');
+  await expect(page.locator('#modal').getByText('This Work name is already in use or reserved.', { exact: false })).toHaveCount(1);
+  await expect(page.locator('#import-name')).toHaveAttribute('aria-invalid', 'true');
   assert.equal(importPosts, 1, 'The field-level rejection must not replay Import');
   await page.locator('#import-name').fill('');
   const importResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/_desktop/api/work-imports' && response.request().method() === 'POST', { timeout: 180_000 });
@@ -1054,10 +1051,10 @@ try {
   await page.screenshot({ path: join(screenshotDir, '04-restored-work.png'), fullPage: true });
   for (const width of [1440,1024,390]) { await page.setViewportSize({ width, height: 900 }); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `horizontal overflow at ${width}px`); await page.screenshot({ path: join(screenshotDir, `05-responsive-${width}.png`), fullPage: true }); }
   await page.getByRole('button', { name: 'Work options' }).click(); await page.getByRole('menuitem', { name: 'Delete Work', exact: true }).click(); await page.locator('#delete-confirm').check(); await page.getByRole('button', { name: 'Delete Work', exact: true }).last().click();
-  await expect(page.locator('#modal')).toContainText('Operation ID');
+  await expect(page.locator('#task-inspector')).toContainText('Operation ID');
   await page.locator('.operation-technical > summary').click();
-  const deleteId = await page.locator('#modal dd code').first().innerText();
-  await page.getByRole('button', { name: 'Close dialog' }).click();
+  const deleteId = await page.locator('#task-inspector dd code').first().innerText();
+  await page.locator('#task-inspector [data-action="close-task-inspector"]').click();
   await expect(page.locator('.work-row').filter({ hasText: 'Real Browser Work-2' })).toHaveCount(0, { timeout: 180000 });
   await page.screenshot({ path: join(screenshotDir, '09-disposable-work-deleted.png'), fullPage: true });
   await waitFor(async () => (await api(coreUrl, token, 'GET', `/api/v1/operations/${deleteId}`)).data.state === 'succeeded', 'original Delete ID', 180000);

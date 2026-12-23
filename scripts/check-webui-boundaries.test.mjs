@@ -29,12 +29,12 @@ test('lexer reads static, type-only, re-export and literal dynamic imports witho
 test('legal composition and copied-flat shared sources pass; reverse and cross-application edges fail', t => {
   const { root, write } = fixture(t);
   write('apps/desktop-webui/src/app.ts', "import './feature.js';");
-  write('apps/desktop-webui/src/feature.ts', "import './notices.js';");
-  write('apps/ui-shared/notices.js', 'export const policy = {};');
+  write('apps/desktop-webui/src/feature.ts', "import './feedback-primitives.js';");
+  write('apps/ui-shared/feedback-primitives.js', 'export const policy = {};');
   assert.deepEqual(checkWebuiBoundaries(root), []);
-  write('apps/ui-shared/notices.js', "export { model } from '../desktop-webui/src/feature.js';");
+  write('apps/ui-shared/feedback-primitives.js', "export { model } from '../desktop-webui/src/feature.js';");
   assert(checkWebuiBoundaries(root).some(error => error.startsWith('Shared-to-feature')));
-  write('apps/ui-shared/notices.js', '');
+  write('apps/ui-shared/feedback-primitives.js', '');
   write('apps/desktop-webui/src/feature.ts', "await import('./app.js');");
   assert(checkWebuiBoundaries(root).some(error => error.startsWith('Feature-to-entry')));
 });
@@ -77,10 +77,10 @@ test('multiline clauses and side effects keep real dependencies; flat shared cop
     const text = \`import './template-text.js'\`;
   `), ['./side-effect.js', './model.js', './value.js']);
   const { root, write } = fixture(t);
-  write('apps/desktop-webui/src/feature.ts', "import './notices.js';");
-  write('apps/ui-shared/notices.js', "import '../desktop-webui/src/feature.js';");
+  write('apps/desktop-webui/src/feature.ts', "import './feedback-primitives.js';");
+  write('apps/ui-shared/feedback-primitives.js', "import '../desktop-webui/src/feature.js';");
   const errors = checkWebuiBoundaries(root);
-  assert(errors.some(error => error.startsWith('Dependency cycle:') && error.includes('apps/ui-shared/notices.js')));
+  assert(errors.some(error => error.startsWith('Dependency cycle:') && error.includes('apps/ui-shared/feedback-primitives.js')));
   assert(errors.some(error => error.startsWith('Shared-to-feature')));
 });
 

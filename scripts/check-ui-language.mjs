@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 中英文界面资源检查：词条完整性、占位符一致性、共享术语以及未迁移的硬编码文案。
-// 同时检查本批已退出的组件呈现模式（toast 呈现、分对话框的遮罩外观覆盖）。
+// 同时检查已退出的组件呈现模式（浮动反馈、分对话框的遮罩外观覆盖）。
 // 词条文件是纯 JS 模块，直接 import；源码扫描使用轻量词法分析，避免依赖编译器。
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -641,7 +641,7 @@ export function scanAppSources(base = root, options = {}) {
 
 /**
  * 已退出的组件呈现模式。只覆盖本批确认删除、且已有共享替代的路径：
- * - Desktop 生产样式/模板里的 `.toast` 呈现钩子；反馈统一走 notice/feedback。
+ * - Desktop 生产样式/模板里的 `.toast` 和 `.notice-host` 浮动钩子；反馈留在原控件或所属对象。
  * - 分对话框的 `::backdrop` 外观覆盖；遮罩颜色统一由 theme.css 的共享框体提供。
  * 合法页面布局、原生控件、即时开关回退与具名边缘角色保持通行，不是通用 CSS 规则引擎。
  */
@@ -661,7 +661,8 @@ export const BACKDROP_EDGE_SELECTORS = ['.modal::backdrop', '.language-picker::b
 // 即时开关回退只声明动画/过渡，不含外观，因此不构成遮罩分叉。
 const INSTANT_OPEN_PROPERTY = /^(?:animation|transition)(?:-|$)/;
 
-const TOAST_MESSAGE = '已退出的 .toast 呈现；反馈改用共享 notice/feedback，不再保留 toast 样式或标记';
+const TOAST_MESSAGE = '已退出的 .toast 呈现；请在原控件或所属对象中提供原位反馈';
+const NOTICE_HOST_MESSAGE = '已退出的 .notice-host 浮动宿主；请提供原位反馈，不保留隐藏的宿主样式或标记';
 const BACKDROP_MESSAGE = `分对话框的遮罩外观覆盖已退出；改用 ${BACKDROP_SHARED_SELECTOR}（边缘角色与即时开关回退除外）`;
 
 function lineAt(source, offset) {
@@ -710,7 +711,7 @@ const sharedState = /(?:^|[\s>+~])(?:(?:button|a)?\.(?:button|btn|ui-button)|(?:
 const appearance = /^(?:background(?:-color)?|color|border-(?:color|radius)|outline(?:-color)?|opacity|box-shadow)$/;
 const sharedToken = /^--(?:accent(?:-hover|-ink|-soft)?|button-primary(?:-hover)?|control-(?:hover|active|disabled|border|radius)|text-(?:body|small|section|title))$/;
 
-/** 扫描一段 CSS：已退出的 toast 选择器与分对话框遮罩外观覆盖。 */
+/** 扫描一段 CSS：已退出的浮动反馈选择器与分对话框遮罩外观覆盖。 */
 export function scanStylePatterns(source, options = {}) {
   const file = options.file || '<style>';
   const cleaned = stripCssComments(source);
@@ -729,6 +730,9 @@ export function scanStylePatterns(source, options = {}) {
     for (const selector of selectors) {
       if (/(?:^|[\s>+~,(])\.toast(?![\w-])/.test(selector)) {
         findings.push({ file, line, text: selector, message: TOAST_MESSAGE });
+      }
+      if (/\.notice-host(?![\w-])/.test(selector)) {
+        findings.push({ file, line, text: selector, message: NOTICE_HOST_MESSAGE });
       }
       // Menu rows may be borderless by design; state rules cannot redefine the frame or type.
       const stateful = /:(?:disabled|active|hover|focus-visible)|\[aria-(?:disabled|selected|pressed|busy)=/.test(selector);
@@ -750,30 +754,33 @@ function quotedValue(match) {
   return match[2] ?? match[3] ?? match[4] ?? '';
 }
 
-/** 扫描 TS/TSX/HTML：已退出的 toast 样式类与 id 标记。 */
+/** 扫描 TS/TSX/HTML：已退出的浮动反馈样式类与旧 toast id 标记。 */
 export function scanMarkupPatterns(source, options = {}) {
   const file = options.file || '<markup>';
   const findings = [];
-  const push = (index, text) => findings.push({ file, line: lineAt(source, index), text, message: TOAST_MESSAGE });
+  const push = (index, text, message) => findings.push({ file, line: lineAt(source, index), text, message });
   for (const match of source.matchAll(/\bhref\s*=\s*["']\/admin(?:[/?#][^"']*)?["']/g)) {
     findings.push({ file, line: lineAt(source, match.index), text: match[0], message: '旧管理页面地址已退出，请使用当前设置链接' });
   }
   const attributePattern = /\b(class|className|id)\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g;
   for (const match of source.matchAll(attributePattern)) {
     const value = quotedValue(match);
-    const isToast = match[1] === 'id'
-      ? value.trim() === 'toast'
-      : value.split(/\s+/).some((token) => token === 'toast');
-    if (isToast) push(match.index, `${match[1]}="${value}"`);
+    const text = `${match[1]}="${value}"`;
+    const classes = match[1] === 'id' ? [] : value.split(/\s+/);
+    if (classes.includes('toast') || (match[1] === 'id' && value.trim() === 'toast')) {
+      push(match.index, text, TOAST_MESSAGE);
+    }
+    if (classes.includes('notice-host')) push(match.index, text, NOTICE_HOST_MESSAGE);
   }
   const classListPattern = /\.classList\.(?:add|toggle|replace)\s*\(([^)]*)\)/g;
   for (const match of source.matchAll(classListPattern)) {
-    if (/(['"`])toast\1/.test(match[1])) push(match.index, `.classList.add(... 'toast' ...)`);
+    if (/(['"`])toast\1/.test(match[1])) push(match.index, match[0], TOAST_MESSAGE);
+    if (/(['"`])notice-host\1/.test(match[1])) push(match.index, match[0], NOTICE_HOST_MESSAGE);
   }
   return findings;
 }
 
-/** 按文件类型分派：样式走 CSS 规则扫描，模板/页面走 toast 标记扫描，页面内联样式同样按规则扫描。 */
+/** 按文件类型分派：样式走 CSS 规则扫描，模板/页面走浮动反馈标记扫描，页面内联样式同样按规则扫描。 */
 export function scanRetiredUiPatterns(source, options = {}) {
   const file = options.file || '<source>';
   if (/\.css$/i.test(file)) return scanStylePatterns(source, { file });

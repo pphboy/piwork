@@ -127,15 +127,22 @@ test('R3 forbidden/deleted Runs stop automatic history reads; successive transie
 test('Reconcile history: 410 readback remains bound to the original Run beside an active Service', async t => {
   let recovering = false,
     failRunRead = false,
+    delayRunRead = false,
     historyReads = 0,
     entered = false,
-    release!: () => void;
+    release!: () => void,
+    releaseRetry!: () => void;
   const gate = new Promise<void>(done => (release = done));
-  t.after(() => release());
+  const retryGate = new Promise<void>(done => (releaseRetry = done));
+  t.after(() => {
+    release();
+    releaseRetry();
+  });
   const { page, requests } = await fixture(t, async r => {
     if (r.path.endsWith('/runs/active')) return { json: { run: controlRun() } };
     if (r.path.endsWith('/runs/run-original/events')) return { status: 410 };
-    if (r.path.endsWith('/runs/run-original'))
+    if (r.path.endsWith('/runs/run-original')) {
+      if (delayRunRead) await retryGate;
       return failRunRead
         ? { status: 503, json: { message: 'Original Run read unavailable' } }
         : {
@@ -144,6 +151,7 @@ test('Reconcile history: 410 readback remains bound to the original Run beside a
               error: { message: 'Original execution failed' },
             },
           };
+    }
     if (recovering && r.path.endsWith('/sessions/session-1/history')) {
       if (++historyReads === 1) {
         entered = true;
@@ -173,27 +181,63 @@ test('Reconcile history: 410 readback remains bound to the original Run beside a
   await api(page, "await adapter.loadActiveRun('work-1',true);");
   release();
   await api(page, 'await window.reconcileRecovery;');
-  await expect(page.locator('.message-execution').filter({ has: page.locator('[data-run-id=run-original]') })).toContainText(
-    'History recovery failed',
-  );
-  await expect(page.locator('.message-execution').filter({ has: page.locator('[data-run-id=run-original]') })).toContainText(
-    'Original execution failed',
-  );
-  await expect(page.locator('[data-action=run-details][data-run-id=run-original]')).toHaveAttribute(
-    'data-run-id',
-    'run-original',
-  );
+  const original = page.locator('.message-execution').filter({
+    has: page.locator('[data-run-id=run-original][data-session=session-1]'),
+  });
+  const originalReads = () => requests.filter(r => r.method === 'GET' && r.path.endsWith('/runs/run-original')).length;
+  // The readback failure is different from the Run's already-confirmed failure.
+  const first = await api(page, "return adapter.getWork('work-1').run;");
+  assert.equal(first.id, 'run-original');
+  assert.equal(first.status, 'failed');
+  assert.equal(first.executionError, 'Original execution failed');
+  assert.match(first.error, /History recovery failed.*Original history unavailable/s);
+  await expect(original).toContainText('Original execution failed');
+  await expect(original).toContainText('History recovery failed');
+  const details = original.getByRole('button', { name: 'Run details', exact: true });
+  await expect(details).toHaveAttribute('data-session', 'session-1');
+  await expect(original.locator('[data-action=resume-run]')).toHaveCount(0);
   await expect(button(page, 'send-message')).toHaveAttribute('data-cancel-run-id', 'run-background');
+  await details.click();
+  const inspector = page.locator('#run-inspector');
+  await expect(inspector).toContainText('Original execution failed');
+  await expect(inspector).toContainText('Original history unavailable');
+  const recheck = inspector.locator('[data-action=recheck-run-history][data-run-id=run-original][data-session=session-1]');
+  await expect(recheck).toHaveAccessibleName('Check history');
+  await expect(recheck).toBeEnabled();
+  const beforeRecheck = originalReads();
   failRunRead = true;
-  await api(page, "await adapter.resumeRun('work-1');");
-  await expect(page.locator('.message-execution').filter({ has: page.locator('[data-run-id=run-original]') })).toContainText(
-    'Original execution failed',
-  );
-  await expect(page.locator('.message-execution').filter({ has: page.locator('[data-run-id=run-original]') })).toContainText(
-    'History recovery failed',
-  );
+  await recheck.click();
+  await expect(inspector).toContainText('Original execution failed');
+  await expect(inspector).toContainText('Original Run read unavailable');
+  await expect(inspector.getByText(/History recovery failed/)).toHaveCount(1);
+  assert.equal(originalReads(), beforeRecheck + 1);
   failRunRead = false;
-  await api(page, "await adapter.resumeRun('work-1');");
+  delayRunRead = true;
+  const readStart = requests.length;
+  await recheck.focus();
+  await page.keyboard.press('Enter');
+  await expect(recheck).toHaveAttribute('aria-busy', 'true');
+  await expect(recheck).toBeDisabled();
+  await expect(recheck).toBeFocused();
+  await recheck.evaluate((el: HTMLButtonElement) => el.click());
+  await expect.poll(originalReads).toBe(beforeRecheck + 2);
+  await page.keyboard.press('Escape');
+  await expect(inspector).toHaveCount(0);
+  await expect(details).toBeFocused();
+  await page.locator('#composer').evaluate((el: HTMLTextAreaElement) => {
+    el.focus();
+    el.setSelectionRange(2, 8);
+  });
+  releaseRetry();
+  await expect(page.locator('#messages')).toContainText('Original recovered reply');
+  await expect(original).not.toContainText('History recovery failed');
+  await expect(inspector).toHaveCount(0);
+  await expect(page.locator('#composer')).toBeFocused();
+  assert.deepEqual(await page.locator('#composer').evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]), [2, 8]);
+  assert.equal(originalReads(), beforeRecheck + 2);
+  const readback = requests.slice(readStart);
+  assert.ok(readback.some(r => r.path.endsWith('/sessions/session-1/history') && new URLSearchParams(r.search).get('runId') === 'run-original'));
+  assert.ok(readback.every(r => r.method === 'GET'));
   const facts = await api(
     page,
     "const w=adapter.getWork('work-1');return {run:w.run.id,status:w.run.status,error:w.run.error,replies:w.sessions[0].messages.filter(m=>m.text==='Original recovered reply').length,active:adapter.activeRuns.get('work-1').run.id,frame:window.reconcileFrame===document.querySelector('iframe')};",
@@ -206,9 +250,14 @@ test('Reconcile history: 410 readback remains bound to the original Run beside a
     active: 'run-background',
     frame: true,
   });
-  await expect(page.locator('.message-execution').filter({ has: page.locator('[data-run-id=run-original]') })).toContainText(
-    'Original execution failed',
-  );
+  await expect(original).toContainText('Original execution failed');
+  await expect(button(page, 'send-message')).toHaveAttribute('data-cancel-run-id', 'run-background');
+  await details.click();
+  await expect(inspector).toContainText('Original execution failed');
+  await expect(inspector).not.toContainText('History recovery failed');
+  await expect(recheck).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'Cancel run', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(page.locator('#composer')).toHaveValue('Preserve next message');
   assert.equal(requests.filter(r => r.path.endsWith('/runs/run-original/events')).length, 1);
   assert.equal(requests.filter(r => r.path.endsWith('/sessions/session-auto/history')).length, 0);

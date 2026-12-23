@@ -21,8 +21,12 @@ test('compact response picker placement retains positive bounds at narrow and sh
 });
 test('commands, value choices and sustained Service tools have explicit bounded roles',()=>{
  for(const name of ['service-picker','sessions','chat-response-settings','chat-input-options','connection','skill-detail','chat-submission','chat-history-status','service-details'])assert.equal(overlayRole(name),'popover');
- for(const name of ['operations','operation','package-detail','export-recovery'])assert.equal(overlayRole(name),'drawer');
- for(const name of ['manage-services','export','delete-work','stop-work','service-control','import','new-work','dirty-file','upload-overwrite','unrecognized']){assert.equal(overlayRole(name),'modal');
+ for(const name of ['works-tasks','package-detail'])assert.equal(overlayRole(name),'drawer');
+ for(const name of ['operations','operation','export-recovery','export','log-export']) {
+   assert.equal(overlayRole(name),'inspector');
+   assert.equal(anchoredOverlay(name),false);
+ }
+ for(const name of ['manage-services','delete-work','stop-work','service-control','import','new-work','dirty-file','upload-overwrite','unrecognized']){assert.equal(overlayRole(name),'modal');
    assert.equal(anchoredOverlay(name),false);}
 });
 test('anchor positioning fits narrow edges and flips above bottom launchers',()=>{

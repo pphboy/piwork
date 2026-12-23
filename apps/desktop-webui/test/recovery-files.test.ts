@@ -146,7 +146,6 @@ test('B Delete mixed 204 and real 207 retries only the explicitly selected faile
   await button(page, 'confirm-file-delete').click();
   await expect(page.locator('#modal')).toContainText('PERMISSION_DENIED');
   await expect(page.locator('#modal')).toContainText('/b.txt');
-  await expect(page.locator('#modal')).toContainText('/b.txt');
   await expect(button(page, 'confirm-file-delete')).toBeDisabled();
   await expect(page.locator('[data-retry-source="/a.txt"]')).toHaveCount(0);
   // A can be recreated externally: the original successful DELETE still must not replay.
@@ -173,18 +172,27 @@ test('B a failed-only retry does not inherit another path unknown lock', async t
   for (const path of ['/a.txt', '/b.txt', '/c.txt']) await page.locator(`[data-file-select="${path}"]`).check();
   await button(page, 'file-delete').click();
   await button(page, 'confirm-file-delete').click();
-  await expect(page.locator('#modal')).toContainText('unknown');
+  const modal = page.locator('#modal');
+  const rows = modal.locator('.transfer-results .transfer-row');
+  const row = (path: string) => rows.filter({ has: page.locator('code').getByText(path, { exact: true }) });
+  const selected = modal.locator('[data-retry-source="/b.txt"]');
+  await expect(row('/c.txt')).toContainText(/unknown/i);
+  await expect(modal.locator('[data-retry-source]')).toHaveCount(1);
   for (let retry = 0; retry < 2; retry++) {
-    await page.locator('[data-retry-source="/b.txt"]').check();
+    await selected.check();
     await expect(button(page, 'retry-selected-files')).toBeEnabled();
     await button(page, 'retry-selected-files').click();
     await expect.poll(() => b).toBe(retry + 2);
-    if (retry === 0) await expect(page.locator('[data-retry-source="/b.txt"]')).not.toBeChecked();
+    if (retry === 0) await expect(selected).not.toBeChecked();
   }
-  await expect(page.locator('#modal')).toContainText('2 paths confirmed; 1 need review');
-  await expect(page.locator('#modal')).not.toContainText('1 paths confirmed; 2 need review');
-  assert.equal(requests.filter(r => r.method === 'DELETE' && r.path === root + 'a.txt').length, 1);
-  assert.equal(requests.filter(r => r.method === 'DELETE' && r.path === root + 'c.txt').length, 1);
+  await expect(rows).toHaveCount(3);
+  await expect(row('/a.txt')).toContainText('succeeded · Confirmed');
+  await expect(row('/b.txt')).toContainText('succeeded · Confirmed');
+  await expect(row('/c.txt')).toContainText(/unknown.*reread/i);
+  await expect(modal.getByRole('button', { name: 'Refresh original paths', exact: true })).toBeEnabled();
+  await expect(modal.locator('[data-retry-source]')).toHaveCount(0);
+  await expect(button(page, 'confirm-file-delete')).toBeDisabled();
+  assert.deepEqual(requests.filter(r => r.method === 'DELETE').map(r => r.path), ['a.txt', 'b.txt', 'c.txt', 'b.txt', 'b.txt'].map(name => root + name));
 });
 
 test('B file chooser result cannot target a different directory than its original Upload click', async t => {

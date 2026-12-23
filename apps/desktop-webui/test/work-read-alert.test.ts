@@ -138,16 +138,16 @@ for (const width of [1440, 360]) for (const locale of ['en', 'zh-CN']) for (cons
     if (width === 1440) assert.equal(geometry.header, 44);
     if (width === 360) { assert(geometry.closeWidth >= 44 && geometry.closeHeight >= 44); assert(geometry.width <= geometry.client); }
     await expect(alert.locator('details')).toHaveCount(1);
-    await expect(alert.locator('.desktop-dialog-footer button')).toBeVisible();
+    await expect(alert.locator('.desktop-dialog-footer')).toHaveCount(0);
+    await expect(close).toBeVisible();
     const title = alert.locator('.desktop-dialog-title span').last();
     await title.evaluate(el => { el.textContent = 'A deliberately very long dialog title that must wrap without hiding the close button or the available action'; });
     const longGeometry = await alert.evaluate(el => {
       const close = el.querySelector('.desktop-dialog-close')!.getBoundingClientRect();
-      const footer = el.querySelector('.desktop-dialog-footer button')!.getBoundingClientRect();
-      return { overflow: el.scrollWidth > el.clientWidth, closeRight: close.right, footerRight: footer.right, viewport: window.innerWidth };
+      return { overflow: el.scrollWidth > el.clientWidth, closeRight: close.right, viewport: window.innerWidth };
     });
     assert.equal(longGeometry.overflow, false);
-    assert(longGeometry.closeRight <= longGeometry.viewport && longGeometry.footerRight <= longGeometry.viewport);
+    assert(longGeometry.closeRight <= longGeometry.viewport);
     const count = requests.length;
     await alert.locator('summary').click();
     await close.click();
@@ -174,7 +174,7 @@ test('short viewport keeps long content scrollable and close action reachable', 
   assert(dimensions.scroll > dimensions.client);
   await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
   assert(await body.evaluate(el => el.scrollTop) > 0);
-  const close = alert.locator('.desktop-dialog-footer button');
+  const close = alert.locator('.desktop-dialog-close');
   await expect(close).toBeInViewport();
   await close.click();
   await expect(alert).toHaveCount(0);
@@ -217,7 +217,7 @@ test('one Settings attempt opens once across redraws and its late skill read pre
   await expect(editor).toHaveValue('saved agents');
   await expect(alert).toHaveCount(0);
   await expect(f.page.locator('.work-read-feedback')).toHaveCount(0);
-  await expect(f.page.locator('.notice-host')).not.toContainText('Work is not ready');
+  await expect(f.page.locator('.settings-page')).not.toContainText('Work is not ready');
   await expect(f.page.locator('.settings-page .feedback').filter({ hasText: 'Work is not ready' })).toHaveCount(0);
   await expect(f.page.getByText(/Could not read.*Request failed \(503\)/)).toHaveCount(0);
   assert.equal(await f.page.evaluate(() => (window as any).__alertOpens), 1);

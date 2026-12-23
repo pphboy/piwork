@@ -3,7 +3,8 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 
-const { exportPanelModel, renderExportPanel, renderExportRecoveryPanel } = await import(new URL('../browser/export-panel.js', import.meta.url).href);
+const { exportPanelModel, renderExportPanel, renderExportRecoveryPanel, renderLogExportPanel } = await import(new URL('../browser/export-panel.js', import.meta.url).href);
+const { inspectorPanel } = await import(new URL('../browser/work-inspector.js', import.meta.url).href);
 const { chooseLocale } = await import(new URL('../browser/locale.js', import.meta.url).href);
 
 function fixture(longName = false) {
@@ -28,7 +29,7 @@ test('direct production renderer: progress Details has only same-task progress a
   assert.match(panel.body, /data-action="pause-export-flow"/);
   assert.match(panel.body, /aria-busy="true"/);
   assert.match(panel.body, /private|credential/i);
-  assert.match(panel.footer, />Hide<\/button>/);
+  assert.equal(panel.footer, '');
   assert.deepEqual(input, before, 'rendering cannot mutate the flow or input');
   assert.deepEqual(renderExportPanel(exportPanelModel(input)), panel, 'hide/reopen reads the same task without effects');
 });
@@ -48,7 +49,7 @@ test('unknown/paused/failed stop motion but retain original controls and locks',
   assert.equal(input.flow.paused, true);
 });
 
-test('original read issue remains local truth through notice dismissal and Resume start', () => {
+test('original read issue remains local truth through Resume start', () => {
   const input = fixture();
   const flow = Object.assign(input.flow, { feedbackIssue: 'read' as const, feedbackError: 'Original read unavailable' });
   flow.error = 'Waiting for original stop';
@@ -129,7 +130,7 @@ test('recovery projection keeps original facts, separates known packages and lea
   // A verified same-Work snapshot keeps the existing legal download action in the footer.
   const downloaded = renderExportRecoveryPanel({ work: input.work, snapshot: input.snapshot });
   assert.match(downloaded.footer, /class="button primary" data-action="download-work" data-id="snapshot-original"/);
-  assert.match(downloaded.footer, /data-action="close-modal"/);
+  assert.doesNotMatch(downloaded.footer, /close/);
   assert.doesNotMatch(downloaded.footer, /save-export-file|prepare-export/);
   assert.ok(downloaded.body.includes(input.snapshot.expiresAt));
 
@@ -157,7 +158,8 @@ test('locale is read at render time and unavailable bytes never invent a percent
 
 // Browser coverage uses the directly imported production renderer, not app source extraction.
 function shell(panel: { title: string; body: string; footer: string }, kind = 'export-panel') {
-  return `<main id="app"><button id="background">Background action</button><dialog id="modal" aria-modal="false" aria-labelledby="modal-title" class="modal ${kind}"><div class="modal-head"><h2 id="modal-title">${panel.title}</h2><button class="icon-button quiet" data-action="close-modal" aria-label="Close dialog">×</button></div><div class="modal-body">${panel.body}</div><div class="modal-action-status" data-action-status-slot></div><div class="modal-footer">${panel.footer}</div></dialog></main>`;
+  const rail = inspectorPanel({ ...panel, id: 'task-inspector', kind, leading: '', close: '<button class="icon-button quiet" data-action="close-task-inspector" aria-label="Close inspector">×</button>' });
+  return `<main id="app" style="height:100dvh"><div class="directory-with-inspector"><div><button id="background">Background action</button></div><aside class="directory-inspector">${rail}</aside></div></main>`;
 }
 
 const openBrowser = () => chromium.launch(process.env.PIWORK_TEST_BROWSER_BIN
@@ -166,7 +168,7 @@ const openBrowser = () => chromium.launch(process.env.PIWORK_TEST_BROWSER_BIN
 test('nonmodal progress stays keyboard-accessible at 360px/wide and in both languages', async t => {
   const browser = await openBrowser();
   t.after(() => browser.close());
-  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8') + await readFile(new URL('../public/operation-panels-v6.css', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
   const page = await browser.newPage();
   let requests = 0;
   page.on('request', () => { requests++; });
@@ -177,28 +179,27 @@ test('nonmodal progress stays keyboard-accessible at 360px/wide and in both lang
     const panel = renderExportPanel(exportPanelModel(input));
     await page.setViewportSize({ width, height });
     await page.setContent(`<style>${css}</style>${shell(panel)}`);
-    await page.locator('dialog').evaluate(dialog => (dialog as HTMLDialogElement).show());
-    assert.equal(await page.locator('dialog').evaluate(dialog => dialog.matches(':modal')), false);
-    await page.locator('#background').click();
-    await expect(page.locator('#background')).toBeFocused();
+    await expect(page.locator('dialog')).toHaveCount(0);
+    if (width >= 900) {
+      await page.locator('#background').click();
+      await expect(page.locator('#background')).toBeFocused();
+    } else await expect(page.locator('#background')).not.toBeVisible();
     await expect(page.locator('.export-privacy')).toBeVisible();
-    await expect(page.locator('.modal-head [data-action="close-modal"]')).toBeInViewport();
+    await expect(page.locator('.work-inspector-header [data-action="close-task-inspector"]')).toBeInViewport();
     await page.locator('.export-details summary').click();
     const check = page.locator('[data-action="check-export-flow"]');
     await check.focus();
     await expect(check).toBeFocused();
-    const geometry = await page.locator('dialog').evaluate(dialog => ({
+    const geometry = await page.locator('#task-inspector').evaluate(dialog => ({
       left: dialog.getBoundingClientRect().left, right: dialog.getBoundingClientRect().right,
       overflow: document.documentElement.scrollWidth > innerWidth,
-      bodyOverflow: dialog.querySelector('.modal-body')!.scrollWidth > dialog.querySelector('.modal-body')!.clientWidth,
+      bodyOverflow: dialog.querySelector('.work-inspector-body')!.scrollWidth > dialog.querySelector('.work-inspector-body')!.clientWidth,
     }));
     assert.equal(geometry.overflow, false);
     assert.equal(geometry.bodyOverflow, false);
     assert.ok(geometry.left >= 0 && geometry.right <= width);
-    await page.locator('dialog').evaluate(dialog => (dialog as HTMLDialogElement).close());
-    await page.locator('dialog').evaluate(dialog => (dialog as HTMLDialogElement).show());
     await expect(page.locator('[data-action="pause-export-flow"]')).toHaveAttribute('data-id', input.flow.id);
-    assert.equal(requests, 0, 'hiding and reopening the same task issues no requests');
+    assert.equal(requests, 0, 'presentation does not issue requests');
   }
   chooseLocale('en');
 });
@@ -207,7 +208,7 @@ test('nonmodal progress stays keyboard-accessible at 360px/wide and in both lang
 test('independent recovery keeps long original identities readable and controls reachable', async t => {
   const browser = await openBrowser();
   t.after(() => browser.close());
-  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8') + await readFile(new URL('../public/operation-panels-v6.css', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../public/style.css', import.meta.url), 'utf8');
   const page = await browser.newPage();
   for (const width of [1440, 360]) {
     const input = fixture();
@@ -222,8 +223,7 @@ test('independent recovery keeps long original identities readable and controls 
     input.flow.transferId = input.transfer.transferId;
     const panel = renderExportRecoveryPanel(input);
     await page.setViewportSize({ width, height: 900 });
-    await page.setContent(`<style>${css}</style>${shell(panel, 'inspector-drawer export-recovery-panel')}`);
-    await page.locator('dialog').evaluate(dialog => (dialog as HTMLDialogElement).show());
+    await page.setContent(`<style>${css}</style>${shell(panel, 'export-recovery-panel')}`);
     const rows = await page.locator('.export-snapshot dd').evaluateAll(elements => elements.map(element => {
       const box = element.getBoundingClientRect();
       const range = document.createRange();
@@ -256,5 +256,37 @@ test('independent recovery keeps long original identities readable and controls 
     await expect(copy).toHaveAttribute('data-copy', input.snapshot.id);
     await page.locator('[data-action="lookup-snapshot"]').scrollIntoViewIfNeeded();
     await expect(page.locator('[data-action="lookup-snapshot"]')).toBeVisible();
+  }
+});
+
+
+test('log result reports processing separately from the authoritative gaps and keeps recovery actions distinct', () => {
+  const state = { id: 'logs-a', key: 'original-key', phase: 'ready', processed: 34, total: 34, warningCount: 17, complete: false,
+    warnings: [{ code: 'SOURCE_FAILED', message: 'Source unavailable' }, { code: 'SOURCE_FAILED', message: 'Source unavailable' }],
+    filename: 'archive.zip', expiresAt: '2100-01-01T00:00:00Z', delivered: true, size: 42, cutoff: '2099-01-01', error: '' };
+  const render = (overrides: Record<string, unknown>) => renderLogExportPanel({ ...state, ...overrides }, { size: String, time: String }, 0);
+  assert.doesNotMatch(render({}).body, /Archive scope|Sources in scope/);
+  const scope = { includeCoreLogs: true, ownedWorkCount: 0, sourceCount: 35 };
+  const ready = render({ scope });
+  assert.match(ready.body, /<dt>Archive scope<\/dt><dd>Core logs included · Your Works: 0 · Sources in scope: 35<\/dd>/);
+  assert.match(ready.body, /Processed 34\/34 sources/);
+  assert.match(ready.body, /17 gaps recorded/);
+  assert.equal(ready.body.match(/Source unavailable/g)?.length, 1);
+  assert.match(ready.body, /Download started/);
+  assert.match(ready.footer, /download-log-export/);
+  assert.match(ready.footer, /export-logs-again/);
+  assert.doesNotMatch(render({ phase: 'expired' }).footer, /download-log-export/);
+  assert.match(render({ phase: 'failed' }).body, /Export failed/);
+  assert.match(render({ phase: 'unknown', id: '' }).footer, /retry-log-export/);
+  assert.doesNotMatch(render({ phase: 'unknown', id: '' }).footer, /check-log-export|export-logs-again/);
+  assert.match(render({ phase: 'unknown' }).footer, /check-log-export/);
+  chooseLocale('zh-CN');
+  try {
+    const zh = render({ scope }).body;
+    assert.match(zh, /<dt>归档范围<\/dt><dd>包含 Core 日志 · 你的 Work：0 个 · 范围内来源：35 个<\/dd>/);
+    assert.match(zh, /已处理 34\/34 个来源/);
+    assert.match(zh, /记录了 17 处缺口/);
+  } finally {
+    chooseLocale('en');
   }
 });

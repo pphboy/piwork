@@ -206,6 +206,36 @@ test('toast 标记会报出位置，notice 与 toast 前缀类名不误报', () 
   assert(findings.every((finding) => finding.file === 'fixture.ts' && finding.message.includes('.toast')));
 });
 
+test('旧浮动宿主即使隐藏也会被拦，Work Alert 与原位反馈保持通行', () => {
+  const html = [
+    '<style>',
+    '.notice-host[hidden] { display: none; }',
+    '#app.notice-host { visibility: hidden; }',
+    '.work-notice, .service-log-notice, .notice-host-layout { color: var(--ink); }',
+    '</style>',
+    '<div class="notice-host" hidden></div>',
+    '<div class="work-notice work-read-alert" role="alert"></div>',
+    '<div class="service-log-notice notice-host-layout" role="status"></div>',
+  ].join('\n');
+  const findings = scanRetiredUiPatterns(html, { file: 'fixture.html' });
+  assert.deepEqual(findings.map(({ line, text }) => [line, text]), [
+    [2, '.notice-host[hidden]'],
+    [3, '#app.notice-host'],
+    [6, 'class="notice-host"'],
+  ]);
+  assert(findings.every(({ message }) => message.includes('原位反馈')));
+});
+
+test('旧浮动宿主的 DOM className 和 classList 钩子会被拦', () => {
+  const source = [
+    "element.className = 'notice-host';",
+    'element.classList.toggle("notice-host", open);',
+    'element.classList.add("work-notice", "service-log-notice");',
+  ].join('\n');
+  const findings = scanRetiredUiPatterns(source, { file: 'fixture.ts' });
+  assert.deepEqual(findings.map(({ line }) => line), [1, 2]);
+});
+
 test('分对话框的遮罩外观覆盖会报出位置', () => {
   const css = [
     '.work-read-alert::backdrop { background: #182b4555; }',

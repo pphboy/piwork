@@ -2,7 +2,7 @@ import { setNarrowViewport, backToWorks } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expect } from '@playwright/test';
-import { fixture, button, deferred, openWorksTasks, api, workTasks, base } from './feedback-fixture.js';
+import { fixture, button, deferred, openWorksTasks, api, base } from './feedback-fixture.js';
 import { mkdir } from 'node:fs/promises';
 
 for (const action of ['start', 'retry', 'stop', 'delete', 'create'] as const)
@@ -83,12 +83,40 @@ for (const action of ['start', 'retry', 'stop', 'delete', 'create'] as const)
       await expect(page.locator('.object-control-progress')).toHaveCount(0);
       await expect(page.locator('#modal')).toHaveCount(0);
     } else {
-      await expect(page.locator('#modal')).toContainText(`op-${action}`);
-      await expect(page.getByRole('button', { name: 'Close dialog' })).toBeEnabled();
+      await expect(page.locator('#task-inspector')).toContainText(`op-${action}`);
+      await expect(button(page, 'close-task-inspector')).toBeEnabled();
     }
     assert.equal(armed, true);
     refreshing.resolve();
   });
+
+test('a rejected Stop stays in its confirmation body and does not replay on close', async t => {
+  const stopped = deferred();
+  t.after(() => stopped.resolve());
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path === 'works/work-1/stop' && r.method === 'POST') {
+      await stopped.promise;
+      return { status: 409, json: { message: 'Stop could not be accepted' } };
+    }
+  });
+  await page.setViewportSize({ width: 360, height: 400 });
+  await button(page, 'work-menu').click();
+  await button(page, 'stop-work').click();
+  const dialog = page.locator('#modal');
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  const before = await cancel.boundingBox();
+  await button(page, 'confirm-stop').click();
+  await expect(button(page, 'confirm-stop')).toBeDisabled();
+  assert.deepEqual(await cancel.boundingBox(), before);
+  stopped.resolve();
+  await expect(dialog.getByText('Stop could not be accepted', { exact: false })).toHaveCount(1);
+  await expect(dialog.locator('.desktop-dialog-body')).toContainText('Stop could not be accepted');
+  await expect(dialog.locator('.desktop-dialog-footer')).not.toContainText('Stop could not be accepted');
+  await expect(cancel).toBeInViewport();
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  assert.equal(requests.filter(r => r.path === 'works/work-1/stop' && r.method === 'POST').length, 1);
+});
 
 for (const width of [360, 1440])
   test(`DWUI-OPREC-004 task recovery remains usable at ${width}px with reduced motion and long values`, async t => {
@@ -137,7 +165,7 @@ for (const width of [360, 1440])
     await expect(details).toBeFocused();
     assert.ok((await details.evaluate(el => parseFloat(getComputedStyle(el).outlineWidth))) >= 2);
     await page.keyboard.press('Enter');
-    await expect(page.locator('#modal')).toBeVisible();
+    await expect(page.locator('#task-inspector')).toBeVisible();
     await page.locator('.operation-technical > summary').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.operation-technical code').filter({ hasText: id })).toBeVisible();
@@ -145,7 +173,8 @@ for (const width of [360, 1440])
     if (process.env.PIWORK_TEST_SCREENSHOT_DIR)
       await page.screenshot({ path: `${process.env.PIWORK_TEST_SCREENSHOT_DIR}/recovery-details-${width}.png`, fullPage: true });
     await page.keyboard.press('Escape');
-    await expect(page.locator('#modal')).toHaveCount(0);
+    await expect(page.locator('#task-inspector')).toHaveCount(0);
+    await expect(details).toBeFocused();
     assert.equal(requests.filter(r => r.method === 'POST').length, 0);
   });
 
@@ -180,20 +209,19 @@ test('DWUI-017 closed Start details still recover Ready and original details wit
   await button(page, 'start-work').click();
   await button(page, 'work-menu').click();
   await button(page, 'work-current-tasks').click();
-  await expect(page.locator('#modal .operation-list')).toContainText('Start Work');
-  await page.locator('#modal [data-action="operation"][data-id="cleared-start"]').click();
-  await expect(page.locator('#modal')).toContainText('cleared-start');
+  await expect(page.locator('#task-inspector .operation-list')).toContainText('Start Work');
+  await page.locator('#task-inspector [data-action="operation"][data-id="cleared-start"]').click();
+  await expect(page.locator('#task-inspector')).toContainText('cleared-start');
   await api(
     page,
     "await adapter.checkOperation('cleared-start'); await adapter.refreshWorkStatus('work-1').catch(() => {}); await adapter.listWorks().catch(() => {})",
   );
-  await button(page, 'close-modal').click();
-  await workTasks(page);
-  await page.locator('[data-action="operation"][data-id="cleared-start"]').click();
-  await expect(page.locator('#modal')).toContainText('cleared-start');
+  await button(page, 'close-task-inspector').click();
+  await page.locator('#task-inspector [data-action="operation"][data-id="cleared-start"]').click();
+  await expect(page.locator('#task-inspector')).toContainText('cleared-start');
   await button(page, 'check-operation').click();
-  await expect(page.locator('#modal')).toContainText('succeeded');
-  await button(page, 'close-modal').click();
+  await expect(page.locator('#task-inspector')).toContainText('succeeded');
+  await button(page, 'close-task-inspector').click();
   offline = false;
   await expect(page.locator('.work-header')).toContainText('Ready', { timeout: 10000 });
   await page.keyboard.press('Escape');
@@ -276,9 +304,9 @@ test('C02 list Start keeps original local progress and gates Open Work on real r
     await page.locator('.work-row').filter({ hasText: 'Recovery Work' }).locator('[data-action="work-menu"]').click();
     await button(page, 'work-info').click();
     await button(page, 'work-history').click();
-    await page.locator('#modal [data-action=operation][data-id=c02-start]').click();
+    await page.locator('#task-inspector [data-action=operation][data-id=c02-start]').click();
     await button(page, 'check-operation').click();
-    await button(page, 'close-modal').click();
+    await button(page, 'close-task-inspector').click();
     await expect(page.locator('#modal')).toHaveCount(0);
   };
 
@@ -304,15 +332,13 @@ test('deep Work bootstrap collection failure recovers through the canonical Work
     undefined,
     true,
   );
-  const notice = page.locator('.notice-error').filter({ hasText: 'Original bootstrap Works unavailable' });
-  await expect(notice).toHaveCount(1);
-  await expect(page.locator('.notice-error')).toContainText('Original bootstrap Works unavailable');
-  await notice.getByRole('button', { name: 'Details', exact: true }).click();
+  await backToWorks(page);
+  const problem = page.locator('.works-error-cause');
   await expect(page).toHaveURL(/#\/works$/);
-  await expect(notice).toHaveCount(1);
+  await expect(problem).toContainText('Original bootstrap Works unavailable');
   failed = false;
-  await button(page, 'retry-works').click();
-  await expect(notice).toHaveCount(0);
+  await button(page, 'retry-works').first().click();
+  await expect(problem).toHaveCount(0);
   await expect(page.locator('.work-name')).toContainText('Recovery Work');
   assert.equal(
     requests.some(r => r.method === 'POST' || r.method === 'PUT'),
@@ -333,15 +359,16 @@ test('startup original-record failure retains record recovery without manual ID 
     undefined,
     true,
   );
-  const notice = page.locator('.notice-error').filter({ hasText: 'Original record read unavailable' });
-  await expect(notice).toHaveCount(1);
-  await notice.getByRole('button', { name: 'Details', exact: true }).click();
-  await expect(page.locator('#operation-query')).toHaveCount(0);
+  await backToWorks(page);
+  await button(page, 'works-tasks').click();
   await expect(page.locator('#modal')).toContainText('Original record read unavailable');
-  await expect(page.locator('#modal .operation-list')).toBeEmpty();
+  await button(page, 'find-work-task').click();
+  await expect(page.locator('#operation-query')).toHaveCount(0);
+  await expect(page.locator('#task-inspector')).toContainText('Original record read unavailable');
+  await expect(page.locator('#task-inspector .operation-list > button')).toHaveCount(0);
   failed = false;
   await button(page, 'retry-known-operations').click();
-  await expect(notice).toHaveCount(0);
+  await expect(page.locator('#task-inspector')).not.toContainText('Original record read unavailable');
   await expect(page.locator('#operation-query')).toHaveCount(0);
   assert.equal(
     requests.some(r => r.method === 'POST' || r.method === 'PUT'),
@@ -349,7 +376,7 @@ test('startup original-record failure retains record recovery without manual ID 
   );
 });
 
-test('zero-Work original-record failure remains recoverable after its notice is dismissed', async t => {
+test('zero-Work original-record failure remains recoverable from the Works entry', async t => {
   let failed = true;
   const { page, requests } = await fixture(
     t,
@@ -363,20 +390,18 @@ test('zero-Work original-record failure remains recoverable after its notice is 
     undefined,
     true,
   );
-  const notice = page.locator('.notice-error').filter({ hasText: 'Original record collection unavailable' });
-  await expect(notice).toHaveCount(1);
-  await notice.locator('.notice-close').click();
   await page.goto(base + '/#/works');
-  await expect(notice).toHaveCount(0);
   const entry = button(page, 'works-tasks');
   await expect(entry).toBeVisible();
   await expect(entry).not.toContainText('(0)');
   await entry.click();
   await expect(page.locator('#modal')).toContainText('Original record collection unavailable');
+  await button(page, 'find-work-task').click();
+  await expect(page.locator('#task-inspector')).toContainText('Original record collection unavailable');
   await expect(button(page, 'retry-known-operations')).toBeVisible();
   failed = false;
   await button(page, 'retry-known-operations').click();
-  await expect(page.locator('#modal')).not.toContainText('Original record collection unavailable');
+  await expect(page.locator('#task-inspector')).not.toContainText('Original record collection unavailable');
   assert.equal(
     requests.some(r => r.method === 'POST' || r.method === 'PUT'),
     false,
@@ -409,13 +434,13 @@ test('Create Work geometry stays stable while pending and long rejection stays r
   gate.resolve();
   await expect(button(page, 'create-work')).toBeEnabled();
   await expect(button(page, 'create-work')).toBeInViewport();
-  await expect(page.locator('.create-action-status')).toContainText('A long rejected creation message');
+  await expect(page.locator('.modal-create .modal-action-status')).toContainText('A long rejected creation message');
   const failed = await button(page, 'create-work').boundingBox();
   for (const key of ['width', 'height'] as const)
     assert.ok(Math.abs(before![key] - failed![key]) <= 1, `${key} changed on error`);
   assert.ok(
     await page
-      .locator('.create-action-status')
+      .locator('.modal-create .modal-action-status')
       .evaluate(node => node.clientHeight <= 120 && node.scrollHeight > node.clientHeight),
   );
   if (process.env.PIWORK_TEST_SCREENSHOT_DIR) {
@@ -485,19 +510,21 @@ test('Advanced Create Work keeps feedback and controls reachable when the result
   await expect(button(page, 'create-work').locator('[role="status"]')).toContainText('Creating Work');
   await expect(button(page, 'create-work')).toBeInViewport();
   gate.resolve();
-  await expect(page.locator('.create-action-status')).toContainText(/unknown|lost|not confirmed/i);
+  await expect(page.locator('.modal-create .modal-action-status')).toContainText(/unknown|lost|not confirmed/i);
   const after = await button(page, 'create-work').boundingBox();
   for (const key of ['width', 'height'] as const) assert.ok(Math.abs(before![key] - after![key]) <= 1, `${key} changed`);
   await expect(button(page, 'create-work')).toBeInViewport();
   await expect(button(page, 'create-work')).toBeDisabled();
-  await expect(page.locator('.notice-host .notice').filter({ hasText: 'response was lost' })).toHaveCount(0);
   assert.equal(requests.filter(r => r.path === 'works' && r.method === 'POST').length, 1);
   if (process.env.PIWORK_TEST_SCREENSHOT_DIR) {
     await mkdir(process.env.PIWORK_TEST_SCREENSHOT_DIR, { recursive: true });
     await page.screenshot({ path: `${process.env.PIWORK_TEST_SCREENSHOT_DIR}/new-work-expanded-unknown.png` });
   }
   await button(page, 'close-modal').click();
-  await expect(page.locator('.notice-host .notice').filter({ hasText: 'response was lost' })).toHaveCount(1);
+  await page.locator('#search').fill('not matching');
+  await button(page, 'works-tasks').click();
+  await expect(page.locator('#modal .recovery-task')).toContainText(/unknown|lost|not confirmed/i);
+  await expect(button(page, 'find-work-task').first()).toBeVisible();
   assert.equal(requests.filter(r => r.path === 'works' && r.method === 'POST').length, 1);
 });
 
@@ -665,15 +692,14 @@ test('Clipboard denial retains the original value and persistent recovery withou
   await expect(button(page, 'find-previous-export')).toBeVisible();
   await expect(button(page, 'find-work-task')).toBeVisible();
   await page.locator('[data-action="copy"][data-copy="work-1"]').click();
-  const notice = page.locator('.notice-host .notice-message').filter({ hasText: 'Clipboard unavailable' });
+  const notice = page.locator('[data-control-problem]').filter({ hasText: 'Clipboard unavailable' });
   await expect(notice).toContainText('work-1');
   await page.waitForTimeout(3200);
   await expect(notice).toBeVisible();
-  await notice.locator('..').locator('.notice-close').click();
   await expect(page.locator('.work-inspector')).toContainText('work-1');
   await expect(page.locator('.work-inspector-properties code').nth(1)).toHaveText(network);
   await page.locator(`[data-action="copy"][data-copy="${network}"]`).click();
-  const networkNotice = page.locator('.notice-host .notice-message').filter({ hasText: 'Clipboard unavailable' });
+  const networkNotice = page.locator(`[data-action=copy][data-copy="${network}"] + [data-control-problem]`);
   await expect(networkNotice).toContainText(network);
   assert.equal(
     requests.filter(record => record.method !== 'GET').length,
@@ -834,23 +860,23 @@ test('A v2 Work info binds both menu sources to one Work and opens read-only def
   await otherRow.locator('[data-action="work-menu"]').click();
   await button(page, 'work-info').click();
   await button(page, 'work-history').click();
-  const otherHistory = page.locator('#modal.operation-list-inspector');
-  await expect(otherHistory).toHaveAttribute('aria-modal', 'false');
+  const otherHistory = page.locator('#task-inspector.operation-list-inspector');
+  await expect(otherHistory).toBeVisible();
   await expect(otherHistory.locator('.operation-history-work')).toHaveText('Other Work');
   await expect(otherHistory.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(otherHistory.locator(`[data-action="operation"][data-id="${otherFailedId}"]`)).toBeVisible();
   await expect(otherHistory.locator(`[data-action="operation"][data-id="${failedId}"]`)).toHaveCount(0);
-  await expect(otherHistory.locator(`[data-action="operation"][data-id="${otherFailedId}"] code`)).toHaveText(otherFailedId);
-  await button(page, 'close-modal').click();
+  await expect(otherHistory.locator(`[data-action="operation"][data-id="${otherFailedId}"] code`)).toHaveCount(0);
+  await button(page, 'close-task-inspector').click();
 
   await otherRow.locator('[data-action="work-menu"]').click();
   await button(page, 'work-info').click();
   await button(page, 'find-work-task').click();
-  const otherTasks = page.locator('#modal.operation-list-inspector');
+  const otherTasks = page.locator('#task-inspector.operation-list-inspector');
   await expect(otherTasks.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(otherTasks).toContainText('Other Work');
   await expect(otherTasks.locator(`[data-action="operation"][data-id="${otherFailedId}"]`)).toBeVisible();
-  await button(page, 'close-modal').click();
+  await button(page, 'close-task-inspector').click();
 
   const currentRow = page.locator('.work-row').filter({ hasText: 'Recovery Work' });
   await currentRow.locator('.work-name').click();
@@ -873,7 +899,7 @@ test('A v2 Work info binds both menu sources to one Work and opens read-only def
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
   await button(page, 'work-history').click();
-  const currentHistory = page.locator('#modal.operation-list-inspector');
+  const currentHistory = page.locator('#task-inspector.operation-list-inspector');
   await expect(currentHistory.locator('.operation-history-work')).toHaveText('Recovery Work');
   await expect(currentHistory.locator('.operation-record')).toHaveCount(2);
   await currentHistory.locator('[data-filter="history"]').click();
@@ -882,19 +908,20 @@ test('A v2 Work info binds both menu sources to one Work and opens read-only def
   await currentHistory.locator('[data-filter="current"]').click();
   await expect(currentHistory.locator(`[data-action="operation"][data-id="${runningId}"]`)).toBeVisible();
   await expect(currentHistory.locator(`[data-action="operation"][data-id="${failedId}"]`)).toHaveCount(0);
-  await button(page, 'close-modal').click();
+  await button(page, 'close-task-inspector').click();
   await button(page, 'work-menu').click();
   await button(page, 'work-current-tasks').click();
-  const currentTasks = page.locator('#modal.operation-list-inspector');
+  const currentTasks = page.locator('#task-inspector.operation-list-inspector');
   await expect(currentTasks.locator('[data-filter="current"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(currentTasks.locator(`[data-action="operation"][data-id="${runningId}"]`)).toBeVisible();
   await expect(currentTasks.locator(`[data-action="operation"][data-id="${failedId}"]`)).toHaveCount(0);
-  await button(page, 'close-modal').click();
+  await button(page, 'close-task-inspector').click();
   assert.equal(requests.filter(r => !['GET', 'PROPFIND'].includes(r.method)).length, 0);
 });
 
 test('A v2 Work history keeps a failed original result and checks without replaying a Start', async t => {
   const failedId = 'operation-' + 'failed-original-'.repeat(5) + 'end';
+  let expired = false;
   const { page, requests } = await fixture(t, r => {
     if (r.path === 'known-operations')
       return {
@@ -923,7 +950,7 @@ test('A v2 Work history keeps a failed original result and checks without replay
         },
       };
     if (r.path === `operations/${failedId}`)
-      return {
+      return expired ? { status: 410, json: { message: 'Operation gone' } } : {
         json: {
           operationId: failedId,
           workId: 'work-1',
@@ -949,12 +976,12 @@ test('A v2 Work history keeps a failed original result and checks without replay
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
   await button(page, 'work-history').click();
-  const history = page.locator('#modal.operation-list-inspector');
+  const history = page.locator('#task-inspector.operation-list-inspector');
   await expect(history.locator('[data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(history.locator('.operation-record')).toHaveCount(3);
   const failed = history.locator(`[data-action="operation"][data-id="${failedId}"]`);
   await expect(failed).toContainText('failed');
-  await expect(failed.locator('code')).toHaveText(failedId);
+  await expect(failed.locator('code')).toHaveCount(0);
   await history.locator('[data-filter="history"]').click();
   await expect(failed).toBeVisible();
   await expect(history.locator('[data-action="operation"][data-id="running-task"]')).toHaveCount(0);
@@ -963,8 +990,8 @@ test('A v2 Work history keeps a failed original result and checks without replay
   await expect(failed).toHaveCount(0);
   await history.locator('[data-filter="all"]').click();
   await failed.click();
-  const detail = page.locator('#modal.operation-detail-inspector');
-  await expect(detail).toHaveAttribute('aria-modal', 'false');
+  const detail = page.locator('#task-inspector.operation-detail-inspector');
+  await expect(detail).toBeVisible();
   await expect(detail.locator('.operation-failure')).toContainText('Original failed result');
   await expect(detail.locator('.operation-failure')).toContainText('Check the Work then retry');
   const technical = detail.locator('.operation-technical');
@@ -981,5 +1008,12 @@ test('A v2 Work history keeps a failed original result and checks without replay
   await expect
     .poll(() => requests.filter(r => r.path === `operations/${failedId}` && r.method === 'GET').length)
     .toBe(opened + 1);
+  expired = true;
+  await button(page, 'check-operation').click();
+  await expect(detail).toContainText('The original operation can no longer be verified. Its known result is unchanged.');
+  await expect(detail.locator('.operation-failure')).toContainText('Original failed result');
+  await button(page, 'close-task-inspector').click();
+  await expect(failed).toContainText('failed');
+  assert.equal(requests.filter(r => r.path === `operations/${failedId}` && r.method === 'GET').length, opened + 2);
   assert.equal(requests.filter(r => !['GET', 'PROPFIND'].includes(r.method)).length, 0);
 });
