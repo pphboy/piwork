@@ -77,7 +77,7 @@ p {
 }
 #modal.modal-create .create-agents-heading label {
   font-size:12px;
-  font-weight:550;
+  font-weight:400;
 }
 #modal.modal-create .create-agents-heading .button {
   height:28px;
@@ -214,7 +214,7 @@ pre,
   border-radius: 50%;
   background: #e9edf3;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 400;
   color: #57697e;
 }
 .avatar.large {
@@ -311,7 +311,7 @@ pre,
   height: 34px;
   background: #fafcff;
   font-size: 9px;
-  font-weight: 650;
+  font-weight: 400;
   color: var(--muted);
   letter-spacing: 0.9px;
   border-bottom: 1px solid var(--border);
@@ -341,7 +341,7 @@ pre,
 .work-name strong {
   display: block;
   font-size: var(--text-body);
-  font-weight: 650;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -389,7 +389,7 @@ pre,
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 400;
   color: var(--muted);
   line-height: 1.5;
   white-space: nowrap;
@@ -625,7 +625,7 @@ pre,
 }
 .notes-brand b {
   font-size: 20px;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: -0.5px;
 }
 .notes-brand button {
@@ -657,7 +657,7 @@ pre,
 }
 .note-row strong {
   font-size: var(--text-small);
-  font-weight: 600;
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1090,7 +1090,7 @@ pre,
   font-size: 21px;
   color: var(--ink);
   margin-bottom: 10px;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.35px;
 }
 .empty p {
@@ -1182,7 +1182,7 @@ pre,
 .file-drop-overlay > svg { color: var(--accent); }
 .file-drop-overlay > strong {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .file-drop-path {
   max-width: 100%;
@@ -1268,7 +1268,7 @@ pre,
 }
 .editor-toolbar strong {
   font-size: var(--text-small);
-  font-weight: 500;
+  font-weight: 400;
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -1388,7 +1388,7 @@ pre,
 .configuration-state strong {
   display: block;
   font-size: var(--text-body);
-  font-weight: 600;
+  font-weight: 400;
 }
 .configuration-state span {
   display: block;
@@ -1551,7 +1551,7 @@ pre,
 .capability-check strong {
   font-size: var(--text-body);
   display: block;
-  font-weight: 550;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .capability-check small {
@@ -1736,7 +1736,7 @@ pre,
   flex-direction: column;
   gap: 7px;
   font-size: var(--text-small);
-  font-weight: 550;
+  font-weight: 400;
   color: var(--ink);
   margin-bottom: 17px;
 }
@@ -1837,7 +1837,7 @@ dd > .button {
   justify-content: flex-start;
   padding: 12px;
   min-height: 45px;
-  font-weight: 450;
+  font-weight: 400;
 }
 .menu-list + p {
   font-size: 11px;
@@ -1897,7 +1897,7 @@ dd > .button {
 }
 .operation-list strong,
 .service-list strong {
-  font-weight: 550;
+  font-weight: 400;
 }
 .service-list > button > span:nth-child(2) {
   margin-right: auto;
@@ -2008,7 +2008,7 @@ dd > .button {
 }
 .file-drop strong {
   font-size: var(--text-body);
-  font-weight: 550;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .file-drop span {
@@ -3069,7 +3069,7 @@ dd > .button {
 .export-panel .modal-body { padding: 16px 18px; }
 .export-panel .modal-footer { padding: 12px 18px; }
 .export-panel .modal-body > p { margin: 0 0 10px; }
-.export-work-name { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.export-work-name { font-weight: 400; color: var(--ink); overflow-wrap: anywhere; }
 .export-summary { font-size: var(--text-small); }
 .export-privacy { display: flex; align-items: flex-start; gap: 7px; font-size: 11px; line-height: 1.5; }
 .export-privacy svg { flex: none; margin-top: 1px; }
@@ -3252,7 +3252,7 @@ dd > .button {
   border-radius:10px;
 }
 .modal.command-dropdown { width:min(280px,calc(100vw - 16px)); }
-.command-dropdown .dropdown-title { padding:12px 14px 6px;font-size:12px;font-weight:600;color:var(--muted);overflow-wrap:anywhere; }
+.command-dropdown .dropdown-title { padding:12px 14px 6px;font-size:12px;font-weight:400;color:var(--muted);overflow-wrap:anywhere; }
 .command-dropdown .modal-body { padding:4px 6px 6px; }
 .command-dropdown .menu-list { gap:2px;margin:0;min-width:0; }
 .command-dropdown .modal-body > p,.command-dropdown .account-context { margin:4px 8px 8px;font-size:11px; }
@@ -3262,7 +3262,7 @@ dd > .button {
 .selection-popover .modal-footer { padding:10px 14px; }
 /* Session choices are compact rows; state and keyboard focus stay distinct. */
 .session-picker .session-picker-context { margin:0 0 10px;font-size:12px;color:var(--muted);overflow-wrap:anywhere; }
-.session-picker-context strong { color:var(--ink);font-weight:500; }
+.session-picker-context strong { color:var(--ink);font-weight:400; }
 .session-picker .modal-head h2 { margin-right:auto; }
 .session-picker .modal-head > .session-new-compact {
   min-height:30px;
@@ -3494,7 +3494,7 @@ a.work-name {
   max-inline-size: 100%;
   margin-block-end: 4px;
   padding: 0;
-  font-weight: 600;
+  font-weight: 400;
 }
 .chat-form .muted {
   font-size: var(--text-small);
@@ -3980,10 +3980,10 @@ a.work-name {
   padding: 4px 6px;
   gap: 7px;
   font-size: var(--text-small);
-  font-weight: 450;
+  font-weight: 400;
 }
 .service-toolbar .service-trigger .service-name {
-  font-weight: 450;
+  font-weight: 400;
   color: var(--muted);
 }
 .service-toolbar .service-trigger .status {
@@ -4081,7 +4081,7 @@ a.work-name {
   text-align: left;
   background: transparent;
   font-size: var(--text-small);
-  font-weight: 450;
+  font-weight: 400;
 }
 .modal .service-picker-row .service-choice:hover:not(:active):not(:disabled) {
   background: var(--surface-subtle);
@@ -4147,11 +4147,11 @@ a.work-name {
   padding: 2px 10px 0;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .service-list-heading .service-list-count {
   margin-left: auto;
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 .service-inspector-grid {
@@ -4364,7 +4364,7 @@ a.work-name {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-small);
-  font-weight: 450;
+  font-weight: 400;
 }
 .session-name-skeleton {
   display: inline-block;
@@ -4856,7 +4856,7 @@ html:has(.settings-task-dialog:modal) {
 }
 .product-version {
   font-size: var(--text-section);
-  font-weight: 600;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   text-align: right;
   min-width: 0;

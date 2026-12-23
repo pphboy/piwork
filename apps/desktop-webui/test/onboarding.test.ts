@@ -252,7 +252,10 @@ test('hosted management opens Settings from the Works menu with the keyboard',as
   await settings.focus();
   await page.keyboard.press('Enter');
   await expect.poll(()=>new URL(page.url()).hash).toBe('#/core/runtime');
-  await expect(page.locator('#core-settings-slot').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toBeVisible();
+  await expect(page.locator('#core-settings-slot').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toHaveCSS('font-weight', '600');
+  await expect(page.locator('#core-settings-slot .section-heading h2').first()).toHaveCSS('font-weight', '400');
+  await expect(page.locator('#core-settings-slot .field label').first()).toHaveCSS('font-weight', '400');
+  await expect(page.locator('#core-settings-slot .field select').first()).toHaveCSS('font-weight', '400');
   await page.locator('#desktop-sidebar-slot a[href="/#/core/models"]').first().click();
   await expect(page).toHaveURL(/#\/core\/models$/);
   await page.goBack();
@@ -299,6 +302,9 @@ test('hosted Settings model confirmations keep their original target and cancel 
    await trigger.click();
    const confirmation=page.locator('dialog.settings-child-dialog:modal');
    await expect(confirmation).toContainText('Synthetic model');
+   await expect(confirmation.getByRole('heading')).toHaveCSS('font-weight', '600');
+   await expect(confirmation.locator('.desktop-dialog-body').first()).toHaveCSS('font-weight', '400');
+   await expect(confirmation.locator('[data-choice=cancel]')).toHaveCSS('font-weight', '400');
    await expect(confirmation.locator('[data-choice=cancel]')).toBeFocused();
    await expect(confirmation).toHaveCSS('overflow', 'hidden');
    await page.evaluate(async()=>{
@@ -738,8 +744,9 @@ test('hosted quick setup keeps draft on cancel and switches only after confirmat
     const page=await browser.newPage({viewport:{width:360,height:320}});
     await page.route('**/admin/models', route => route.fulfill({json:{models:[{id:'saved',modelRef:'model-saved',model:'saved',name:'Saved fixture',enabled:true,credentialAvailable:true}]}}));
     await page.goto(server.origin+'/#/core/setup');
-    await expect(page.getByRole('heading', {name:'Set up your Core runtime'})).toBeVisible();
+    await expect(page.getByRole('heading', {name:'Set up your Core runtime'})).toHaveCSS('font-weight', '600');
     await page.getByRole('button', {name:'Add model',exact:true}).click();
+    await expect(page.getByLabel('API Key', {exact:true})).toHaveCSS('font-weight', '400');
     const choose = page.getByRole('button', {name:'Choose saved model',exact:true});
     await choose.click();
     await expect(page.locator('#choose-form')).toBeVisible();

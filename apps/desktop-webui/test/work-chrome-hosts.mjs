@@ -59,7 +59,7 @@ const previewCheck = process.argv.includes('--check-preview-run');
 const withRun = previewRun || process.argv.includes('--run-acceptance');
 const recentWorks = [
   {id:'work-a',name:'Acceptance A',observedState:'ready',desiredState:'running'},
-  {id:'work-b',name:'Acceptance B',observedState:'ready',desiredState:'running'},
+  {id:'work-b',name:'Acceptance B · 这是用于测试省略的较长工作区名称 Long workspace name for truncation',observedState:'ready',desiredState:'running'},
 ];
 const xml='<d:multistatus xmlns:d="DAV:"><d:response><d:href>/_desktop/files/works/work-1/files/note.txt</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>7</d:getcontentlength><d:getlastmodified>Sat, 03 Oct 2026 01:00:00 GMT</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>';
 const runSession = 'session-native-review';
@@ -119,7 +119,7 @@ function fixtureReply(path, method, url) {
   const key = path.slice('/_desktop/api/'.length);
   let data = withRun ? runReply(url, method, key) : undefined;
   if (data) return { status: 200, contentType: 'application/json', body: JSON.stringify(data) };
-  if (method !== 'GET' && !(method === 'POST' && key === `${workPath}/configuration/editor/read`)) return;
+  if (method !== 'GET' && !(method === 'POST' && /^works\/work-(?:1|a|b)\/configuration\/editor\/read$/.test(key))) return;
   if (key === 'status') data = { health: { available: true }, readiness: { available: true, value: { ready: true } }, service: { available: true }, files: { available: true } };
   else if (key === 'works') data = { works: recentMode ? recentWorks : [work] };
   else if (recentMode && /^works\/work-[ab]$/.test(key)) data = recentWorks.find(item => key === `works/${item.id}`);
@@ -127,7 +127,7 @@ function fixtureReply(path, method, url) {
   else if (key === 'skills') data = { skills: [{ name: 'saved' }] };
   else if (key === 'packages') data = { packages: [{ name: 'pkg' }] };
   else if (key === 'known-operations') data = { operations: [] };
-  else if (key === 'works/work-1/configuration' || key === 'works/work-1/configuration/editor/read') data = { desired, active: { ...desired, agentsMd: 'applied agents' }, pendingApply: true, skillFiles: [], files: [], runtime: { state: 'ready' } };
+  else if (/^works\/work-(?:1|a|b)\/configuration(?:\/editor\/read)?$/.test(key)) data = { desired, active: { ...desired, agentsMd: 'applied agents' }, pendingApply: true, skillFiles: [], files: [], runtime: { state: 'ready' } };
   else if (key.endsWith('/services')) data = { services: [] };
   else if (key.endsWith('/packages')) data = { packages: [] };
   else if (key.endsWith('/sessions')) data = { sessions: [] };
@@ -147,7 +147,7 @@ function startReview(ui) {
       return;
     }
     const directoryRead = req.method === 'PROPFIND';
-    const settingsRead = req.method === 'POST' && path === '/_desktop/api/works/work-1/configuration/editor/read';
+    const settingsRead = req.method === 'POST' && /^\/_desktop\/api\/works\/work-(?:1|a|b)\/configuration\/editor\/read$/.test(path);
     const serviceRead = previewRun && req.method === 'POST' && path === '/_desktop/api/service-entries';
     if (req.method !== 'GET' && req.method !== 'HEAD' && !directoryRead && !settingsRead && !serviceRead) {
       res.writeHead(405).end();
@@ -417,10 +417,47 @@ async function checkRecentHosts(ui, coreUrl, desktop) {
     await expect(recent).toHaveCount(2);
     await expect(recent.nth(0)).toHaveAttribute('href', '#/work/work-b');
     await expect(recent.nth(1)).toHaveAttribute('href', '#/work/work-a');
+    const weights = {};
+    for (const [width, scheme, locale] of [[1440, 'light', 'en'], [360, 'dark', 'zh-CN'], [360, 'light', 'en'], [1440, 'dark', 'zh-CN']]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate(locale => import('/desktop/browser/locale.js').then(m => m.chooseLocale(locale)), locale);
+      await expect(recent).toHaveCount(2);
+      const values = await page.locator('.works-recent-item[data-id="work-b"] span:last-child, .work-name[data-id="work-b"] strong').evaluateAll(nodes => nodes.map(el => ({ text: el.textContent, weight: getComputedStyle(el).fontWeight, width: el.getBoundingClientRect().width, scrollWidth: el.scrollWidth })));
+      assert.equal(values.length, 2);
+      assert.equal(values[0].text, values[1].text);
+      assert.deepEqual(values.map(v => v.weight), ['400', '400']);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${host} ${width} ${scheme}: no horizontal overflow`);
+      weights[`${width}-${scheme}-${locale}`] = values;
+      if (process.env.PIDONE_DELIVERY_OUTPUT_DIR) await page.screenshot({ path: join(process.env.PIDONE_DELIVERY_OUTPUT_DIR, `${host}-${width}-${scheme}-${locale}-directory.png`) });
+    }
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.evaluate(() => import('/desktop/browser/locale.js').then(m => m.chooseLocale('en')));
+    for (const selector of ['.directory-heading h1', '.desktop-sidebar-brand strong', '.works-filter', '.works-filter-count', '.works-recent h2', '.works-recent-item[data-id="work-b"] span:last-child', '.work-name[data-id="work-b"] strong', '.works-initial', '.work-table-head', '.work-row-id']) {
+      weights[selector] = await page.locator(selector).first().evaluate(node => getComputedStyle(node).fontWeight);
+      assert.equal(weights[selector], selector === '.directory-heading h1' ? '600' : '400', `${host}: ${selector}`);
+    }
     if (process.env.PIDONE_DELIVERY_OUTPUT_DIR) {
       await mkdir(process.env.PIDONE_DELIVERY_OUTPUT_DIR, { recursive: true });
       await page.screenshot({ path: join(process.env.PIDONE_DELIVERY_OUTPUT_DIR, `${host}-recent-works-reload.png`) });
     }
+    const readyFilter = page.locator('[data-action="filter-works"][data-filter="Ready"]');
+    await readyFilter.click();
+    assert.equal(await readyFilter.evaluate(el => getComputedStyle(el).fontWeight), '400');
+    await page.locator('[data-action="filter-works"][data-filter="all"]').click();
+    const rowMenu = page.locator('#work-row-work-b [data-action="work-menu"]');
+    await rowMenu.click();
+    const menuItem = page.locator('[role="menu"][data-menu-scope="work-row"] [role="menuitem"]').first();
+    await expect(menuItem).toBeVisible();
+    assert.equal(await menuItem.evaluate(el => getComputedStyle(el).fontWeight), '400');
+    await page.keyboard.press('Escape');
+    await page.locator('.works-recent-item[data-id="work-b"]').click();
+    await page.locator('.work-header [data-action="work-menu"]').click();
+    await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
+    await expect(page.locator('.settings-heading h1')).toBeAttached();
+    assert.equal(await page.locator('.settings-heading h1').evaluate(el => getComputedStyle(el).fontWeight), '600');
+    assert.equal(await page.locator('.settings-tabs [role="tab"]').first().evaluate(el => getComputedStyle(el).fontWeight), '400');
+    await back.click();
     for (const id of ['work-b', 'work-a']) {
       await page.locator(`.works-recent-item[data-id="${id}"]`).click();
       await expect.poll(() => new URL(page.url()).hash).toContain(`/work/${id}`);
@@ -432,6 +469,14 @@ async function checkRecentHosts(ui, coreUrl, desktop) {
     await page.locator('[data-action="account"]:visible').first().click();
     await page.locator('[data-menu-scope="global-account"] [data-action="about-piwork"]').click();
     await expect(page.locator('#modal .product-info')).toHaveCount(2);
+    for (const [selector, expected] of [['#modal-title', '600'], ['#modal .about-intro strong', '400'], ['#modal .modal-footer button', '400']]) {
+      weights[selector] = await page.locator(selector).first().evaluate(node => getComputedStyle(node).fontWeight);
+      assert.equal(weights[selector], expected, `${host}: ${selector}`);
+    }
+    if (process.env.PIDONE_DELIVERY_OUTPUT_DIR) {
+      await page.screenshot({ path: join(process.env.PIDONE_DELIVERY_OUTPUT_DIR, `${host}-recent-works-about.png`) });
+      await writeFile(join(process.env.PIDONE_DELIVERY_OUTPUT_DIR, `${host}-recent-weights.json`), JSON.stringify({ host, weights }, null, 2) + '\n');
+    }
     await wait(() => observed['/_desktop/api/session'] && observed['/_desktop/api/about'] && observed['/_desktop/api/core-about'], 'real session and build responses');
     assert.equal(observed['/_desktop/api/session'].state, 'authenticated');
     assert.ok(observed['/_desktop/api/session'].user?.id, `${host}: genuine identified session`);
@@ -467,7 +512,7 @@ async function checkStandaloneHosts(ui, coreUrl, desktop) {
         if (path === '/_desktop/api/works/work-1/services') reply = { services: [{ serviceId: 'service-a', name: 'Tool A', enabled: true, observedState: 'ready', access: { hostname: 'a.work.test', ports: [{ port: 80, url: 'http://a.work.test', name: 'web' }] } }] };
         else if (path === '/_desktop/api/service-entries') reply = { entryId: 'entry-focus', origin, basePath, entryUrl: origin + basePath, embed: 'allowed' };
         else if (path === '/_desktop/api/service-entries/entry-focus') reply = { embed: 'allowed' };
-        else if (path === '/_desktop/focus-app/') return route.fulfill({ contentType: 'text/html', body: '<html><body>Synthetic Service</body></html>' });
+        else if (path === '/_desktop/focus-app/') return route.fulfill({ contentType: 'text/html', body: '<html><body><strong>Synthetic Service</strong></body></html>' });
         if (reply) return route.fulfill({ contentType: 'application/json', body: JSON.stringify(reply) });
         const fallback = fixtureReply(path, req.method());
         return fallback ? route.fulfill(fallback) : route.continue();
@@ -477,6 +522,13 @@ async function checkStandaloneHosts(ui, coreUrl, desktop) {
       await expect(page.locator('iframe').contentFrame().getByText('Synthetic Service')).toBeVisible();
       const focus = page.locator('[data-action=service-focus]');
       await expect(focus).toBeEnabled();
+      const weights = {
+        serviceName: await page.locator('.service-toolbar .service-name').evaluate(el => getComputedStyle(el).fontWeight),
+        picker: await page.locator('.service-toolbar #service-select').evaluate(el => getComputedStyle(el).fontWeight),
+        focus: await focus.evaluate(el => getComputedStyle(el).fontWeight),
+        iframeStrong: await page.locator('iframe').contentFrame().getByText('Synthetic Service').evaluate(el => getComputedStyle(el).fontWeight),
+      };
+      assert.deepEqual(weights, { serviceName: '400', picker: '400', focus: '400', iframeStrong: '700' });
       await page.mouse.move(0, 0);
       const rest = (await iconSample(focus)).background;
       await focus.hover();
@@ -491,7 +543,7 @@ async function checkStandaloneHosts(ui, coreUrl, desktop) {
       await expect(focus).toBeFocused();
       await expect(page.locator('#composer')).toHaveCount(0);
       assert.deepEqual(requests.filter(r => /\/(sessions|runs|models|chat-models|chat-capabilities|commands)(\/|$)/.test(r.path)), []);
-      console.log(JSON.stringify({ host, width, scheme, route: '#/app/work-1/service-a/80', rest, hover, focusReturned: true, requests: requests.length }));
+      console.log(JSON.stringify({ host, width, scheme, route: '#/app/work-1/service-a/80', rest, hover, weights, focusReturned: true, requests: requests.length }));
       await page.close();
     }
   }

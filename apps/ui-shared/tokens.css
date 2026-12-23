@@ -4,7 +4,7 @@
   --text-body: 13px;
   --text-section: 14px;
   --text-title: 15px;
-  --weight-control: 500;
+  --weight-control: 400;
   --weight-heading: 600;
   --space-1: 4px;
   --space-2: 8px;
@@ -139,7 +139,7 @@ p {
   margin-top: 0;
 }
 h1, h2, h3 {
-  font-weight: var(--weight-heading);
+  font-weight: 400;
   letter-spacing: -.015em;
 }
 h1 { font-size: var(--text-title); }
