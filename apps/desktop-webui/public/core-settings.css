@@ -14,13 +14,12 @@ h1 {
   font-weight: 600;
   margin: 0 0 4px;
 }
-h2 {
+h2:where(:not(.desktop-dialog-title)) {
   font-size: 16px;
   letter-spacing: -0.2px;
   margin: 0;
   font-weight: 400;
 }
-.settings-child-dialog .desktop-dialog-title { font-weight: 600; }
 h3 {
   font-size: 14px;
   margin: 0 0 6px;
@@ -1045,6 +1044,23 @@ progress {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.operation-copy {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.operation-copy .copy-confirmed {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 0;
+  display: inline-flex;
+  pointer-events: none;
+  color: var(--positive);
+  background: var(--surface);
+  border-radius: 50%;
+}
+[data-package-limit]:empty { margin: 0; }
 .small-label {
   font-size: 11px;
   color: var(--muted);
@@ -2930,7 +2946,7 @@ progress {
   }
 }
 
-/* Open navigation surfaces take pointer priority without hiding persistent notices. */
+/* Open navigation surfaces take pointer priority without hiding page feedback. */
 .task-shell .nav.open,
 .admin-account-dropdown:not([hidden]) {
   z-index: var(--layer-transient-menu);
@@ -3524,10 +3540,6 @@ progress {
 }
 .editor-encoding { font-size: 9px; }
 .editor-footer .dirty { color: var(--warning); }
-.editor-notice {
-  margin: 12px 18px 0;
-  flex-shrink: 0;
-}
 .editor-placeholder {
   display: flex;
   flex: 1;

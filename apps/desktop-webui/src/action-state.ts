@@ -24,16 +24,16 @@ export interface ActionRecord extends ActionIntent {
   blocked?: boolean;
   businessId?: string;
   visibleUntil?: number;
-  successFeedback?: 'toast' | 'owner';
+  successFeedback?: 'owner';
   /** Presentation of a confirmed aggregate; never changes unknown-write locks. */
   resultTone?: 'success' | 'error' | 'unknown';
   /** A named feature owner publishes this result; the action keeps its original locks. */
-  notificationProjection?: 'ledger-secondary' | 'sign-in-owner' | 'chat-submission-owner';
+  notificationProjection?: 'ledger-secondary' | 'chat-submission-owner';
   refresh: '' | 'refreshing' | 'failed'; refreshError?: string;
   /** Local clock fence for a later confirmed read; never a write receipt. */
   refreshFailedAt?: number;
-  ownerPosition?: { left: number; top: number; bottom: number; scrollX: number; scrollY: number };
-  ownerDialog?: HTMLDialogElement;
+  ownerDialog?: HTMLElement;
+  ownerDialogChoice?: string;
 }
 
 /** In-memory request coordination; never a queue or a remote task cancellation API. */
@@ -64,9 +64,8 @@ export class ActionState {
     const record: ActionRecord = { ...intent, token: ++this.sequence, generation: this.generation,
       started: this.now(), pending: true, phase: intent.label, refresh: '' };
     if (intent.owner?.isConnected) {
-      const box = intent.owner.getBoundingClientRect();
-      record.ownerPosition = { left: box.left, top: box.top, bottom: box.bottom, scrollX: window.scrollX, scrollY: window.scrollY };
-      record.ownerDialog = intent.owner.closest('dialog') ?? undefined;
+      record.ownerDialog = intent.owner.closest<HTMLElement>('dialog, [role="dialog"]') ?? undefined;
+      record.ownerDialogChoice = record.ownerDialog?.dataset.modalChoice;
     }
     this.records.set(record.key, record); this.tick(); this.changed(); return record;
   }
@@ -128,6 +127,12 @@ export class ActionState {
     this.records.delete(record.key);
     this.changed();
   }
+  /** The same auth form's session read retired an uncertain sign-in, not a write receipt. */
+  retireSignIn(record: ActionRecord) {
+    if (!this.current(record) || record.action !== 'sign-in' || record.pending || record.blocked) return;
+    this.records.delete(record.key);
+    this.changed();
+  }
   retireConfirmedRefresh(record: ActionRecord): boolean {
     if (!this.current(record) || !record.result || record.pending || record.error || record.blocked || record.resultTone === 'unknown' || record.refresh !== 'failed') return false;
     record.refresh = '';
@@ -183,7 +188,7 @@ export class ActionState {
 }
 
 /** Safe DOM text and local status regions, without replacing input/iframe nodes. */
-export function renderActionStates(root: HTMLElement, actions: ActionState, view: string, intentFor: (element: HTMLElement) => ActionIntent | undefined, visibleRecord: (record: ActionRecord) => boolean = () => true) {
+export function renderActionStates(root: HTMLElement, actions: ActionState, view: string, intentFor: (element: HTMLElement) => ActionIntent | undefined, visibleRecord: (record: ActionRecord) => boolean = () => true, objectSlot: (record: ActionRecord) => HTMLElement | null = () => null) {
   const previous = new Map([...root.querySelectorAll<HTMLElement>('[data-action-status]')].map(node => [node.dataset.actionStatus!, node]));
   const pendingOwners = new Set<HTMLElement>();
   // Only independently rendered page content can suppress duplicate feedback.
@@ -208,15 +213,6 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
     if(record.key.startsWith('route:') && !record.error)continue;
     // Files owns busy/success in its fixed refresh button; errors and unknowns still use the local region.
     if(record.kind==='read' && ['open-work','retry-work-read','retry-works','tab-Files','refresh-files','file-path','open-file','open-source','sessions','select-session','retry-conversation','check-active-run'].includes(record.action || '') && !record.error && !record.blocked && record.refresh!=='failed')continue;
-    // A confirmed file batch has a short toast; pending, unknown and readback failures remain local.
-    if(record.kind==='files' && record.successFeedback==='toast' && !record.pending && !record.error && !record.blocked && record.refresh!=='failed')continue;
-    if(record.action==='check-catalog' && !record.pending && !record.error && !record.blocked && record.refresh==='')continue;
-    // Confirmation is already owned by its Notice; an ordinary readback wait
-    // must not duplicate that success. Failed/unknown results keep recovery.
-    if (!record.pending && record.result && !record.error && !record.blocked && record.refresh === 'refreshing' &&
-      record.resultTone !== 'error' && record.resultTone !== 'unknown') continue;
-    // Short results are owned by the single notice host; ordinary reads stay silent.
-    if (!record.pending && !record.error && !record.blocked && record.refresh === '') continue;
     if (!actions.visible(record) || record.view && record.view !== view || !visibleRecord(record)) continue;
     const matches = record.anchor ? [...root.querySelectorAll<HTMLElement>(record.anchor)] : [];
     // A position in a selector result is not an identity: siblings can be
@@ -224,12 +220,11 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
     // captured control's request to another matching element.
     const equivalent = record.owner && !root.contains(record.owner) ? matches.filter(node => intentFor(node)?.key === record.key) : [];
     const candidate = record.owner ? (root.contains(record.owner) ? record.owner : equivalent.length === 1 ? equivalent[0] : null) : matches.length === 1 ? matches[0] : null;
-    const owner = shown(candidate ?? null) ? candidate! : null;
-    if (owner) {
-      const box = owner.getBoundingClientRect();
-      record.ownerPosition = { left: box.left, top: box.top, bottom: box.bottom, scrollX: window.scrollX, scrollY: window.scrollY };
-      record.ownerDialog = owner.closest('dialog') ?? undefined;
-    }
+    // The shell can reuse the native dialog node for a different choice.
+    const sameDialog = (dialog: HTMLElement | null) => !record.ownerDialog ||
+      dialog === record.ownerDialog && dialog.dataset.modalChoice === record.ownerDialogChoice;
+    const owner = shown(candidate ?? null) && sameDialog(candidate!.closest<HTMLElement>('dialog, [role="dialog"]')) ? candidate! : null;
+    if (!record.pending && !record.error && !record.blocked && record.refresh !== 'failed' && record.resultTone !== 'error' && record.resultTone !== 'unknown') continue;
     // A shared container or dialog is not proof that a slot belongs to this
     // request. A slot must be the trigger itself, or explicitly identify it.
     const ownsSlot = (slot: HTMLElement) => !!owner && (slot === owner || owner.contains(slot) || slot.dataset.pendingKey === record.key);
@@ -251,11 +246,10 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
       const status = owner.querySelector<HTMLElement>(':scope > .action-pending-content > [role="status"]');
       if (status) {
         const slow = actions.slow(record);
-        status.className = slow ? 'action-slow-status' : 'sr-only';
-        status.textContent = actions.message(record) + (slow ? ` · ${t('d.action.waitingHint')}` : '');
-        if (slow) positionSlowStatus(status, owner);
+        const message = actions.message(record) + (slow ? ` · ${t('d.action.waitingHint')}` : '');
+        if (message !== status.textContent) status.textContent = message;
       }
-      owner.dataset.uiTip = actions.message(record);
+      owner.dataset.uiTip = status?.textContent || actions.message(record);
       owner.setAttribute('aria-busy', 'true');
       continue;
     }
@@ -268,36 +262,42 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
       if (owner) continue;
     }
     if (!record.pending && record.error && pageText.includes(record.error) && !record.blocked && record.refresh !== 'failed') continue;
+    const slot = objectSlot(record);
+    const originalDialog = !owner && record.ownerDialog && root.contains(record.ownerDialog) && shown(record.ownerDialog) && sameDialog(record.ownerDialog) ? record.ownerDialog : null;
+    // There is no control left to replace in place. A waiting-only fallback
+    // needs a feature's own slot; growing a centered dialog would move its
+    // existing actions. A failure, in contrast, belongs in its scrollable body.
+    if (!owner && !slot && (!originalDialog || record.pending && !record.error && !record.blocked && record.refresh !== 'failed')) continue;
     if (!record.pending && record.result && pageText.includes(String(record.result)) && !record.error && !record.blocked && record.refresh === '') continue;
     const anchor = owner;
-    const anchored = anchor?.closest<HTMLElement>('.dialog-body, .dialog-footer, .modal-body, .modal-footer, .work-card, .work-row, .main-panel, .agent-panel, .service-controls, .composer, .auth-card, .file-detail, .settings-content, main') ?? null;
-    const dialog=anchor?.closest('dialog');
-    const dialogSlot=dialog && (dialog.classList.contains('modal-create') || anchored?.matches('.modal-footer,.dialog-footer'))?dialog.querySelector<HTMLElement>('[data-action-status-slot]'):null;
-    const originalDialog = !anchor && record.ownerDialog && root.contains(record.ownerDialog) && shown(record.ownerDialog) ? record.ownerDialog : null;
-    const region = dialogSlot || originalDialog?.querySelector<HTMLElement>('[data-action-status-slot]') || originalDialog || (shown(anchored) ? anchored : regions.find(shown) ?? root);
+    const anchored = anchor?.closest<HTMLElement>('.desktop-dialog-body, .desktop-dialog-footer, .dialog-body, .dialog-footer, .modal-body, .modal-footer, .work-card, .work-row, .main-panel, .agent-panel, .service-controls, .composer, .auth-card, .file-detail, .settings-content, main') ?? null;
+    const dialog = anchor?.closest<HTMLElement>('dialog, [role="dialog"]');
+    const dialogBody = (surface: HTMLElement) => surface.querySelector<HTMLElement>('[data-action-status-slot]') ?? surface.querySelector<HTMLElement>('.desktop-dialog-body, .modal-body, .dialog-body');
+    const dialogSlot = dialog && (dialog.classList.contains('modal-create') || anchored?.matches('.desktop-dialog-footer, .modal-footer, .dialog-footer')) ? dialogBody(dialog) : null;
+    const body = originalDialog && dialogBody(originalDialog);
+    const region = dialogSlot || slot || body || (shown(anchored) ? anchored : owner && regions.find(shown));
     if (!region) continue;
-    // A module may already show this request in its own fixed slot. Other objects and
-    // error/unknown feedback still retain their own local region.
-    if (record.pending && !record.error && !record.blocked && record.refresh !== 'failed' && record.action &&
-      [...root.querySelectorAll<HTMLElement>('[data-pending-action][aria-busy="true"]')].some(slot =>
-        shown(slot) && (slot.dataset.pendingAction || '').split(/\s+/).includes(record.action!) &&
-        ownsSlot(slot))) continue;
     const node = previous.get(record.key) || document.createElement('div');
     previous.delete(record.key); node.dataset.actionStatus = record.key;
     node.className = record.kind==='read' && !record.error && record.refresh!=='failed' ? 'local-read-status' : 'action-recovery action-status';
-    const floating = !anchor && record.pending && !record.error && !record.blocked && record.refresh !== 'failed';
-    if (floating) node.className += ' action-orphan-status';
+
     node.setAttribute('role', 'status'); node.setAttribute('aria-live', 'polite'); node.setAttribute('aria-busy', String(record.pending || record.refresh === 'refreshing'));
     const visible = { ...record };
-    if (record.error && pageText.includes(record.error)) visible.error = undefined;
-    if (record.refreshError && pageText.includes(record.refreshError)) visible.refreshError = undefined;
+    if (record.error && pageText.includes(record.error)) {
+      visible.error = undefined;
+      visible.errorMessage = undefined;
+    }
+    if (record.refreshError && pageText.includes(record.refreshError)) {
+      visible.refreshError = undefined;
+      visible.refreshErrorMessage = undefined;
+    }
     if (record.result && pageText.includes(String(record.result))) {
       visible.result = undefined;
       visible.phase = new LocalizedMessage('d.action.confirmed');
     }
     const message = actions.message(visible);
     // Update the text node in place so phase/elapsed-time messages do not restart dots.
-    if (node.firstChild?.nodeType === 3) node.firstChild.nodeValue = message;
+    if (node.firstChild?.nodeType === 3) { if (node.firstChild.nodeValue !== message) node.firstChild.nodeValue = message; }
     else node.textContent = message;
     const busy = record.pending || record.refresh === 'refreshing';
     const dots = node.querySelector?.('.pending-dots');
@@ -316,17 +316,9 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
     }
     // Status changes must not move the top of an interactive application frame.
     if (node.parentElement !== region) {
-      if (region.querySelector('iframe')) region.append(node); else region.prepend(node);
+      if (region === body || region.querySelector('iframe')) region.append(node);
+      else region.prepend(node);
     }
-    if (floating) {
-      const position = record.ownerPosition;
-      const box = node.getBoundingClientRect();
-      const left = position ? position.left + position.scrollX - window.scrollX : region.getBoundingClientRect().left;
-      const top = position ? position.bottom + position.scrollY - window.scrollY + 6 : region.getBoundingClientRect().top + 6;
-      node.style.left = `${Math.max(8, Math.min(left, window.innerWidth - box.width - 8))}px`;
-      node.style.top = `${Math.max(8, Math.min(top, window.innerHeight - box.height - 8))}px`;
-      node.dataset.actionFloating = 'true';
-    } else if (node.dataset.actionFloating) { node.style.removeProperty('left'); node.style.removeProperty('top'); delete node.dataset.actionFloating; }
   }
   for (const owner of root.querySelectorAll<HTMLElement>('button:has(> .action-pending-content)')) {
     if (pendingOwners.has(owner)) continue;
@@ -346,26 +338,4 @@ export function renderActionStates(root: HTMLElement, actions: ActionState, view
     delete owner.dataset.pendingOriginalTip;
   }
   previous.forEach(node => node.remove());
-  pruneSlowStatuses();
-}
-
-const slowStatuses = new Map<HTMLElement, HTMLElement>();
-function repositionSlowStatuses() {
-  if (!slowStatuses.size) return;
-  for (const [status, owner] of slowStatuses) {
-    if (!status.isConnected || !owner.isConnected || !status.classList.contains('action-slow-status')) { slowStatuses.delete(status); continue; }
-    placeSlowStatus(status, owner);
-  }
-  if (!slowStatuses.size) { window.removeEventListener('scroll', repositionSlowStatuses, true); window.removeEventListener('resize', repositionSlowStatuses); }
-}
-export function pruneSlowStatuses() { repositionSlowStatuses(); }
-export function positionSlowStatus(status: HTMLElement, owner: HTMLElement) {
-  if (!slowStatuses.size) { window.addEventListener('scroll', repositionSlowStatuses, true); window.addEventListener('resize', repositionSlowStatuses); }
-  slowStatuses.set(status, owner); placeSlowStatus(status, owner);
-}
-function placeSlowStatus(status: HTMLElement, owner: HTMLElement) {
-  const anchor = owner.getBoundingClientRect(), box = status.getBoundingClientRect();
-  status.style.visibility = anchor.bottom <= 0 || anchor.top >= window.innerHeight || anchor.right <= 0 || anchor.left >= window.innerWidth ? 'hidden' : '';
-  status.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8))}px`;
-  status.style.top = `${Math.max(8, anchor.top >= box.height + 8 ? anchor.top - box.height - 6 : Math.min(anchor.bottom + 6, window.innerHeight - box.height - 8))}px`;
 }

@@ -46,7 +46,6 @@ function fixture() {
     'apps/ui-shared/prepare-boot.mjs': 'fixture boot builder\n',
     'apps/ui-shared/startup-shell.js': 'fixture startup presentation\n',
     'apps/ui-shared/read-deadline.js': 'fixture read deadline\n',
-    'apps/ui-shared/notices.js': 'fixture notices\n',
     'apps/ui-shared/feedback-primitives.js': 'fixture feedback\n',
     'apps/ui-shared/tokens.css': 'fixture tokens\n',
     'apps/ui-shared/controls.css': 'fixture controls\n',

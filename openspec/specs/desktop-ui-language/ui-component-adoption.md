@@ -18,10 +18,11 @@
 
 后续 Desktop 与共享 UI 按下列角色落到现有入口，不新增组件库或第二套样式：
 
-- 基础控件与表单：`apps/ui-shared/controls.css`、`form-controls.css`、`tokens.css` 保存按钮/图标按钮、字段、feedback、notice 与语言取值选择器等共同语义；`apps/desktop-webui/src/desktop-controls.css` 只放 Desktop 焦点与弹层即时开关。浅深色、字阶、间距和尺寸在 `tokens.css` 定义，`theme.css` 负责组合与主题映射。
+- 基础控件与表单：`apps/ui-shared/controls.css`、`form-controls.css`、`tokens.css` 保存按钮/图标按钮、字段、原位反馈与语言取值选择器等共同语义；`apps/desktop-webui/src/desktop-controls.css` 只放 Desktop 焦点与弹层即时开关。浅深色、字阶、间距和尺寸在 `tokens.css` 定义，`theme.css` 负责组合与主题映射。
 - 居中框体：`apps/desktop-webui/src/theme.css` 的 `.desktop-dialog-surface`（12px 圆角、主题表面、边框、`--dialog-shadow`）、`.desktop-dialog-layout`（单列、`max-height: calc(100dvh - 48px)`、正文滚动）与 `.desktop-dialog-backdrop`（Radix 遮罩）是同一来源；原生 `dialog` 经 `dialog.desktop-dialog-surface::backdrop` 取得 `--dialog-backdrop`，不再为单个对话框写遮罩颜色。
 - 原生模板（`src/app.ts`、`src/core-settings/app.ts`、`src/core-settings/quick-setup.ts`）从已有 `btn`/`Button`/feedback helper 取用角色；React/Radix 经 `src/ui/index.ts`，`src/ui/primitives/dialog.tsx` 复用同一遮罩与表面类。是否 React 不决定合规，语义与有效计算样式才决定。
-- 反馈：字段错误留在字段/原位；临时反馈用共享 notice/feedback；Work 读取失败用 Work 专属 Alert；`toast` 呈现已退出，不以函数名或样式类恢复。
+- 检查器：按 DUL-CONSISTENCY-001 和 DWUI-SHARED-RAIL-001，`apps/desktop-webui/src/work-inspector.ts` 的 `inspectorPanel` 和 `apps/desktop-webui/public/work-inspector.css` 提供共用框体。操作记录、原任务、旧快照恢复与两类导出替换同一栏的内容，不当作居中模态；已有业务动作或危险确认仍用自己的角色。
+- 反馈：当前产品按 UIL-NOTICE-001 在原控件或所属对象表达短结果与恢复，不采用 v1.0 中 Toast 的一般建议。两端复用 `apps/ui-shared/feedback-primitives.js` 的图标与等待外观，各自拥有表单、任务和恢复状态；Desktop 入口用 `src/control-feedback.ts` 处理原控件的短反馈。字段错误留在字段；DWUI-WORK-READ-ALERT-001 指定的读取失败仍用 Work 专属居中 Alert 和所属更多菜单。浮动 Notice/Toast 宿主已退役，不以其他位置、函数名或样式类恢复。
 
 ## 局部例外
 
@@ -37,4 +38,4 @@
 
 - `node scripts/check-ui-language.mjs`：检查页面覆盖通用控件状态、重复定义共享令牌与旧管理链接，同时报告 Desktop 生产源与共享层中已退出的 `.toast` 规则/标记，以及分对话框或通用 `dialog::backdrop` 的外观覆盖（文件、行号、选择器）；共享遮罩、即时开关回退与上述边缘角色保持通行。
 - `node --test scripts/check-ui-language.test.mjs`：可执行的负例须实际失败，合法正例须通行，避免规则退化为只匹配类名。
-- `node scripts/check-webui-boundaries.mjs` 保持依赖方向与循环检查。静态检查不能证明 cascade、可见性或可访问名称；居中框体、遮罩、44px 标题栏与关闭热区、短视口滚动和焦点仍由 `v6-controls`、`operations-v6`、`onboarding` 等既有 Playwright 用例按生产计算样式核对。
+- `node scripts/check-webui-boundaries.mjs` 保持依赖方向与循环检查。静态检查不能证明 cascade、可见性或可访问名称；居中框体、遮罩、44px 标题栏与关闭热区、短视口滚动和焦点仍由 `v6-controls`、`operations-v6`、`a1-shared-rail`、`feedback-controls`、`onboarding` 等 Playwright 用例按生产计算样式核对。

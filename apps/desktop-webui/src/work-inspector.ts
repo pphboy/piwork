@@ -28,14 +28,15 @@ interface InspectorPanel {
   id: string;
   title: string;
   leading: string;
+  kind?: string;
   close: string;
   body: string;
   footer?: string;
 }
 
 /** Shared right-rail chrome. Panels supply their own navigation and content. */
-export function inspectorPanel({ id, title, leading, close, body, footer }: InspectorPanel): string {
-  return `<section id="${id}" class="work-inspector ${id}" aria-labelledby="${id}-title">
+export function inspectorPanel({ id, title, leading, close, body, footer, kind }: InspectorPanel): string {
+  return `<section id="${id}" class="work-inspector ${id}${kind ? ` ${kind}` : ''}" aria-labelledby="${id}-title">
     <header class="work-inspector-header">${leading}<h2 id="${id}-title" tabindex="-1">${escape(title)}</h2>${close}</header>
     <div class="work-inspector-body">${body}</div>${footer ? `<footer class="work-inspector-footer">${footer}</footer>` : ''}
   </section>`;

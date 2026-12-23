@@ -80,6 +80,65 @@ test('log export unknown creation retains the same key and never silently re-POS
   assert.equal(posts[1]?.body.idempotencyKey, key);
 });
 
+test('log export scope is read from acceptance and matching detail, never synthesized from progress', async t => {
+  const f = await fixture(t);
+  const accepted = { includeCoreLogs: true, ownedWorkCount: 0, sourceCount: 1 };
+  const zero = { ...accepted, sourceCount: 0 };
+  const detail = deferred<Data>();
+  f.respond(request => request.method === 'POST' ? view('collecting', { scope: accepted }) : detail.promise);
+  f.adapter.startLogExport();
+  await flush();
+  assert.deepEqual(f.adapter.logExport?.scope, accepted, 'scope is available before detail arrives');
+  detail.resolve(view('packing', { scope: zero }));
+  await flush();
+  assert.deepEqual(f.adapter.logExport?.scope, zero, 'valid zero counts from matching detail replace acceptance');
+  assert.equal(f.adapter.logExport?.total, 2, 'source progress stays independent of archive scope');
+
+  for (const scope of [undefined, null, {}, { ...zero, includeCoreLogs: false }, { ...zero, ownedWorkCount: -1 },
+    { ...zero, ownedWorkCount: 0.5 }, { ...zero, sourceCount: '2' }, { ...zero, sourceCount: 4097 }, { ...zero, unexpected: true }]) {
+    f.respond(() => view('packing', { scope }));
+    await f.adapter.checkLogExport();
+    assert.deepEqual(f.adapter.logExport?.scope, zero, 'bad or absent scope cannot replace confirmed scope');
+  }
+  f.respond(() => view('packing', { exportId: 'another-export', scope: accepted }));
+  await assert.rejects(f.adapter.checkLogExport());
+  assert.deepEqual(f.adapter.logExport?.scope, zero, 'detail from a different ID cannot change scope');
+});
+
+test('a delayed old status read cannot change the replacement export intent', async t => {
+  const f = await fixture(t);
+  const oldId = view('failed').exportId;
+  const nextId = 'log-export-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const oldRead = deferred<Data>();
+  const nextScope = { includeCoreLogs: true, ownedWorkCount: 2, sourceCount: 12 };
+  let readFailed = false;
+  f.respond(request => {
+    if (request.method === 'POST') return f.requests.filter(r => r.method === 'POST').length === 1
+      ? view('collecting') : view('packing', { exportId: nextId, scope: nextScope });
+    if (request.path === `log-exports/${nextId}`) return view('packing', { exportId: nextId, scope: nextScope });
+    if (readFailed) return oldRead.promise;
+    readFailed = true;
+    return view('failed');
+  });
+  f.adapter.startLogExport();
+  await flush();
+  assert.equal(f.adapter.logExport?.phase, 'failed');
+  const recheck = f.adapter.checkLogExport();
+  assert.equal(f.requests.at(-1)?.path, `log-exports/${oldId}`);
+  f.adapter.startLogExport();
+  await flush();
+  const posts = f.requests.filter(request => request.method === 'POST');
+  assert.deepEqual(posts.map(r => r.path), ['log-exports', 'log-exports']);
+  assert.notEqual(posts[0]?.body.idempotencyKey, posts[1]?.body.idempotencyKey);
+  assert.equal(f.adapter.logExport?.id, nextId);
+  oldRead.resolve(view('ready'));
+  await recheck;
+  assert.equal(f.adapter.logExport?.id, nextId);
+  assert.equal(f.adapter.logExport?.phase, 'packing');
+  assert.deepEqual(f.adapter.logExport?.scope, nextScope);
+  assert.equal(f.adapter.logExport?.autoDelivered, false);
+});
+
 test('restored export queries the original ID without automatic delivery', async t => {
   const f = await fixture(t);
   const store = new Map<string, string>();

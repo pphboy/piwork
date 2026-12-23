@@ -2,7 +2,39 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const moduleURL = new URL('../browser/action-state.js', import.meta.url).href;
-const { ActionState } = await import(moduleURL);
+const { ActionState, renderActionStates } = await import(moduleURL);
+
+type StatusNode = { textContent: string };
+function withStatusDOM(t: import('node:test').TestContext) {
+  const nodes: StatusNode[] = [], unrelated: StatusNode[] = [];
+  const region = (target: StatusNode[]) => ({
+    getClientRects: () => [{}], querySelector: () => null,
+    prepend: (node: StatusNode) => target.push(node), append: (node: StatusNode) => target.push(node),
+  });
+  const slot = region(nodes), main = region(unrelated);
+  const owner = { dataset: {}, getClientRects: () => [{}], closest: () => null, contains: () => false };
+  const busy = { dataset: { pendingAction: 'confirm-folder', pendingKey: 'other' }, getClientRects: () => [{}] };
+  const dialog = { dataset: { modalChoice: 'folder' }, getClientRects: () => [{}], querySelector: (selector: string) => selector === '[data-action-status-slot]' ? slot : null };
+  const root = {
+    textContent: '', contains: (node: unknown) => node === dialog || node === owner,
+    querySelectorAll: (selector: string) => {
+      if (selector === 'main, .main-panel, .agent-panel') return [main];
+      if (selector === '[data-pending-action][aria-busy="true"]') return [busy];
+      return [];
+    },
+  };
+  const oldDocument = globalThis.document, oldStyle = globalThis.getComputedStyle;
+  Object.assign(globalThis, { document: { createElement: () => ({ dataset: {}, setAttribute: () => {}, append: () => {} }) }, getComputedStyle: () => ({ visibility: 'visible' }) });
+  t.after(() => Object.assign(globalThis, { document: oldDocument, getComputedStyle: oldStyle }));
+  return {
+    nodes, owner, busy, dialog,
+    render(actions: InstanceType<typeof ActionState>, key?: string) {
+      nodes.length = 0;
+      renderActionStates(root, actions, '', () => undefined, undefined, (record: { key: string }) => record.key === key ? slot : null);
+      assert.deepEqual(unrelated, [], 'never project an ownerless record into the unrelated main region');
+    },
+  };
+}
 const intent = (key: string, kind = 'files', work = 'one', resource = 'file') => ({ key, kind, work, resource, target: `${work}/${resource}`, label: 'Saving' });
 
 test('actions publish before confirmation, use real elapsed time and release only their own lock', () => {
@@ -98,21 +130,20 @@ test('DWUI-019 successful navigation disappears; brief confirmation expiry prese
   assert.ok(actions.conflict(intent('lost', 'lifecycle'))); assert.equal(unknown.businessId, 'original-id'); actions.clear();
 });
 
-test('module-owned read presentation suppresses only ordinary feedback, retaining error and unknown mutation regions', async () => {
-  const {renderActionStates}=await import(moduleURL);
-  const oldDocument=globalThis.document,oldStyle=globalThis.getComputedStyle;
-  const nodes:any[]=[];
-  const region:any={getClientRects:()=>[{}],querySelector:()=>null,prepend:(node:any)=>nodes.push(node),append:(node:any)=>nodes.push(node)};
-  const root:any={textContent:'',querySelectorAll:(selector:string)=>selector==='main, .main-panel, .agent-panel'?[region]:[]};
-  Object.assign(globalThis,{document:{createElement:()=>({dataset:{},setAttribute:()=>{},append:()=>{}})},getComputedStyle:()=>({visibility:'visible'})});
-  try {
-    for(const action of ['open-work','retry-work-read','retry-works','tab-Files','refresh-files','file-path','open-file','open-source','sessions','select-session','retry-conversation','check-active-run']) {
-      const actions=new ActionState();const record=actions.begin({...intent(action,'read'),action});renderActionStates(root,actions,'',()=>undefined);assert.equal(nodes.length,0,action);
-      actions.fail(record,new Error('Read failed'));renderActionStates(root,actions,'',()=>undefined);assert.equal(nodes.pop().textContent.includes('Read failed'),true);actions.clear();
-    }
-    const actions=new ActionState();const record=actions.begin({...intent('save','files'),action:'save-file'});actions.fail(record,Object.assign(new Error('Unknown write'),{code:'RESULT_UNKNOWN'}));
-    renderActionStates(root,actions,'',()=>undefined);assert.equal(nodes.pop().textContent.includes('Unknown write'),true);assert.ok(actions.conflict(intent('save','files')));actions.clear();
-  } finally {Object.assign(globalThis,{document:oldDocument,getComputedStyle:oldStyle});}
+test('module-owned reads suppress ordinary progress but show errors in the owning slot', t => {
+  const { nodes, render } = withStatusDOM(t);
+  const actions = new ActionState();
+  t.after(() => actions.clear());
+  for (const action of ['open-work','retry-work-read','retry-works','tab-Files','refresh-files','file-path','open-file','open-source','sessions','select-session','retry-conversation','check-active-run']) {
+    const record = actions.begin({ ...intent(action, 'read'), action });
+    render(actions, record.key);
+    assert.equal(nodes.length, 0, action);
+    actions.fail(record, new Error('Read failed'));
+    render(actions, record.key);
+    assert.equal(nodes.length, 1);
+    assert.match(nodes[0]?.textContent ?? '', /Read failed/);
+    actions.clear();
+  }
 });
 
 test('generic lock cleanup preserves module-owned read busy and still restores ordinary buttons',async()=>{
@@ -125,24 +156,28 @@ test('generic lock cleanup preserves module-owned read busy and still restores o
  actions.clear();
 });
 
-test('confirmed file toast presentation never hides pending, unknown, failed or failed readback', async () => {
-  const { renderActionStates } = await import(moduleURL);
-  const oldDocument=globalThis.document,oldStyle=globalThis.getComputedStyle,oldWindow=globalThis.window,nodes:any[]=[];
-  const region:any={getClientRects:()=>[{}],getBoundingClientRect:()=>({left:0,top:0}),querySelector:()=>null,prepend:(node:any)=>nodes.push(node),append:(node:any)=>nodes.push(node)};
-  const root:any={textContent:'',querySelectorAll:(selector:string)=>selector==='main, .main-panel, .agent-panel'?[region]:[]};
-  Object.assign(globalThis,{window:{innerWidth:800,innerHeight:600},document:{createElement:()=>({dataset:{},style:{removeProperty:()=>{}},getBoundingClientRect:()=>({width:100,height:20}),setAttribute:()=>{},append:()=>{}})},getComputedStyle:()=>({visibility:'visible'})});
-  const actions=new ActionState();
-  try {
-    const record=actions.begin({...intent('mkdir','files'),action:'confirm-folder'});
-    record.successFeedback='toast';
-    renderActionStates(root,actions,'',()=>undefined);assert.equal(nodes.length,1);nodes.length=0;
-    actions.confirm(record,'1 paths confirmed; 0 need review');
-    for (const refresh of ['', 'refreshing']) { record.refresh=refresh;renderActionStates(root,actions,'',()=>undefined);assert.equal(nodes.length,0); }
-    record.refresh='failed';record.refreshError='Readback offline';renderActionStates(root,actions,'',()=>undefined);assert.match(nodes.pop().textContent,/Readback offline/);
-    record.refresh='';record.blocked=true;renderActionStates(root,actions,'',()=>undefined);assert.equal(nodes.length,1);nodes.length=0;
-    assert.ok(actions.conflict(intent('mkdir','files')));
-    record.blocked=false;record.error='Write failed';renderActionStates(root,actions,'',()=>undefined);assert.match(nodes.pop().textContent,/Write failed/);
-  } finally {actions.clear();Object.assign(globalThis,{document:oldDocument,getComputedStyle:oldStyle,window:oldWindow});}
+test('a detached file action reports unknown or failed results only in its original dialog', t => {
+  const { nodes, dialog, render } = withStatusDOM(t);
+  const actions = new ActionState();
+  t.after(() => actions.clear());
+  const request = { ...intent('mkdir'), action: 'confirm-folder', ownerDialog: dialog, ownerDialogChoice: 'folder' };
+  const record = actions.begin(request);
+  render(actions);
+  assert.equal(nodes.length, 0, 'pending alone must not grow the dialog after its trigger disappears');
+  actions.fail(record, Object.assign(new Error('Unknown write'), { code: 'RESULT_UNKNOWN' }));
+  render(actions);
+  assert.equal(nodes.length, 1);
+  assert.match(nodes[0]?.textContent ?? '', /Unknown write/);
+  dialog.dataset.modalChoice = 'rename';
+  render(actions);
+  assert.equal(nodes.length, 0, 'reused dialog is not the original object');
+  assert.ok(actions.conflict(request));
+  actions.review(record);
+  dialog.dataset.modalChoice = 'folder';
+  actions.fail(actions.begin(request), new Error('Write failed'));
+  render(actions);
+  assert.equal(nodes.length, 1);
+  assert.match(nodes[0]?.textContent ?? '', /Write failed/);
 });
 
 test('only aria-disabled read refresh avoids native disabling while the action lock remains',async()=>{
@@ -207,63 +242,61 @@ test('retained request and readback errors use their narrow display formatter at
   actions.clear();
 });
 
-test('confirmed Save readback wait does not duplicate its result in a generic local region', async () => {
-  const { renderActionStates } = await import(moduleURL);
-  const oldDocument = globalThis.document;
-  const oldStyle = globalThis.getComputedStyle;
-  const nodes: any[] = [];
-  const region: any = { getClientRects: () => [{}], querySelector: () => null, prepend: (node: any) => nodes.push(node), append: (node: any) => nodes.push(node) };
-  const root: any = { textContent: '', querySelectorAll: (selector: string) => selector === 'main, .main-panel, .agent-panel' ? [region] : [] };
-  Object.assign(globalThis, { document: { createElement: () => ({ dataset: {}, setAttribute: () => {}, append: () => {} }) }, getComputedStyle: () => ({ visibility: 'visible' }) });
+test('confirmed Save readback projects only failure into the owning slot', async t => {
+  const { nodes, render } = withStatusDOM(t);
   const actions = new ActionState();
   let release!: () => void;
   try {
     const record = actions.begin({ ...intent('save-config', 'configuration'), action: 'save-config' });
     actions.confirm(record, 'Settings saved');
     const readback = actions.refresh(record, () => new Promise<void>(resolve => { release = resolve; }));
-    renderActionStates(root, actions, '', () => undefined);
-    assert.equal(nodes.length, 0, 'the success Notice owns the confirmed result during ordinary readback');
+    render(actions, record.key);
+    assert.equal(nodes.length, 0, 'ordinary readback must not duplicate confirmed Save feedback');
     assert.equal(record.result, 'Settings saved');
     assert.equal(record.refresh, 'refreshing');
     release();
     await readback;
     await actions.refresh(record, async () => { throw new Error('Original readback offline'); });
-    renderActionStates(root, actions, '', () => undefined);
+    render(actions, 'unrelated-save');
+    assert.equal(nodes.length, 0);
+    render(actions, record.key);
     assert.equal(nodes.length, 1, 'failed readback must retain its local recovery');
-    assert.match(nodes[0].textContent, /Original readback offline/);
+    assert.match(nodes[0]?.textContent ?? '', /Original readback offline/);
     assert.equal(record.result, 'Settings saved');
   } finally {
     release?.();
     actions.clear();
-    Object.assign(globalThis, { document: oldDocument, getComputedStyle: oldStyle });
   }
 });
 
-test('readback suppression never hides an unknown, partial failure, or a pending write', async () => {
-  const { renderActionStates } = await import(moduleURL);
-  const oldDocument = globalThis.document;
-  const oldStyle = globalThis.getComputedStyle;
-  const oldWindow = globalThis.window;
-  const nodes: any[] = [];
-  const region: any = { getClientRects: () => [{}], getBoundingClientRect: () => ({ left: 0, top: 0 }), querySelector: () => null, prepend: (node: any) => nodes.push(node), append: (node: any) => nodes.push(node) };
-  const root: any = { textContent: '', querySelectorAll: (selector: string) => selector === 'main, .main-panel, .agent-panel' ? [region] : [] };
-  Object.assign(globalThis, { document: { createElement: () => ({ dataset: {}, style: {}, getBoundingClientRect: () => ({ width: 10, height: 10 }), setAttribute: () => {}, append: () => {} }) }, getComputedStyle: () => ({ visibility: 'visible' }), window: { innerWidth: 1440, innerHeight: 1000 } });
-  try {
-    for (const state of ['unknown', 'error', 'blocked', 'pending'] as const) {
-      const actions = new ActionState();
-      try {
-        const record = actions.begin({ ...intent(state), action: 'confirm-transfer' });
-        if (state !== 'pending') actions.confirm(record, 'Original paths need review');
-        record.refresh = 'refreshing';
-        if (state === 'unknown' || state === 'error') record.resultTone = state;
-        if (state === 'blocked') record.blocked = true;
-        nodes.length = 0;
-        renderActionStates(root, actions, '', () => undefined);
-        assert.equal(nodes.length, 1, state);
-        if (state === 'blocked' || state === 'pending') assert.ok(actions.conflict(intent(state)));
-      } finally { actions.clear(); }
-    }
-  } finally { Object.assign(globalThis, { document: oldDocument, getComputedStyle: oldStyle, window: oldWindow }); }
+test('readback suppression never hides a partial or unconfirmed result in its owning slot', t => {
+  const { nodes, render } = withStatusDOM(t);
+  const actions = new ActionState();
+  t.after(() => actions.clear());
+  for (const tone of ['unknown', 'error'] as const) {
+    const record = actions.begin({ ...intent(tone), action: 'confirm-transfer' });
+    actions.confirm(record, 'Original paths need review');
+    record.refresh = 'refreshing';
+    record.resultTone = tone;
+    render(actions, record.key);
+    assert.equal(nodes.length, 1, tone);
+    assert.match(nodes[0]?.textContent ?? '', /Original paths need review/);
+    actions.clear();
+  }
+});
+
+test('only a pending indicator for the same owner deduplicates progress', t => {
+  const { nodes, owner, busy, render } = withStatusDOM(t);
+  const actions = new ActionState();
+  t.after(() => actions.clear());
+  const request = { ...intent('mkdir'), action: 'confirm-folder', owner };
+  const record = actions.begin(request);
+  render(actions, record.key);
+  assert.equal(nodes.length, 1, 'another object cannot suppress this progress');
+  busy.dataset.pendingKey = record.key;
+  render(actions, record.key);
+  assert.equal(nodes.length, 0, 'the owning progress must not be duplicated');
+  assert.ok(actions.conflict(request));
 });
 
 test('owner-confirmed current state retires only the checked unknown action', () => {

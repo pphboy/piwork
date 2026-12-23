@@ -19,7 +19,10 @@ function fixture() {
     async chooseForFutureWork() { defaults++; return null; }, async test() { return { success: true, category: 'ok', testMessage: 'Reply OK', replyText: 'Synthetic reply', replyTruncated: false, checkedAt: new Date().toISOString(), durationMs: 1 }; },
   };
   let discard: (() => void) | undefined;
-  const model = new ModelManagement(() => {}, () => {}, () => false, (body: string) => { testBody = body; return { update(value: string) { testBody = value; }, close() {} }; }, () => {}, port, () => {}, root as unknown as ParentNode, async () => false, (action: () => void) => { discard = action; });
+  const model = new ModelManagement(() => {}, () => {}, () => false, (body: string) => {
+    testBody = body;
+    return { update(value: string) { testBody = value; }, close() {} };
+  }, port, root as unknown as ParentNode, async () => false, (action: () => void) => { discard = action; });
   const state = model as any;
   state.capture = () => {};
   const draft = () => ({ name: 'Existing', model: 'same', api: 'openai-responses', baseUrl: 'https://example.com/v1', key: 'synthetic-key' });

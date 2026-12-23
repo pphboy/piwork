@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { expect } from '@playwright/test';
-import { openWorkSettings } from './work-navigation.js';
+import { openWorkSettings, setNarrowViewport } from './work-navigation.js';
 import { fixture, button, brainCandidate, mtime1, type Reply, api } from './recovery-fixture.js';
 
-test('Brain package details expose acceptance and fixed checks, and open the original Apply and request', async t => {
+for (const width of [1440, 360])
+  test(`Brain package details open the original Apply and Request and recover focus at ${width}px`, t => brainOriginals(t, width));
+
+async function brainOriginals(t: TestContext, width: number) {
+  let packagePresent = true, workAccessible = true;
   const apply = {
     availability: 'available',
     operationId: 'operation-apply-original',
@@ -12,10 +16,11 @@ test('Brain package details expose acceptance and fixed checks, and open the ori
     error: { code: 'WORK_OPERATION_FAILED', message: 'The prior active package was restored.' },
   };
   const { page, requests } = await fixture(t, r => {
+    if (r.path === 'works/work-1' && !workAccessible) return { status: 403, json: { code: 'FORBIDDEN' } };
     if (r.path.endsWith('/configuration'))
       return {
         json: {
-          desired: { skills: [], packages: [{ name: 'piwork-brain', enabled: true }], agentsMd: '', mcp: { servers: [] } },
+          desired: { skills: [], packages: packagePresent ? [{ name: 'piwork-brain', enabled: true }] : [], agentsMd: '', mcp: { servers: [] } },
           active: {},
           pendingApply: true,
           runtime: { state: 'ready' },
@@ -24,14 +29,12 @@ test('Brain package details expose acceptance and fixed checks, and open the ori
     if (r.path.endsWith('/packages'))
       return {
         json: {
-          packages: [
-            {
-              name: 'piwork-brain',
-              pendingApply: true,
-              runtime: { availability: 'available', loaded: true },
-              candidate: { ...brainCandidate, apply },
-            },
-          ],
+          packages: packagePresent ? [{
+            name: 'piwork-brain',
+            pendingApply: true,
+            runtime: { availability: 'available', loaded: true },
+            candidate: { ...brainCandidate, apply },
+          }] : [],
         },
       };
     if (r.path === 'operations/operation-apply-original')
@@ -62,8 +65,11 @@ test('Brain package details expose acceptance and fixed checks, and open the ori
         },
       };
   });
+  if (width === 360) await setNarrowViewport(page, width, 620);
+  else await page.setViewportSize({ width, height: 620 });
   await openWorkSettings(page);
-  await page.locator('[data-action="settings-section"][data-tab="Pi Packages"]').click();
+  const packagesTab = page.locator('#settings-tab-packages');
+  await packagesTab.click();
   await expect(page.locator('#app')).toContainText('Saved · Not applied · Loaded');
   await expect(page.locator('#app')).toContainText('Behavior not confirmed');
   await button(page, 'package-detail').click();
@@ -87,13 +93,35 @@ test('Brain package details expose acceptance and fixed checks, and open the ori
     await expect(modal).toContainText(text);
   for (const privateField of ['artifactDigest', 'contextId', 'credentialRef', 'sha256:'])
     assert.equal((await modal.innerText()).includes(privateField), false);
-  await page.locator('[data-action="operation"][data-id="operation-apply-original"]').click();
-  await expect(modal).toContainText('operation-apply-original');
-  await expect(modal).toContainText('failed');
-  assert.ok(requests.some(r => r.path === 'operations/operation-apply-original' && r.method === 'GET'));
-  await button(page, 'close-modal').click();
-  await button(page, 'package-detail').click();
-  await button(page, 'pi-request-detail').click();
+  const originalApply = modal.locator('[data-action="operation"][data-id="operation-apply-original"]');
+  await originalApply.scrollIntoViewIfNeeded();
+  const readingPosition = () => modal.locator('.modal-body').evaluate(body => body.scrollTop);
+  const scroll = await readingPosition();
+  assert.ok(scroll > 0);
+  await originalApply.click();
+  const task = page.locator('#task-inspector');
+  await expect(task).toBeVisible();
+  await expect(modal).toHaveCount(0);
+  if (width === 360) await expect(page.locator('.settings-page')).toBeHidden();
+  else await expect(page.locator('.settings-page')).toBeVisible();
+  const outcome = task.locator('.phase-track');
+  await expect(outcome).toHaveText(/^Current phase:\s*failed$/i);
+  await expect(task).toContainText(apply.error.message);
+  await task.getByText('Technical details', { exact: true }).click();
+  await expect(task.getByText('operation-apply-original', { exact: true })).toBeVisible();
+  const applyReads = () => requests.filter(r => r.path === 'operations/operation-apply-original').map(r => r.method);
+  assert.deepEqual(applyReads(), ['GET']);
+  await task.locator('[data-action="check-operation"]').click();
+  await expect.poll(applyReads).toEqual(['GET', 'GET']);
+  await expect(outcome).toHaveText(/^Current phase:\s*failed$/i);
+  await expect(task.locator('[data-action="pause-operation"], [data-action="resume-operation"]')).toHaveCount(0);
+  if (width === 360) await page.keyboard.press('Escape');
+  else await task.locator('[data-action="close-task-inspector"]').click();
+  await expect(task).toHaveCount(0);
+  await expect(originalApply).toBeFocused();
+  await expect.poll(readingPosition).toBe(scroll);
+  assert.deepEqual(applyReads(), ['GET', 'GET']);
+  await modal.locator('[data-action="pi-request-detail"]').click();
   const request = page.locator('#request-inspector');
   await expect(request).toContainText('Verify the personal review export');
   await expect(modal).toHaveCount(0);
@@ -104,9 +132,31 @@ test('Brain package details expose acceptance and fixed checks, and open the ori
   await expect(modal.locator('[data-action="pi-request-detail"][data-id="req-original"]')).toBeFocused();
   assert.ok(requests.some(r => r.path.endsWith('/agent-requests/req-original') && r.method === 'GET'));
   assert.ok(!requests.some(r => r.path.endsWith('/agent-requests')));
+  if (width === 1440) {
+    await originalApply.click();
+    await expect(task).toBeVisible();
+    packagePresent = false;
+    // The wide layout still permits the original Settings read while the task is open.
+    await button(page, 'refresh-config').click();
+    await expect(button(page, 'package-detail')).toHaveCount(0);
+    await task.locator('[data-action="close-task-inspector"]').click();
+    await expect(modal).toHaveCount(0);
+    await expect(task).toHaveCount(0);
+    await expect(packagesTab).toBeFocused();
+  } else {
+    await originalApply.click();
+    await expect(task).toBeVisible();
+    workAccessible = false;
+    assert.equal(await api(page, "await adapter.refreshWorkStatus('work-1').catch(() => undefined); return adapter.getWork('work-1')?.accessRevoked;"), true);
+    await expect(task).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+    await expect(task).toHaveCount(0);
+  }
+  assert.deepEqual(applyReads(), ['GET', 'GET']);
   assert.equal(requests.filter(r => r.path.endsWith('/apply')).length, 0);
   assert.equal(requests.filter(r => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method)).length, 0);
-});
+}
 
 test('Brain details distinguish no Apply, observation failure and loaded behavior failure, retaining last confirmed details', async t => {
   let fail = false,

@@ -63,7 +63,7 @@ for (const method of ['mouse', 'keyboard'] as const)
     await expect(original).toHaveCount(1);
     await expect(original.locator('.message-submission')).toHaveCount(0);
     events.resolve();
-    await expect(page.locator('.notice-host')).not.toContainText('Message accepted');
+    await expect(original).toHaveCount(1);
   });
 
 test('Run feedback opens the same inspector for its original failed Run without replay', async t => {
@@ -78,10 +78,10 @@ test('Run feedback opens the same inspector for its original failed Run without 
   const composer = page.locator('#composer');
   await composer.fill('Prompt retained once');
   await button(page, 'send-message').click();
-  const notice = page.locator('.notice-host').getByRole('button', { name: 'Run details', exact: true });
-  await expect(notice).toBeVisible();
+  const details = page.locator('.message-execution').getByRole('button', { name: 'Run details', exact: true });
+  await expect(details).toBeVisible();
   await composer.fill('New draft while checking execution');
-  await notice.click();
+  await details.click();
   const rail = page.locator('#workspace-chat #run-inspector');
   await expect(page.locator('#modal')).toHaveCount(0);
   await expect(rail).toContainText(original.error.message);
@@ -988,15 +988,13 @@ test('accepted Chat Run failure is sticky while its original message and recover
   await page.locator('#composer').fill('Original failing prompt');
   await button(page, 'send-message').click();
   await expect(page.locator('.message.user').filter({ hasText: 'Original failing prompt' })).toHaveCount(1);
-  await expect(page.locator('.notice-host .notice-success')).toHaveCount(0);
+  await openWorkTab(page, 'Files');
   events.resolve();
-  const notice = page.locator('.notice-host .notice-error').filter({ hasText: 'Synthetic original Run model failure' });
-  await expect(notice).toHaveCount(1);
-  await page.waitForTimeout(3200);
-  await expect(notice).toBeVisible();
-  await expect(page.locator('.message-execution')).toContainText('Synthetic original Run model failure');
-  await notice.locator('.notice-close').click();
-  await expect(page.locator('.message-execution')).toContainText('Synthetic original Run model failure');
+  await expect(page.locator('#workspace-main')).not.toContainText(failure.message);
+  await openSharedChat(page);
+  const problem = page.locator('.message-execution').filter({ hasText: failure.message });
+  await expect(problem).toHaveCount(1);
+  await expect(problem.getByRole('button', { name: 'Run details' })).toBeVisible();
   await expect(page.locator('.message.user').filter({ hasText: 'Original failing prompt' })).toHaveCount(1);
   assert.equal(requests.filter(r => r.path === 'works/work-1/runs' && r.method === 'POST').length, 1);
 });

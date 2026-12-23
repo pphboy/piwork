@@ -78,16 +78,11 @@ test('Requests filter failure and retry share one recoverable read owner', async
   await openRequests(page);
   await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
   await page.locator('#pi-service-filter').selectOption('Tool');
-  const notice = page.locator('.notice-host .notice-message').filter({ hasText: 'Synthetic Tool filter unavailable' });
-  await expect(notice).toHaveCount(1);
-  await expect(page.locator('#request-inspector .request-read-error')).toContainText('Synthetic Tool filter unavailable');
-  await page.waitForTimeout(3200);
-  await expect(notice).toBeVisible();
+  await expect(page.locator('#request-inspector .request-read-error').filter({ hasText: 'Synthetic Tool filter unavailable' })).toHaveCount(1);
   failed = false;
   await page.locator('#request-inspector .request-read-error [data-action="refresh-pi-requests"]').click();
   await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
   await expect(page.locator('#request-inspector .request-read-error')).toHaveCount(0);
-  await expect(notice).toHaveCount(0);
   await expect(page.locator('#pi-service-filter')).toHaveValue('Tool');
   assert.equal(requests.filter(r => r.path.includes('agent-requests') && r.method !== 'GET').length, 0);
 });
@@ -118,7 +113,7 @@ test('Requests stale filter rejection cannot replace the selected page or publis
   await expect.poll(() => api(page, "return adapter.requests.get('work-1:Tool')?.loading")).toBe(false);
   await expect(page.locator('#pi-service-filter')).toHaveValue('');
   await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
-  await expect(page.locator('.notice-host')).not.toContainText('Stale Tool filter failed');
+  await expect(page.locator('#request-inspector')).not.toContainText('Stale Tool filter failed');
 });
 
 test('Requests first read rejection after closing its inspector is retained locally without a late notice', async t => {
@@ -140,7 +135,7 @@ test('Requests first read rejection after closing its inspector is retained loca
   held.resolve();
   await expect.poll(() => api(page, "return adapter.requests.get('work-1:')?.loading")).toBe(false);
   await expect(page.locator('#request-inspector')).toHaveCount(0);
-  await expect(page.locator('.notice-host')).not.toContainText('Closed inspector read failed');
+  await expect(page.locator('#workspace-main')).not.toContainText('Closed inspector read failed');
   assert.match(await api(page, "return String(adapter.requests.get('work-1:')?.error)"), /Closed inspector read failed/);
   await openRequests(page);
   await expect(page.locator('#request-inspector .request-list')).toContainText('No requests');
@@ -399,8 +394,7 @@ test('DUL-013 B v2: inspecting B/C keeps A mounted and localizes slow, failed an
   await panel.locator('.logs-heading [data-action="refresh-logs"]').click();
   await expect(panel.locator('.service-log-notice.has-error')).toContainText('Synthetic log snapshot failure');
   await expect(panel.locator('.service-log-notice.has-error')).toHaveCount(1);
-  await expect(page.locator('.notice-host .notice').filter({ hasText: 'Synthetic log snapshot failure' })).toHaveCount(0);
-  await expect(page.locator('.notice-host')).not.toContainText('Synthetic log snapshot failure');
+  await expect(page.locator('#workspace-main')).not.toContainText('Synthetic log snapshot failure');
   await expect(panel.locator('pre.logs')).toContainText('B snapshot 2');
   assert.equal(
     (await panel.locator('.log-meta').textContent()) || '',
@@ -537,9 +531,11 @@ test('DWUI-012 pending Service A permits unrelated B; closing and reopening deta
   await page.locator('[data-action="service-details"][data-id="a"]').click();
   await page.locator('[data-action="service-action"][data-control="start"]').click();
 
-  await expect(page.locator('[data-action="service-action"][data-id="a"][data-control="start"] [role="status"]')).toContainText(
-    'service:a',
-  );
+  const originalStatus = page.locator('#modal [data-service-id="a"] > .object-control-progress[role="status"]');
+  await expect(originalStatus).toContainText('start Service · Submitting');
+  await expect(originalStatus).toHaveAttribute('aria-busy', 'true');
+  await expect(originalStatus.locator('.pending-dots')).toHaveCount(1);
+  await expect(page.locator('[data-action="service-action"][data-id="a"] .pending-dots')).toHaveCount(0);
   await button(page, 'close-modal').click();
   await button(page, 'service-picker').click();
   await page.locator('[data-action="service-details"][data-id="b"]').click();
@@ -586,29 +582,46 @@ test('W1 Service control stays locked across port changes while another Service 
     await page.locator(`[data-action="service-details"][data-id="${id}"]`).click();
   };
 
+  const restart = (id: string) => page.locator(`#modal [data-action="service-action"][data-id="${id}"][data-control="restart"]`);
+  const status = (id: string) => page.locator(`#modal [data-service-id="${id}"] > .object-control-progress[role="status"]`);
+  const restarts = (id: string) => requests.filter(r => r.path === `works/work-1/services/${id}/restart`).map(r => r.method);
   await details('a');
-  await page.locator('[data-control="restart"]').click();
-  await expect(page.locator('[data-action="service-action"][data-id="a"][data-control="restart"] [role="status"]')).toContainText(
-    'service:a',
-  );
+  await restart('a').click();
+  await expect(status('a')).toBeVisible();
+  await expect(status('a')).toContainText('restart Service · Submitting');
+  await expect(status('a')).toHaveAttribute('aria-busy', 'true');
+  await expect(status('a').locator('.pending-dots')).toHaveCount(1);
+  await expect(restart('a').locator('.pending-dots, [role="status"]')).toHaveCount(0);
+  await expect.poll(() => restarts('a')).toEqual(['POST']);
   await button(page, 'close-modal').click();
   await details('a');
   await page.getByRole('combobox', { name: 'Web entry', exact: true }).selectOption('8080');
   await button(page, 'close-modal').click();
   await details('a');
-  await expect(page.locator('[data-control="restart"]')).toBeDisabled();
-  await page.locator('[data-control="restart"]').evaluate((el: HTMLButtonElement) => el.click());
-  assert.equal(requests.filter(r => r.path === 'works/work-1/services/a/restart').length, 1);
-  await expect(page.locator('[data-action="service-action"][data-id="a"][data-control="restart"] [role="status"]')).toContainText(
-    'service:a',
-  );
+  await expect(restart('a')).toBeDisabled();
+  await restart('a').evaluate((el: HTMLButtonElement) => el.click());
+  assert.deepEqual(restarts('a'), ['POST']);
+  await expect(status('a')).toBeVisible();
+  await expect(status('a')).toContainText('restart Service · Submitting');
   await button(page, 'close-modal').click();
   await details('b');
-  await expect(page.locator('[data-control="restart"]')).toBeEnabled();
-  await page.locator('[data-control="restart"]').click();
-  await expect(page.locator('#modal .object-control-progress [data-action=operation][data-id="op-b"]')).toBeVisible();
-  assert.equal(requests.filter(r => r.path === 'works/work-1/services/b/restart').length, 1);
-  assert.ok(requests.some(r => r.path === 'service-entries' && JSON.parse(r.body).port === 8080));
+  await expect(status('a')).toHaveCount(0);
+  await expect(restart('b')).toBeEnabled();
+  await restart('b').click();
+  await expect(status('b').locator('[data-action=operation][data-id="op-b"]')).toBeVisible();
+  assert.deepEqual(restarts('b'), ['POST']);
+  await expect.poll(() => requests.some(r => r.path === 'service-entries' && r.method === 'POST' &&
+    JSON.parse(r.body).serviceId === 'a' && JSON.parse(r.body).port === 8080)).toBe(true);
+  await button(page, 'close-modal').click();
+  await details('a');
+  // The original trigger is gone after reopening. The Service's own status
+  // must announce that the same write is still pending, not just lock Restart.
+  await expect(status('a')).toHaveAttribute('aria-busy', 'true');
+  await expect(status('a').locator('.pending-dots')).toHaveCount(1);
+  await expect(restart('a').locator('.pending-dots, [role="status"]')).toHaveCount(0);
+  gate.resolve();
+  await expect(status('a').locator('[data-action=operation][data-id="op-a"]')).toBeVisible();
+  assert.deepEqual(restarts('a'), ['POST']);
 });
 
 test('D10 unknown preview preserves iframe; popup blocking offers protected link and entry failure allows retry', async t => {
@@ -815,11 +828,14 @@ for (const control of ['start', 'stop', 'restart', 'retry', 'remove'] as const)
 
     await page.locator(`[data-action="service-action"][data-control="${control}"]`).click();
     if (control === 'stop' || control === 'remove') await button(page, 'confirm-service-control').click();
-    const owner =
-      control === 'stop' || control === 'remove'
-        ? button(page, 'confirm-service-control')
-        : page.locator(`[data-action="service-action"][data-control="${control}"]`);
-    await expect(owner.locator('[role="status"]')).toContainText('service-a');
+    if (control === 'stop' || control === 'remove') {
+      await expect(button(page, 'confirm-service-control').locator('[role="status"]')).toContainText('service-a');
+    } else {
+      const status = page.locator('#modal [data-service-id="service-a"] > .object-control-progress[role="status"]');
+      await expect(status).toContainText(`${control} Service · Submitting`);
+      await expect(status).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator(`#modal [data-action="service-action"][data-control="${control}"] .pending-dots`)).toHaveCount(0);
+    }
     mutation.resolve();
     await expect(
       page.locator(`#modal .object-control-progress [data-action=operation][data-id="op-service-${control}"]`),
@@ -978,6 +994,6 @@ test('Service log first read uses a skeleton and cleanup refresh retains origina
   await expect(button(page, 'refresh-temporary-cleanups').locator('.pending-dots')).toHaveCount(1);
   await expect(page.locator('.service-explanation article')).toContainText('tool');
   refresh.resolve();
-  await expect(page.locator('.notice-error').filter({ hasText: 'Original cleanup read unavailable' })).toHaveCount(1);
+  await expect(page.locator('#modal .cleanup-read-error').filter({ hasText: 'Original cleanup read unavailable' })).toHaveCount(1);
   await expect(page.locator('.service-explanation article')).toContainText('tool');
 });

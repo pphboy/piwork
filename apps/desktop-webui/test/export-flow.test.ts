@@ -666,38 +666,6 @@ test('manual handoff evidence clears only its original delivery issue without pr
   assert.deepEqual(f.calls, before);
 });
 
-test('actual manual handoff resolves only the pruned original delivery notice', async () => {
-  const { ExportFeedbackRegistry, exportFlowNotice } = await import(new URL('../browser/export-feedback.js', import.meta.url).href);
-  const { NoticeStore } = await import(new URL('../browser/notices.js', import.meta.url).href);
-  const { saveExportFile } = await import(new URL('../browser/export-panel-controls.js', import.meta.url).href);
-  const f = fixture(), registry = new ExportFeedbackRegistry(), notices = new NoticeStore();
-  registry.setIdentity('1');
-  notices.setIdentity('1');
-  f.options.deliver = () => { throw new Error('Original handoff failed'); };
-  const flow = f.flows.start('work-a', { mode: 'new' });
-  registry.acceptFlow(flow);
-  await settle();
-  const registered = registry.flowOwner(flow);
-  registry.publishedFlow(registered, notices.publish(exportFlowNotice(registered, { label: () => 'Details', run() {} })));
-  assert.equal(registry.flowOwners().length, 0);
-  assert.equal(notices.items().length, 1);
-  const delivered = await saveExportFile(flow.snapshotId, {
-    identityEpoch: 1,
-    fetchSnapshot: f.port.fetchSnapshot,
-    checkTransfer: f.port.checkDownload,
-    currentSnapshot: f.port.getSnapshot,
-    currentTransfer: (id: string) => f.port.downloads.get(id),
-    deliver() {},
-  });
-  assert.equal(f.flows.confirmDelivery(flow.id, delivered.snapshotId, delivered.transferId, delivered.identityEpoch), true);
-  notices.resolve(registry.flowOwner(flow).owner);
-  assert.equal(notices.items().length, 0);
-  assert.equal(flow.phase, 'delivered');
-  assert.equal(f.count('POST prepare'), 1);
-  assert.equal(f.count('POST export'), 1);
-  notices.destroy();
-});
-
 test('a verified original snapshot read can recover while its actual package is still preparing', async () => {
   const f = fixture();
   let failed = true;
@@ -716,32 +684,4 @@ test('a verified original snapshot read can recover while its actual package is 
   assert.equal(f.count('POST export'), 1);
   assert.equal(f.count('POST prepare'), 0);
   assert.equal(f.deliveries.length, 0);
-});
-
-test('unknown transfer acceptance recovers only from a confirmed original transfer, not a local pending placeholder', async () => {
-  const { ExportFeedbackRegistry } = await import(new URL('../browser/export-feedback.js', import.meta.url).href);
-  const f = fixture(), registry = new ExportFeedbackRegistry();
-  registry.setIdentity('1');
-  const post = pendingPreparation(f), flow = f.existing();
-  registry.acceptFlow(flow);
-  await settle();
-  f.flows.pause(flow.id);
-  post.reject(new Error('Original preparation response lost'));
-  await settle();
-  const original = registry.flowOwner(flow);
-  assert.equal(flow.phase, 'unknown');
-  assert.equal(registry.readRecovered(original), false);
-  await f.flows.check(flow.id);
-  assert.equal(flow.phase, 'preparing');
-  assert.equal(flow.transferConfirmation, undefined);
-  assert.equal(registry.readRecovered(original), false, 'preclaim 404 can return only the local pending placeholder');
-  Object.assign(f.port.downloads.get(flow.snapshotId), { seen: true, checkedAt: 'confirmed-original-read', phase: 'downloading' });
-  await f.flows.check(flow.id);
-  assert.equal(flow.phase, 'preparing');
-  assert.equal(registry.readRecovered(original), true);
-  assert.equal(registry.readRecovered(original), false);
-  assert.equal(flow.paused, true);
-  assert.equal(flow.autoDeliveryConsumed, false);
-  assert.equal(f.deliveries.length, 0);
-  assert.equal(f.count('POST prepare'), 1);
 });

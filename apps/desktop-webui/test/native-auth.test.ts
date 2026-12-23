@@ -33,7 +33,14 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, interrup
       }
       else response.end(JSON.stringify({ id: 'owner', account: 'owner', role: 'admin' }));
     }
-    else if (request.url === '/healthz' || request.url === '/readyz') response.end(JSON.stringify({ status: offline ? 'not_ready' : 'ready', state: offline ? 'RUNTIME_UNAVAILABLE' : 'READY', ready: !offline }));
+    else if (request.url === '/healthz' || request.url === '/readyz') {
+      // A disconnected Core is unavailable on /healthz too. Returning 200 with
+      // a not_ready body there instead describes a reachable, not-ready Core.
+      response.writeHead(offline ? 503 : 200);
+      response.end(JSON.stringify(request.url === '/healthz'
+        ? { status: offline ? 'unavailable' : 'healthy' }
+        : { status: offline ? 'not_ready' : 'ready', state: offline ? 'RUNTIME_UNAVAILABLE' : 'READY', ready: !offline }));
+    }
     else if (request.url === '/api/v1/works') response.end(JSON.stringify({ works: [] }));
     else if (request.url === '/api/v1/skills') response.end(JSON.stringify({ skills: [] }));
     else if (request.url === '/api/v1/packages') response.end(JSON.stringify({ packages: [] }));
@@ -130,12 +137,16 @@ test('native Desktop: restart and reconnect renew the view without an account pr
   await expect(f.page.locator('.works-page')).toBeVisible();
   f.setOffline(true);
   await f.page.reload();
-  await expect(f.page.locator('body')).toContainText('Core is unreachable');
+  const startup = f.page.locator('.core-startup-page');
+  await expect(startup.getByRole('heading', { name: 'Cannot reach Core', exact: true })).toBeVisible();
+  await expect(startup.getByRole('button', { name: 'Check again', exact: true })).toBeEnabled();
   await expect(f.page.getByLabel('Password')).toHaveCount(0);
   f.setOffline(false);
   await f.page.goto(f.reopen());
   await expect(f.page.locator('.works-page')).toBeVisible();
+  await expect(f.page.getByLabel('Password')).toHaveCount(0);
   assert.equal(f.child().exitCode, null);
+  assert.equal(f.calls.some(call => /\/api\/v1\/(?:login|logout)$/.test(call)), false);
 });
 
 test('native Desktop: an accepted Import survives an unavailable Core without a second submission', async t => {

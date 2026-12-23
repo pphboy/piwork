@@ -17,6 +17,10 @@ export class RunFeedbackObservations {
     forget(work, session, run) { this.entries.delete(key(work, session, run)); }
     clear() { this.entries.clear(); }
 }
+function problemTone(run) {
+    return run.executionError || ['failed', 'interrupted'].includes(run.status) ? 'error'
+        : run.error && ['accepted', 'running', 'cancelling'].includes(run.status) ? 'unknown' : undefined;
+}
 /** Only explicit UI acceptance registers a Run; arbitrary history reads cannot announce one. */
 export class ChatRunFeedback {
     identity = '';
@@ -32,41 +36,34 @@ export class ChatRunFeedback {
             return false;
         const id = key(target.work, target.session, target.run);
         if (!this.tracked.has(id))
-            this.tracked.set(id, { target: { ...target }, failedAt: -1, episode: 0 });
+            this.tracked.set(id, { target: { ...target }, failedAt: -1 });
         return true;
     }
-    project(read, message, recovery) {
-        const output = [];
+    /** Retain original Runs for their Conversation even after the live slot is replaced. */
+    observe(read, retire) {
         for (const [id, entry] of this.tracked) {
             const observation = read(entry.target);
             if (!observation || observation.run.id !== entry.target.run || observation.run.sessionId !== entry.target.session)
                 continue;
             const { run, revision } = observation;
-            const owner = { identity: this.identity, object: entry.target.work, task: `chat-run:${id}`, generation: 0 };
-            const tone = run.executionError || ['failed', 'interrupted'].includes(run.status) ? 'error'
-                : run.error && ['accepted', 'running', 'cancelling'].includes(run.status) ? 'unknown' : undefined;
+            const tone = problemTone(run);
             if (tone) {
-                if (entry.tone !== tone)
-                    entry.episode++;
                 entry.tone = tone;
+                entry.problem = run;
                 entry.failedAt = revision;
-                output.push({ target: entry.target, owner, resolve: false, retired: false, event: {
-                        ...owner, key: `${entry.episode}:${tone}:${run.status}:${run.errorCode || ''}`, tone,
-                        message: () => message(run, entry.target), recovery: recovery(entry.target),
-                    } });
-                continue;
             }
-            // Error clearing at reconnect start is not a successful observation.
-            const confirmed = revision > entry.failedAt;
-            const resolved = entry.tone === 'unknown' && confirmed;
-            const retired = entry.tone !== 'error' && !run.error && !run.executionError && confirmed && ['succeeded', 'cancelled'].includes(run.status);
-            if (resolved)
+            else if (revision > entry.failedAt && entry.tone !== 'error') {
                 entry.tone = undefined;
-            output.push({ target: entry.target, owner, resolve: resolved || retired, retired });
-            if (retired)
-                this.tracked.delete(id);
+                entry.problem = undefined;
+                if (['succeeded', 'cancelled'].includes(run.status)) {
+                    this.tracked.delete(id);
+                    retire(entry.target);
+                }
+            }
         }
-        return output;
+    }
+    problems(work, session) {
+        return [...this.tracked.values()].flatMap(entry => entry.target.work === work && entry.target.session === session && entry.problem ? [entry.problem] : []);
     }
 }
 //# sourceMappingURL=chat-run-feedback.js.map

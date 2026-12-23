@@ -8,12 +8,12 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const groups = {
   settings: ['a1-core-defaults', 'a1-model-dialog-browser', 'a1-work-autosave', 'onboarding', 'feedback-settings', 'recovery-settings'],
   navigation: ['work-entry', 'a1-command-integration', 'a1-core-authority', 'a1-directory', 'a1-shared-rail', 'a1-shell', 'a1-work-canvas', 'feedback-navigation', 'final-acceptance', 'recovery-workspace'],
-  controls: ['v6-controls', 'operations-v6', 'pending-dots', 'feedback-controls'],
+  controls: ['v6-controls', 'operations-v6', 'pending-dots', 'feedback-controls', 'shared-inspector-geometry'],
   works: ['works-chrome', 'work-read-alert', 'feedback-lifecycle', 'feedback-operations', 'feedback-works', 'recovery-works'],
   files: ['workspace-files-v6', 'feedback-files', 'recovery-files', 'recovery-drop'],
   chat: ['feedback-chat', 'feedback-composer', 'feedback-images', 'feedback-sessions', 'feedback-history', 'recovery-chat', 'recovery-history', 'recovery-composer', 'recovery-thinking'],
   services: ['feedback-services', 'recovery-services', 'recovery-requests'],
-  transfers: ['export-presentation', 'feedback-export', 'recovery-import'],
+  transfers: ['export-presentation', 'feedback-export', 'feedback-log-export', 'recovery-import'],
   shell: ['browser', 'brand-embedding', 'language-switch', 'preferences', 'local-auth', 'native-auth', 'feedback-shell'],
 };
 
@@ -47,7 +47,7 @@ const routes = {
   Settings: ['a1-work-autosave', 'feedback-settings', 'recovery-settings'],
   Files: groups.files,
   Services: groups.services,
-  Chat: groups.chat,
+  Chat: [...groups.chat, 'shared-inspector-geometry'],
   Works: ['feedback-lifecycle', 'feedback-operations', 'feedback-works', 'recovery-works'],
 };
 // These files also exercise a route outside their primary feature. Keep

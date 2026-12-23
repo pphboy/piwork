@@ -194,7 +194,11 @@ test('a late Test cannot release a newer model view lock or replace its result',
   });
   await page.getByRole('button',{name:'Test',exact:true}).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByRole('button',{name:'Close',exact:true}).click();
+  const testDialog=page.locator('#test-dialog:modal');
+  await expect(testDialog.locator('.desktop-dialog-footer')).toHaveCount(0);
+  await expect(testDialog.getByRole('button',{name:'Close Model Test'})).toHaveCount(1);
+  await expect(page.locator('.notice-host')).toHaveCount(0);
+  await testDialog.getByRole('button',{name:'Close Model Test'}).click();
   await page.getByRole('button',{name:'Choose saved model',exact:true}).click();
   await page.locator('#choose-dialog').getByRole('button',{name:'Discard and choose'}).click();
   await page.getByRole('button',{name:'Add model',exact:true}).click();
@@ -202,7 +206,15 @@ test('a late Test cannot release a newer model view lock or replace its result',
   await page.getByLabel('API Key',{exact:true}).fill('synthetic-new-key');
   await page.getByRole('button',{name:'Test',exact:true}).click();
   await expect.poll(()=>tests).toBe(2);
-  releaseOld();await expect(page.getByRole('dialog')).toContainText('Sending the test message');await expect(page.getByRole('dialog')).not.toContainText('old-target reply');await expect(page.getByRole('button',{name:'Test',exact:true})).toBeDisabled();await expect(page.getByLabel('API Key',{exact:true})).toHaveValue('synthetic-new-key');releaseNew();await expect(page.locator('[data-model-test-reply]')).toHaveText('new-target reply');await page.getByRole('button',{name:'Close',exact:true}).click();await expect(page.getByRole('button',{name:'Test',exact:true})).toBeEnabled();
+  releaseOld();
+  await expect(page.getByRole('dialog')).toContainText('Sending the test message');
+  await expect(page.getByRole('dialog')).not.toContainText('old-target reply');
+  await expect(page.getByRole('button',{name:'Test',exact:true})).toBeDisabled();
+  await expect(page.getByLabel('API Key',{exact:true})).toHaveValue('synthetic-new-key');
+  releaseNew();
+  await expect(page.locator('[data-model-test-reply]')).toHaveText('new-target reply');
+  await testDialog.getByRole('button',{name:'Close Model Test'}).click();
+  await expect(page.getByRole('button',{name:'Test',exact:true})).toBeEnabled();
  } finally {releaseOld();releaseNew();await browser.close();await server.stop();}
 });
 
@@ -610,8 +622,8 @@ test('Core Settings keeps independent read errors and unknown writes while stale
 test('hosted Library command menu opens one native child dialog and selects once',async()=>{
  const server=await start(),browser=await chromium.launch(browserOptions);
  try {
-  for(const viewport of [{width:1440,height:900},{width:390,height:844}]) {
-  const page=await browser.newPage({viewport});
+  for(const viewport of [{width:1440,height:900},{width:360,height:420}]) {
+  const page=await browser.newPage({viewport, colorScheme:viewport.width===360?'dark':'light'});
   let skillReads=0;
   await page.addInitScript(() => {
     const show = HTMLDialogElement.prototype.showModal;
@@ -647,11 +659,76 @@ test('hosted Library command menu opens one native child dialog and selects once
   await expect(page.locator('dialog:modal').filter({hasText:'example'})).toHaveCount(1);
   await expect(page.locator('#dialog-title')).toBeVisible();
   await expect(page.locator('#dialog-title')).toContainText('example');
+  const dialog=page.locator('dialog:modal').filter({has:page.locator('#dialog-title')});
+  await expect(dialog.locator('.desktop-dialog-footer')).toHaveCount(0);
+  await expect(dialog.locator('[data-action="close-dialog"]')).toHaveCount(1);
+  await expect(settings.locator('.notice-host')).toHaveCount(0);
+  if(viewport.width===360){
+    const hit=await dialog.locator('[data-action="close-dialog"]').boundingBox();
+    assert.ok(hit&&hit.width>=44&&hit.height>=44);
+    assert.equal(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+  }
   await expect(page.locator('html')).toHaveAttribute('data-library-dialog-count','1');
   await expect.poll(() => page.evaluate(() => document.querySelector('#dialog-title')?.closest('dialog')?.contains(document.activeElement))).toBe(true);
   await page.close();
   }
  }finally{await browser.close();await server.stop();}
+});
+
+test('hosted Library keeps a rejected dialog on its original Skill and retries a confirmed write with GET only', async () => {
+ const server = await start(), browser = await chromium.launch(browserOptions);
+ try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 780 } });
+  let writes = 0, failedRead = false, observed = false, rejected = true;
+  await page.route(/\/_desktop\/api\/core\/admin\/skills(?:\/.*)?$/, async route => {
+   const pathname = new URL(route.request().url()).pathname;
+   if (pathname.endsWith('/skills/example/disable') && route.request().method() === 'POST') {
+    writes++;
+    if (rejected) {
+     await route.fulfill({ status: 409, json: { code: 'SYNTHETIC_REJECTED' } });
+    } else {
+     failedRead = true;
+     await route.fulfill({ json: {} });
+    }
+   } else if (pathname.endsWith('/skills')) {
+    observed = true;
+    if (failedRead) await route.fulfill({ status: 500, json: { code: 'SYNTHETIC_READ' } });
+    else await route.fulfill({ json: { skills: [{ name: 'example', enabled: writes < 2, files: 1, bytes: 10 }] } });
+   } else await route.continue();
+  });
+  await openHostedCoreSettings(page, server);
+  await page.locator('#desktop-sidebar-slot a[href="/#/core/skills"]').click();
+  await expect.poll(() => observed).toBe(true);
+  const settings = page.locator('#core-settings-slot');
+  await settings.locator('[data-action="catalog-more"][data-name="example"]').click();
+  await settings.locator('[role="menu"][data-menu-scope="library"] [data-action="library-toggle"]').click();
+  const dialog = page.locator('dialog:modal').filter({ has: page.locator('#dialog-submit') });
+  await expect(dialog.locator('[data-action="close-dialog"]')).toHaveCount(1);
+  await dialog.locator('#dialog-submit').click();
+  await expect(dialog.locator('#dialog-feedback')).toContainText('SYNTHETIC_REJECTED');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const detached = settings.locator('[data-console-action-status]').filter({ hasText: 'SYNTHETIC_REJECTED' });
+  await expect(detached).toHaveCount(1);
+  await detached.getByRole('button').click();
+  await expect(dialog.locator('#dialog-feedback')).toContainText('example');
+  await expect(dialog.locator('#dialog-feedback')).toContainText('SYNTHETIC_REJECTED');
+  assert.equal(writes, 1);
+  rejected = false;
+  await dialog.locator('#dialog-submit').click();
+  await expect(dialog).toHaveCount(0);
+  const readBack = settings.locator('[id^="confirmed-read-"]');
+  await expect(readBack).toHaveCount(1);
+  await expect(readBack).toContainText('SYNTHETIC_READ');
+  await expect(readBack).toContainText(/disabled/i);
+  await expect(settings.locator('.notice-host')).toHaveCount(0);
+  failedRead = false;
+  await readBack.getByRole('button').click();
+  await expect(readBack).toHaveCount(0);
+  assert.equal(writes, 2);
+ } finally {
+  await browser.close();
+  await server.stop();
+ }
 });
 
 test('hosted Workbench link keeps draft decisions, modified navigation and a separate preparation exit',async()=>{

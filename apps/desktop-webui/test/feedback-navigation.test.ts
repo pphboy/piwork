@@ -120,7 +120,8 @@ for (const entry of [
       }
     }
     armed = true;
-    const before = requests.filter(r => r.path === endpoint[entry]).length;
+    const before = requests.length;
+    const reads = () => requests.slice(before).filter(r => r.path === endpoint[entry]);
     const catalogGeometry = entry === 'catalog' ? await button(page, trigger).boundingBox() : null;
     await button(page, trigger).click();
     if (entry === 'retry-works') {
@@ -129,6 +130,16 @@ for (const entry of [
     } else if (entry === 'open-work') {
       await expect(page.locator('.work-header .work-read-feedback[role="status"][aria-busy="true"]')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Recovery Work', exact: true })).toBeVisible();
+    } else if (entry === 'settings') {
+      // Work entry already confirmed the configuration. Reopening Settings
+      // must show the new read in its own status without erasing those facts.
+      await expect.poll(() => reads().map(r => r.method)).toEqual(['GET']);
+      const status = page.locator('.settings-page #settings-status');
+      await expect(status.getByText('Saved', { exact: true })).toBeVisible();
+      await expect(status.getByText('Applied', { exact: true })).toBeVisible();
+      const pending = status.getByRole('status').filter({ hasText: 'Reading settings' });
+      await expect(pending).toBeVisible();
+      await expect(pending).toHaveAttribute('aria-busy', 'true');
     } else if (entry === 'files') {
       await expect(button(page, 'refresh-files')).toHaveAttribute('aria-busy', 'true');
       await expect(page.locator('.main-panel .read-placeholder[aria-busy="true"]')).toBeVisible();
@@ -145,14 +156,20 @@ for (const entry of [
           .first(),
       ).toBeVisible();
     if (catalogGeometry) assert.deepEqual(await button(page, trigger).boundingBox(), catalogGeometry);
-    await expect.poll(() => requests.filter(r => r.path === endpoint[entry]).length - before).toBe(1);
+    await expect.poll(() => reads().length).toBe(1);
     // Input/keyboard paths share the same in-flight action, while closing remains legal.
     if (await button(page, trigger).count()) {
       if (entry !== 'open-work') await expect(button(page, trigger)).toBeDisabled();
       await page.evaluate(action => document.querySelector<HTMLElement>(`[data-action="${action}"]`)?.click(), trigger);
     }
-    assert.equal(requests.filter(r => r.path === endpoint[entry]).length - before, 1);
+    assert.equal(reads().length, 1);
     gate.resolve();
+    if (entry === 'settings') {
+      const status = page.locator('.settings-page #settings-status');
+      await expect(status.getByRole('status').filter({ hasText: 'Reading settings' })).toHaveCount(0);
+      await expect(status.getByText('Saved', { exact: true })).toBeVisible();
+      await expect(status.getByText('Applied', { exact: true })).toBeVisible();
+    }
   });
 
 test('C01 Work with no Services opens Chat and preserves it on reentry', requiresNavigation('Works'), async t => {

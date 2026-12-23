@@ -12,6 +12,13 @@
 }
 .files-toolbar > .breadcrumbs button { flex: 0 0 auto; }
 .file-toolbar-actions { gap: 3px; }
+.file-receipt {
+  display: grid;
+  place-items: center;
+  flex: 0 0 14px;
+  color: var(--positive);
+}
+[data-files-feedback]:not(:empty), .file-version-check { padding: 4px 12px; }
 .selection-count { color: var(--ink); font-size: 12px; }
 
 .file-table { background: var(--surface); }

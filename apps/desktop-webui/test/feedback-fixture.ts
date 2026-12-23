@@ -33,7 +33,7 @@ const server = createServer(async (request, response) => {
     }
     return;
   }
-  if (request.method === 'GET' && /^\/_desktop\/api\/downloads\/[^/]+\/content$/.test(request.url || '')) {
+  if (request.method === 'GET' && /^\/_desktop\/api\/(?:downloads|log-exports)\/[^/]+\/content$/.test(request.url || '')) {
     if (nativeDownloadHandler) await nativeDownloadHandler(request, response);
     else {
       response.writeHead(404);
@@ -149,6 +149,7 @@ async function fixture(
   duringInitial?: (page: Page) => Promise<void>,
   gatePage = false,
   workId = 'work-1',
+  role: 'user' | 'admin' = 'user',
 ) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   t.after(() => page.close());
@@ -199,10 +200,10 @@ async function fixture(
     generation,
     csrf: 'local-session-csrf',
     coreUrl: core,
-    ...(signedIn ? { user: { account: 'owner', role: 'user' } } : {}),
+    ...(signedIn ? { user: { account: 'owner', role } } : {}),
   });
   await page.route('**/_desktop/**', async (route: Route) => {
-    if (/\/_desktop\/api\/downloads\/[^/]+\/content$/.test(new URL(route.request().url()).pathname)) {
+    if (/\/_desktop\/api\/(?:downloads|log-exports)\/[^/]+\/content$/.test(new URL(route.request().url()).pathname)) {
       await route.continue();
       return;
     }

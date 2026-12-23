@@ -35,7 +35,6 @@ export const appStrings = {
     'intent.signingOut': 'Signing out',
     'intent.checkingConnection': 'Checking connection',
 
-    'conflict.waiting': '{target}: waiting for confirmation.',
     'refresh.notConfirmed': '{message} Current list/status not confirmed: {error}',
     'refresh.retry': 'Retry refresh',
 
@@ -657,7 +656,6 @@ export const appStrings = {
     'prepare.readFailed': 'Current preparation status could not be read.',
     'prepare.incomplete': 'Current preparation status is incomplete.',
 
-    'status.refreshed': 'Core status refreshed.',
 
     'intent.checkingFiles': 'Checking selected files',
     'intent.submitting': 'Submitting',
@@ -684,7 +682,6 @@ export const appStrings = {
     'runtime.selectModel': 'Select an available model.',
     'runtime.readBeforeSave': 'Read current runtime before saving again.',
     'runtime.savedLabel': 'Runtime saved',
-    'runtime.savedVerifying': 'Runtime saved. Verifying readiness.',
     'runtime.savedReady': 'Runtime saved. Core is ready.',
     'runtime.savedNotReadyWithReason': 'Runtime saved. Core is not ready yet. {reason}',
     'runtime.readinessUnconfirmedValue': 'Current readiness could not be confirmed.',
@@ -755,7 +752,6 @@ export const appStrings = {
     'editor.contentAria': 'File content',
     'editor.cursor': 'Line {line}, column {column}',
     'editor.saveFailed': 'The file could not be saved.',
-    'editor.savedFile': 'Saved {path}.',
     'editor.conflict': 'This file changed after it was read. Your draft is kept; reload before saving again.',
     'editor.reload': 'Reload current file',
     'editor.reloadTitle': 'Replace the current draft?',
@@ -810,7 +806,6 @@ export const appStrings = {
     'intent.signingOut': '正在退出登录',
     'intent.checkingConnection': '正在检查连接',
 
-    'conflict.waiting': '{target}：等待确认。',
     'refresh.notConfirmed': '{message} 当前列表/状态未确认：{error}',
     'refresh.retry': '重试刷新',
 
@@ -1432,7 +1427,6 @@ export const appStrings = {
     'prepare.readFailed': '无法读取当前准备状态。',
     'prepare.incomplete': '当前准备状态不完整。',
 
-    'status.refreshed': 'Core 状态已刷新。',
 
     'intent.checkingFiles': '正在检查已选文件',
     'intent.submitting': '正在提交',
@@ -1459,7 +1453,6 @@ export const appStrings = {
     'runtime.selectModel': '请选择可用的模型。',
     'runtime.readBeforeSave': '再次保存前请读取当前运行时。',
     'runtime.savedLabel': '运行时已保存',
-    'runtime.savedVerifying': '运行时已保存。正在验证就绪状态。',
     'runtime.savedReady': '运行时已保存。Core 已就绪。',
     'runtime.savedNotReadyWithReason': '运行时已保存。Core 尚未就绪。{reason}',
     'runtime.readinessUnconfirmedValue': '无法确认当前就绪状态。',
@@ -1530,7 +1523,6 @@ export const appStrings = {
     'editor.contentAria': '文件内容',
     'editor.cursor': '第 {line} 行，第 {column} 列',
     'editor.saveFailed': '文件未能保存。',
-    'editor.savedFile': '已保存 {path}。',
     'editor.conflict': '此文件在读取后已发生变化。草稿已保留；请重新读取后再保存。',
     'editor.reload': '重新读取当前文件',
     'editor.reloadTitle': '替换当前草稿？',

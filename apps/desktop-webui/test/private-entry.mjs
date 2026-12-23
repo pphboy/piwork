@@ -317,7 +317,12 @@ try {
     };
   })), {settingsStylesheetRequests});
   assert.equal(await settingsWarning.evaluate(element => element.closest('dialog')?.classList.contains('settings-child-dialog')), true);
-  await information.locator('.dialog-footer [data-action="close-dialog"]').click();
+  const closeInformation = information.getByRole('button', {name: 'Close dialog', exact: true});
+  assert.equal(await closeInformation.count(), 1, 'read-only information has one named close control');
+  assert.equal(await information.locator('.desktop-dialog-header [data-action="close-dialog"]').count(), 1);
+  assert.equal(await information.locator('footer, .dialog-footer, .desktop-dialog-footer').count(), 0, 'read-only information has no footer');
+  await closeInformation.click();
+  await information.waitFor({state: 'hidden'});
   assert.equal(await settingsWarning.evaluate(element => element.parentElement === document.body), true, 'warning returns to the page');
   await actions.locator('button').click();
   await page.getByRole('menuitem', {name: 'Skill information'}).click();
@@ -424,7 +429,7 @@ try {
     await route.abort('failed');
   });
   await page.locator('[data-action="save-file"]').click();
-  const verify = page.locator('.editor-notice [data-action="verify-skill-file"]');
+  const verify = settings.getByRole('status').getByRole('button', {name: 'Verify current file', exact: true});
   await verify.waitFor();
   await settingsNav.locator('[data-settings-return]').click();
   await page.locator('.unsaved-dialog [data-action=discard-transition]').click();
@@ -476,6 +481,8 @@ try {
   const resume = settings.locator('#dialog-submit[data-resume-submission=true]');
   await resume.waitFor();
   await page.keyboard.press('Escape');
+  const discardPackageDraft = settings.getByRole('dialog', {name: 'Discard unsaved changes?', exact: true});
+  await discardPackageDraft.getByRole('button', {name: 'Discard changes', exact: true}).click();
   await settings.locator('#dialog-form').waitFor({state: 'hidden'});
   await settingsNav.locator('[data-settings-return]').click();
   await settings.waitFor({state: 'hidden'});
@@ -521,8 +528,10 @@ try {
   });
   await page.locator('#model-key').fill('fixture-only-model-key');
   await page.getByRole('button',{name:'Save and continue',exact:true}).click();
-  await page.getByText('Model saved. Continue to bind this model to Core runtime.',{exact:true}).waitFor();
-  await page.getByRole('button',{name:'Save and continue',exact:true}).click();
+  await page.locator('#quick-setup').getByRole('status').filter({
+    hasText: /Model saved\. Runtime was not bound\..*Continue to retry only the binding\./,
+  }).waitFor();
+  await page.locator('#choose-form').getByRole('button',{name:'Save and continue',exact:true}).click();
   await page.waitForFunction(async () => {
     const res=await fetch('/_desktop/api/core/admin/runtime');
     return res.ok && (await res.json()).configured===true;
@@ -703,8 +712,10 @@ try {
   await settings.getByRole('button', { name: 'Change default model', exact: true }).click();
   await settings.locator('#modelRef').selectOption(secondModel.modelRef);
   await settings.getByRole('button', { name: 'Set as default model', exact: true }).click();
-  await waitForModel(secondModel.name);
-  await settings.locator('.notice-host').getByText('Default model saved for new Work.', {exact: true}).waitFor();
+  const defaultModelRow = settings.locator('.core-setting-row').filter({has: page.locator('[data-setting-default-model]')});
+  const confirmedModel = defaultModelRow.getByText(secondModel.name, {exact: true});
+  await confirmedModel.waitFor();
+  await defaultModelRow.locator('[data-action="edit-default-model"]:enabled').waitFor();
   await page.waitForFunction(() => ['edit-default-model', 'verify-runtime', 'refresh'].every(action => {
     const control = document.querySelector('.core-settings-page [data-action="' + action + '"]');
     const rect = control?.getBoundingClientRect();
@@ -712,7 +723,7 @@ try {
   }));
   await page.setViewportSize({width: 360, height: 720});
   await page.waitForFunction(() => matchMedia('(max-width: 760px)').matches && document.querySelector('#desktop-sidebar')?.hasAttribute('inert'));
-  await settings.locator('.notice-host').getByText('Default model saved for new Work.', {exact: true}).waitFor();
+  await confirmedModel.waitFor();
   await page.locator('.desktop-shell-open [data-shell-toggle]').click();
   await page.waitForFunction(() => {
     const links = [...document.querySelectorAll('#desktop-sidebar-slot a[data-nav]')];

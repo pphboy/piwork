@@ -104,7 +104,7 @@ test('About handles unmatched notes, unavailable Core and long values at 360px',
   assert.equal(requests.some(r => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method)), false);
 });
 
-test('startup status failure has one original actionable notice and retained connection recovery', async t => {
+test('startup status failure retains its reason and retry in Connection', async t => {
   let failed = true;
   const { page, requests } = await fixture(
     t,
@@ -114,20 +114,18 @@ test('startup status failure has one original actionable notice and retained con
     undefined,
     true,
   );
-  const notice = page.locator('.notice-error').filter({ hasText: 'Original startup status unavailable' });
-  await expect(notice).toHaveCount(1);
-  await notice.getByRole('button', { name: 'Details', exact: true }).click();
+  await button(page, 'connection').click();
   await expect(page.locator('#modal')).toContainText('Original startup status unavailable');
   const connection = button(page, 'connection');
   await expect(connection).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Escape');
   await expect(connection).toHaveAttribute('aria-expanded', 'false');
   await expect(connection).toBeFocused();
-  await notice.getByRole('button', { name: 'Details', exact: true }).click();
+  await connection.click();
   await expect(page.locator('#modal')).toContainText('Original startup status unavailable');
   failed = false;
   await button(page, 'check-connection').click();
-  await expect(notice).toHaveCount(0);
+  await expect(page.locator('#app')).not.toContainText('Original startup status unavailable');
   assert.equal(
     requests.some(r => r.method === 'POST' || r.method === 'PUT'),
     false,
@@ -597,7 +595,7 @@ for (const entry of ['login', 'logout', 'switch'] as const)
     gate.resolve();
     if (entry === 'logout') {
       const warning = page
-        .locator('.notice-host .notice-warning')
+        .locator('.auth-main .feedback')
         .filter({ hasText: 'Remote revocation could not be confirmed' });
       await expect(warning).toHaveCount(1);
       await expect(warning).toContainText('Local identity and saved credential cleared.');

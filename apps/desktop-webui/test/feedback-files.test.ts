@@ -397,7 +397,7 @@ test('a revoked file session clears the preview and returns to sign-in', async t
   );
 });
 
-test('file preview failure has one original read notice and successful retry retires it silently', async t => {
+test('file preview failure stays with the original path and successful retry retires it', async t => {
   let failRead = true;
   const { page, requests } = await fixture(t, r => {
     if (r.path.startsWith('/_desktop/files/')) {
@@ -408,15 +408,11 @@ test('file preview failure has one original read notice and successful retry ret
   await openWorkTab(page, 'Files');
   await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
   await expect(button(page, 'retry-file-preview')).toBeVisible();
-  await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
-  await expect(page.locator('.notice-host .notice-error')).toContainText('/note.txt');
-  await page.locator('.notice-host .notice-recovery').click();
-  await expect(button(page, 'retry-file-preview')).toBeFocused();
+  await expect(page.locator('.file-target-heading')).toContainText('/note.txt');
+  await expect(page.locator('#workspace-main .feedback').filter({ has: button(page, 'retry-file-preview') })).toHaveCount(1);
   failRead = false;
   await button(page, 'retry-file-preview').click();
   await expect(page.locator('#file-editor')).toHaveValue('original');
-  await expect(page.locator('.notice-host .notice-error')).toHaveCount(0);
-  await expect(page.locator('.notice-host .notice-success')).toHaveCount(0);
   // Recovery is observable in the original preview, without importing entry-private action state.
   await expect(button(page, 'retry-file-preview')).toHaveCount(0);
   await expect(page.locator('#file-editor')).toBeEditable();
@@ -438,7 +434,7 @@ test('failed directory prerequisite never leaves an existing dirty preview loadi
   const reads = requests.filter(r => r.method === 'GET' && r.path.endsWith('/note.txt')).length;
   failDirectory = true;
   await button(page, 'refresh-files').click();
-  await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
+  await expect(page.locator('[data-files-feedback]')).toContainText('Workspace cannot be read');
   await expect(page.locator('#file-editor')).toHaveValue('keep this unsaved draft');
   await expect(button(page, 'refresh-files')).not.toHaveAttribute('aria-busy', 'true');
   // A failed directory prerequisite leaves the existing editor usable, not a loading replacement.
@@ -558,15 +554,15 @@ test('sticky file read failure leaves narrow Work options and Settings pointer-a
     if (r.method === 'PROPFIND') return { status: 207, body: listing('original', mtime1) };
     if (r.method === 'GET') return { status: 503, json: { message: 'Original file unavailable' } };
   });
-  await setNarrowViewport(page, 455, 772);
+  await setNarrowViewport(page, 360, 772);
   await openWorkTab(page, 'Files');
   await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
-  await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
+  await expect(page.locator('#workspace-main .feedback').filter({ has: button(page, 'retry-file-preview') })).toBeVisible();
   await page.locator('.work-header [data-action="work-menu"][data-menu-scope="work-header"]').click();
   await expect(page.locator('[role="menu"][data-menu-scope="work-header"]')).toBeVisible();
   await page.locator('[role="menu"][data-menu-scope="work-header"] [data-action="settings"]').click();
   await expect(page.locator('.settings-page')).toBeVisible();
-  await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
+  await expect(page.locator('.settings-page [data-action=retry-file-preview]')).toHaveCount(0);
   assert.equal(
     requests.filter(
       r =>
@@ -584,12 +580,12 @@ test('sticky directory read failure leaves narrow File More and New folder point
         ? { status: 503, json: { message: 'Original directory unavailable' } }
         : { status: 207, body: listing('original', mtime1) };
   });
-  await setNarrowViewport(page, 455, 772);
+  await setNarrowViewport(page, 360, 772);
   await openWorkTab(page, 'Files');
   await expect(page.locator('.file-row')).toHaveCount(1);
   failed = true;
   await button(page, 'refresh-files').click();
-  await expect(page.locator('.notice-host .notice-error').filter({ hasText: '/ · Workspace cannot be read (503).' })).toHaveCount(
+  await expect(page.locator('#workspace-main .read-failure').filter({ hasText: 'Workspace cannot be read (503).' })).toHaveCount(
     1,
   );
   await button(page, 'file-add').click();
@@ -600,15 +596,15 @@ test('sticky directory read failure leaves narrow File More and New folder point
   await expect(page.locator('#modal')).toContainText('Enter a name without path separators.');
   await expect(page.locator('#modal #form-name')).toHaveValue('');
   assert.equal(requests.filter(r => r.method === 'MKCOL').length, 0);
-  await expect(page.locator('.notice-host .notice-error').filter({ hasText: '/ · Workspace cannot be read (503).' })).toHaveCount(
+  await expect(page.locator('#workspace-main .read-failure').filter({ hasText: 'Workspace cannot be read (503).' })).toHaveCount(
     1,
   );
   await expect(
-    page.locator('.notice-host .notice-error').filter({ hasText: 'Enter a name without path separators.' }),
+    page.locator('#modal').getByText('Enter a name without path separators.', { exact: true }),
   ).toHaveCount(1);
-  await expect(page.locator('.notice-host .notice-error')).toHaveCount(2);
+  await expect(page.locator('#modal .feedback')).toHaveCount(1);
   await expect(page.locator('#app')).not.toContainText('Original directory unavailable');
-  await expect(page.locator('.notice-host')).not.toContainText('Original directory unavailable');
+  await expect(page.locator('#modal')).not.toContainText('Workspace cannot be read (503).');
   assert.equal(requests.filter(r => ['POST', 'PUT', 'DELETE', 'COPY', 'MOVE', 'MKCOL'].includes(r.method)).length, 0);
 });
 
@@ -699,7 +695,7 @@ test('FS52 native XHR mixed uploads preserve 201 and 502 while retrying only the
   await button(page, 'file-add').click();
   await page.locator('#file-actions [data-action=upload]').click();
   await page.locator('#upload-input').setInputFiles(files[2]!);
-  await expect(page.locator('.notice-host')).toContainText('The earlier result for /unknown.bin is unknown');
+  await expect(page.locator('[data-files-feedback]')).toContainText('The earlier result for /unknown.bin is unknown');
   assert.deepEqual(
     requests.filter(r => r.method === 'HEAD').map(r => r.path),
     heads,
@@ -724,18 +720,13 @@ test('Save unknown HTTP receipt keeps the original draft locked without a false 
   await page.locator('[data-action=open-file][data-path="/note.txt"]').click();
   await page.locator('#file-editor').fill('original submitted draft');
   await button(page, 'save-file').click();
-  const notice = page.locator('.notice-host .notice-unknown').filter({ hasText: '/note.txt' });
-  await expect(notice).toContainText('0 paths confirmed; 1 need review');
-  await expect(page.locator('.notice-host .notice-success')).toHaveCount(0);
+  await expect(page.locator('.file-target-heading')).toContainText('/note.txt');
+  await expect(page.locator('.file-save-state')).toContainText('Not confirmed');
   await expect(page.locator('[data-action-status]').filter({ hasText: /^Confirmed$/ })).toHaveCount(0);
   await expect(page.locator('#workspace-main')).toContainText('The previous write needs review');
   await expect(page.locator('#file-editor')).toHaveValue('original submitted draft');
   await expect(button(page, 'save-file')).toBeDisabled();
-  await notice.locator('.notice-close').click();
-  await expect(notice).toHaveCount(0);
-  await expect(button(page, 'save-file')).toBeDisabled();
-  await expect(page.locator('#workspace-main')).toContainText('The previous write needs review');
-  await button(page, 'refresh-files').click();
+  await page.getByRole('button', { name: 'Reread saved version', exact: true }).click();
   await expect(page.locator('.file-reread')).toContainText('original submitted draft');
   await expect(page.locator('#file-editor')).toHaveValue('original submitted draft');
   assert.equal(requests.filter(r => r.path === path && r.method === 'PUT').length, 1);
@@ -966,8 +957,7 @@ for (const action of ['read', 'path', 'refresh', 'save', 'folder', 'rename', 'mo
     } else {
       operation.resolve();
       if (['folder', 'rename', 'move', 'copy', 'delete', 'upload'].includes(action)) {
-        const target = action === 'folder' ? '/research' : action === 'upload' ? 'binary.dat' : '/note.txt';
-        const receipt = page.locator('.notice-host .notice-success').filter({ hasText: target });
+        const receipt = page.locator('[data-file-receipt]').filter({ hasText: '1 paths confirmed' });
         await expect(receipt).toHaveCount(1);
         await expect(receipt).toContainText('1 paths confirmed; 0 need review');
         await expect.poll(() => confirmed).toBe(true);

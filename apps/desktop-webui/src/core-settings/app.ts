@@ -3,8 +3,6 @@ import { mountCommandMenu, fieldClass, checkboxClass, registerUiTips } from '../
 import { PageReadState } from './page-read-state.js';
 import { createKnownDialogRecovery, safePackageRecoverySource } from './dialog-recovery.js';
 import { captureViewGuard } from './view-scope.js';
-import { NoticeStore, createNoticeHost, type NoticeEvent } from './notices.js';
-import { resultNotice, readFailureNotice, pageReadNoticeOwners, type ResultFeedback, type FeedbackOwner } from './feedback-policy.js';
 import { createLanguagePicker } from './i18n.js';
 import { readWithDeadline } from './read-deadline.js';
 import { pendingDots } from './pending.js';
@@ -83,26 +81,8 @@ function placeBootStyleWarning(parent: HTMLElement = document.body) {
   const warning = document.getElementById('piwork-boot-style-warning');
   if (warning && warning.parentElement !== parent) parent.append(warning);
 }
-let noticeHost: ReturnType<typeof createNoticeHost> | undefined;
-const notices = new NoticeStore({ onChange: () => noticeHost?.render() });
-noticeHost = createNoticeHost(notices, { document, closeLabel: () => t('common.close') });
-scope.append(noticeHost.element);
-function syncNotices() {
-  notices.setIdentity(String(adapter.identityEpoch));
-  const modal = [...scope.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
-  placeBootStyleWarning(modal);
-  const parent = modal || scope;
-  if (noticeHost!.element.parentElement !== parent) parent.append(noticeHost!.element);
-  const header = modal?.querySelector<HTMLElement>('.desktop-dialog-header, .dialog-heading') ?? null;
-  noticeHost!.setModalRegion(modal ? { container: modal, header, footer: modal.querySelector<HTMLElement>('.desktop-dialog-footer, .dialog-footer') } : null);
-  const pageHeader = scope.querySelector<HTMLElement>('.topbar');
-  noticeHost!.setPageRegion(pageHeader ? { header: pageHeader } : null);
-  noticeHost!.render();
-}
-function publishNotice(notice: NoticeEvent) {
-  notices.setIdentity(String(adapter.identityEpoch));
-  notices.publish(notice);
-  syncNotices();
+function returnBootStyleWarning() {
+  placeBootStyleWarning([...scope.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1));
 }
 
 const hosted = true;
@@ -137,7 +117,6 @@ onLocaleChange(() => {
   renderPage();
   modelManagement.refreshLocale();
   refreshAccountMenu();
-  syncNotices();
 });
 let quickSetup: QuickSetup | null = null;
 let pageURL = currentURL();
@@ -153,49 +132,15 @@ let path = currentSettings()?.pathname ?? '/runtime',
   defaultDraft: Defaults | null = null,
   runtimeDraft = { agentImage: "", provider: "", modelId: "", baseUrl: "", modelRef:"" },
   operation: Operation | null = null;
-// Retain the identity of localized notices without changing the existing HTML
-// feedback contract. A later unrelated notice supersedes this renderer.
+// Re-render the current object's feedback in the selected language.
 let feedbackRenderer: (() => string) | null = null;
 let renderedFeedback = '';
 let statusErrorRenderer: (() => string) | null = null;
 let renderedStatusError = '';
 let statusErrorSharesConnection = false;
-let feedbackSequence = 0;
-let activeFeedback: { owner: FeedbackOwner; key: number; text: string } | null = null;
-function localizedFeedback(render: () => string, owner?: FeedbackOwner): string {
-  // Generic page results cannot borrow a pending/blocked mutation's identity.
-  // ActionRecord failures are projected separately by renderConsoleActions.
-  const sequence = ++feedbackSequence;
-  const context = {
-    owner: owner ?? { identity: String(adapter.identityEpoch), object: path, task: 'page-result', generation: sequence },
-    key: sequence,
-    text: '',
-  };
-  feedbackRenderer = () => {
-    const previous = activeFeedback;
-    activeFeedback = context;
-    try { return render(); } finally { activeFeedback = previous; }
-  };
-  return renderedFeedback = feedbackRenderer();
-}
-/** Explicit action results only; safety instructions continue to use Feedback. */
-function resultFeedback(message: string, tone = 'info', recovery = ''): string {
-  if (!activeFeedback) return localizedFeedback(() => resultFeedback(message, tone, recovery));
-  const context = activeFeedback;
-  context.text = message;
-  const notice = resultNotice(context.owner, {
-    phase: String(context.key), error: tone === 'error',
-    warning: tone === 'warning' || tone === 'info', message: () => context.text,
-    ...(recovery ? { recovery: { label: () => t('common.details'), run: () => {
-      if (String(adapter.identityEpoch) !== context.owner.identity) return;
-      if (path !== context.owner.object) { navigate(publicPath(context.owner.object));
-      return; }
-      scope.querySelector<HTMLElement>('.owned-feedback button, .owned-feedback a')?.focus();
-    } } } : {}),
-  });
-  if (notice) publishNotice(notice);
-  if (tone === 'success' || tone === 'info') return '';
-  return `<div class="owned-feedback ${tone}" role="status"><span>${esc(message)}</span>${recovery ? `<div class="feedback-actions">${recovery}</div>` : ''}</div>`;
+function localizedFeedback(render: () => string): string {
+  feedbackRenderer = render;
+  return renderedFeedback = render();
 }
 function localizedStatusError(error: unknown, sharesConnection = false): string {
   statusErrorSharesConnection = sharesConnection;
@@ -247,13 +192,11 @@ let runtimeEditing: "full" | "default" | null = null,
     name: string;
     action: "enable" | "disable" | "remove";
   } | null = null;
-let pendingNavigation: (() => void) | null = null,
-  modalError = "",
-  currentModalTitle = "",
+let currentModalTitle = "",
   submissionPending = false;
 let preflightPending = false, selectionVersion = 0;
 const actions = new ActionState(() => renderConsoleActions());
-const modelManagement = new ModelManagement(()=>{if(path==='/models'||path.startsWith('/models/'))renderPage();},value=>{dirty=value;},(error,identity)=>isCurrentSessionError(error,identity),openModelTestDialog,publishNotice,undefined,owner=>notices.resolve(owner),scope,confirmModelAction, action=>confirmDiscard(action), id=>navigate('/models/'+encodeURIComponent(id), true));
+const modelManagement = new ModelManagement(()=>{if(path==='/models'||path.startsWith('/models/'))renderPage();},value=>{dirty=value;},(error,identity)=>isCurrentSessionError(error,identity),openModelTestDialog,undefined,scope,confirmModelAction, action=>confirmDiscard(action), id=>navigate('/models/'+encodeURIComponent(id), true));
 let defaultModelReadFailed = false;
 let defaultModelReadSharesConnection = false;
 let modelCatalogError = '';
@@ -294,21 +237,6 @@ function consoleIntent(button: HTMLElement): ActionIntent | undefined {
   if (name === 'save-defaults') return { key: 'save-defaults', kind: 'configuration', resource: 'defaults', label, target: t('term.defaultWork'), anchor: '[data-action="save-defaults"]', view: path };
   return { key: name === 'sign-out' ? `manual:${path}:${name}` : `read:${path}`, kind: name === 'sign-out' ? 'identity' : 'read', label, target: path.startsWith('/operations/') ? routeId() : name === 'sign-out' ? adapter.account : path === '/runtime' ? t('term.runtime') : path === '/default-work' ? t('term.defaultWork') : t('term.core'), anchor: `[data-action="${name}"]`, view: path };
 }
-function publishPageReadNotice(notice: ResultFeedback) {
-  for (const owner of pageReadNoticeOwners(notice, notices.items())) {
-    if (owner.generation < notice.generation) notices.resolve(owner);
-  }
-  publishNotice(notice);
-}
-function reportReadFailure(error: unknown, identity: number, origin: string, view: number, retry = () => void loadPage(true)) {
-  if (ownTransportReadFailure(error)) return true;
-  publishPageReadNotice(readFailureNotice({identity:String(identity),object:origin,generation:view},
-    (error as {code?:string})?.code||'READ_FAILED',()=>err(error),
-    {label:()=>t('common.retry'),run:()=>{
-      if(identity===adapter.identityEpoch&&origin===path&&view===loadId)retry();
-    }}));
-  return false;
-}
 function renderConsoleActions() {
   if (!activeSettings()) return;
   if (actionIdentity !== adapter.identityEpoch) {
@@ -316,44 +244,15 @@ function renderConsoleActions() {
     actions.clear();
     return;
   }
-  renderActionStates(scope, actions, path, consoleIntent, record =>
-    !record.recover || record.pending || record.blocked || record.refresh === 'failed'
-    || ['RESULT_UNKNOWN', 'INVALID_RESPONSE', 'ACCEPTANCE_UNKNOWN'].includes(record.errorCode || '')
-    || !dialog || dialogRecord === record);
-  for (const record of actions.records.values()) {
-    if (record.view !== path || record.pending || (!record.error && record.refresh !== 'failed')) continue;
-    if(record.kind==='read'){
-      const identity=String(actionIdentity),origin=path,view=loadId;
-      publishPageReadNotice(readFailureNotice({identity,object:origin,generation:view},record.errorCode||'READ_FAILED',
-        ()=>`${moduleTitle(origin, record.targetText?.() ?? record.target)} · ${record.errorText?.()??record.error??''}`,
-        {label:()=>t('common.retry'),run:()=>{
-          if(identity===String(adapter.identityEpoch)&&origin===path&&view===loadId)void loadPage(true);
-        }}));
-      continue;
-    }
-
-    const notice = resultNotice({ identity: String(actionIdentity), object: record.view || path,
-      task: record.key, generation: record.token }, {
-      phase: record.refresh === 'failed' ? 'refresh-failed' : 'failed',
-      unknown: record.blocked, error: true,
-      message: () => record.refresh === 'failed'
-        ? t('refresh.notConfirmed', { message: record.resultText?.() ?? record.result ?? '', error: record.refreshErrorText?.() ?? record.refreshError ?? '' })
-        : `${record.targetText?.() ?? record.target} · ${record.errorText?.() ?? record.error ?? ''}`,
-      recovery: { label: () => t('common.details'), run: () => {
-        if (!actions.current(record) || actionIdentity !== adapter.identityEpoch || record.view !== path) return;
-        if (record.recover && !record.blocked && record.refresh !== 'failed'
-          && !['RESULT_UNKNOWN', 'INVALID_RESPONSE', 'ACCEPTANCE_UNKNOWN'].includes(record.errorCode || '')) { record.recover();
-        return; }
-        const anchor = record.anchor ? scope.querySelector<HTMLElement>(record.anchor) : null;
-        const region = anchor?.closest('dialog,main') || scope.querySelector('main');
-        const target = region?.querySelector<HTMLElement>('.owned-feedback button:not([disabled]), .owned-feedback a, [data-action="readback"], [data-action="refresh"]') || anchor;
-        target?.scrollIntoView({ block: 'nearest' });
-        target?.focus();
-      } },
-    });
-    if (notice) publishNotice(notice);
-  }
-  syncNotices();
+  renderActionStates(scope, actions, path, consoleIntent, record => {
+    if (record.pending || record.refresh === 'refreshing') return true;
+    if (record.refresh === 'failed') return false; // The confirmed result owns its readback control.
+    if (record.kind === 'read') return false; // Page, readiness, and operation reads have their own error and GET.
+    if (record.blocked && ['save-runtime', 'change-default-model', 'save-defaults'].includes(record.key)) return false;
+    // An open form owns its validation and outcome. A detached result keeps
+    // its own page/target, not the controls of a later dialog.
+    return record.anchor !== '#dialog-submit' || !dialog;
+  });
 }
 class ConsoleViewChanged extends Error {}
 function currentView(includeDialog = true, allowIdentityChange = false) {
@@ -377,49 +276,61 @@ async function awaitCurrent<T>(promise: Promise<T>, allowIdentityChange = false)
 }
 async function tracked(intent: ActionIntent, perform: (record: ActionRecord) => Promise<unknown>) {
   const previous = actions.records.get(intent.key);
-  if (previous?.blocked && (scope.querySelector<HTMLButtonElement>('#dialog-submit')?.dataset.resumeSubmission === 'true' || /Resume this submission/.test(scope.querySelector('#dialog-submit')?.textContent || ''))) previous.blocked = false;
+  if (previous?.blocked && scope.querySelector<HTMLButtonElement>('#dialog-submit')?.dataset.resumeSubmission === 'true') previous.blocked = false;
   const conflict = actions.conflict(intent);
-  if (conflict) { showToast(() => t('conflict.waiting', { target: conflict.target }));
-  return; }
+  if (conflict) return; // The original action still owns its wait/recovery state.
   const record = actions.begin(intent)!;
   try {
     await perform(record);
     actions.finish(record);
   }
-  catch (error) { if (error instanceof ConsoleViewChanged) { actions.finish(record);
-  return; } const explained = feedback.includes(err(error)) || statusError === err(error);
-  actions.fail(record, error);
-  if (record.view === path && actions.current(record)) { if (!isSessionError(error) && !explained) {
-      if(record.kind==='read'){
-        feedback=localizedFeedback(()=>OwnedFeedback(err(error),'error',Button(t('common.retry'),'refresh')));
-        renderPage();
-      } else showError(error);
-    } } }
+  catch (error) {
+    if (error instanceof ConsoleViewChanged) {
+      actions.finish(record);
+      return;
+    }
+    actions.fail(record, error);
+    if (record.view !== path || !actions.current(record) || isSessionError(error)) return;
+    if (record.kind === 'read' && !statusError && !(path.startsWith('/operations/') && interruptedOperation === routeId())) {
+      feedback = localizedFeedback(() => OwnedFeedback(err(error), 'error', Button(t('common.retry'), 'refresh')));
+      renderPage();
+    } else if (record.kind !== 'read') showError(error);
+  }
 }
 function confirmedMutation(message: string) {
   const record = [...actions.records.values()].find(record => record.pending && record.kind !== 'read' && record.view === path);
   if (record) actions.confirm(record, message);
   return record;
 }
-async function refreshConfirmed(message: string, read: () => Promise<unknown>, destination = path, translate: () => string = () => message) {
-  if (destination !== path) return;
-  const record = confirmedMutation(message) || [...actions.records.values()].find(record => record.result === message);
-  if (record) record.resultText = translate;
-  feedback = localizedFeedback(() => resultFeedback(translate(), 'success'));
-  renderPage();
-  if (record) {
-    await actions.refresh(record, read);
-    if (destination === path && actions.current(record)) {
-    if (record.refresh === 'failed') { feedback = localizedFeedback(() => resultFeedback(t('refresh.notConfirmed', { message: translate(), error: record.refreshErrorText?.() ?? record.refreshError ?? '' }), 'warning', Button(t('refresh.retry'), 'readback', 'secondary'))); }
+async function refreshConfirmed(record: ActionRecord | undefined, read: () => Promise<unknown>, translate: () => string) {
+  if (!record || !actions.current(record)) return;
+  record.view = path;
+  record.anchor = undefined;
+  record.resultText = translate;
+  feedback = '';
+  const key = record.key;
+  const destination = path, identity = adapter.identityEpoch;
+  const refresh = async () => {
+    if (!activeSettings() || identity !== adapter.identityEpoch || path !== destination || !actions.current(record) || record.refresh === 'refreshing') return;
+    const pending = actions.refresh(record, async () => {
+      try { await read(); }
+      catch (error) {
+        if (isCurrentSessionError(error, identity)) actions.records.delete(key);
+        else throw error;
+      }
+    });
     renderPage();
-  } } else {
-    try {
-      await read();
-      if (destination === path) renderPage();
-    }
-    catch (error) { if (destination === path && !isSessionError(error)) { feedback = localizedFeedback(() => resultFeedback(t('refresh.notConfirmed', { message: translate(), error: err(error) }), 'warning', Button(t('refresh.retry'), 'readback', 'secondary')));
-    renderPage(); } }
-  }
+    await pending;
+    if (path === destination && identity === adapter.identityEpoch && actions.current(record)) renderPage();
+  };
+  record.refreshRead = refresh;
+  await refresh();
+}
+function actionRefreshFeedback() {
+  if (actionIdentity !== adapter.identityEpoch) return '';
+  return [...actions.records.values()].filter(record => record.view === path && record.refresh === 'failed').map(record =>
+    `<div id="confirmed-read-${record.token}">${OwnedFeedback(t('refresh.notConfirmed', { message: record.resultText?.() ?? record.result ?? '', error: record.refreshErrorText?.() ?? record.refreshError ?? '' }),
+      'warning', record.refreshRead ? Button(t('refresh.retry'), 'retry-confirmed-read', 'secondary', `data-token="${record.token}"`) : '')}</div>`).join('');
 }
 const languagePicker = createLanguagePicker({ choices: languageChoices, label: () => t('lang.menu'), onChoose: locale => {
   chooseLocale(locale);
@@ -455,7 +366,7 @@ function shell(body: string) {
       <div id="account-dropdown" class="admin-account-dropdown command-dropdown compact-menu" role="menu" aria-label="${t('shell.menu')}" hidden>${accountMenuContent()}</div>
     </div>
   </div>`;
-  const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div><div id="core-availability-slot"></div>${body}</main>`;
+  const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div><div id="core-availability-slot"></div>${actionRefreshFeedback()}${body}</main>`;
   if (navigationHost && surface) {
     const template = document.createElement('template');
     template.innerHTML = `<a href="/#/works" data-settings-return>${t('shell.workbench')}</a>` + navigation;
@@ -499,7 +410,7 @@ function reconcileConsoleHTML(parent: Element, html: string) {
   const key = (node: Node): string => {
     if (!(node instanceof Element)) return `#${node.nodeType}`;
     if (node.id) return `id:${node.id}`;
-    if (node.hasAttribute('data-action-status')) return `status:${node.getAttribute('data-action-status')}`;
+    if (node.hasAttribute('data-console-action-status')) return `status:${node.getAttribute('data-console-action-status')}`;
     if (node.matches('button[data-action],button[data-model-action]')) return `action:${['action','model-action','id','name','direction','section','kind','locale'].map(name => node.getAttribute('data-'+name) || '').join(':')}`;
     if (node.matches('input,select,textarea')) return `${node.tagName}:${node.getAttribute('name') || node.getAttribute('data-default-skill') || node.getAttribute('data-default-package') || ''}`;
     if (node instanceof HTMLAnchorElement) {
@@ -513,7 +424,7 @@ function reconcileConsoleHTML(parent: Element, html: string) {
   const patch = (target: Node, incoming: Node) => {
     if (target instanceof Element && incoming instanceof Element) {
       // The action renderer owns its stable status regions and the open account menu.
-      if (target.id === 'page-read-status' || target.id === 'core-availability-slot' || target.id === 'account-dropdown' || target.hasAttribute('data-action-status') || target.hasAttribute('data-library-menu')) return;
+      if (target.id === 'page-read-status' || target.id === 'core-availability-slot' || target.id === 'account-dropdown' || target.hasAttribute('data-console-action-status') || target.hasAttribute('data-library-menu')) return;
       for (const attr of [...target.attributes]) if (!incoming.hasAttribute(attr.name) && !(target instanceof HTMLDetailsElement && attr.name === 'open') && !attr.name.startsWith('data-action-') && !(target === focused && ['aria-invalid','aria-errormessage'].includes(attr.name))) target.removeAttribute(attr.name);
       for (const attr of [...incoming.attributes]) if (target.getAttribute(attr.name) !== attr.value) target.setAttribute(attr.name, attr.value);
       if (target instanceof HTMLInputElement && incoming instanceof HTMLInputElement) {
@@ -596,8 +507,6 @@ function renderQuickSetup() {
     `<div id="quick-feedback">${feedback}</div><section class="section quick-setup-section" aria-label="${t('module.quickSetup')}"><div id="quick-setup" class="setup-main quick-setup"></div></section>`);
   const epoch = adapter.identityEpoch, ticket = loadId;
   quickSetup = mountQuickSetup(scope.querySelector<HTMLElement>('#quick-setup')!, {
-    notify: publishNotice,
-    resolve: owner => notices.resolve(owner),
     identity: () => String(epoch),
     csrf: () => adapter.csrfToken,
     current: () => adapter.session && epoch === adapter.identityEpoch && path === '/setup' && ticket === loadId,
@@ -689,7 +598,6 @@ scope.addEventListener('pointerup', event => {
 scope.addEventListener('pointercancel', () => { accountPointerOutside = false; });
 window.addEventListener('resize', () => {
   if (scope.querySelector<HTMLElement>('#account-dropdown')?.hidden === false) closeAccountMenu(true);
-  if (surface && mounted) syncNotices();
 });
 scope.addEventListener('keydown', event => {
   const target = event.target as HTMLElement, menu = scope.querySelector<HTMLElement>('#account-dropdown');
@@ -715,11 +623,6 @@ scope.addEventListener('keydown', event => {
     target.click();
   }
 });
-function showToast(message: () => string) {
-  publishNotice({ identity: String(adapter.identityEpoch), object: path, task: 'local-result',
-    generation: loadId, key: `local:${++feedbackSequence}`, tone: 'success', message });
-}
-
 function clearPolling() {
   clearTimeout(pollTimer);
   clearInterval(statusTimer);
@@ -737,6 +640,9 @@ async function guardIdentity() {
   await adapter.guard();
   if (!activeSettings()) throw new ConsoleViewChanged();
   if (epoch !== adapter.identityEpoch) {
+    feedback = '';
+    feedbackRenderer = null;
+    modelManagement.reset();
     modelConfirmation?.cancel();
     closeAccountMenu();
     disposeQuickSetup();
@@ -762,6 +668,9 @@ function isCurrentSessionError(error: unknown, identity: number) {
 }
 function isSessionError(e: unknown) {
   if (e instanceof ConsoleError && e.code === "SESSION_EXPIRED") {
+    feedback = '';
+    feedbackRenderer = null;
+    modelManagement.reset();
     disposeQuickSetup();
     closeAccountMenu();
     clearPolling();
@@ -807,10 +716,7 @@ function recoveryActions(e: unknown) {
 function showError(e: unknown) {
   for (const record of actions.records.values()) if (record.pending && record.view === path) actions.fail(record, e);
   if (isSessionError(e)) return;
-  const owned = [...actions.records.values()].some(record => record.view === path && record.error === err(e));
-  feedback = localizedFeedback(() => owned
-    ? OwnedFeedback(err(e), "error", recoveryActions(e))
-    : resultFeedback(err(e), "error", recoveryActions(e)));
+  feedback = localizedFeedback(() => OwnedFeedback(err(e), 'error', recoveryActions(e)));
   renderPage();
 }
 function routeId() {
@@ -918,7 +824,7 @@ function closeDiscardDialog() {
   placeBootStyleWarning();
   discardDialog?.remove();
   discardDialog = null;
-  syncNotices();
+  returnBootStyleWarning();
 }
 
 let modelConfirmation: { element: HTMLDialogElement; cancel: () => void } | null = null;
@@ -939,7 +845,7 @@ function confirmModelAction(action: 'enable' | 'disable' | 'delete', name: strin
       placeBootStyleWarning();
       element.remove();
       if (origin?.isConnected && activeSettings() && !origin.closest('[inert]')) origin.focus();
-      syncNotices();
+      returnBootStyleWarning();
       resolve(accepted);
     };
     modelConfirmation = {element, cancel: () => finish(false)};
@@ -956,7 +862,7 @@ function confirmModelAction(action: 'enable' | 'disable' | 'delete', name: strin
     });
     trapDialogFocus(element);
     element.showModal();
-    syncNotices();
+    placeBootStyleWarning(element);
     element.querySelector<HTMLElement>('[data-choice="cancel"]')?.focus();
   });
 }
@@ -992,7 +898,7 @@ function confirmDiscard(action: () => void, detail = t('discard.detail')) {
   });
   trapDialogFocus(confirm);
   confirm.showModal();
-  syncNotices();
+  placeBootStyleWarning(confirm);
   confirm.querySelector<HTMLButtonElement>("button")?.focus();
 }
 function followSettingsHistory() {
@@ -1110,7 +1016,7 @@ async function readPage(preserve: boolean, ticket: number) {
         statusError = "";
       } catch (e) {
         if (e instanceof ConsoleViewChanged || isCurrentSessionError(e, identity)) return;
-        statusError = localizedStatusError(e, reportReadFailure(e, identity, originalPath, ticket));
+        statusError = localizedStatusError(e, ownTransportReadFailure(e));
         health = adapter.lastHealth;
         pageReadState.fail(readScope, e);
       }
@@ -1153,7 +1059,7 @@ async function readPage(preserve: boolean, ticket: number) {
         statusError = "";
       } catch (e) {
         if (e instanceof ConsoleViewChanged || isCurrentSessionError(e, identity)) return;
-        statusError = localizedStatusError(e, reportReadFailure(e, identity, originalPath, ticket));
+        statusError = localizedStatusError(e, ownTransportReadFailure(e));
       }
       if (!needsReadback && (!preserve || !dirty)) runtimeDraft = runtime
         ? {
@@ -1270,11 +1176,6 @@ async function readPage(preserve: boolean, ticket: number) {
     if (ticket !== loadId || originalPath !== path || identity !== adapter.identityEpoch) return;
     if (path !== '/' || !statusError) {
       pageReadState.confirm(readScope, new Date().toISOString());
-    }
-    if (!['/','/runtime'].includes(path) || !statusError) {
-      const currentRead = { identity: String(identity), object: originalPath, generation: ticket };
-      for (const owner of pageReadNoticeOwners(currentRead, notices.items())) notices.resolve(owner);
-      notices.resolve({ ...currentRead, task: 'read' });
     }
     if (preserve && !statusError && !readbackRequired && ![...actions.records.values()].some(record => record.view === path && record.blocked)) feedback = '';
     renderPage();
@@ -1644,6 +1545,7 @@ function defaultsEditor(section: DefaultSection, d: Defaults) {
   return `<section class="core-setting-editor form-grid" id="default-editor-${section}" data-default-picker="${section}">
     ${targetNotice}
     ${content}
+    ${section === 'packages' ? '<p class="field-error" role="status" data-package-limit></p>' : ''}
     ${section === 'skills' || section === 'packages'
       ? Button(t('coreSettings.openLibrary'), 'open-capability-library', 'ghost',
         `data-kind="${section}" ${readbackRequired ? 'disabled' : ''}`) : ''}
@@ -1738,7 +1640,7 @@ function reviewDefaultConflicts() {
     () => {
       defaultConflicts = [];
       closeDialog(true);
-      feedback = localizedFeedback(() => resultFeedback(t('conflicts.keptDraft'), "info"));
+      feedback = localizedFeedback(() => OwnedFeedback(t('conflicts.keptDraft'), 'info'));
       renderPage();
     },
   );
@@ -1902,9 +1804,11 @@ function skillWorkspace(skill: Skill | null) {
     <div class="settings-library-default">
       <span>${libraryDefaultStatus('skills', skill.name)}</span>${libraryDefaultShortcut('skills', skill)}
     </div>
-    ${skillEditor.unknown ? `<div class="inline-error editor-notice" role="alert">${icon("warning", ICON_SIZE.inline)}<div><span>${t('editor.unknown')}</span><div class="feedback-actions">${Button(t('editor.verify'), "verify-skill-file", "secondary")}</div></div></div>` : ""}
+    ${skillEditor.unknown ? OwnedFeedback(t(skillEditor.verified ? 'editor.verifyDifferent' : 'editor.unknown'), 'warning',
+      skillEditor.verified ? Button(t('editor.reload'), 'reload-skill-file') : Button(t('editor.verify'), 'verify-skill-file'))
+      : ready && skillEditor.error ? OwnedFeedback(skillEditor.error, 'error', Button(t('editor.reload'), 'reload-skill-file')) : ''}
     ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", ICON_SIZE.display)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", ICON_SIZE.display)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${esc(skillEditor.draft)}</textarea></div>` : `<div class="detail-empty">${icon("file", ICON_SIZE.display)}<p>${t('library.selectFile')}</p></div>`}
-    <div class="editor-footer"><span>${skillEditor.status === "not-text" ? t('editor.binary') : fileTypeLabel(pathLabel)}${ready ? `<span class="editor-encoding">UTF-8</span>` : ""}</span><span><span id="editor-save-state" class="${skillEditor.dirty ? "dirty" : ""}">${editorStatusLabel()}</span>${ready ? `<span id="editor-cursor">${t('editor.cursor', { line: 1, column: 1 })}</span>` : ""}</span></div>`;
+    <div class="editor-footer"><span>${skillEditor.status === "not-text" ? t('editor.binary') : fileTypeLabel(pathLabel)}${ready ? `<span class="editor-encoding">UTF-8</span>` : ""}</span><span><span id="editor-save-state" role="status" class="${skillEditor.dirty ? "dirty" : ""}">${editorStatusLabel()}</span>${ready ? `<span id="editor-cursor">${t('editor.cursor', { line: 1, column: 1 })}</span>` : ""}</span></div>`;
 }
 function packageWorkspace(item: Package | null) {
   if (!item) return `<div class="detail-empty">${icon("box", ICON_SIZE.display)}<p>${t('library.selectItem', { kind: t('catalog.package') })}</p></div>`;
@@ -1977,7 +1881,6 @@ function requestSkillLeave(next: () => void, discardDefaultDraft = false) {
   dialogElement.setAttribute("aria-labelledby", "unsaved-title");
   dialogElement.innerHTML = `<div class="desktop-dialog-header">
     <h2 class="desktop-dialog-title" id="unsaved-title">${t('editor.unsavedTitle')}</h2>
-    ${Button(icon('close', ICON_SIZE.control), 'cancel-transition', 'desktop-dialog-close', `aria-label="${t('common.close')}" data-ui-tip="${t('common.close')}"`)}
   </div><div class="dialog-body desktop-dialog-body">
     <p>${esc(skillEditor.path)}</p><p class="confirm-note">${t(unknown ? 'editor.unknownTransition' : 'editor.unsavedTransition')}</p>
     ${discardDefaultDraft ? `<p>${t('journey.discardOnClose')}</p>` : ''}
@@ -1995,7 +1898,7 @@ function requestSkillLeave(next: () => void, discardDefaultDraft = false) {
     cancelTransition();
   });
   dialogElement.showModal();
-  syncNotices();
+  placeBootStyleWarning(dialogElement);
   dialogElement.querySelector<HTMLElement>('[data-action="cancel-transition"]')?.focus();
 }
 function cancelTransition() {
@@ -2004,7 +1907,7 @@ function cancelTransition() {
   transitionDialog?.remove();
   transitionDialog = null;
   pendingTransition = null;
-  syncNotices();
+  returnBootStyleWarning();
 }
 async function finishTransition(save: boolean) {
   const transition = pendingTransition;
@@ -2069,13 +1972,6 @@ async function saveCurrentFile(): Promise<SkillSaveOutcome> {
       skill.bytes = Math.max(0, skill.bytes + size - previousSize);
       skill.updatedAt = new Date().toISOString();
     }
-    feedback = localizedFeedback(() => resultFeedback(t('editor.savedFile', { path: filePath }), "success"));
-  } else if (outcome === "conflict") {
-    feedback = localizedFeedback(() => OwnedFeedback(t('editor.conflict'), "error", Button(t('editor.reload'), "reload-skill-file", "secondary")));
-  } else if (outcome === "unknown") {
-    feedback = localizedFeedback(() => OwnedFeedback(t('editor.unknown'), "warning", Button(t('editor.verify'), "verify-skill-file", "secondary")));
-  } else if (outcome === "failed") {
-    feedback = localizedFeedback(() => resultFeedback(skillEditor.error || t('editor.saveFailed'), "error"));
   }
   renderPage();
   return outcome;
@@ -2107,10 +2003,7 @@ async function verifyCurrentFile() {
   const result = await skillEditor.verify();
   if (!result) return;
   if (result.matchesSubmission) {
-    feedback = localizedFeedback(() => resultFeedback(t('editor.verifyConfirmed'), "success"));
     await refreshSkillFiles(skillEditor.skill);
-  } else {
-    feedback = localizedFeedback(() => OwnedFeedback(t('editor.verifyDifferent'), "warning", Button(t('editor.reload'), "reload-skill-file", "secondary")));
   }
   renderPage();
 }
@@ -2164,6 +2057,31 @@ function missingPage(kind: "skill" | "package", url: string) {
   );
 }
 let interruptedOperation: string | null = null;
+let copyOutcome: { id: string; footer: boolean; identity: number; view: number; phase: 'pending' | 'success' | 'failed' } | undefined;
+function copyControl(id: string, footer = false) {
+  const current = copyOutcome?.id === id && copyOutcome.footer === footer && copyOutcome.identity === adapter.identityEpoch && copyOutcome.view === loadId ? copyOutcome : undefined;
+  const button = footer ? Button(t('operation.copyId'), 'copy', 'secondary', `data-value="${esc(id)}" data-copy-footer`) : Copy(id);
+  return `<div class="operation-copy">${current?.phase === 'success' ? `<span class="copy-confirmed" aria-hidden="true">${icon('check', ICON_SIZE.inline)}</span>` : ''}${button}<span role="status" class="${current?.phase === 'failed' ? 'field-error' : 'sr-only'}">${current?.phase === 'success' ? t('common.copied') : current?.phase === 'failed' ? t('common.clipboardUnavailable') : ''}</span></div>`;
+}
+async function copyOperationId(button: HTMLButtonElement) {
+  const valid = currentView(), id = button.dataset.value || '', footer = button.hasAttribute('data-copy-footer');
+  if (copyOutcome?.phase === 'pending' && copyOutcome.identity === adapter.identityEpoch && copyOutcome.view === loadId) return;
+  const outcome: NonNullable<typeof copyOutcome> = { id, footer, identity: adapter.identityEpoch, view: loadId, phase: 'pending' };
+  copyOutcome = outcome;
+  try {
+    await navigator.clipboard.writeText(id);
+    outcome.phase = 'success';
+  } catch {
+    outcome.phase = 'failed';
+  }
+  if (!valid() || copyOutcome !== outcome || !button.isConnected) return;
+  renderPage();
+  if (outcome.phase === 'success') setTimeout(() => {
+    if (!valid() || copyOutcome !== outcome) return;
+    copyOutcome = undefined;
+    renderPage();
+  }, 2500);
+}
 function operationPage() {
   if (!operation)
     return (
@@ -2204,7 +2122,7 @@ function operationPage() {
     Section(
       t('operation.detailsTitle'),
       t('operation.detailsDetail'),
-      `<div class="section-body"><dl class="summary-list"><dt>${t('operation.id')}</dt><dd class="inline-id"><code>${esc(o.id)}</code>${Copy(o.id)}</dd><dt>${t('operation.package')}</dt><dd>${esc(o.packageName)}</dd><dt>${t('operation.packagePhase')}</dt><dd>${esc(o.packagePhase || t('operation.phaseNotReported'))}</dd><dt>${t('operation.created')}</dt><dd>${date(o.createdAt)}</dd><dt>${t('operation.updated')}</dt><dd>${date(o.updatedAt)}</dd><dt>${t('operation.result')}</dt><dd>${esc(o.result || t('operation.noResult'))}</dd></dl>${o.diagnostic ? `<div data-layout="layout-role-4">${Feedback(o.diagnostic.message, "error")}<p class="help mono">${esc(o.diagnostic.stage)} / ${esc(o.diagnostic.code)}</p></div>` : ""}</div><div class="section-footer"><span>${t('operation.continuesNote')}</span>${o.state === "succeeded" ? NavLink(t('operation.viewPackage'), "/packages/" + encodeURIComponent(o.packageName), "btn secondary") : !running ? Button(t('operation.startNew'), "retry-operation", "secondary", `data-id="${o.id}"`) : Button(t('operation.copyId'), "copy", "secondary", `data-value="${o.id}"`)}</div>`,
+      `<div class="section-body"><dl class="summary-list"><dt>${t('operation.id')}</dt><dd class="inline-id"><code>${esc(o.id)}</code>${copyControl(o.id)}</dd><dt>${t('operation.package')}</dt><dd>${esc(o.packageName)}</dd><dt>${t('operation.packagePhase')}</dt><dd>${esc(o.packagePhase || t('operation.phaseNotReported'))}</dd><dt>${t('operation.created')}</dt><dd>${date(o.createdAt)}</dd><dt>${t('operation.updated')}</dt><dd>${date(o.updatedAt)}</dd><dt>${t('operation.result')}</dt><dd>${esc(o.result || t('operation.noResult'))}</dd></dl>${o.diagnostic ? `<div data-layout="layout-role-4">${Feedback(o.diagnostic.message, "error")}<p class="help mono">${esc(o.diagnostic.stage)} / ${esc(o.diagnostic.code)}</p></div>` : ""}</div><div class="section-footer"><span>${t('operation.continuesNote')}</span>${o.state === "succeeded" ? NavLink(t('operation.viewPackage'), "/packages/" + encodeURIComponent(o.packageName), "btn secondary") : !running ? Button(t('operation.startNew'), "retry-operation", "secondary", `data-id="${o.id}"`) : copyControl(o.id, true)}</div>`,
     ) +
     Section(
       t('operation.publicTitle'),
@@ -2217,6 +2135,7 @@ function operationPage() {
   );
 }
 let registerDialogRecovery: ((record: ActionRecord) => void) | null = null;
+let dialogResource = '', dialogTarget = '';
 let dialogOriginQuery = "",
   addDefaultDraft = false,
   pendingSource: Package["sourceKind"] | null = null;
@@ -2240,31 +2159,33 @@ function openDialog(
   registerDialogRecovery = null;
   currentModalTitleText = typeof title === 'function' ? title : () => title;
   currentModalTitle = currentModalTitleText();
+  dialogResource = '';
+  dialogTarget = '';
   dialogAction = readOnly ? null : action;
   if (!preserveDraft) dialogDirty = false;
   dialog = document.createElement("dialog");
   dialog.className = 'settings-child-dialog desktop-dialog-surface';
   dialog.setAttribute("aria-labelledby", "dialog-title");
-  dialog.innerHTML = `<form id="dialog-form" class="desktop-dialog-layout"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="dialog-title">${esc(currentModalTitle)}</h2>${Button(icon("close", ICON_SIZE.control), "close-dialog", "desktop-dialog-close", `aria-label="${esc(t('dialog.closeAria'))}" data-ui-tip="${esc(t('dialog.closeAria'))}"`)}</div><div class="dialog-body desktop-dialog-body"><p class="dialog-description">${esc(description)}</p><div id="dialog-feedback"></div>${body}</div><div class="dialog-footer desktop-dialog-footer">${readOnly?Button(t('common.close'), "close-dialog", "secondary"):`${Button(t('common.cancel'), "close-dialog", "secondary")}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button>`}</div></form>`;
+  const wrapper = readOnly ? 'div' : 'form';
+  const close = readOnly ? Button(icon('close', ICON_SIZE.control), 'close-dialog', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}" data-ui-tip="${esc(t('dialog.closeAria'))}"`) : '';
+  const footer = readOnly ? '' : `<footer class="desktop-dialog-footer">${Button(t('common.cancel'), 'close-dialog', 'secondary')}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button></footer>`;
+  dialog.innerHTML = `<${wrapper} id="dialog-form" class="desktop-dialog-layout"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="dialog-title">${esc(currentModalTitle)}</h2>${close}</header><div class="dialog-body desktop-dialog-body"><p class="dialog-description">${esc(description)}</p>${readOnly ? '' : '<div id="dialog-feedback"></div>'}${body}</div>${footer}</${wrapper}>`;
   scope.append(dialog);
-  dialog.addEventListener("cancel", (event) => {
-    if (submissionPending) {
-      event.preventDefault();
-      return;
-    }
+  dialog.addEventListener('cancel', event => {
     event.preventDefault();
-    closeDialog();
+    cancelDialog();
   });
   trapDialogFocus(dialog);
   dialog.showModal();
-  syncNotices();
+  placeBootStyleWarning(dialog);
+  renderConsoleActions();
   const focus =
     kind === "danger" || readOnly
       ? dialog.querySelector<HTMLButtonElement>('[data-action="close-dialog"]')
       : dialog.querySelector<HTMLElement>(
           "input:not([type=hidden]),select,textarea,button[type=submit]",
         );
-  setTimeout(() => focus?.focus(), 0);
+  focus?.focus();
 }
 function openModelTestDialog(body:string):ModelTestDialog {
   openDialog(()=>t('dialog.modelTestTitle'),t('dialog.modelTestDetail'),body,'',()=>{},'primary',false,true);
@@ -2275,9 +2196,10 @@ function openModelTestDialog(body:string):ModelTestDialog {
       currentModalTitle=t('dialog.modelTestTitle');
       target.querySelector('#dialog-title')!.textContent=currentModalTitle;
       target.querySelector('.dialog-description')!.textContent=t('dialog.modelTestDetail');
-      target.querySelector('.desktop-dialog-header [data-action="close-dialog"]')!.setAttribute('aria-label',t('dialog.closeAria'));
-      target.querySelector('.dialog-footer [data-action="close-dialog"]')!.textContent=t('common.close');
-      target.querySelector('.dialog-body')!.innerHTML=`<p class="dialog-description">${esc(t('dialog.modelTestDetail'))}</p><div id="dialog-feedback"></div>${body}`;
+      const close = target.querySelector<HTMLElement>('.desktop-dialog-close')!;
+      close.setAttribute('aria-label', t('dialog.closeAria'));
+      close.dataset.uiTip = t('dialog.closeAria');
+      reconcileConsoleHTML(target.querySelector('.dialog-body')!, `<p class="dialog-description">${esc(t('dialog.modelTestDetail'))}</p>${body}`);
     },
     close(){if(dialog===target)closeDialog(true);},
   };
@@ -2296,10 +2218,9 @@ function closeDialog(force = false) {
   dialogRecord = null;
   dialogAction = null;
   registerDialogRecovery = null;
-  syncNotices();
+  returnBootStyleWarning();
   dialogDirty = false;
   dialogOrigin = null;
-  modalError = "";
   if (!force) {
     upload = null;
     packageIntent = null;
@@ -2308,6 +2229,12 @@ function closeDialog(force = false) {
     if (origin?.isConnected) origin.focus();
     else if (query) scope.querySelector<HTMLElement>(query)?.focus();
   }
+  renderConsoleActions();
+}
+function cancelDialog() {
+  if (submissionPending) return;
+  if (dialogDirty) confirmDiscard(() => closeDialog());
+  else closeDialog();
 }
 function dialogFeedback(message: string, tone = "error", buttons = "", cause?: unknown) {
   for (const record of actions.records.values()) if (record.pending && record.anchor === "#dialog-submit" && record.view === path) actions.fail(record, cause ?? new Error(message));
@@ -2346,8 +2273,10 @@ function registerKnownDialogRecovery(record: ActionRecord, reopen: () => void) {
       current: actions.current(record) && !record.blocked && !['RESULT_UNKNOWN', 'INVALID_RESPONSE', 'ACCEPTANCE_UNKNOWN', 'UPLOAD_INTERRUPTED'].includes(record.errorCode || ''),
       otherDialog: !!dialog && dialogRecord !== record }),
     () => {
-      if (dialog && dialogRecord === record) { dialog.querySelector<HTMLElement>('#dialog-feedback')?.scrollIntoView({ block: 'nearest' });
-      return; }
+      if (dialog && dialogRecord === record) {
+        dialog.querySelector<HTMLElement>('#dialog-feedback')?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
       reopen();
     },
     () => dialog?.querySelector<HTMLElement>('[data-action="close-dialog"]')?.focus(),
@@ -2417,7 +2346,7 @@ function catalogActionDialog(
               ? t('catalog.outcomeDisabled')
               : t('catalog.outcomeEnabled');
         const message = t('catalog.outcome', { name, outcome });
-        confirmedMutation(message);
+        const record = confirmedMutation(message);
         if (action === "remove" && name === librarySelectedName(kind)) {
           setSettingsRoute('/' + kind);
           if (kind === "skills") {
@@ -2427,10 +2356,10 @@ function catalogActionDialog(
           }
         }
         renderPage();
-        void refreshConfirmed(message, async () => {
-          if (kind === "skills") skills = await awaitCurrent(adapter.skills());
+        void refreshConfirmed(record, async () => {
+          if (kind === 'skills') skills = await awaitCurrent(adapter.skills());
           else packages = await awaitCurrent(adapter.packages());
-        }, path, () => t('catalog.outcome', { name, outcome: t(action === 'remove' ? 'catalog.outcomeRemoved' : action === 'disable' ? 'catalog.outcomeDisabled' : 'catalog.outcomeEnabled') }));
+        }, () => t('catalog.outcome', { name, outcome: t(action === 'remove' ? 'catalog.outcomeRemoved' : action === 'disable' ? 'catalog.outcomeDisabled' : 'catalog.outcomeEnabled') }));
       } catch (e) {
         if (e instanceof ConsoleViewChanged) return;
         dialogBusy(false);
@@ -2440,15 +2369,7 @@ function catalogActionDialog(
         dialogFeedback(
           err(e),
           "error",
-          e instanceof ConsoleError && e.code === "DEFAULT_REFERENCE"
-            ? Button(
-                t('catalog.reviewReference'),
-                "resolve-default-reference",
-                "secondary",
-              )
-            : e instanceof ConsoleError && e.code === "PACKAGE_BUSY"
-              ? NavLink(t('module.packages'), "/packages", "btn secondary")
-              : "",
+          catalogFailureActions(e instanceof ConsoleError ? e.code : undefined),
           e,
         );
         const submit = scope.querySelector("#dialog-submit");
@@ -2458,8 +2379,18 @@ function catalogActionDialog(
     },
     danger ? "danger" : "primary",
   );
-  registerDialogRecovery = record => registerKnownDialogRecovery(record, () => catalogActionDialog(kind, name, action, record));
-  if (recovery) restoreDialogFailure(recovery);
+  dialogResource = JSON.stringify([kind, name, action]);
+  dialogTarget = name;
+  registerDialogRecovery = record => registerKnownDialogRecovery(record, () => {
+    if (record.errorCode === 'DEFAULT_REFERENCE') referenceReturn = { kind, name, action };
+    catalogActionDialog(kind, name, action, record);
+  });
+  if (recovery) restoreDialogFailure(recovery, catalogFailureActions(recovery.errorCode));
+}
+function catalogFailureActions(code?: string) {
+  if (code === 'DEFAULT_REFERENCE') return Button(t('catalog.reviewReference'), 'resolve-default-reference', 'secondary');
+  if (code === 'PACKAGE_BUSY') return NavLink(t('module.packages'), '/packages', 'btn secondary');
+  return '';
 }
 interface UploadFailureRecovery {
   readonly record: ActionRecord;
@@ -2529,6 +2460,8 @@ function uploadChooser(
     "primary",
     keep,
   );
+  dialogResource = JSON.stringify(['upload', type, target]);
+  dialogTarget = target || '';
   registerDialogRecovery = record => {
     const kind = uploadKind;
     const source = safePackageRecoverySource(kind, scope.querySelector<HTMLInputElement>('#package-source')?.value.trim() || '');
@@ -2582,10 +2515,10 @@ async function submitSkill() {
     dialogDirty = false;
     dirty = false;
     const confirmed = t('upload.skillConfirmed', { name: s.name });
-    confirmedMutation(confirmed);
+    const record = confirmedMutation(confirmed);
     setSettingsRoute('/skills/' + encodeURIComponent(s.name));
     renderPage();
-    void refreshConfirmed(confirmed, async () => {
+    void refreshConfirmed(record, async () => {
       skills = await awaitCurrent(adapter.skills());
       defaults = await awaitCurrent(adapter.defaults());
       if (path === "/skills/" + encodeURIComponent(s.name)) {
@@ -2593,9 +2526,11 @@ async function submitSkill() {
         libraryFiles = null;
         libraryError = "";
         openFolders.clear();
-        await loadPage(true);
+        libraryFiles = { skill: s.name, files: await awaitCurrent(adapter.skillFiles(s.name)) };
+        const first = libraryFiles.files.find(file => file.path === 'SKILL.md') ?? libraryFiles.files[0];
+        if (first) await skillEditor.open(s.name, first.path);
       }
-    }, path, () => t('upload.skillConfirmed', { name: s.name }));
+    }, () => t('upload.skillConfirmed', { name: s.name }));
   } catch (e) {
         if (e instanceof ConsoleViewChanged) return;
     dialogBusy(false);
@@ -2618,7 +2553,15 @@ async function submitSkill() {
     );
     const submit = scope.querySelector("#dialog-submit");
     if (submit) submit.textContent = t('upload.uploadSkill');
-    if (unknown && dialogRecord) dialogRecord.recover = undefined;
+    if (unknown && dialogRecord) {
+      const record = dialogRecord, identity = adapter.identityEpoch;
+      record.recoveryLabel = () => t('upload.readSkill');
+      record.recover = () => {
+        if (actions.current(record) && identity === adapter.identityEpoch && path === record.view && !dialog) {
+          navigate('/skills/' + encodeURIComponent(selection.name));
+        }
+      };
+    }
     if (unknown)
       (scope.querySelector("#dialog-submit") as HTMLButtonElement).disabled =
         true;
@@ -2703,7 +2646,7 @@ async function submitPackage(form: FormData) {
     setSettingsRoute('/operations/' + encodeURIComponent(op.id));
     operation = op;
     rememberedOperation = structuredClone(op);
-    feedback = localizedFeedback(() => resultFeedback(t('upload.submissionAccepted'), "success"));
+    feedback = localizedFeedback(() => OwnedFeedback(t('upload.submissionAccepted'), 'info'));
     renderPage();
     scheduleOperation();
   } catch (e) {
@@ -2712,7 +2655,13 @@ async function submitPackage(form: FormData) {
     if (isSessionError(e)) return;
     const ambiguous = !!adapter.unconfirmedPackageSubmission(uploadTarget) ||
       e instanceof ConsoleError && e.code === 'UPLOAD_INTERRUPTED';
-    if (ambiguous && dialogRecord) dialogRecord.recover = undefined;
+    if (ambiguous && dialogRecord) {
+      const record = dialogRecord, identity = adapter.identityEpoch, target = uploadTarget;
+      const accepted = adapter.unconfirmedPackageSubmission(target);
+      record.recover = accepted ? () => {
+        if (actions.current(record) && identity === adapter.identityEpoch && path === record.view && !dialog && adapter.unconfirmedPackageSubmission(target)?.key === accepted.key) uploadChooser('package', target);
+      } : undefined;
+    }
     dialogFeedback(
       err(e),
       ambiguous ? "warning" : "error",
@@ -2750,11 +2699,11 @@ async function readPreparation(): Promise<Record<string, any>> {
     return snapshot.preparation || {};
   });
 }
-async function refreshHealth(showNotice = true): Promise<void> {
+async function refreshHealth(requireConfirmation = true): Promise<void> {
   if (pageRead?.path === path && pageRead.view === loadId && pageRead.identity === adapter.identityEpoch) return pageRead.promise;
   if (healthRead?.path === path && healthRead.view === loadId && healthRead.identity === adapter.identityEpoch) {
     await healthRead.promise;
-    if (showNotice && statusError) throw new Error(statusError);
+    if (requireConfirmation && statusError) throw new Error(statusError);
     return;
   }
   const valid = currentView(false), origin = path, identity = adapter.identityEpoch;
@@ -2768,15 +2717,12 @@ async function refreshHealth(showNotice = true): Promise<void> {
       health = fresh;
       preparation = prepared;
       statusError = '';
-      notices.resolve({identity:String(identity),object:origin,task:'read',generation:task.view});
-      if (showNotice) feedback = localizedFeedback(() => resultFeedback(t('status.refreshed'), 'success'));
       if (path === '/' || path === '/runtime') renderPage();
     } catch (e) {
       if (isCurrentSessionError(e, identity) || !valid()) return;
-      const sharesConnection = reportReadFailure(e, identity, origin, task.view, () => void refreshHealth(false));
-      statusError = localizedStatusError(e, sharesConnection);
+      statusError = localizedStatusError(e, ownTransportReadFailure(e));
       if (path === '/' || path === '/runtime') renderPage();
-      if (showNotice && !sharesConnection) throw e;
+      if (requireConfirmation) throw e;
     } finally { if (healthRead === task) healthRead = null; }
   })();
   return task.promise;
@@ -2814,7 +2760,7 @@ async function refreshOperation(manual = false): Promise<void> {
       if (isCurrentSessionError(e, identity) || !valid()) return;
       clearTimeout(pollTimer);
       interruptedOperation = id;
-      feedback = localizedFeedback(() => resultFeedback(t('operation.interruptedWith', { error: err(e) }), 'warning', Button(t('operation.resumeObservation'), 'resume-observation', 'secondary')));
+      feedback = localizedFeedback(() => OwnedFeedback(t('operation.interruptedWith', { error: err(e) }), 'warning', Button(t('operation.resumeObservation'), 'resume-observation', 'secondary')));
       renderPage();
       if (manual) throw e;
     } finally { if (operationRead === task) operationRead = null; }
@@ -2845,7 +2791,6 @@ function retireConfigurationWrite(key: string) {
   const record = actions.records.get(key);
   if (!record?.blocked) return;
   actions.records.delete(key);
-  notices.resolve({ identity: String(adapter.identityEpoch), object: record.view ?? path, task: key, generation: record.token });
 }
 
 function showConfigurationReadback(label: string) {
@@ -2870,7 +2815,7 @@ async function readback() {
         defaultModelReadFailed = true;
         defaultModelReadSharesConnection = false;
       }
-      feedback = localizedFeedback(() => resultFeedback(
+      feedback = localizedFeedback(() => OwnedFeedback(
         matches
           ? t('runtime.readbackMatches')
           : t('runtime.readbackDiffers'),
@@ -2899,7 +2844,7 @@ async function readback() {
       readbackRequired = false;
       dirty = changedDefaults();
       const hasUnsaved = dirty;
-      feedback = localizedFeedback(() => resultFeedback(
+      feedback = localizedFeedback(() => OwnedFeedback(
         hasUnsaved
           ? t('defaults.readbackUnsaved')
           : t('defaults.readbackMatch'),
@@ -2925,7 +2870,7 @@ async function readDefaultModelBack() {
   if (record?.blocked && actions.current(record)) {
     retireConfigurationWrite(record.key);
     const matches = ref === record.resource;
-    feedback = localizedFeedback(() => resultFeedback(t(matches
+    feedback = localizedFeedback(() => OwnedFeedback(t(matches
       ? 'coreSettings.defaultModelSaved' : 'coreSettings.defaultModelDifferent'), matches ? 'success' : 'warning'));
     if (matches && path === '/runtime' && runtimeEditing === 'default' && runtimeDraft.modelRef === ref) {
       dirty = false;
@@ -2963,17 +2908,15 @@ async function saveDefaultModel(modelRef: string) {
       if (!dirty) runtimeEditing = null;
     }
     const result = () => t('coreSettings.defaultModelSaved');
-    record.resultText = result;
     actions.confirm(record, result());
-    feedback = localizedFeedback(() => resultFeedback(result(), 'success'));
     if (path === '/runtime') {
       health = null;
       statusError = '';
-      renderPage();
-      await actions.refresh(record, async () => {
+      await refreshConfirmed(record, async () => {
         runtime = await awaitCurrent(adapter.runtime());
-        await refreshHealth(false);
-      });
+        health = await awaitCurrent(adapter.health());
+        statusError = '';
+      }, result);
     }
   } catch (error) {
     if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
@@ -2990,7 +2933,7 @@ async function saveDefaultModel(modelRef: string) {
 async function saveRuntime(form: FormData) {
   if (runtimeWriteUnconfirmed() || actions.records.get('change-default-model')?.blocked) return;
   const agentImage=releaseAgentImage,modelRef=String(form.get('modelRef')||'');
-  if(!agentImage){feedback = localizedFeedback(() => resultFeedback(t('runtime.releaseUnavailable'), 'warning'));
+  if(!agentImage){feedback = localizedFeedback(() => OwnedFeedback(t('runtime.releaseUnavailable'), 'warning'));
   renderPage();
   return;}
   if(!modelRef){
@@ -3012,26 +2955,15 @@ async function saveRuntime(form: FormData) {
     runtimeEditing = dirty ? 'full' : null;
     readbackRequired=false;
     if(!dirty)runtimeDraft={agentImage:runtime.agentImage,provider:runtime.provider,modelId:runtime.modelId,baseUrl:runtime.baseUrl,modelRef:runtime.modelRef||''};
-    confirmedMutation(t('runtime.savedLabel'));
+    const result = () => t('runtime.savedLabel');
+    const record = confirmedMutation(result());
     health = null;
     statusError = '';
-    feedback = localizedFeedback(() => resultFeedback(t('runtime.savedVerifying'), 'success'));
-    renderPage();
-    try {
+    await refreshConfirmed(record, async () => {
       defaults = await awaitCurrent(adapter.defaults());
       defaultModelReadFailed = false;
-    } catch (error) {
-      if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
-      defaultModelReadFailed = true;
-      defaultModelReadSharesConnection = false;
-    }
-    try {
       health = await awaitCurrent(adapter.health());
-      statusError = '';
-    } catch (error) {
-      if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
-      statusError = localizedStatusError(error);
-    }
+    }, result);
   } catch (error) {
     if (error instanceof ConsoleViewChanged || isSessionError(error)) return;
     const record = actions.records.get('save-runtime');
@@ -3087,7 +3019,7 @@ async function saveDefaults(fields?: DefaultSection[]) {
     confirmedMutation(t('defaults.savedOutcome'));
     dirty = changedDefaults();
     readbackRequired = false;
-    feedback = localizedFeedback(() => resultFeedback(t('defaults.savedOutcome'), "success"));
+    feedback = '';
   } catch (e) {
     if (e instanceof ConsoleViewChanged || isSessionError(e)) return;
     defaultAutoFailed = true;
@@ -3144,7 +3076,7 @@ async function flushDefaultSave() {
 async function importAgents(file: File, stillCurrent = () => true) {
   if (!defaultDraft) return;
   if (file.size > 262144) {
-    feedback = localizedFeedback(() => resultFeedback(t('defaults.importTooLarge'), "error"));
+    feedback = localizedFeedback(() => OwnedFeedback(t('defaults.importTooLarge'), 'error'));
     renderPage();
     return;
   }
@@ -3155,7 +3087,7 @@ async function importAgents(file: File, stillCurrent = () => true) {
     );
   } catch {
     if (!stillCurrent()) return;
-    feedback = localizedFeedback(() => resultFeedback(t('defaults.importNotUtf8'), "error"));
+    feedback = localizedFeedback(() => OwnedFeedback(t('defaults.importNotUtf8'), 'error'));
     renderPage();
     return;
   }
@@ -3168,7 +3100,7 @@ async function importAgents(file: File, stillCurrent = () => true) {
     const field = scope.querySelector<HTMLTextAreaElement>('#agentsMd');
     if (field) field.value = text;
     dirty = changedDefaults();
-    feedback = localizedFeedback(() => resultFeedback(t('defaults.imported'), 'success'));
+    feedback = localizedFeedback(() => OwnedFeedback(t('defaults.imported'), 'success'));
     renderPage();
   };
   if (defaultDraft.agentsMd !== defaults?.agentsMd) {
@@ -3271,7 +3203,8 @@ scope.addEventListener("change", async (event) => {
     const name = el.dataset.defaultPackage;
     if (el.checked && defaultDraft.packages.length >= 64) {
       el.checked = false;
-      showToast(() => t('defaults.packageLimit'));
+      const limit = el.closest('[data-default-picker]')?.querySelector('[data-package-limit]');
+      if (limit) limit.textContent = t('defaults.packageLimit');
       return;
     }
     defaultDraft.packages = el.checked
@@ -3329,9 +3262,10 @@ scope.addEventListener("submit", async (event) => {
       const registerRecovery = registerDialogRecovery;
       const titleText = currentModalTitleText;
       const packageSource = form.querySelector('#package-source') ? safePackageRecoverySource(uploadKind, String(data.get('package-source') || '')) || t('upload.sourceSpec') : '';
-      const target = routeId() || String(upload?.name || packageSource || '');
+      const target = dialogTarget || routeId() || String(upload?.name || packageSource || '');
       const targetText = () => `${titleText()} · ${target || t('term.core')}`;
-      await tracked({ key: `dialog:${path}:${currentModalTitle}`, kind: 'configuration', resource: currentModalTitle, label: t('intent.submitting'), target: targetText(), targetText, anchor: '#dialog-submit', view: path }, async record => {
+      const resource = dialogResource || currentModalTitle;
+      await tracked({ key: `dialog:${path}:${resource}`, kind: 'configuration', resource, label: t('intent.submitting'), target: targetText(), targetText, anchor: '#dialog-submit', view: path }, async record => {
         dialogRecord = record;
         registerRecovery?.(record);
         await submit?.(data);
@@ -3467,7 +3401,7 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     if (defaultDraft?.agentsMd === defaults?.agentsMd) defaultAgentsImported = false;
     dirty = changedDefaults();
     closeDialog(true);
-    feedback = localizedFeedback(() => resultFeedback(t('defaults.conflictsKept'), "info"));
+    feedback = localizedFeedback(() => OwnedFeedback(t('defaults.conflictsKept'), 'info'));
     renderPage();
   } else if (action === "resolve-default-reference") {
     dialogDirty = false;
@@ -3536,17 +3470,18 @@ async function handleConsoleAction(button: HTMLButtonElement) {
       parentMenu: fromAccount ? scope.querySelector<HTMLElement>('#account-dropdown') || undefined : undefined,
       restoreFocus: () => scope.querySelector<HTMLElement>(fromAccount ? '[data-language-trigger="account"]' : '[data-language-trigger="login"]'),
     });
-  } else if (action === "close-dialog") closeDialog();
-  else if (action === "copy") {
-    const valid = currentView();
-    try {
-      await navigator.clipboard.writeText(button.dataset.value || "");
-      if (valid()) showToast(() => t('common.copied'));
-    } catch {
-      if (!valid()) return;
-      feedback = localizedFeedback(() => resultFeedback(t('common.clipboardUnavailable'), 'error',
-        Button(t('common.retry'), 'copy', 'secondary', `data-value="${esc(button.dataset.value || '')}"`)));
-      renderPage();
+  } else if (action === 'close-dialog') cancelDialog();
+  else if (action === 'copy') {
+    await copyOperationId(button);
+  } else if (action === 'retry-confirmed-read') {
+    const record = [...actions.records.values()].find(record => record.token === Number(button.dataset.token));
+    if (record?.refresh === 'failed' && record.view === path) {
+      const valid = currentView(false), heldFocus = document.activeElement === button;
+      await record.refreshRead?.();
+      if (heldFocus && valid() && document.activeElement === document.body) {
+        const retry = scope.querySelector<HTMLElement>(`#confirmed-read-${record.token} button`);
+        (retry ?? scope.querySelector<HTMLElement>('main'))?.focus({ preventScroll: true });
+      }
     }
   } else if (action === 'retry-availability') {
     void readAvailability();
@@ -3556,10 +3491,6 @@ async function handleConsoleAction(button: HTMLButtonElement) {
   } else if (action === "refresh-status") await refreshHealth();
   else if (action === "refresh-operation" || action === "resume-observation") {
     await refreshOperation(true);
-  } else if (action === "close-refresh") {
-    closeDialog(true);
-    interruptedOperation = null;
-    void loadPage();
   } else if (action === "discard-runtime" || action === "discard-defaults")
     confirmDiscard(() => {
       dirty = false;

@@ -322,8 +322,8 @@ test('Import dialog: closing stops original observation and reopening resumes wi
   await expect
     .poll(() => requests.filter(r => r.path === 'operations/import-paused').length, { timeout: 8000 })
     .toBeGreaterThan(0);
-  // The task's recovery hint observes the same identity and must
-  // pause again when its own operation dialog is closed.
+  // The Import dialog owns its pause. Moving through the original-task rail
+  // is presentation only and does not pause observation again.
   await button(page, 'close-modal').click();
   await button(page, 'works-tasks').click();
   await page.locator('.recovery-task[data-operation-id="import-paused"] [data-action="operation"]').click();
@@ -331,15 +331,13 @@ test('Import dialog: closing stops original observation and reopening resumes wi
   await expect
     .poll(() => requests.filter(r => r.path === 'operations/import-paused').length, { timeout: 8000 })
     .toBeGreaterThan(beforeClose);
-  await button(page, 'close-modal').click();
+  await button(page, 'close-task-inspector').click();
   const afterClose = requests.filter(r => r.path === 'operations/import-paused').length;
-  await page.waitForTimeout(2500);
-  assert.equal(requests.filter(r => r.path === 'operations/import-paused').length, afterClose);
-  await button(page, 'works-tasks').click();
-  await page.locator('.recovery-task[data-operation-id="import-paused"] [data-action="operation"]').click();
-  await expect
-    .poll(() => requests.filter(r => r.path === 'operations/import-paused').length, { timeout: 8000 })
-    .toBeGreaterThan(afterClose);
+  const originalTask = page.locator('.recovery-task[data-operation-id="import-paused"] [data-action="operation"]');
+  await expect(originalTask).toBeFocused();
+  await expect.poll(() => requests.filter(r => r.path === 'operations/import-paused').length, { timeout: 8000 }).toBeGreaterThan(afterClose);
+  await originalTask.click();
+  await expect(page.locator('#task-inspector.operation-detail-inspector')).toBeVisible();
   assert.equal(requests.filter(r => r.path === 'work-imports' && r.method === 'POST').length, 1);
   assert.equal(requests.filter(r => r.path.startsWith('work-packages/') && r.method === 'DELETE').length, 0);
 });

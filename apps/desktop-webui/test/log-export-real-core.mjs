@@ -87,13 +87,13 @@ try {
   await expect(page.getByRole('button', { name: 'Retry same key', exact: true })).toBeVisible();
   const task = await waitFor(async () => originalID && (await api('GET', `/api/v1/log-exports/${originalID}`, undefined)).data.state === 'ready' ? (await api('GET', `/api/v1/log-exports/${originalID}`, undefined)).data : null, 'original export ready');
   await page.getByRole('button', { name: 'Retry same key', exact: true }).click();
-  await expect(page.locator('#modal')).toContainText('Synthetic temporary detail failure');
+  await expect(page.locator('#task-inspector.log-export-panel')).toContainText('Synthetic temporary detail failure');
   await expect(page.getByRole('button', { name: 'Check status', exact: true })).toBeVisible();
   await page.screenshot({ path: join(output, '02-ready-detail-recovery.png'), fullPage: true });
   const downloading = page.waitForEvent('download', { timeout: 60000 });
   await page.getByRole('button', { name: 'Check status', exact: true }).click();
   const download = await downloading; const firstPath = join(output, 'fault-logs.zip'); await download.saveAs(firstPath);
-  await expect(page.locator('#modal')).toContainText('gap(s) recorded');
+  await expect(page.locator('#task-inspector.log-export-panel')).toContainText('gaps recorded');
   await page.screenshot({ path: join(output, '03-downloaded-with-gap.png'), fullPage: true });
   const manifest = JSON.parse(unzip(firstPath, 'manifest.json'));
   assert.equal(manifest.exportId, originalID); assert.equal(manifest.complete, false);

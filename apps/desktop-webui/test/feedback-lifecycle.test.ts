@@ -53,12 +53,19 @@ test('W2 unrelated or unidentified Operations cannot unlock unknown Start; only 
   state = 'ready';
   await button(page, 'work-menu').click();
   await button(page, 'work-info').click();
+  const before = requests.length;
   await button(page, 'check-work').click();
   await expect(button(page, 'check-work')).toHaveCount(0);
-  await expect(
-    page.locator('[data-action-status]').filter({ hasText: 'Previous result unknown; current object checked' }),
-  ).toBeVisible();
-  assert.equal(requests.filter(r => r.path === 'works/work-1/start').length, 1);
+  const status = page.locator('.work-header-status .object-control-state[role="status"]');
+  await expect(status).toBeVisible();
+  await expect(status).toHaveText('Start Work · Original outcome unknown · current target checked');
+  await expect(status).toHaveAttribute('aria-busy', 'false');
+  await button(page, 'close-work-inspector').click();
+  await button(page, 'work-menu').click();
+  await button(page, 'work-info').click();
+  await expect(status).toHaveText('Start Work · Original outcome unknown · current target checked');
+  assert.deepEqual(requests.slice(before).filter(r => r.path === 'works/work-1').map(r => r.method), ['GET']);
+  assert.equal(requests.filter(r => r.method === 'POST' && r.path === 'works/work-1/start').length, 1);
 });
 
 test('DWUI-016/017 Create and Stop during preparation converge in list and detail without reload', async t => {
@@ -106,17 +113,17 @@ test('DWUI-016/017 Create and Stop during preparation converge in list and detai
   await button(page, 'new-work').first().click();
   await page.locator('#create-name').fill('Recovery Work');
   await button(page, 'create-work').click();
-  await expect(page.locator('#modal')).toContainText('op-created');
-  await expect(page.locator('#modal')).toContainText('recovery after reload is not guaranteed');
-  await button(page, 'close-modal').click();
+  await expect(page.locator('#task-inspector')).toContainText('op-created');
+  await expect(page.locator('#task-inspector')).toContainText('recovery after reload is not guaranteed');
+  await button(page, 'close-task-inspector').click();
   await expect(page.locator('.work-row')).toContainText('Preparing');
   await page.locator('[data-action="open-work"]').first().click();
   await expect(page.locator('.work-state')).toContainText('Preparing');
   await button(page, 'work-menu').click();
   await button(page, 'stop-work').click();
   await button(page, 'confirm-stop').click();
-  await expect(page.locator('#modal')).toContainText('op-stop');
-  await button(page, 'close-modal').click();
+  await expect(page.locator('#task-inspector')).toContainText('op-stop');
+  await button(page, 'close-task-inspector').click();
   await expect(page.locator('.work-header-status')).toHaveAttribute('aria-label', 'Observed: Stop accepted');
   await expect(page.locator('.work-header-status')).toHaveAttribute('title', 'Observed: Stop accepted');
   await expect(page.locator('.work-header-status .object-control-state')).toContainText('Stop Work');
@@ -219,8 +226,10 @@ test('DWUI-017 hidden page stops metadata, visible resumes, user Pause survives 
   await api(page, "adapter.observePage('work-1', true); await adapter.pollOperations()");
   assert.equal(requests.filter(r => r.path === 'operations/original').length, 0);
   await button(page, 'work-operations').click();
+  await page.locator('#task-inspector [data-action=operation][data-id=original]').click();
   await expect(button(page, 'resume-operation')).toBeVisible();
-  await button(page, 'close-modal').click();
+  await button(page, 'close-task-inspector').click();
+  await button(page, 'close-task-inspector').click();
   await backToWorks(page);
   assert.equal(await api(page, "return adapter.operationPaused('original')"), true);
   await api(page, "adapter.resumeOperation('original'); await adapter.pollOperations()");
@@ -251,8 +260,8 @@ test('DWUI-018 reload recovers original Stop through canonical kind and reaches 
   await page.reload();
   await expect(page.locator('.work-header')).toContainText('Stopping');
   await button(page, 'work-operations').click();
-  await expect(page.locator('#modal')).toContainText('persisted-stop');
-  await button(page, 'close-modal').click();
+  await expect(page.locator('#task-inspector [data-action=operation][data-id=persisted-stop]')).toBeVisible();
+  await button(page, 'close-task-inspector').click();
   await backToWorks(page);
   await expect(page.locator('.work-row')).toContainText('Stopping');
   stopped = true;
@@ -281,16 +290,16 @@ test('DWUI-OPREC-001 recovered Work control is available on its own row and chec
     await page.setViewportSize({ width, height: 900 });
     await row.locator('[data-action="work-menu"]').click();
     await button(page, 'work-current-tasks').click();
-    await expect(page.locator('#modal.inspector-drawer')).toHaveAttribute('aria-modal', 'false');
-    await expect(page.locator('#modal [data-filter="current"]')).toHaveAttribute('aria-pressed', 'true');
-    const historyBounds = await page.locator('#modal').boundingBox();
+    await expect(page.locator('#task-inspector.operation-list-inspector')).toBeVisible();
+    await expect(page.locator('#task-inspector [data-filter="current"]')).toHaveAttribute('aria-pressed', 'true');
+    const historyBounds = await page.locator('#task-inspector').boundingBox();
     assert.ok(historyBounds && Math.abs(historyBounds.x + historyBounds.width - width) < 2);
-    await expect(async () => {
+    if (width === 1440) {
       await page.locator('#search').focus();
-      await expect(page.locator('#search')).toBeFocused({ timeout: 500 });
-    }).toPass();
-    await expect(page.locator('#modal.inspector-drawer')).toBeVisible();
-    await button(page, 'close-modal').click();
+      await expect(page.locator('#search')).toBeFocused();
+    } else await expect(page.locator('#search')).not.toBeVisible();
+    await expect(page.locator('#task-inspector.operation-list-inspector')).toBeVisible();
+    await button(page, 'close-task-inspector').click();
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await row.locator('.work-name').click();
@@ -299,17 +308,17 @@ test('DWUI-OPREC-001 recovered Work control is available on its own row and chec
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await button(page, 'work-history').click();
-    await expect(page.locator('#modal.inspector-drawer')).toHaveAttribute('aria-modal', 'false');
-    await expect(page.locator('#modal [data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
-    const bounds = await page.locator('#modal').boundingBox();
+    await expect(page.locator('#task-inspector.operation-list-inspector')).toBeVisible();
+    await expect(page.locator('#task-inspector [data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+    const bounds = await page.locator('#task-inspector').boundingBox();
     assert.ok(bounds && Math.abs(bounds.x + bounds.width - width) < 2);
     if (width === 1440) {
-      await button(page, 'close-modal').click();
+      await button(page, 'close-task-inspector').click();
       await button(page, 'work-menu').click();
       await button(page, 'work-info').click();
     }
   }
-  await page.locator('#modal [data-action="operation"][data-id="original-stop"]').click();
+  await page.locator('#task-inspector [data-action="operation"][data-id="original-stop"]').click();
   await button(page, 'check-operation').click();
   assert.ok(requests.some(r => r.method === 'GET' && r.path === 'operations/original-stop'));
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
@@ -351,16 +360,16 @@ test('recovered Work keeps five failed retries in history, never as menu progres
     await expect(page.locator('.work-menu-task')).toHaveCount(0);
     await button(page, 'work-info').click();
     await button(page, 'work-history').click();
-    await expect(page.locator('#modal.inspector-drawer')).toHaveAttribute('aria-modal', 'false');
-    await expect(page.locator('#modal [data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
-    const bounds = await page.locator('#modal').boundingBox();
+    await expect(page.locator('#task-inspector.operation-list-inspector')).toBeVisible();
+    await expect(page.locator('#task-inspector [data-filter="all"]')).toHaveAttribute('aria-pressed', 'true');
+    const bounds = await page.locator('#task-inspector').boundingBox();
     assert.ok(bounds && Math.abs(bounds.x + bounds.width - 1440) < 2);
 
     await expect(page.locator('.operation-list > button')).toHaveCount(5);
     await page.locator('[data-action=operation][data-id=retry-history-0]').click();
     await expect(page.locator('.phase-track')).toContainText('failed');
     assert.equal(requests.filter(r => r.path === 'operations/work-1').length, 0);
-    await button(page, 'close-modal').click();
+    await button(page, 'close-task-inspector').click();
   }
   assert.equal(requests.filter(r => r.method !== 'GET').length, 0);
 });
@@ -389,7 +398,7 @@ test('D02 acceptance allows Stop to supersede Start while Work readback is still
   await button(page, 'work-menu').click();
   await button(page, 'stop-work').click();
   await button(page, 'confirm-stop').click();
-  await expect(page.locator('#modal')).toContainText('op-stop');
+  await expect(page.locator('#task-inspector')).toContainText('op-stop');
   assert.equal(requests.filter(r => r.path.endsWith('/start')).length, 1);
   assert.equal(requests.filter(r => r.path.endsWith('/stop')).length, 1);
   readback.resolve();

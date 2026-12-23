@@ -198,58 +198,90 @@ test('shared Pending browser contract: opacity, fixed slot, terminal states and 
         original.remove();
         root.insertAdjacentHTML('beforeend','<div class="work-card"><span data-pending-action="save" aria-busy="true">Other object</span></div>');
         render();
-        const fallback = !!root.querySelector('[data-action-status="original"]') && !root.querySelector('button .pending-dots');
+        const noWrongOwner = !root.querySelector('[data-action-status="original"], button .pending-dots');
         root.insertAdjacentHTML('beforeend','<div class="work-card"><button id="replacement" data-action="save">Replacement</button></div>');
         renderActionStates(root, actions, '', (node: HTMLElement) => node.id === 'replacement' ? intent : undefined);
         const recovered = !!root.querySelector('#replacement .pending-dots') && !root.querySelector('[data-action-status="original"]');
         actions.clear(); render();
-        return { attached, fallback, recovered };
+        return { attached, noWrongOwner, recovered };
       });
-      assert.deepEqual(result, { attached:true, fallback:true, recovered:true });
+      assert.deepEqual(result, { attached:true, noWrongOwner:true, recovered:true });
     });
 
     await t.test('a different object in the same container cannot hide feedback and a missing owner does not move neighbours', async () => {
       const result = await page.evaluate(async () => {
         const path = '/browser/action-state.js'; const { ActionState, renderActionStates } = await import(path);
         const root = document.querySelector<HTMLElement>('#state')!;
-        root.innerHTML = '<main class="main-panel"><div><button id="owner">Save first</button></div><div><span data-pending-action="save-file" data-pending-key="second" aria-busy="true">Second</span><button id="neighbour">Other</button></div></main>';
+        root.innerHTML = '<main class="main-panel"><div><button id="owner">Save first</button></div><div><span data-pending-action="save-file" data-pending-key="second" aria-busy="true">Second</span><button id="neighbour">Other</button></div><div id="original-slot"></div></main>';
         const owner = root.querySelector<HTMLElement>('#owner')!, neighbour = root.querySelector<HTMLElement>('#neighbour')!;
         const actions = new ActionState();
         actions.begin({key:'first',kind:'files',work:'first',action:'save-file',target:'First',label:'Saving',anchor:'#owner',owner});
-        const render = () => renderActionStates(root, actions, '', () => undefined);
+        const render = () => renderActionStates(root, actions, '', () => undefined, () => true, (record: { work?: string }) => record.work === 'first' ? root.querySelector('#original-slot') : null);
         render(); const firstOwnsWait = !!owner.querySelector('.pending-dots');
         owner.parentElement!.remove(); const before = neighbour.getBoundingClientRect().y;
         render(); const after = neighbour.getBoundingClientRect().y;
         const status = root.querySelector<HTMLElement>('[data-action-status="first"]');
-        const fallbackVisible = !!status && !!status.getClientRects().length && getComputedStyle(status).position === 'fixed';
+        const fallbackVisible = status?.parentElement?.id === 'original-slot' && getComputedStyle(status).position !== 'fixed';
         actions.clear(); render();
         return {firstOwnsWait, before, after, fallbackVisible};
       });
       assert.equal(result.firstOwnsWait,true); assert.equal(result.fallbackVisible,true); assert.equal(result.before,result.after);
     });
 
-    await t.test('a missing owner keeps its fallback visible in the original modal without shifting controls', async () => {
-      const result = await page.evaluate(async () => {
-        const path = '/browser/action-state.js'; const { ActionState, renderActionStates } = await import(path);
-        const root = document.querySelector<HTMLElement>('#state')!;
-        root.innerHTML = '<dialog id="owned-dialog"><button id="owner">Save</button><button id="neighbour">Other</button></dialog>';
-        const dialog = root.querySelector<HTMLDialogElement>('dialog')!; dialog.showModal();
-        const owner = root.querySelector<HTMLElement>('#owner')!, neighbour = root.querySelector<HTMLElement>('#neighbour')!;
-        const actions = new ActionState();
-        actions.begin({key:'modal-save',kind:'files',action:'save',target:'File',label:'Saving',anchor:'#owner',owner});
-        owner.remove(); const before = neighbour.getBoundingClientRect().y;
-        renderActionStates(root, actions, '', () => undefined);
-        const status = root.querySelector<HTMLElement>('[data-action-status="modal-save"]')!, box = status.getBoundingClientRect();
-        const topmost = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-        const inside = dialog.contains(status) && (topmost === status || status.contains(topmost));
-        const after = neighbour.getBoundingClientRect().y;
-        actions.clear(); renderActionStates(root, actions, '', () => undefined); dialog.close();
-        return {inside,before,after};
-      });
-      assert.equal(result.inside,true); assert.equal(result.before,result.after);
+    await t.test('a missing Dialog control does not shift other actions while waiting; failure stays in the original body', async () => {
+      for (const width of [1440, 360]) {
+        await page.setViewportSize({ width, height: 450 });
+        const result = await page.evaluate(async () => {
+          const path = '/browser/action-state.js'; const { ActionState, renderActionStates } = await import(path);
+          const root = document.querySelector<HTMLElement>('#state')!;
+          root.innerHTML = `<dialog id="modal" class="modal desktop-dialog-surface desktop-dialog-layout" aria-labelledby="owned-title" data-modal-choice="1">
+            <header class="desktop-dialog-header"><h2 id="owned-title" class="desktop-dialog-title">Original file</h2></header>
+            <div class="modal-body desktop-dialog-body"><p>Keep the other action reachable.</p><div class="modal-action-status" data-action-status-slot></div></div>
+            <footer class="modal-footer desktop-dialog-footer"><button class="button" id="owner">Save</button><button class="button" id="neighbour">Other</button></footer></dialog>`;
+          const dialog = root.querySelector<HTMLDialogElement>('dialog')!;
+          dialog.showModal();
+          const owner = root.querySelector<HTMLElement>('#owner')!, neighbour = root.querySelector<HTMLElement>('#neighbour')!;
+          const actions = new ActionState();
+          const intent = {key:'modal-save',kind:'files',action:'save',target:'File',label:'Saving',anchor:'#owner',owner} as const;
+          const record = actions.begin(intent);
+          const render = () => renderActionStates(root, actions, '', (node: HTMLElement) => node.id === 'owner' ? intent : undefined);
+          render();
+          const attached = !!owner.querySelector('.pending-dots');
+          owner.remove();
+          neighbour.focus();
+          const box = () => {
+            const r = neighbour.getBoundingClientRect();
+            return [r.x, r.y, r.width, r.height];
+          };
+          const before = box();
+          render();
+          const waiting = { after: box(), orphan: !!dialog.querySelector('[data-action-status]'), focused: document.activeElement === neighbour };
+          actions.fail(record, Object.assign(new Error('Read the original file before retrying'), { code: 'RESULT_UNKNOWN' }));
+          render();
+          const status = dialog.querySelector<HTMLElement>('.modal-body [data-action-status-slot] > [data-action-status="modal-save"]');
+          const rect = status?.getBoundingClientRect();
+          const topmost = rect && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          const terminal = { inBody: !!status && (topmost === status || status.contains(topmost || null)), message: status?.textContent, busy: !!status?.querySelector('.pending-dots'), focused: document.activeElement === neighbour, topmost: topmost?.className, bounds: rect?.toJSON() };
+          dialog.dataset.modalChoice = '2'; // Same native node, different choice.
+          neighbour.insertAdjacentHTML('beforebegin', '<button id="owner">Save another file</button>');
+          render();
+          const isolated = !dialog.querySelector('[data-action-status], .pending-dots') && !!actions.conflict(intent);
+          actions.clear();
+          render();
+          dialog.close();
+          return { attached, before, waiting, terminal, isolated };
+        });
+        assert.equal(result.attached, true);
+        assert.deepEqual(result.waiting, { after: result.before, orphan: false, focused: true });
+        assert.equal(result.terminal.inBody, true, `${width}px: ${JSON.stringify(result.terminal)}`);
+        assert.match(result.terminal.message || '', /Read the original file before retrying/);
+        assert.equal(result.terminal.busy, false);
+        assert.equal(result.terminal.focused, true);
+        assert.equal(result.isolated, true);
+      }
     });
 
-    await t.test('slow waiting is visibly explained at the original control without moving its neighbour', async () => {
+    await t.test('slow wait stays on the original control at wide and narrow widths', async () => {
       for (const width of [360, 1440]) {
         await page.setViewportSize({ width, height: 800 });
         const result = await page.evaluate(async () => {
@@ -258,63 +290,23 @@ test('shared Pending browser contract: opacity, fixed slot, terminal states and 
           root.innerHTML = '<div class="work-card"><button id="slow" class="button">Save</button><button id="near" class="button">Other</button></div>';
           let now = 0; const actions = new ActionState(() => {}, () => now);
           const owner = root.querySelector<HTMLElement>('#slow')!;
-          const intent = { key:'slow',kind:'files',action:'save',target:'File',label:'Saving',anchor:'#slow',owner };
-          actions.begin(intent);
+          actions.begin({ key:'slow',kind:'files',action:'save',target:'File',label:'Saving',anchor:'#slow',owner });
           const render = () => renderActionStates(root, actions, '', () => undefined);
           const box = () => { const r = root.querySelector('#near')!.getBoundingClientRect(); return [r.x,r.y,r.width,r.height]; };
           const before = box(); render(); now = 12000; render();
-          const status = owner.querySelector<HTMLElement>('[role="status"]')!, rect = status.getBoundingClientRect();
-          const visible = getComputedStyle(status).visibility === 'visible' && rect.width > 10 && rect.height > 10 && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
-          const text = status.textContent || '', after = box();
-          const distance = owner.getBoundingClientRect().top - rect.top;
-          document.body.style.minHeight = '2000px'; window.scrollBy(0, 30);
-          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-          const scrolledDistance = owner.getBoundingClientRect().top - status.getBoundingClientRect().top;
-          window.scrollTo(0, 0); document.body.style.minHeight = '';
+          const status = owner.querySelector<HTMLElement>('[role="status"]')!;
+          const text = status.textContent || '', tip = owner.dataset.uiTip, after = box();
           const localePath = '/browser/locale.js'; const { chooseLocale } = await import(localePath);
           chooseLocale('zh-CN'); render(); const chinese = status.textContent || ''; chooseLocale('en');
           actions.clear(); render();
-          return { visible, text, chinese, before, after, distance, scrolledDistance, cleared: !root.querySelector('.action-slow-status') };
+          return { text, chinese, before, after, tip, cleared: !owner.querySelector('[role="status"], .pending-dots') };
         });
-        assert.equal(result.visible, true); assert.match(result.text, /File.*Saving.*Still waiting.*check the result/i);
+        assert.match(result.text, /File.*Saving.*Still waiting.*check the result/i);
         assert.match(result.chinese, /仍在等待.*结果到达后查看/);
-        assert.ok(Math.abs(result.distance - result.scrolledDistance) < 2);
+        assert.equal(result.tip, result.text);
         assert.deepEqual(result.before, result.after); assert.equal(result.cleared, true);
       }
       await page.setViewportSize({ width: 960, height: 600 });
-    });
-
-    await t.test('slow status follows desktop resize and is removed with its owner', async () => {
-      await page.evaluate(async () => {
-        const path = '/browser/action-state.js'; const { ActionState, renderActionStates } = await import(path);
-        const root = document.querySelector<HTMLElement>('#state')!;
-        root.innerHTML = '<div style="display:flex;justify-content:flex-end"><button id="resize-owner" class="button">Save</button></div>';
-        let now = 0; const actions = new ActionState(() => {}, () => now);
-        const owner = root.querySelector<HTMLElement>('#resize-owner')!;
-        actions.begin({key:'resize',kind:'files',action:'save',target:'File',label:'Saving',anchor:'#resize-owner',owner});
-        now = 12000; renderActionStates(root, actions, '', () => undefined);
-        (window as any).__resizeActions = actions;
-      });
-      const status = page.locator('#resize-owner .action-slow-status');
-      const beforeResize = await status.boundingBox();
-      await page.setViewportSize({width:360,height:600});
-      await expect(status).toBeVisible();
-      // Visibility predates resize; wait for the real resize handler's bounded placement.
-      try {
-        await expect.poll(async () => {
-          const bounds = await status.boundingBox();
-          return !!bounds && bounds.x >= 0 && bounds.x + bounds.width <= 360;
-        }).toBe(true);
-      } catch (error) {
-        console.error('Slow-status resize bounds', { beforeResize, afterResize: await status.boundingBox(),
-          viewport: await page.evaluate(() => ({ width: innerWidth, height: innerHeight })) });
-        throw error;
-      }
-      const rect = await status.boundingBox();
-      assert.ok(rect && rect.x >= 0 && rect.x + rect.width <= 360);
-      await page.evaluate(() => { document.querySelector('#resize-owner')!.remove(); window.dispatchEvent(new Event('scroll')); (window as any).__resizeActions.clear(); });
-      await expect(page.locator('.action-slow-status')).toHaveCount(0);
-      await page.setViewportSize({width:960,height:600});
     });
 
     await t.test('a Dialog body owns its footer request without suppressing another Dialog', async () => {

@@ -12,8 +12,7 @@ import { appShell } from './app-shell.js';
 import { resolveServiceViewTarget, type ServiceViewAttempt } from "./service-view-controls.js";
 import { sessionLabel } from './session-label.js';
 import { thinkingName } from './chat-model-labels.js';
-import { desktopNoticePageRegion } from './notice-page-region.js';
-import { BootstrapReadFeedback, type BootstrapReadSource } from './bootstrap-read-feedback.js';
+import { ControlFeedback } from './control-feedback.js';
 import { createLanguagePicker } from './i18n.js';
 import { pendingDots } from './pending.js';
 import { startupShell } from './startup-shell.js';
@@ -21,25 +20,17 @@ import { composerEditorGeometry, composerMatchesConsumedDraft } from './composer
 import { sharedIcon } from './feedback-primitives.js';
 
 provideDialogIcons(sharedIcon);
-import { NoticeStore, createNoticeHost, type NoticeEvent } from './notices.js';
-import { actionNotice, confirmedReadRecovery, noticeMessage } from './feedback-notices.js';
-import { fileReadFeedback, FileReadNoticeOwners, fileReadContextCurrent } from './file-read-feedback.js';
-import { WorkReadFeedback, workReadMatches, type WorkReadFacts } from './work-read-feedback.js';
-import { SettingsReadFeedback, SettingsSaveReadback, configurationReadAllowsApply, settingsReadMatches, settingsStatus, settingsApplyFailureResolved, type SettingsReadFacts } from './settings-read-feedback.js';
-import { ServiceReadFeedback, serviceReadMatches, type ServiceReadFacts } from './service-read-feedback.js';
+import { fileReadContextCurrent } from './file-read-feedback.js';
+import { SettingsSaveReadback, configurationReadAllowsApply, settingsStatus, settingsApplyFailureResolved } from './settings-read-feedback.js';
 import { acceptedChatSubmissionOwns, type OriginalChatSubmission } from './chat-submission-feedback.js';
-import { AboutReadFeedback } from './about-read-feedback.js';
-import { ReadFeedbackBindings, type ReadFeedbackProjection } from './read-feedback.js';
-
-import { importReadbackRecovered, operationFeedback, operationFeedbackSource, OperationFeedbackRegistry, type OperationFeedbackOwner, type OperationFeedback } from './operation-feedback.js';
-import { preferenceFeedback, sessionFeedback, signInFeedback, signInActionFeedbackVisible } from './admission-feedback.js';
-import { ChatRunFeedback, type ChatRunTarget } from './chat-run-feedback.js';
+import { importReadbackRecovered, type ImportReadbackOwner } from './operation-feedback.js';
+import { ChatRunFeedback } from './chat-run-feedback.js';
 import { menuCommands, workHeaderModel, workHeaderStatusPresentation } from './work-chrome.js';
 import { renderChatMarkdown } from './chat-markdown.js';
 import { inspectorPanel, workInspector } from './work-inspector.js';
 import { requestListInspector, requestDetailInspector } from './request-inspector.js';
 import { chatFormMessage, readChatForm, renderChatForm, type ChatForm, type ChatFormAnswers } from './chat-form.js';
-import { syncDialogPresentation, overlayRole, anchoredOverlay, overlayAnchorBounds, overlayPlacement, menuDestination, overlayForAction } from './overlay-role.js';
+import { syncDialogPresentation, overlayRole, anchoredOverlay, overlayAnchorBounds, overlayPlacement, menuDestination, overlayForAction, isTaskInspector, type TaskInspectorName } from './overlay-role.js';
 import { WorkspacePanelsStore, splitGeometry, keyboardSplit, executionAnchors } from './workspace-layout.js';
 import { workCompletionReady, serviceCompletionReady, importCanStart } from './completion-exits.js';
 import { restoreSelection, chooseWorkEntry, parentDirectory, missingFileTarget, type WorkSelection } from './work-navigation.js';
@@ -48,8 +39,7 @@ import { NewWorkDraftRevision, hasUnsentDrafts, createSubmissionBlocked } from '
 import { transferResultSummary, FileMutationResults, UnknownFileLocks, uploadReview, fileActionResource, confirmedDirectorySelection, type FileMutationTarget } from './file-results.js';
 import { droppedFiles, sameFileDropTarget, type FileDropTarget } from './file-drop.js';
 import { exportWorkConflict } from './export-admission.js';
-import { exportPanelModel, renderExportPanel, renderExportRecoveryPanel, type ExportPanelInput, type ExportPanelControlPort } from './export-panel.js';
-import { ExportFeedbackRegistry, exportFlowNotice, logExportNotice, logExportTargetAvailable, logExportReadRecovered } from './export-feedback.js';
+import { exportPanelModel, renderExportPanel, renderExportRecoveryPanel, renderLogExportPanel, type ExportPanelInput, type ExportPanelControlPort } from './export-panel.js';
 import { ExportFlows, type ExportFlow } from './export-flow.js';
 import { saveExportFile } from './export-panel-controls.js';
 import { operationKind } from './operation-recovery.js';
@@ -61,8 +51,8 @@ import {
   settingsDraftDirty, settingsFileDirty, settingsPatchEmpty, settingsSkillDirty, settingsPatchMatchesRead, settingsPatchTargetsWithdrawn, settingsListedFiles, settingsLoadedText,
   type SettingsDraft, type SettingsFacts, type SettingsPatch, type SettingsReadback, type SettingsAutoSaveTarget,
 } from './settings-draft.js';
-import { ActionState, renderActionStates, positionSlowStatus, pruneSlowStatuses, type ActionIntent, type ActionKind, type ActionRecord } from './action-state.js';
-import { adapter, DesktopError, describeError, fileVersion, type RouteHistoryCapabilityObservation, type TransferResult } from "./adapter.js";
+import { ActionState, renderActionStates, type ActionIntent, type ActionKind, type ActionRecord } from './action-state.js';
+import { adapter, DesktopError, describeError, fileVersion, logExportDownloadable, type RouteHistoryCapabilityObservation, type TransferResult } from "./adapter.js";
 import {
   type Work,
   type Service,
@@ -170,7 +160,10 @@ function openGlobalPalette() {
       const sameOwner = ownsPalette();
       const control = sameOwner ? paletteControls().find(item => item.id === id)?.control : undefined;
       closeGlobalPalette(sameOwner);
-      if (control) void dispatchAction(control).catch(error => toast(() => describeError(error), 'error')).finally(render);
+      if (control) {
+        const epoch = adapter.identityEpoch;
+        void dispatchAction(control).catch(error => controlError(control, epoch, error)).finally(render);
+      }
     },
   });
   return true;
@@ -376,7 +369,6 @@ let view = {
   formName: "",
   formDestination: "/",
   formOverwrite: false,
-  snapshotQuery: "",
   coreAddress: adapter.state.core.address,
   authAccount: '',
   logTime: "",
@@ -421,7 +413,7 @@ function resetCreateFields() {
 type ObjectControl = { workId: string; serviceId?: string; action: string; phase: 'pending' | 'accepted' | 'unknown' | 'failed' | 'reviewed'; operationId?: string; error?: string };
 const workControls = new Map<string, ObjectControl>();
 const serviceControls = new Map<string, ObjectControl>();
-type ImportStartIntent = { workId: string; importId: string; startId?: string; epoch: number; origin: string; choice: number; selection: string; consumed: boolean; phase: string; error?: string };
+type ImportStartIntent = { workId: string; importId: string; startId?: string; epoch: number; origin: string; choice: number; task?: TaskInspection; selection: string; consumed: boolean; phase: string; error?: string };
 const importStarts = new Map<string, ImportStartIntent>();
 function controlReady(control: ObjectControl | undefined, w: Work): boolean {
   return !!control?.operationId && workCompletionReady(adapter.getOperation(control.operationId), w.id, adapter.project(w).usable);
@@ -506,12 +498,18 @@ function controlMarkup(control: ObjectControl | undefined, compact = false): str
   if (!control) return '';
   const op = control.operationId ? adapter.getOperation(control.operationId) : undefined;
   const state = op?.state || control.phase;
-  const busy = operationBusy(op);
+  const submitting = !op && control.phase === 'pending';
+  const busy = submitting || operationBusy(op);
   const label = state === 'pending' ? t('control.submitting') : state === 'accepted' ? t('control.acceptedWaiting') : state === 'unknown' ? t('control.resultUnknown') : state === 'reviewed' ? t('control.outcomeUnknown') : stateText(state);
   const action = controlActionText(control.action);
   const reason = control.error || op?.observationError || op?.error || (op?.state === 'failed' ? t('recovery.noCause') : '');
-  if (compact) return `<span class="object-control-state${reason ? ' has-problem' : ''}" role="status" aria-busy="${busy}" title="${esc(reason || `${action} · ${label}`)}">${busy ? pendingStatus(`${action} · ${label}`) : `<span>${esc(action)} · ${esc(label)}</span>`}${reason ? `<small>${esc(reason)}</small>` : ''}${op?.localRecordSaved === false ? `<small>${t('recovery.recordNotSaved')}</small>` : ''}</span>`;
-  return `<div class="object-control-progress" role="status" aria-busy="${busy}"><span>${busy ? pendingStatus(`${action} · ${label}`) : `${esc(action)} · ${esc(label)}`}</span>${reason ? `<small>${esc(reason)}</small>` : ''}${op?.localRecordSaved === false ? `<small>${t('recovery.recordNotSaved')}</small>` : ''}<div class="actions">${control.operationId ? btn(t('control.operationDetails'), 'operation', 'text-button small', `data-id="${esc(control.operationId)}"`) : ''}${btn(t('control.checkProgress'), control.serviceId ? 'check-service-progress' : 'check-work-progress', 'text-button small', `data-id="${esc(control.workId)}"${control.serviceId ? ` data-service-id="${esc(control.serviceId)}"` : ''}`)}</div></div>`;
+  const status = `${action} · ${label}`;
+  // Work submits in its own button. Service details owns the wait even after reopening.
+  const animate = busy && (!submitting || !!control.serviceId);
+  const content = animate ? `<span class="pending-status" data-pending-label="${esc(status)}">${pendingDots()}<span>${esc(status)}</span></span>` : `<span>${esc(status)}</span>`;
+  const details = `${reason ? `<small>${esc(reason)}</small>` : ''}${op?.localRecordSaved === false ? `<small>${t('recovery.recordNotSaved')}</small>` : ''}`;
+  if (compact) return `<span class="object-control-state${reason ? ' has-problem' : ''}" role="status" aria-busy="${busy}" title="${esc(reason || status)}">${content}${details}</span>`;
+  return `<div class="object-control-progress" role="status" aria-busy="${busy}">${content}${details}<div class="actions">${control.operationId ? btn(t('control.operationDetails'), 'operation', 'text-button small', `data-id="${esc(control.operationId)}"`) : ''}${btn(t('control.checkProgress'), control.serviceId ? 'check-service-progress' : 'check-work-progress', 'text-button small', `data-id="${esc(control.workId)}"${control.serviceId ? ` data-service-id="${esc(control.serviceId)}"` : ''}`)}</div></div>`;
 }
 /**
  * The Work's own menu is where its outstanding Operation can be read and checked
@@ -526,15 +524,19 @@ function workMenuTasks(w: Work): string {
 }
 /** Tasks whose Work is not visible in the list: entry and rows, never a pushing state row. */
 function orphanTaskRows(): { count: number; rows: string } {
+  const visible = new Set(projectWorks(adapter.state.works, view.search, view.worksFilter).items.map(work => work.id));
   const tasks = adapter.state.operations.filter(op => {
-    if (op.workId && adapter.getWork(op.workId)) return false;
+    if (op.workId && visible.has(op.workId)) return false;
+    if (adapter.getWork(op.workId)?.accessRevoked) return false;
     const kind = operationKind(op.checkedKind || op.kind);
-    return ['work:create', 'work:delete', 'transfer:import'].includes(kind) || kind === 'work:*' && !op.checkedKind && op.state === 'unknown';
+    return ['work:create', 'work:delete', 'transfer:import'].includes(kind) || kind.startsWith('work:') && adapter.operationNeedsAttention(op);
   });
+  const createProblems = [...actions.records.values()].filter(record => record.action === 'create-work' && !record.businessId && !record.pending && (record.blocked || record.error) && !createFormOwnsFeedback(record));
+  const createRows = createProblems.map(record => `<article class="recovery-task"><div class="recovery-task-copy"><strong>${esc(t('create.submit'))}</strong><small>${esc(actions.message(record))}</small></div><div class="actions">${record.blocked ? btn(t('recovery.findWorkTask'), 'find-work-task', 'small', 'data-recovery-scope="original-task"') : btn(t('works.newWork'), 'new-work', 'small')}</div></article>`).join('');
   const transfer = adapter.inspectionContext;
   const unconfirmedImport = transfer && transfer.importState !== 'unsubmitted' && !transfer.operationId;
   const transferCount = unconfirmedImport ? 1 : 0, multiple = tasks.length + transferCount > 1;
-  if (!tasks.length && !unconfirmedImport) return { count: 0, rows: '' };
+  if (!tasks.length && !unconfirmedImport && !createProblems.length) return { count: 0, rows: '' };
   const row = (op: Operation, index: number) => {
     const status = op.observationError ? t('common.notConfirmed') : stateText(op.state);
     const label = `${multiple ? `${t('recovery.taskNumber', { number: index + transferCount + 1 })} · ` : ''}${operationAction(op)} · ${status}`;
@@ -543,7 +545,7 @@ function orphanTaskRows(): { count: number; rows: string } {
     return `<article class="recovery-task" data-operation-id="${esc(op.id)}"><div class="recovery-task-copy"><strong>${operationBusy(op) ? pendingStatus(label) : esc(label)}</strong>${op.importName ? `<small>${esc(op.importName)}</small>` : ''}${reason ? `<small>${esc(reason)}</small>` : ''}${op.localRecordSaved === false ? `<small>${t('recovery.recordNotSaved')}</small>` : ''}</div><div class="actions">${btn(t('quick.checkStatus'), 'check-task-operation', 'small', `data-id="${esc(op.id)}"`)}${btn(t('common.details'), 'operation', 'small', `data-id="${esc(op.id)}"`)}${completed ? btn(t('common.close'), 'dismiss-completed-operation', 'quiet small', `data-id="${esc(op.id)}"`) : ''}</div></article>`;
   };
   const transferRow = unconfirmedImport ? `<article class="recovery-task" data-transfer-id="${esc(transfer.id)}"><div class="recovery-task-copy"><strong>${multiple ? `${esc(t('recovery.taskNumber', { number: 1 }))} · ` : ''}${esc(t('import.title'))} · ${esc(transfer.importState === 'submitting' ? t('control.submitting') : t('control.resultUnknown'))}</strong><small>${esc(t('recovery.checkOriginalImport'))}</small></div><div class="actions">${btn(t('quick.checkStatus'), 'check-inspection-import', 'small')}${btn(t('common.details'), 'import', 'small')}</div></article>` : '';
-  return { count: tasks.length + transferCount, rows: `${transferRow}${tasks.slice(0, 3).map(row).join('')}${tasks.length > 3 ? `<details><summary>${t('recovery.moreTasks', { count: tasks.length - 3 })}</summary>${tasks.slice(3).map((op, index) => row(op, index + 3)).join('')}</details>` : ''}` };
+  return { count: tasks.length + transferCount + createProblems.length, rows: `${createRows}${transferRow}${tasks.slice(0, 3).map(row).join('')}${tasks.length > 3 ? `<details><summary>${t('recovery.moreTasks', { count: tasks.length - 3 })}</summary>${tasks.slice(3).map((op, index) => row(op, index + 3)).join('')}</details>` : ''}` };
 }
 /**
  * A fixed-geometry entry in the Works header. It never changes size with the
@@ -552,7 +554,7 @@ function orphanTaskRows(): { count: number; rows: string } {
  */
 function orphanTasksEntry(): string {
   const { count } = orphanTaskRows();
-  if (!count && !adapter.operationRecords.error) return '';
+  if (!count && !adapter.operationRecords.error) return '<div class="works-task-entry" aria-hidden="true"></div>';
   const label = adapter.operationRecords.error ? t('recovery.pendingTasks') : t('works.taskEntry', { count });
   const ariaLabel = adapter.operationRecords.error ? t('recovery.pendingTasks') : t('works.taskEntryAria', { count });
   return `<div class="works-task-entry">${btn(`${icon('clock', ICON.inline)} <span>${label}</span>`, 'works-tasks', 'quiet small', `aria-haspopup="dialog" aria-expanded="${view.modal === 'works-tasks'}" aria-label="${esc(ariaLabel)}"`)}</div>`;
@@ -658,81 +660,50 @@ async function submitServiceControl(w: Work, serviceId: string, action: string, 
 function advanceImportStarts() {
   for (const intent of importStarts.values()) {
     if (intent.consumed || intent.epoch !== adapter.identityEpoch) continue;
-    if (intent.origin !== location.hash || intent.choice !== modalChoice || intent.selection !== `${areaChoice}:${serviceChoice}:${sessionChoice}:${fileChoice}`) { intent.consumed = true; continue; }
+    if (intent.origin !== location.hash || intent.choice !== modalChoice || intent.task && intent.task !== activeTaskInspection() || intent.selection !== `${areaChoice}:${serviceChoice}:${sessionChoice}:${fileChoice}`) {
+      intent.consumed = true;
+      continue;
+    }
     const w = adapter.getWork(intent.workId), op = intent.startId && adapter.getOperation(intent.startId);
     if (op && ['failed', 'superseded'].includes(op.state)) { intent.consumed = true; continue; }
     if (w && op && workCompletionReady(op, w.id, adapter.project(w).usable)) {
       intent.consumed = true;
       queueMicrotask(() => {
-        if (intent.epoch === adapter.identityEpoch && intent.origin === location.hash && intent.choice === modalChoice) void openWork(w).catch(error => toast(() => describeError(error), 'error'));
+        if (intent.epoch === adapter.identityEpoch && intent.origin === location.hash && intent.choice === modalChoice && (!intent.task || intent.task === activeTaskInspection())) void openWork(w).catch(error => reportInitializationFailure(error, intent.epoch, location.hash));
       });
     }
   }
 }
-const exportFeedback = new ExportFeedbackRegistry();
-function acceptedExportFlow(flow: ExportFlow): ExportFlow {
-  exportFeedback.setIdentity(noticeIdentity());
-  exportFeedback.acceptFlow(flow);
-  return flow;
-}
-function startLogExportWithFeedback() {
-  exportFeedback.setIdentity(noticeIdentity());
-  adapter.startLogExport();
-  exportFeedback.acceptLog(adapter.logExport);
-}
-function syncExportFeedback() {
-  exportFeedback.setIdentity(noticeIdentity());
-  for (const registered of exportFeedback.flowOwners()) {
-    const flow = registered.original;
-    if (exportFeedback.readRecovered(registered)) notices.resolve(registered.owner);
-    if (flow.phase === 'revoked' || flow.phase === 'delivered' && !flow.feedbackIssue) {
-      notices.resolve(registered.owner);
-      exportFeedback.publishedFlow(registered, true);
-      continue;
-    }
-    const event = exportFlowNotice(registered, {
-      label: () => t('common.details'),
-      run: () => {
-        if (registered.owner.identity !== noticeIdentity() || exportFlows.get(flow.id) !== flow) return;
-        openModal('export', { id: flow.workId, flowId: flow.id, snapshotId: exportFlows.get(flow.id)?.snapshotId || '' });
-      },
-    });
-    if (event) exportFeedback.publishedFlow(registered, notices.publish(event));
-  }
-  const registered = exportFeedback.logOwner(adapter.logExport);
-  if (!registered) return;
-  const event = logExportNotice(registered, {
-    label: () => t('common.details'),
-    run: () => {
-      if (registered.owner.identity === noticeIdentity()) openModal('log-export', { originalLogKey: String(registered.owner.generation) });
-    },
-  });
-  if (event) notices.publish(event);
-  else if (logExportReadRecovered(registered, adapter.logExport, noticeIdentity())) notices.resolve(registered.owner);
-}
 const exportFlows = new ExportFlows(adapter, {
-  deliver: (flow, url) => downloadURL(url, flow.workName),
+  deliver: (_flow, url) => downloadURL(url),
   changed: () => render(),
   visible: () => document.visibilityState === 'visible',
   canSubmitWorkMutation: (workId, flowId) => !exportWorkConflict(actions.records.values(), workId, flowId),
 });
-function openExportFlow(flow: ExportFlow, record?: ActionRecord) { if (record) { record.businessId = flow.id;
-  record.successFeedback = 'owner';
-  actions.confirm(record, new LocalizedMessage('action.exportIntentRetained'));
-} openModal('export', { id: flow.workId, flowId: flow.id, snapshotId: flow.snapshotId || '' });
+function openExportFlow(flow: ExportFlow, record?: ActionRecord, launcher?: HTMLElement) {
+  if (record) {
+    record.businessId = flow.id;
+    record.successFeedback = 'owner';
+    actions.confirm(record, new LocalizedMessage('action.exportIntentRetained'));
+  }
+  openTaskInspector('export', { workId: flow.workId, flowId: flow.id }, launcher);
 }
-function beginExport(work: Work, stopConfirmed = false, record?: ActionRecord) {
+function beginExport(work: Work, stopConfirmed = false, record?: ActionRecord, launcher?: HTMLElement) {
   const old = exportFlows.forWork(work.id);
   if (old && !old.terminal) {
     if (old.mode !== 'new') throw new Error(t('action.downloadActive'));
-    openExportFlow(old, record); return;
+    openExportFlow(old, record, launcher);
+    return;
   }
-  if (!stopConfirmed && work.desired === 'running') { openModal('stop-work', { id: work.id, exportAfterStop: 'true' }); return; }
-  openExportFlow(acceptedExportFlow(exportFlows.start(work.id, { mode: 'new', stopConfirmed })), record);
+  if (!stopConfirmed && work.desired === 'running') {
+    openModal('stop-work', { id: work.id, exportAfterStop: 'true' }, launcher);
+    return;
+  }
+  openExportFlow(exportFlows.start(work.id, { mode: 'new', stopConfirmed }), record, launcher);
 }
 
 class ViewChanged extends Error {}
-let sessionChoice = 0, areaChoice = 0, serviceChoice = 0, selectionRequest = 0, modalChoice = 0;
+let sessionChoice = 0, areaChoice = 0, serviceChoice = 0, selectionRequest = 0, modalChoice = 0, taskChoice = 0;
 let settingsSectionChoice = 0;
 let servicePreparationScheduled = false;
 const fileSelections = new Map<string, number>();
@@ -747,6 +718,7 @@ const actionLabels: Record<string, string> = {
   'retry-services': 'actions.readingServices', 'check-chat-submission': 'actions.checkingOriginalSubmission', 'check-session-creation': 'actions.checkingOriginalSubmission',
   'load-models': 'actions.readingModels', 'save-model': 'actions.savingSessionModel', 'check-session-model': 'actions.readingSessionModel', 'check-active-run': 'actions.checkingActiveRun', 'pi-requests': 'actions.readingPiRequests', 'refresh-pi-requests': 'actions.readingPiRequests', 'pi-request-detail': 'actions.readingPiRequest', 'cancel-pi-request': 'actions.cancellingPiRequest', 'retry-pi-request': 'actions.retryingPiRequest', 'next-pi-requests': 'actions.readingMorePiRequests', 'next-pi-evidence': 'actions.readingMoreEvidence',
   'load-earlier-history': 'actions.readingEarlierMessages', 'reload-history': 'actions.readingRecentMessages', 'retry-conversation': 'actions.readingConversation', 'sessions': 'actions.readingSessions', 'select-session': 'actions.readingSession', 'new-session': 'actions.creatingSession', 'send-message': 'actions.submittingMessage', 'cancel-run': 'actions.requestingCancellation', 'resume-run': 'actions.reconnectingRun',
+  'recheck-run-history': 'actions.readingRunHistory',
   'service-action': 'actions.submittingServiceControl', 'confirm-service-control': 'actions.submittingServiceControl', 'refresh-temporary-cleanups': 'merge.refreshCleanup', 'select-service': 'actions.loadingServices', 'open-controlled-service': 'actions.loadingServices', 'check-service-operation': 'actions.checkingServiceProgress',
   'open-app': 'actions.openingApplication', 'open-window': 'actions.openingApplication', 'retry-service-entry': 'actions.preparingApplication', 'check-preview': 'actions.checkingPreview',
   'refresh-files': 'actions.readingWorkspace', 'file-path': 'actions.readingDirectory', 'open-file': 'actions.readingFile', 'open-source': 'actions.readingFile', 'retry-file-preview': 'actions.readingFile', 'save-file': 'actions.savingFile', 'dirty-save': 'actions.savingFile',
@@ -795,10 +767,10 @@ function actionIntent(el: HTMLElement, action = el.dataset.action || ''): Action
   const servicePort = action === 'select-service' ? w?.services.find(service => service.id === serviceId)?.ports[0] : Number(el.dataset.port) || view.port;
   const requestAction = ['pi-request-detail', 'next-pi-evidence', 'cancel-pi-request', 'retry-pi-request'].includes(action);
   const fallbackResource = requestAction ? `request:${el.dataset.id || activeRequests()?.detail?.id || ''}` : ['save-session-name','confirm-delete-session','auto-name-session','check-session-operation'].includes(action) ? `session:${JSON.stringify(el.dataset.session || view.data.sessionId || '')}` : action === 'refresh-temporary-cleanups' ? `cleanup:${el.dataset.kind}:${el.dataset.ref}` : action === 'confirm-import' ? adapter.inspectionTransfer : ['retry-conversation','load-earlier-history','reload-history','check-active-run'].includes(action) ? el.dataset.session || view.session : action === 'refresh-files' ? view.file || view.path : action === 'create-work' ? view.createName.trim() : kind === 'lifecycle' || action==='settings' ? w?.id : serviceAction ? `service:${serviceId}${kind === 'service' ? '' : `:${servicePort}`}` : el.dataset.path || el.dataset.id || view.data.serviceId || view.data.paths || (action === 'confirm-folder' ? joinPath(view.path, view.formName) : view.file || view.path);
-  const resource = action === 'cancel-run' ? `run:${el.dataset.runId || ''}` : ['save-config', 'dirty-config-save', 'apply-config'].includes(action) ? 'configuration' : action === 'confirm-add-skill' ? `skill:${el.dataset.id || view.addSkillSelected.join(',') || view.addSkillDirectory?.name || ''}` : ['settings-skill', 'settings-file'].includes(action) ? `skill:${el.dataset.skill || view.settingsSkill}:${el.dataset.path || ''}` : fileActionResource(action, view.file, fallbackResource);
+  const resource = action === 'recheck-run-history' ? runHistoryResource(el.dataset.runId || '', el.dataset.session || '') : action === 'cancel-run' ? `run:${el.dataset.runId || ''}` : ['save-config', 'dirty-config-save', 'apply-config'].includes(action) ? 'configuration' : action === 'confirm-add-skill' ? `skill:${el.dataset.id || view.addSkillSelected.join(',') || view.addSkillDirectory?.name || ''}` : ['settings-skill', 'settings-file'].includes(action) ? `skill:${el.dataset.skill || view.settingsSkill}:${el.dataset.path || ''}` : fileActionResource(action, view.file, fallbackResource);
   const key = `${kind}:${w?.id || 'local'}:${resource}:${action}`;
   const chatAction = ['new-session','send-message','retry-chat-submission','cancel-run','resume-run','check-session-model','save-model','retry-conversation','load-earlier-history','reload-history'].includes(action);
-  const anchor = `${el.closest('#modal') ? '#modal ' : ''}${focusKey(el)}`;
+  const anchor = `${el.closest('#task-inspector') ? '#task-inspector ' : el.closest('#modal') ? '#modal ' : ''}${focusKey(el)}`;
   return { key, kind, work: w?.id, resource, action, label, target: action === 'create-work' ? view.createName || t('target.newWork') : chatAction ? w?.name || t('target.chat') : `${w?.name || adapter.state.core.address || (adapter.hosted ? t('target.server') : t('target.localCli'))}${resource && resource !== w?.id ? ` · ${resource}` : ''}`,
     anchor, owner: el, view: location.hash, origin: view.file || view.path, sourceContext: `${view.tab}:${view.session}:${view.modal}` };
 }
@@ -811,25 +783,31 @@ async function dispatchAction(el: HTMLElement, perform?: (record?: ActionRecord)
   // Publishing local feedback can reconcile this button before the action runs.
   // Bind the clicked action and its explicit object IDs before that render.
   const action=el.dataset.action || '',target=el.cloneNode(false) as HTMLElement;
+  if (el.closest('#task-inspector')) {
+    target.dataset.taskChoice = String(taskChoice);
+    const task = activeTaskInspection();
+    const workId = task?.data.workId || (task?.name === 'operation' ? adapter.getOperation(task.data.id)?.workId : '');
+    if (workId && !target.dataset.workId && !target.dataset.id) target.dataset.workId = workId;
+  }
   const requestEntry = action === 'pi-requests' && el.dataset.menuScope === 'agent' ? '#agent-command-mount [data-action="agent-menu"]' : undefined;
   const navigationFocus=['tab-Services','tab-Files','settings'].includes(action) && document.activeElement===el,focusEpoch=adapter.identityEpoch;
-  const execute=perform ?? ((record?:ActionRecord)=>handleAction(action,target,record,requestEntry));
+  const execute=perform ?? ((record?:ActionRecord)=>handleAction(action,target,record,requestEntry,el));
   if (!intent) { await execute(); return; }
   if (intent.action === 'create-work' && createSubmissionBlocked(actions.records.values(), view.createName)) {
-    toast(new LocalizedMessage('action.createBlocked'), 'warning');
+    controlFeedback.set(el, new LocalizedMessage('action.createBlocked'), 'warning');
     return;
   }
   if (intent.work && intent.kind === 'lifecycle' && exportFlows.workControlBlocked(intent.work)) {
-    toast(new LocalizedMessage('action.lifecycleBlocked'), 'warning');
+    controlFeedback.set(localTrigger(el), new LocalizedMessage('action.lifecycleBlocked'), 'warning');
     return;
   }
   if (intent.work && ['export', 'prepare-export'].includes(intent.action || '') && exportWorkConflict(actions.records.values(), intent.work)) {
-    toast(new LocalizedMessage('action.exportBlocked'), 'warning');
+    controlFeedback.set(localTrigger(el), new LocalizedMessage('action.exportBlocked'), 'warning');
     return;
   }
   const conflict = actions.conflict(intent);
   if (conflict) {
-    toast(new LocalizedMessage('action.conflict', { target: conflict.target, phase: String(conflict.phase) }), 'warning');
+    controlFeedback.set(localTrigger(el), new LocalizedMessage('action.conflict', { target: conflict.target, phase: String(conflict.phase) }), 'warning');
     return;
   }
   const record = actions.begin(intent)!;
@@ -837,8 +815,6 @@ async function dispatchAction(el: HTMLElement, perform?: (record?: ActionRecord)
   }
   catch (error) {
     if (!(error instanceof ViewChanged)) {
-      const source = adapter.readFailureResource(error);
-      if (record.kind === 'read' && ['check-connection', 'retry-session', 'retry-known-operations'].includes(record.action || '') && source) bootstrapReadActions.set(record, source);
       const unknown = record.blocked;
       actions.fail(record, error);
       record.blocked ||= unknown;
@@ -1012,408 +988,66 @@ function uploadDetailMarkup(progress: Record<string, any>): string {
     : '';
   return `<details class="file-upload-details"><summary>${t('files.uploadDetails')}</summary><p>${esc(progress.path || '')}${progress.count ? ` · ${t('progress.fileOf', { index: progress.index, count: progress.count })}` : ''}</p><p>${waiting ? pendingStatus(String(progress.phase)) : ''}${bytes}</p>${total ? `<progress value="${Math.min(progress.transferred || 0, total)}" max="${total}" aria-label="${esc(t('progress.transferBytes'))}"></progress>` : ''}</details>`;
 }
-const notices = new NoticeStore({ onChange: () => noticeHost.render() });
-const noticeHost = createNoticeHost(notices, { document, closeLabel: () => t('common.close') });
-document.body.append(noticeHost.element);
-let noticeSequence = 0;
-const readNoticeOwners = new Map<string, Pick<NoticeEvent, 'identity' | 'object' | 'task' | 'generation'>>();
-const noticeIdentity = () => String(adapter.identityEpoch);
+const controlFeedback = new ControlFeedback(() => render(), name => icon(name, ICON.inline));
+const feedbackIdentity = () => String(adapter.identityEpoch);
 const chatRunFeedback = new ChatRunFeedback();
 function retainAcceptedChatRun(work: string, session: string, run: string, epoch: number) {
   if (epoch !== adapter.identityEpoch) return;
   chatRunFeedback.setIdentity(String(epoch));
-  chatRunFeedback.accept({ identity: String(epoch), work, workName: adapter.getWork(work)?.name || work, session, run });
+  chatRunFeedback.accept({ identity: String(epoch), work, session, run });
 }
-function recoverOriginalChatRun(target: ChatRunTarget) {
-  if (target.identity !== noticeIdentity()) return;
-  if (view.modal || document.querySelector('dialog:modal')) {
-    focusVisible('[data-action="close-modal"]');
-    return;
-  }
-  const work = current();
-  if (route()[0] !== 'work' || route()[2] === 'settings' || work?.id !== target.work) {
-    navigate(`#/work/${encodeURIComponent(target.work)}`);
-    return;
-  }
-  openRunInspector(work, target.run, target.session, '');
+function observedRunProblems(work: Work, session: string) {
+  if (work.accessRevoked) return [];
+  return chatRunFeedback.problems(work.id, session);
 }
-
-const operationFeedbackOwners = new OperationFeedbackRegistry();
-const actionOperationOwners = new WeakMap<ActionRecord, OperationFeedbackOwner>();
+const actionOperationOwners = new WeakMap<ActionRecord, ImportReadbackOwner>();
 function retainOperationFeedback(record: ActionRecord, operation: Operation) {
-  if (!actions.current(record)) return;
-  operationFeedbackOwners.setIdentity(noticeIdentity());
-  const owner = operationFeedbackOwners.accept(operation, `${record.generation}:${record.token}`);
-  actionOperationOwners.set(record, owner);
+  if (!actions.current(record) || record.action !== 'confirm-import') return;
+  actionOperationOwners.set(record, { identity: feedbackIdentity(), generation: `${record.generation}:${record.token}`, operationId: operation.id, workId: operation.workId, kind: operation.kind });
 }
-function publishOperationFeedback(owner: OperationFeedbackOwner, outcome: OperationFeedback) {
-  const accepted = notices.publish({
-    identity: owner.identity, object: owner.object, task: owner.task, generation: owner.generation,
-    key: outcome.key, tone: outcome.tone,
-    message: () => `${operationAction({ kind: owner.kind })} · ${stateText(outcome.state)}${outcome.reason ? ` · ${outcome.reason}` : ''}`,
-    recovery: {
-      label: () => t('common.details'),
-      run: () => {
-        if (owner.identity !== noticeIdentity() || !adapter.getOperation(owner.operationId)) return;
-        openModal('operation', { id: owner.operationId });
-      },
-    },
-  });
-  operationFeedbackOwners.published(owner, outcome, accepted);
-}
-const aboutReadNotices = new AboutReadFeedback();
-const workReadNotices = new WorkReadFeedback();
-const bootstrapReadNotices = new BootstrapReadFeedback();
-const bootstrapReadActions = new WeakMap<ActionRecord, string>();
-let bootstrapWorksIdentity = '';
 let routeLoad = 0;
 const workReadErrors = new Map<string, { message: string; missing: boolean }>();
-const settingsReadNotices = new SettingsReadFeedback();
 const settingsSaveReadback = new SettingsSaveReadback();
-const serviceReadNotices = new ServiceReadFeedback();
-type ResourceReadEntry = {
-  projection: ReadFeedbackProjection;
-  owns: (record: ActionRecord) => boolean;
-};
-const resourceReadOwnedActions = new ReadFeedbackBindings();
-function resourceReadFeedback(): ResourceReadEntry[] {
-  const identity = noticeIdentity(), origin = location.hash, work = current();
-  const entries: ResourceReadEntry[] = [];
-  const recovery = (action: string, serviceId?: string): NoticeEvent['recovery'] => ({
-    label: () => t('common.details'),
-    run: () => {
-      if (identity !== noticeIdentity()) return;
-      if (location.hash !== origin) {
-        navigate(origin);
-        return;
-      }
-      if (serviceId && view.modal !== 'service-details') openModal('service-details', { serviceId });
-      const control = root.querySelector<HTMLElement>(`[data-action="${action}"]`);
-      control?.focus();
-      control?.scrollIntoView({ block: 'nearest' });
-    },
-  });
-  const addWork = (facts: WorkReadFacts, action: string) => entries.push({
-    projection: workReadNotices.observe(facts, facts.source === 'works' ? {
-      label: () => t('common.details'),
-      run: () => {
-        if (identity !== noticeIdentity()) return;
-        if (route()[0] !== 'works') navigate('#/works');
-        else root.querySelector<HTMLElement>('[data-action=retry-works]')?.focus();
-      },
-    } : recovery(action)),
-    owns: record => workReadMatches(record, facts) || facts.source === 'works' && bootstrapReadActions.get(record) === 'works',
-  });
-  const addSettings = (facts: SettingsReadFacts, action: string) => entries.push({
-    projection: settingsReadNotices.observe(facts, recovery(action)), owns: record => settingsReadMatches(record, facts),
-  });
-  const addService = (facts: ServiceReadFacts, action: string, details = false) => entries.push({
-    projection: serviceReadNotices.observe(facts, recovery(action, details ? facts.serviceId : undefined)), owns: record => serviceReadMatches(record, facts),
-  });
-  if (!adapter.state.signedIn) return entries;
-  const addBootstrap = (source: BootstrapReadSource, reading: boolean, error: string, receipt?: object) => entries.push({
-    projection: bootstrapReadNotices.observe({ identity, source, reading, error, receipt }, {
-      label: () => t('common.details'),
-      run: () => {
-        if (identity !== noticeIdentity()) return;
-        if (source === 'status') {
-          const trigger = root.querySelector<HTMLElement>('[data-action="connection"]');
-          if (!trigger) return;
-          trigger.focus({ preventScroll: true });
-        }
-        openModal(source === 'status' ? 'connection' : 'operations', source === 'status' ? {} : { workId: current()?.id || '' });
-      },
-    }),
-    owns: (record: ActionRecord) => record.kind === 'read' && bootstrapReadActions.get(record) === source,
-  });
-  addBootstrap('status', adapter.connectionCheck.checking, adapter.statusReadError, adapter.statusReadEvidence());
-  addBootstrap('known-operations', adapter.operationRecords.reading, adapter.operationRecords.error, adapter.operationRecords.receipt);
-  if (['work', 'app'].includes(route()[0]) && !work && adapter.worksError) bootstrapWorksIdentity = identity;
-  if (route()[0] === 'works' || bootstrapWorksIdentity === identity) addWork({ identity, source: 'works', reading: adapter.worksLoading, error: adapter.worksError, checkedAt: adapter.worksChecked }, 'retry-works');
-  if (!work) return entries;
-  addWork({ identity, workId: work.id, source: 'status', reading: false, error: work.statusError, checkedAt: work.checkedAt }, 'work-menu');
-  const settings = route()[2] === 'settings';
-  const services = route()[0] === 'app' || !settings && view.tab === 'Services' || ['service-picker', 'services', 'service-details'].includes(view.modal);
-  if (services) {
-    addWork({ identity, workId: work.id, source: 'services', reading: !!work.resourceLoading?.services, error: work.resourceErrors?.services, checkedAt: work.resourceChecked?.services }, 'retry-services');
-    const selected = activeService(work);
-    if (selected && view.port) addService({ identity, workId: work.id, serviceId: selected.id, port: view.port, source: 'entry',
-      reading: adapter.serviceEntryPending(work.id, selected.id, view.port), error: adapter.serviceEntryError(work.id, selected.id, view.port),
-      confirmedVersion: adapter.serviceEntryReadEvidence(work.id, selected.id, view.port),
-    }, 'retry-service-entry');
-    if (selected && view.port) addService({ identity, workId: work.id, serviceId: selected.id, port: view.port, source: 'preview',
-      reading: adapter.servicePreviewPending(work.id, selected.id, view.port), error: adapter.servicePreviewError(work.id, selected.id, view.port),
-      unconfirmed: !!adapter.servicePreviewUnconfirmed(work.id, selected.id, view.port),
-      confirmedVersion: adapter.servicePreviewReadEvidence(work.id, selected.id, view.port),
-    }, 'check-preview');
-    if (view.modal === 'service-details' && view.data.serviceId) {
-      const serviceId = view.data.serviceId, cleanup = adapter.temporaryCleanups.get(`${work.id}:service:${serviceId}`);
-      if (cleanup) addService({ identity, workId: work.id, serviceId, source: 'cleanup', reading: cleanup.loading, error: cleanup.error, confirmedVersion: cleanup.items }, 'refresh-temporary-cleanups', true);
-    }
-  }
-  if (settings) {
-    addSettings({ identity, workId: work.id, source: 'configuration', reading: !!work.resourceLoading?.configuration, error: work.resourceErrors?.configuration, checkedAt: work.resourceChecked?.configuration }, 'refresh-config');
-    if (view.settingsTab === 'Pi Packages' || view.modal === 'package-detail') addSettings({ identity, workId: work.id, source: 'packages', reading: !!work.resourceLoading?.packages, error: work.resourceErrors?.packages, checkedAt: work.resourceChecked?.packages }, 'refresh-packages'); // i18n-exempt: internal Settings tab identity; visible label is localized.
-    for (const source of ['skills', 'packages'] as const) {
-      const catalog = adapter.catalog[source];
-      addSettings({ identity, source: source === 'skills' ? 'catalog-skills' : 'catalog-packages', reading: catalog.loading, error: catalog.error, checkedAt: catalog.checkedAt }, 'check-catalog');
-    }
-  }
-  return entries;
-}
-const fileReadNoticeOwners = new FileReadNoticeOwners();
-function currentFileReadFeedback() {
-  const work = current();
-  const active = !!work && route()[0] === 'work' && route()[2] !== 'settings' && view.tab === 'Files';
-  if (!active || !work) return;
-  const workId = work.id, path = view.file || view.path, preview = !!view.file, epoch = adapter.identityEpoch;
-  const recovery = {
-    label: () => t('common.details'),
-    run: () => {
-      if (epoch !== adapter.identityEpoch) return;
-      if (current()?.id !== workId || view.tab !== 'Files' || (view.file || view.path) !== path) {
-        navigate(filesDeepLink(workId, path) || `#/work/${encodeURIComponent(workId)}`);
-        return;
-      }
-      const retry = root.querySelector<HTMLButtonElement>(preview ? '[data-action="retry-file-preview"]' : '.files-toolbar [data-action="refresh-files"]');
-      if (retry && !retry.disabled) retry.focus();
-      else {
-        const owner = root.querySelector<HTMLElement>(preview ? '.file-target-toolbar' : '.files-toolbar');
-        if (owner) {
-          owner.tabIndex = -1;
-          owner.focus();
-          owner.scrollIntoView({ block: 'nearest' });
-        }
-      }
-    },
-  };
-  return fileReadFeedback(preview ? {
-    active, workId, path, kind: 'preview', status: view.fileStatus,
-    error: view.fileError || new LocalizedMessage('files.couldNotReadFile'),
-  } : {
-    active, workId, path, kind: 'directory', directory: adapter.directories.get(`${workId}:${path}`),
-  }, String(epoch), recovery);
-}
-function syncNotices() {
-  const startupOwnsSession = startupSessionVisible();
-  if (notices.identity !== noticeIdentity()) readNoticeOwners.clear();
-  notices.setIdentity(noticeIdentity());
-  syncExportFeedback();
-  chatRunFeedback.setIdentity(noticeIdentity());
-  operationFeedbackOwners.setIdentity(noticeIdentity());
-  const aboutIdentity = noticeIdentity();
-  for (const side of ['local', 'core'] as const) {
-    // Signed-out Core information is an admission instruction, not a failed read.
-    if (side === 'core' && !adapter.state.signedIn) continue;
-    const info = adapter.about;
-    const projection = aboutReadNotices.observe({
-      identity: aboutIdentity, side, reading: side === 'local' ? info.localLoading : info.coreLoading,
-      error: side === 'local' ? info.localError : info.coreError,
-      confirmedVersion: (side === 'local' ? info.local : info.core) || undefined,
-    }, {
-      label: () => t(view.modal && view.modal !== 'about-piwork' ? 'chat.closeDialogForRun' : 'common.details'),
-      run: () => {
-        if (aboutIdentity !== noticeIdentity()) return;
-        if (view.modal && view.modal !== 'about-piwork') {
-          root.querySelector<HTMLElement>('#modal [data-action="close-modal"]')?.focus();
-          return;
-        }
-        if (!view.modal) openModal('about-piwork');
-        root.querySelector<HTMLElement>('#modal [data-action="refresh-about"]')?.focus();
-      },
-    });
-    if (projection.recovered) notices.resolve(projection.owner);
-    if (projection.event) notices.publish(projection.event);
-  }
-  const resourceReads = resourceReadFeedback();
-  const fileFeedback = currentFileReadFeedback();
-  if (fileFeedback?.recovered) notices.resolve(fileFeedback.owner);
-  else if (fileFeedback?.event) notices.publish(fileFeedback.event);
-  const actionOwnedOperations = new Set<string>();
+let signOutProblem: { epoch: number; message: LocalizedMessage } | undefined;
+const sessionRecoveryProblems = new Map<string, LocalizedMessage>();
+const fileDropProblems = new Map<string, LocalizedMessage>();
+const fileResultEvidence = new Map<string, readonly TransferResult[]>();
+const filesFeedbackKey = (work: string, path: string) => JSON.stringify([work, path]);
+
+/** Confirmed mutations keep their receipt while their original GET recovers. */
+function syncFeedbackRecovery() {
+  chatRunFeedback.setIdentity(feedbackIdentity());
+  chatRunFeedback.observe(target => adapter.getRunFeedback(target.work, target.session, target.run),
+    target => adapter.forgetRunFeedback(target.work, target.session, target.run));
   for (const record of actions.records.values()) {
-    if (!actions.current(record)) continue;
-    if (record.kind === 'configuration' && settingsFailureWithdrawn(record)) {
-      const previous = actionNotice(record, noticeIdentity(), () => actions.message(record));
-      if (previous) notices.resolve(previous);
-      continue;
-    }
-    // The open creation form owns its field/local errors. A closed form keeps
-    // the original record eligible for the normal recovery notice.
-    if (createFormOwnsFeedback(record)) continue;
-    if (record.action === 'sign-in' && adapter.signInUnknown) record.notificationProjection = 'sign-in-owner';
-    const alreadyFileOwned = fileReadNoticeOwners.has(record);
-    if (fileReadNoticeOwners.owns(fileFeedback, record)) {
-      if (!alreadyFileOwned) {
-        const original = actionNotice(record, noticeIdentity(), () => actions.message(record));
-        if (original) notices.resolve(original);
-        readNoticeOwners.delete(record.key);
-      }
-      if (fileReadNoticeOwners.recoveredOwner(fileFeedback, record)) queueMicrotask(() => {
-        // Defer removal until after this render and recheck the same owner, not a loading reset.
-        if (actions.current(record) && record.kind === 'read' && !record.pending && fileReadNoticeOwners.recoveredOwner(currentFileReadFeedback(), record)) actions.discardRead(record);
+    if (record.refresh !== 'failed' || !actions.current(record)) continue;
+    const work = record.work ? adapter.getWork(record.work) : undefined;
+    const owner = actionOperationOwners.get(record);
+    const recovered = () => {
+      const original = record.work ? adapter.getWork(record.work) : undefined;
+      if (settingsSaveReadback.recovered(record, {
+        identity: feedbackIdentity(), workId: original?.id,
+        reading: !!original?.resourceLoading?.configuration, error: original?.resourceErrors?.configuration,
+        checkedAt: original?.resourceChecked?.configuration,
+      }, actions.current(record))) return true;
+      return !!owner && importReadbackRecovered(owner, adapter.getOperation(owner.operationId), record, {
+        identity: feedbackIdentity(), currentRecord: actions.current(record),
+        synchronizationPending: adapter.workSynchronizationPending(owner.workId),
+        work: adapter.getWork(owner.workId), worksCheckedAt: adapter.worksChecked,
+        worksError: adapter.worksError, worksLoading: adapter.worksLoading,
       });
-      continue;
-    }
-    const recoveredKey = confirmedReadRecovery(record);
-    const previous = recoveredKey && readNoticeOwners.get(recoveredKey);
-    if (previous) {
-      notices.resolve(previous);
-      readNoticeOwners.delete(record.key);
-    }
-    const resourceAttribution = resourceReads.find(entry => !!entry.projection.event && entry.owns(record));
-    if (!resourceReadOwnedActions.has(record) && resourceAttribution) {
-      const previous = actionNotice(record, noticeIdentity(), () => actions.message(record));
-      if (previous) notices.resolve(previous);
-      readNoticeOwners.delete(record.key);
-      resourceReadOwnedActions.bind(record, resourceAttribution.projection.owner);
-    }
-    const settingsWork = record.work ? adapter.getWork(record.work) : undefined;
-    const saveReadback = settingsSaveReadback.observe(record, {
-      identity: noticeIdentity(), workId: settingsWork?.id, source: 'configuration',
-      reading: !!settingsWork?.resourceLoading?.configuration, error: settingsWork?.resourceErrors?.configuration,
-      checkedAt: settingsWork?.resourceChecked?.configuration,
-    }, actions.current(record));
-    const settingsSourceVisible = resourceReads.some(entry => entry.projection.owner.object === record.work && entry.projection.owner.task === 'settings-read:configuration' && !!entry.projection.event);
-    if (saveReadback.recovered || saveReadback.owned && settingsSourceVisible) {
-      const previous = actionNotice(record, noticeIdentity(), () => actions.message(record));
-      if (previous) notices.resolve(previous);
-    }
-    if (saveReadback.recovered) queueMicrotask(() => {
-      const work = record.work ? adapter.getWork(record.work) : undefined;
-      const proof = settingsSaveReadback.observe(record, {
-        identity: noticeIdentity(), workId: work?.id, source: 'configuration',
-        reading: !!work?.resourceLoading?.configuration, error: work?.resourceErrors?.configuration,
-        checkedAt: work?.resourceChecked?.configuration,
-      }, actions.current(record));
-      if (proof.recovered) actions.retireConfirmedRefresh(record);
-    });
-    const operationOwner = actionOperationOwners.get(record);
-    const importRecovered = () => !!operationOwner && importReadbackRecovered(operationOwner, adapter.getOperation(operationOwner.operationId), record, {
-      identity: noticeIdentity(), currentRecord: actions.current(record),
-      synchronizationPending: adapter.workSynchronizationPending(operationOwner.workId),
-      work: adapter.getWork(operationOwner.workId), worksCheckedAt: adapter.worksChecked,
-      worksError: adapter.worksError, worksLoading: adapter.worksLoading,
-    });
-    const recoveredImport = importRecovered();
-    if (recoveredImport) queueMicrotask(() => {
-      if (!importRecovered()) return;
-      notices.resolve(operationOwner!);
-      actions.retireConfirmedRefresh(record);
-    });
-    const requestOwnsRead = record.kind === 'read' && ['pi-request-detail', 'next-pi-evidence'].includes(record.action || '');
-    const event = recoveredImport || requestOwnsRead || resourceReadOwnedActions.has(record) || saveReadback.recovered || saveReadback.owned && settingsSourceVisible ? undefined : actionNotice(record, noticeIdentity(), () => actions.message(record), {
-      label: () => t('common.details'),
-      run: () => {
-        if (!actions.current(record)) return;
-        if (record.businessId && adapter.getOperation(record.businessId)) openModal('operation', { id: record.businessId });
-        else if (record.work && current()?.id !== record.work) navigate(`#/work/${encodeURIComponent(record.work)}`);
-        else {
-          const status = [...root.querySelectorAll<HTMLElement>('[data-action-status]')].find(element => element.dataset.actionStatus === record.key);
-          if (status) {
-            status.tabIndex = -1;
-            status.focus();
-            status.scrollIntoView({ block: 'nearest' });
-          } else if (record.owner?.isConnected && !record.owner.matches(':disabled')) record.owner.focus();
-        }
-      },
-    });
-    if (event) {
-      if (record.kind === 'read') {
-        const prior = readNoticeOwners.get(record.key);
-        if (prior && prior.generation !== event.generation) notices.resolve(prior);
-        readNoticeOwners.set(record.key, event);
-      }
-      if (operationOwner) {
-        actionOwnedOperations.add(operationOwner.operationId);
-        const outcome = operationFeedback(operationOwner, adapter.getOperation(operationOwner.operationId));
-        if (outcome && operationFeedbackSource(outcome, record) === 'operation') publishOperationFeedback(operationOwner, outcome);
-        else notices.publish({ ...event, ...operationOwner });
-      } else notices.publish(event);
-    } else if (operationOwner) {
-      // An accepted terminal receipt may already be pruned from the registry.
-      // Its still-current request can recover a later associated readback error.
-      const outcome = operationFeedback(operationOwner, adapter.getOperation(operationOwner.operationId));
-      if (outcome && operationFeedbackSource(outcome, record) === 'operation') {
-        actionOwnedOperations.add(operationOwner.operationId);
-        publishOperationFeedback(operationOwner, outcome);
-      }
-    }
-  }
-  for (const owner of operationFeedbackOwners.owners()) {
-    if (actionOwnedOperations.has(owner.operationId)) continue;
-    const outcome = operationFeedback(owner, adapter.getOperation(owner.operationId));
-    if (outcome) publishOperationFeedback(owner, outcome);
-  }
-  for (const { projection } of resourceReads) {
-    if (projection.recovered) {
-      notices.resolve(projection.owner);
-      for (const original of actions.records.values()) {
-        if (original.kind !== 'read' || !resourceReadOwnedActions.matches(original, projection.owner)) continue;
+    };
+    if (recovered()) queueMicrotask(() => { if (recovered()) actions.retireConfirmedRefresh(record); });
+    else if (record.kind === 'files' && !['save-file', 'dirty-save'].includes(record.action || '') && work && !!record.result && record.refreshFailedAt !== undefined && record.origin) {
+      const path = record.origin;
+      const directory = adapter.directories.get(`${work.id}:${path}`);
+      if (directory?.checkedAt && !directory.error && !directory.loading && Date.parse(directory.checkedAt) > record.refreshFailedAt) {
         queueMicrotask(() => {
-          if (actions.current(original) && !original.pending && projection.owner.identity === noticeIdentity() && projection.currentConfirmation?.()) actions.discardRead(original);
+          if (directory === adapter.directories.get(`${work.id}:${path}`) && !directory.error && !directory.loading) actions.retireConfirmedRefresh(record);
         });
       }
     }
-    if (projection.event) notices.publish(projection.event);
   }
-  const identity = noticeIdentity();
-  const preference = preferenceFeedback({
-    revision: adapter.preferenceRevision, confirmedRevision: adapter.preferenceConfirmedRevision,
-    phase: adapter.preferences.phase, reading: adapter.preferences.reading,
-    error: adapter.preferences.error, notice: adapter.preferences.notice,
-  }, identity, {
-    label: () => t('common.details'),
-    run: () => {
-      if (identity !== noticeIdentity()) return;
-      if (adapter.state.signedIn && !view.modal) openModal('switch-core');
-      root.querySelector<HTMLInputElement>('#auth-core')?.focus();
-    },
-  });
-  const session = sessionFeedback({
-    revision: adapter.sessionReadRevision,
-    state: adapter.state.sessionState, error: adapter.state.sessionError,
-  }, identity, {
-    label: () => t('auth.retry'),
-    run: () => {
-      if (identity !== noticeIdentity()) return;
-      const origin = location.hash;
-      const epoch = adapter.identityEpoch;
-      void adapter.initialize().catch(error => reportInitializationFailure(error, epoch, origin));
-    },
-  });
-  const signInRevision = adapter.signInRevision;
-  const signIn = signInFeedback({
-    unknown: adapter.signInUnknown, revision: signInRevision,
-    readRevision: adapter.sessionReadRevision,
-  }, identity, () => String(adapter.state.sessionError || t('d.error.signInUnknown')), {
-    label: () => t('auth.retry'),
-    run: () => {
-      if (identity !== noticeIdentity() || !adapter.signInUnknown || signInRevision !== adapter.signInRevision) return;
-      // A failed check remains in the original source owner; never replay login.
-      void adapter.checkSignInOutcome().catch(() => {});
-    },
-  });
-  if (adapter.signInUnknown || startupOwnsSession) notices.resolve(session.owner);
-  for (const projection of [preference, ...(adapter.signInUnknown || startupOwnsSession ? [] : [session]), signIn]) {
-    if (projection.recovered) notices.resolve(projection.owner);
-    if (projection.event) notices.publish(projection.event);
-  }
-  for (const outcome of chatRunFeedback.project(
-    target => adapter.getRunFeedback(target.work, target.session, target.run),
-    (run, target) => t('chat.runNotice', {
-      work: target.workName || target.work,
-      message: String(run.executionError || run.error || t('execution.runStatus', { status: stateText(run.status) })),
-    }),
-    target => ({
-      label: () => t(view.modal || document.querySelector('dialog:modal') ? 'chat.closeDialogForRun' : 'execution.runDetails'),
-      run: () => recoverOriginalChatRun(target),
-    }),
-  )) {
-    if (outcome.resolve) notices.resolve(outcome.owner);
-    if (outcome.event) notices.publish(outcome.event);
-    if (outcome.retired) adapter.forgetRunFeedback(outcome.target.work, outcome.target.session, outcome.target.run);
-  }
-  noticeHost.render();
 }
 let lastFocus: HTMLElement | null = null;
 let pendingNav: (() => void | Promise<void>) | null = null;
@@ -1438,15 +1072,18 @@ const unavailable = () =>
     adapter.state.scenario,
   ) || !adapter.state.signedIn || adapter.state.sessionState === 'unavailable';
 const dirty = () => view.file && view.fileDraft !== view.fileOriginal;
-function toast(message: string | LocalizedMessage | (() => string), tone: NoticeEvent['tone'] = 'success') {
-  notices.setIdentity(noticeIdentity());
-  notices.publish({
-    identity: noticeIdentity(), key: String(++noticeSequence),
-    object: current()?.id || 'desktop', task: 'explicit-feedback', generation: noticeSequence,
-    tone, message: noticeMessage(message),
-  });
+function localTrigger(element: HTMLElement) {
+  const scope = element.dataset.menuScope;
+  const id = element.dataset.id;
+  if (scope === 'work-row' || scope === 'work-header') return (id && menuEntryForWork(element, id)) || element;
+  if (scope === 'agent') return root.querySelector<HTMLElement>('#agent-command-mount [data-action="agent-menu"]') || element;
+  return element;
 }
-
+function controlError(owner: HTMLElement, epoch: number, error: unknown) {
+  if (epoch !== adapter.identityEpoch || error instanceof ViewChanged ||
+      [...actions.records.values()].some(record => record.owner === owner && record.error)) return;
+  controlFeedback.set(localTrigger(owner), () => describeError(error), 'error');
+}
 function navigate(hash: string) {
   const go = () => {
     location.hash = hash;
@@ -1526,6 +1163,11 @@ type WorkRouteReadFailure = Extract<RouteHistoryCapabilityObservation, { kind: '
 const workRouteReadFailures = new Map<string, WorkRouteReadFailure>();
 function currentWorkReadFailure(work: Work | undefined) {
   return work && !work.accessRevoked && work.id === current()?.id ? workRouteReadFailures.get(work.id) : undefined;
+}
+function menuEntryForWork(element: HTMLElement, workId: string) {
+  const scope = element.dataset.menuScope;
+  if (scope !== 'work-row' && scope !== 'work-header') return undefined;
+  return root.querySelector<HTMLElement>(`[data-work-command="${scope === 'work-row' ? 'row' : 'header'}"][data-work-id="${CSS.escape(workId)}"] [data-action="work-menu"]`) ?? undefined;
 }
 function workMenuLauncher(workId: string) {
   return root.querySelector<HTMLElement>(`#work-command-header-${CSS.escape(workId)} [data-action="work-menu"]`) ?? undefined;
@@ -1622,11 +1264,14 @@ async function readRequestPage(workId: string, serviceName: string, record?: Act
 }
 let sessionInitialFocus: { choice: number; fallback: HTMLElement } | undefined;
 function openModal(name: string, data: Record<string, string> = {}, launcher?: HTMLElement) {
+  if (isTaskInspector(name)) {
+    openTaskInspector(name, data, launcher);
+    return;
+  }
   if (name === 'import') {
     if (adapter.prepareNewImport()) { view.importName = ''; view.inspectFilename = ''; view.inspected = false; view.inspectActual = false; }
     else adapter.resumeImportObservation();
   }
-  if (name === 'operation' && data.id) adapter.resumeImportOperation(data.id);
   fileActionsContext='';
   const sourceFocus = launcher ?? (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
   const existing = root.querySelector('#modal');
@@ -1718,10 +1363,6 @@ function closeModal(restoreFocus = true) {
   if (responseSettings && pendingWebCommand && ['model','thinking'].includes(pendingWebCommand.kind) && !pendingWebCommand.pair) pendingWebCommand=undefined;
   if (view.modal === 'new-work' || view.modal === 'import') clearNameFieldError(false);
   if (view.modal === "import") { adapter.suspendImportObservation(); void adapter.abandonInspection(); importAwaitingName = false; }
-  if (view.modal === 'operation') {
-    const op = adapter.getOperation(view.data.id);
-    if (op && ['import work', 'import-work', 'import_work'].includes(op.kind.toLowerCase())) adapter.suspendImportOperation(op.id);
-  }
   // Invalidate before closing native presentation; no exit snapshot or delayed callback owns focus.
   modalChoice++;
   view.modal = "";view.modalError = "";view.modalNameError = null;
@@ -1773,7 +1414,8 @@ function syncCoreSettings() {
       coreReturn = undefined;
       if (!historyLeave) history.pushState(null, '', href || fallback);
       lastRoute = location.hash;
-      void loadRoute().catch(error => toast(() => describeError(error), 'error'));
+      const epoch = adapter.identityEpoch, origin = location.hash;
+      void loadRoute().catch(error => reportInitializationFailure(error, epoch, origin));
       render();
     } });
     coreSettings.mountCoreSettingsNavigation(nav);
@@ -1800,7 +1442,7 @@ function defaultCorePreferences() {
   const p = adapter.preferences, blocked = ['saving','clearing','unconfirmed'].includes(p.phase);
   const pending = p.reading ? t('defaults.reading') : p.phase === 'saving' ? t('defaults.saving') : p.phase === 'clearing' ? t('defaults.restoring') : p.phase === 'loading' ? t('defaults.reading') : p.phase === 'unconfirmed' ? t('defaults.unconfirmed') : '';
   const control = (label: string, action: string, busy: boolean, disabled: boolean) => btn(`<span class="button-pending-content${busy ? ' is-pending' : ''}"><span>${esc(label)}</span>${busy ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, action, 'quiet small', `${disabled ? 'disabled' : ''} ${busy ? `aria-busy="true" data-pending-action="${action}" data-ui-tip="${esc(pending)}"` : ''}`);
-  return `<section class="default-core-preferences" aria-label="${esc(t('defaults.aria'))}"><p class="muted">${t('defaults.currentConnection', { address: `<code>${esc(adapter.state.core.address)}</code>` })}</p><p>${t('defaults.savedDefault', { value: `<strong>${esc(p.confirmed ? p.coreUrl || t('defaults.notSet') : t('defaults.notRead'))}</strong>` })}</p><p class="muted">${t('defaults.help')}</p><div>${control(t('defaults.save'),'save-default-core',p.phase === 'saving',blocked)}${control(t('defaults.restore'),'clear-default-core',p.phase === 'clearing',blocked)}${control(t('defaults.read'),'read-default-core',p.reading || p.phase === 'loading',['saving','clearing','loading'].includes(p.phase) || p.reading)}</div>${p.phase === 'unconfirmed' || p.waiting ? `<p role="status" aria-live="polite">${esc(pending)}${p.waiting ? esc(t('defaults.stillWaiting')) : ''}</p>` : ''}${p.error ? `<p class="action-recovery" role="status">${esc(p.error)}</p>` : ''}</section>`;
+  return `<section class="default-core-preferences" aria-label="${esc(t('defaults.aria'))}"><p class="muted">${t('defaults.currentConnection', { address: `<code>${esc(adapter.state.core.address)}</code>` })}</p><p>${t('defaults.savedDefault', { value: `<strong>${esc(p.confirmed ? p.coreUrl || t('defaults.notSet') : t('defaults.notRead'))}</strong>` })}</p><p class="muted">${t('defaults.help')}</p><div>${control(t('defaults.save'),'save-default-core',p.phase === 'saving',blocked)}${control(t('defaults.restore'),'clear-default-core',p.phase === 'clearing',blocked)}${control(t('defaults.read'),'read-default-core',p.reading || p.phase === 'loading',['saving','clearing','loading'].includes(p.phase) || p.reading)}</div>${p.phase === 'unconfirmed' || p.waiting ? `<p role="status" aria-live="polite">${esc(pending)}${p.waiting ? esc(t('defaults.stillWaiting')) : ''}</p>` : ''}${p.error ? `<p class="action-recovery" role="status">${esc(p.error)}</p>` : ''}<div class="preference-receipt" role="status">${esc(p.notice)}</div></section>`;
 }
 function coreConnectionStatus() {
   const check = adapter.connectionCheck;
@@ -1856,7 +1498,6 @@ function worksConnectionPanel() {
       ${error && !check.checking ? `<p class="works-connection-error" role="status">${t('conn.notConfirmed', { error: esc(error) })}${check.checkedAt ? ` ${t('connection.previousResults')}` : ''}</p>` : ''}
       <dl class="works-connection-results" aria-label="${esc(t('connection.capabilities'))}">${rows}</dl>
     </div>
-    <div class="modal-action-status" data-action-status-slot></div>
     <div class="modal-footer">
       <div class="works-connection-time">${t('connection.lastConfirmed')} ${check.checkedAt ? `<time datetime="${esc(check.checkedAt)}">${esc(formatDateTime(check.checkedAt))}</time>` : esc(t('text.notProvided'))}</div>
       ${adapter.hosted ? '' : btn(t('account.switchCore'), 'switch-core', 'quiet small works-connection-switch')}
@@ -1886,7 +1527,7 @@ function signIn() {
   }
   if (adapter.hosted) return `${topbar()}<main class="auth-main"><h1>${loading ? t('auth.opening') : t('auth.connectToPiwork')}</h1><p class="muted" role="status">${loading && !adapter.state.sessionError ? pendingStatus(t('auth.readingServerSession'), 'retry-session') : esc(adapter.state.sessionError || t('auth.signInContinue'))}</p>${loading ? '' : `<a class="button primary" href="/login">${t('auth.signIn')}</a>`}${retryAvailable ? btn(t('auth.retry'),'retry-session','quiet') : ''}</main>`;
   if (adapter.state.sessionState !== 'ready') return `${topbar()}<main class="auth-main"><div class="auth-symbol">${icon('lock', ICON.display)}</div><h1>${loading ? t('auth.opening') : t('auth.desktopUnavailable')}</h1><p class="muted" role="status" aria-live="polite">${loading && !adapter.state.sessionError ? pendingStatus(t('auth.connectingLocal'), 'retry-session') : esc(adapter.state.sessionError || t('auth.retryConnection'))}</p>${adapter.signInUnknown ? feedback(t('d.error.signInUnknown'), 'warning') : ''}${retryAvailable ? btn(t('auth.retry'),'retry-session','primary full') : ''}${loading ? '' : `<p class="muted">${t('auth.startDesktop', { command: `<code>${esc(adapter.startCommand())}</code>` })}</p>`}</main>`;
-  return `${topbar()}<main class="auth-main"><div class="auth-symbol">${icon("lock", ICON.display)}</div><h1>${t('auth.connectToCore')}</h1><p class="muted">${t('auth.coreAccountHelp')}</p>${importHint}${adapter.state.cleanupRequired ? feedback(t('auth.cleanupIncomplete', { command: `<code>${esc(adapter.logoutCommand())}</code>` }), 'warning') : ''}${adapter.signInUnknown ? feedback(t('d.error.signInUnknown'), 'warning') + btn(t('auth.retry'), 'check-sign-in', 'quiet') : ''}<label class="field">${t('auth.coreAddress')}<input id="auth-core" value="${esc(view.coreAddress || adapter.state.core.address)}" placeholder="http://127.0.0.1:7181"></label>${defaultCorePreferences()}<label class="field">${t('auth.account')}<input id="auth-account" autocomplete="username" value="${esc(view.authAccount)}"></label><label class="field">${t('auth.password')}<input id="auth-password" type="password" autocomplete="current-password"></label>${btn(t('auth.signIn'), "sign-in", "primary full", adapter.signInUnknown ? 'disabled' : '')}<div class="auth-divider">${t('auth.inspectDivider')}</div>${btn(`${icon("upload", ICON.inline)} ${t('auth.inspectPackage')}`, "import", "quiet")}</main>`;
+  return `${topbar()}<main class="auth-main"><div class="auth-symbol">${icon("lock", ICON.display)}</div><h1>${t('auth.connectToCore')}</h1><p class="muted">${t('auth.coreAccountHelp')}</p>${importHint}${adapter.state.cleanupRequired ? feedback(t('auth.cleanupIncomplete', { command: `<code>${esc(adapter.logoutCommand())}</code>` }), 'warning') : ''}${adapter.signInUnknown ? feedback(t('d.error.signInUnknown'), 'warning') + btn(t('auth.retry'), 'check-sign-in', 'quiet') : ''}<label class="field">${t('auth.coreAddress')}<input id="auth-core" value="${esc(view.coreAddress || adapter.state.core.address)}" placeholder="http://127.0.0.1:7181"></label>${defaultCorePreferences()}${signOutProblem?.epoch === adapter.identityEpoch ? feedback(esc(signOutProblem?.message), 'warning') : ''}<label class="field">${t('auth.account')}<input id="auth-account" autocomplete="username" value="${esc(view.authAccount)}"></label><label class="field">${t('auth.password')}<input id="auth-password" type="password" autocomplete="current-password"></label>${btn(t('auth.signIn'), "sign-in", "primary full", adapter.signInUnknown ? 'disabled' : '')}<div class="auth-divider">${t('auth.inspectDivider')}</div>${btn(`${icon("upload", ICON.inline)} ${t('auth.inspectPackage')}`, "import", "quiet")}</main>`;
 }
 function coreStartupPage() {
   const gate = adapter.coreGate, starting = gate.phase === 'recovering', checking = gate.phase === 'checking';
@@ -1895,12 +1536,12 @@ function coreStartupPage() {
 }
 function coreSafeAction(action: string) {
   if (action === 'retry-core-settings') return canOpenCoreSettings() && route()[0] === 'core';
-  return ['account','connection','check-connection','retry-known-operations','retry-session','retry-sign-in','sign-out','switch-core','confirm-switch-core','read-default-core','save-default-core','clear-default-core','close-modal','back-works','back-work','language','choose-language','copy','log-export','check-log-export','download-log-export','operation','check-operation','work-history','work-current-tasks','history-filter','find-work-task','check-work','check-work-progress','check-task-operation','cancel-navigation','discard-navigation','dirty-discard','dirty-config-discard','copy-local','open-core-settings','about-piwork','refresh-about','export-logs','export-logs-again','retry-log-export'].includes(action) || action.startsWith('locale-');
+  return ['account','connection','check-connection','retry-known-operations','retry-session','retry-sign-in','sign-out','switch-core','confirm-switch-core','read-default-core','save-default-core','clear-default-core','close-task-inspector','close-modal','back-works','back-work','language','choose-language','copy','log-export','check-log-export','download-log-export','operation','check-operation','work-history','work-current-tasks','history-filter','find-work-task','check-work','check-work-progress','check-task-operation','cancel-navigation','discard-navigation','dirty-discard','dirty-config-discard','copy-local','open-core-settings','about-piwork','refresh-about','export-logs','export-logs-again','retry-log-export'].includes(action) || action.startsWith('locale-');
 }
 function coreRecoveryHTML() {
   // Keep editor nodes and drafts, but cached markup never preserves a revoked application.
-  if (!lastAdmittedHTML.includes('data-service-key=')) return lastAdmittedHTML;
   const template = document.createElement('template'); template.innerHTML = lastAdmittedHTML;
+  template.content.querySelector('#task-inspector')?.remove();
   let revoked = false;
   for (const frame of template.content.querySelectorAll<HTMLIFrameElement>('iframe[data-service-key]')) {
     const [workId, serviceId, port] = frame.dataset.serviceKey!.split(':');
@@ -1913,7 +1554,7 @@ function coreRecoveryHTML() {
     frame.replaceWith(...replacement.childNodes); revoked = true;
   }
   if (revoked) lastAdmittedHTML = template.innerHTML;
-  return lastAdmittedHTML;
+  return template.innerHTML;
 }
 function worksRefreshButton() {
   const pending = adapter.worksLoading || [...actions.records.values()].some(record => record.action === 'retry-works' && record.pending && record.view === location.hash);
@@ -1961,6 +1602,151 @@ function rememberComposerSelection(event: Event) {
 }
 root.addEventListener('select', rememberComposerSelection, true);
 root.addEventListener('focusout', rememberComposerSelection);
+type TaskInspection = {
+  name: TaskInspectorName; data: Record<string, string>; epoch: number; route: string;
+  launcher: string; selection?: ComposerSelection; parent?: TaskInspection;
+  origin?: { name: string; data: Record<string, string>; scroll: number };
+  underlying?: { id: string; scroll: number };
+  scroll: number; query: string; error: string; checking?: boolean; expanded: string[];
+};
+let taskInspection: TaskInspection | undefined;
+const taskBody = () => root.querySelector<HTMLElement>('#task-inspector .work-inspector-body');
+function validTaskInspection(task: TaskInspection | undefined): task is TaskInspection {
+  if (!task || !adapter.state.signedIn || task.epoch !== adapter.identityEpoch || task.route !== location.hash) return false;
+  if (task.name === 'log-export') return adapter.state.core.role === 'admin';
+  const id = task.data.workId;
+  const workId = id || (task.name === 'operation' ? adapter.getOperation(task.data.id)?.workId : undefined);
+  if (!workId) return true;
+  const work = adapter.getWork(workId);
+  return !!work && !work.accessRevoked || task.name === 'operation' && !work;
+}
+function activeTaskInspection() { return validTaskInspection(taskInspection) ? taskInspection : undefined; }
+async function readInspectorOperation(task: TaskInspection) {
+  task.checking = true;
+  task.error = '';
+  render();
+  try {
+    const op = await adapter.checkOperation(task.data.id, true, task.data.workId);
+    if (activeTaskInspection() !== task) throw new ViewChanged();
+    return op;
+  } catch (error) {
+    if (activeTaskInspection() !== task) throw new ViewChanged();
+    const original = adapter.getOperation(task.data.id);
+    const missing = error instanceof DesktopError && [404, 410].includes(error.httpStatus || 0);
+    task.error = original?.observationError && !missing ? '' : missing ? t('history.unavailable') : describeError(error);
+    return undefined;
+  } finally {
+    task.checking = false;
+    if (activeTaskInspection() === task) render();
+  }
+}
+function openTaskInspector(name: TaskInspectorName, data: Record<string, string>, launcher?: HTMLElement) {
+  const source = launcher || (document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
+  const sourceMenu = source?.closest('[role="menu"]');
+  const fromRail = !!source?.closest('#task-inspector') || !!data.returnToRail;
+  const previous = activeTaskInspection();
+  const recent = fromRail && previous && !(name === previous.name && name === 'export-recovery') ? previous : undefined;
+  const reopeningParent = recent?.parent?.name === name && recent.parent.data.flowId === data.flowId && name === 'export';
+  if (reopeningParent) {
+    closeTaskInspector();
+    return;
+  }
+  const parent = recent;
+  if (parent) {
+    parent.scroll = taskBody()?.scrollTop || 0;
+    parent.expanded = [...root.querySelectorAll<HTMLDetailsElement>('#task-inspector details')].flatMap((node, index) => node.open ? [String(index)] : []);
+  }
+  const underlyingBody = !previous ? root.querySelector<HTMLElement>('#work-inspector .work-inspector-body, #request-inspector .work-inspector-body, #run-inspector .work-inspector-body') : null;
+  const underlying = underlyingBody?.parentElement?.id ? { id: underlyingBody.parentElement.id, scroll: underlyingBody.scrollTop } : previous?.underlying;
+  const original = ['works-tasks', 'service-details', 'import', 'package-detail'].includes(view.modal)
+    ? { name: view.modal, data: { ...view.data }, scroll: root.querySelector('.modal-body')?.scrollTop || 0 } : undefined;
+  const sourceKey = source && source !== document.body && !sourceMenu ? focusKey(source) : '';
+  const menuKey = sourceMenu?.getAttribute('aria-labelledby');
+  const modalSource = !!source?.closest('#modal') || !!view.modal;
+  const entry = parent && sourceKey ? `#task-inspector ${sourceKey}` : original && sourceKey ? `#modal ${sourceKey}`
+    : modalSource ? overlayAnchor || focusReturn : launcher ? sourceKey : menuKey ? `#${CSS.escape(menuKey)}` : sourceKey || focusReturn;
+  const replacingLookup = fromRail && previous?.name === 'export-recovery' && name === 'export-recovery';
+  const selection = previous?.selection || (route()[0] === 'work' && !inspector && !activeRequests() && !activeRunInspection() ? composerSelection : undefined);
+  rememberChatPosition();
+  taskChoice++;
+  if (view.modal) {
+    modalChoice++;
+    view.modal = '';
+    view.data = {};
+    view.modalError = '';
+    const dialog = root.querySelector<HTMLDialogElement>('dialog#modal');
+    if (dialog?.open) dialog.close();
+  }
+  taskInspection = replacingLookup ? { ...previous, data, error: '', checking: false }
+    : { name, data, epoch: adapter.identityEpoch, route: location.hash, launcher: entry, selection, origin: original,
+      parent, underlying, scroll: 0, query: '', error: '', expanded: [] };
+  // Entering an Import detail keeps the pre-existing Import observation path.
+  // Leaving the rail is presentation only; closing Import proper owns its pause/cleanup.
+  if (name === 'operation' && data.id) adapter.resumeImportOperation(data.id);
+  fileActionsContext = '';
+  if (narrowShell.matches && shellExpanded) setShellExpanded(false, false);
+  else render();
+  const opened = taskInspection;
+  focusVisible('#task-inspector-title');
+  if (sourceMenu) requestAnimationFrame(() => {
+    // The command menu can restore its trigger after the view is committed.
+    if (activeTaskInspection() === opened && !view.modal && (document.activeElement === document.body || (entry && document.activeElement?.matches(entry)))) focusVisible('#task-inspector-title');
+  });
+}
+function closeTaskInspector(restore = true) {
+  const previous = activeTaskInspection();
+  taskInspection = previous && validTaskInspection(previous.parent) ? previous.parent : undefined;
+  if (!previous) return;
+  taskChoice++;
+  if (!restore) {
+    taskInspection = undefined;
+    return;
+  }
+  if (taskInspection) {
+    render();
+    const body = taskBody();
+    if (body) {
+      [...body.querySelectorAll('details')].forEach((node, index) => { node.open = taskInspection!.expanded.includes(String(index)); });
+      body.scrollTop = taskInspection.scroll;
+    }
+    if (!focusVisible(previous.launcher)) focusVisible('#task-inspector-title');
+    return;
+  }
+  const origin = previous.origin;
+  const packageOrigin = origin?.name === 'package-detail' ? origin : undefined;
+  const work = packageOrigin ? current() : undefined;
+  const packageLauncher = packageOrigin && !view.modal && work && work.id === packageOrigin.data.workId && !work.accessRevoked &&
+    work.config.packages.some(item => item.name === packageOrigin.data.id)
+    ? root.querySelector<HTMLElement>(`[data-action="package-detail"][data-id="${CSS.escape(packageOrigin.data.id)}"]`) : undefined;
+  if (origin && (!adapter.coreGate.blocked || origin.name === 'works-tasks') &&
+      (origin.name !== 'service-details' || current()?.services.some(item => item.id === origin.data.serviceId)) &&
+      (origin.name !== 'import' || !!adapter.inspectionContext) &&
+      (!packageOrigin || packageLauncher)) {
+    openModal(origin.name, origin.data, packageLauncher ?? undefined);
+    const body = root.querySelector<HTMLElement>('#modal .modal-body');
+    if (body) body.scrollTop = origin.scroll;
+    if (focusVisible(previous.launcher) || (packageOrigin && focusVisible('#modal [data-action="close-modal"]'))) return;
+  } else render();
+  if (packageOrigin && (view.modal || focusVisible('.settings-tabs [aria-selected="true"], [data-action="back-works"]'))) return;
+  if (previous.underlying) {
+    const body = root.querySelector<HTMLElement>(`#${previous.underlying.id} .work-inspector-body`);
+    if (body) body.scrollTop = previous.underlying.scroll;
+  }
+  if (inspector && focusVisible(previous.launcher || '#work-inspector-title')) return;
+  if (restoreComposerSelection(previous.selection) && focusVisible('#composer')) return;
+  for (const fallback of [previous.launcher, '#work-inspector-title', '#request-inspector-title', '#run-inspector-title',
+    '[data-action="work-menu"]', '[data-action="works-tasks"]', '[data-action="account"]', '#search', '[data-action="connection"]']) {
+    if (focusVisible(fallback)) return;
+  }
+}
+function directoryWithInspector(content: string, inspection: string) {
+  return `<div class="directory-with-inspector">${content}<aside class="directory-inspector"${inspection ? '' : ' hidden inert'}>${inspection}</aside></div>`;
+}
+function exportProgressEntry(work: Work) {
+  const flow = exportFlows.forWork(work.id);
+  if (!flow || flow.phase === 'revoked') return '';
+  return btn(`${icon('download', ICON.inline)} ${esc(t('export.progress'))}`, 'show-export-progress', 'quiet small', `data-id="${esc(flow.id)}" data-work-id="${esc(work.id)}"`);
+}
 function closeWorkInspector() {
   const previous = inspector; inspector = undefined;
   render();
@@ -1979,7 +1765,7 @@ function inspectorMarkup(work: Work) {
     copyId: btn(icon('copy', ICON.control), 'copy', 'icon-button quiet', `data-copy="${id}" aria-label="${esc(t('workInfo.copyId'))}"`),
     copyNetwork: btn(icon('copy', ICON.control), 'copy', 'icon-button quiet', `data-copy="${esc(work.network || '')}" aria-label="${esc(t('workInfo.copyNetwork'))}"`),
     recovery: needsCheck ? `<div class="work-info-recovery">${btn(`${icon('refresh', ICON.inline)} ${t('workInfo.checkOriginal')}`, 'check-work', 'quiet small', `data-id="${id}"`)}</div>` : '',
-    actions: `${btn(`${icon('clock', ICON.inline)} ${t('history.title')}`, 'work-history', 'quiet small', `data-id="${id}"`)}${btn(`${icon('download', ICON.inline)} ${t('recovery.previousExport')}`, 'find-previous-export', 'quiet small', `data-id="${id}"`)}${btn(`${icon('search', ICON.inline)} ${t('recovery.findWorkTask')}`, 'find-work-task', 'quiet small', `data-id="${id}"`)}`,
+    actions: `${btn(`${icon('clock', ICON.inline)} ${t('history.title')}`, 'work-history', 'quiet small', `data-id="${id}"`)}${exportProgressEntry(work)}${btn(`${icon('download', ICON.inline)} ${t('recovery.previousExport')}`, 'find-previous-export', 'quiet small', `data-id="${id}"`)}${btn(`${icon('search', ICON.inline)} ${t('recovery.findWorkTask')}`, 'find-work-task', 'quiet small', `data-id="${id}"`)}`,
   });
 }
 function works() {
@@ -1996,7 +1782,7 @@ function works() {
   else content = `<div class="work-table"><div class="work-table-head"><span>${t('works.colName')}</span><span>${t('works.colStatus')}</span><span>${t('workInfo.id')}</span><span class="sr-only">${t('works.colQuick')}</span></div>${items.map(work => directoryRow(work, workStatus(work) + workRowControl(work, workControl(work)), btn(icon('copy', ICON.control), 'copy', 'icon-button quiet', `data-id="${esc(work.id)}" data-copy="${esc(work.id)}" aria-label="${esc(t('workInfo.copyId'))}" data-ui-tip="${esc(t('workInfo.copyId'))}"`), quickAction(work, true))).join('')}</div>`;
   const recent = view.worksFilter === 'all' && adapter.worksChecked ? recentWorkLinks(recentWorks.select(adapter.state.works, view.search)) : '';
   const inspected = inspector && adapter.getWork(inspector.id);
-  return `<div class="directory-with-inspector"><main class="works-page" data-role="workspace-directory">${worksToolbar(confirmed ? t('works.count', { count: total }) : t('works.countUnread'))}${confirmed && problem ? feedback(t('works.refreshFailed', { error: esc(problem) }), 'warning', refresh()) : ''}${recent}${content}<div class="works-footer"><span>${icon('lock', ICON.inline)} ${t('works.ownOnly')}</span><span>${esc(adapter.state.core.account)}</span></div></main>${inspected ? `<aside class="directory-inspector">${inspectorMarkup(inspected)}</aside>` : ''}</div>`;
+  return directoryWithInspector(`<main class="works-page" data-role="workspace-directory">${worksToolbar(confirmed ? t('works.count', { count: total }) : t('works.countUnread'))}${confirmed && problem ? feedback(t('works.refreshFailed', { error: esc(problem) }), 'warning', refresh()) : ''}${recent}${content}<div class="works-footer"><span>${icon('lock', ICON.inline)} ${t('works.ownOnly')}</span><span>${esc(adapter.state.core.account)}</span></div></main>`, taskInspectorMarkup() || (inspected ? inspectorMarkup(inspected) : ''));
 }
 function quickAction(w: Work, directory = route()[0] === 'works') {
   const onWorks = route()[0] === 'works';
@@ -2061,23 +1847,21 @@ function workPage(w: Work) {
   const pending = workAreaPending(w.id);
   if (pending) {
     const loading = `<main class="work-loading">${readPlaceholder(t('work.loading'), 'service')}</main>`;
-    return `${workHeader(w, false, workTabs(settings, true))}${inspector?.id === w.id ? `<div class="directory-with-inspector">${loading}<aside class="directory-inspector">${inspectorMarkup(w)}</aside></div>` : loading}`;
+    return `${workHeader(w, false, workTabs(settings, true))}${directoryWithInspector(loading, taskInspectorMarkup() || (inspector?.id === w.id ? inspectorMarkup(w) : ''))}`;
   }
   const serviceArea = view.tab === 'Services' || view.tab === 'Files', narrow = workspaceIsNarrow();
   const requests = activeRequests();
   const run = activeRunInspection();
   const information = inspector?.id === w.id;
-  const inspection = requests ? requestInspectorMarkup(w, requests) : run ? runInspectorMarkup(w, run.target) : information ? inspectorMarkup(w) : '';
+  const taskPanel = taskInspectorMarkup();
+  const inspection = taskPanel || (requests ? requestInspectorMarkup(w, requests) : run ? runInspectorMarkup(w, run.target) : information ? inspectorMarkup(w) : '');
   const inspecting = !!inspection;
-  if (settings) {
-    const page = settingsPage(w);
-    return `${workHeader(w, false, workTabs(true))}${inspecting ? `<div class="directory-with-inspector">${page}<aside class="directory-inspector">${inspection}</aside></div>` : page}`;
-  }
+  if (settings) return `${workHeader(w, false, workTabs(true))}${directoryWithInspector(settingsPage(w), inspection)}`;
   const keepService = fileSourceReturn?.navigation.workId === w.id && fileSourceReturn.navigation.tab === 'Services';
   const serviceContent = view.tab === 'Services' || keepService ? `<div class="workspace-service-content" ${view.tab !== 'Services' ? 'hidden inert' : ''}>${services(w)}</div>` : '';
   const hiddenChat = !inspecting && (view.layout === 'service-only' || serviceArea && view.layout === 'workspace' && (narrow ? !panels.narrowChat : panels.collapsed));
   const narrowChat = serviceArea && narrow && !hiddenChat && view.layout !== 'chat-only';
-  return `${workHeader(w, false, workTabs(false))}${serviceNotice(w)}${adapter.project(w).retainWorkspace && !adapter.project(w).usable ? feedback(t('work.statusUnconfirmed'), "warning", btn(t('work.checkWork'), "check-work", "small", `data-id="${esc(w.id)}"`)) : ""}${!adapter.project(w).retainWorkspace ? `${view.layout !== "workspace" ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ""}${inspecting ? `<div class="directory-with-inspector">${workState(w)}<aside class="directory-inspector">${inspection}</aside></div>` : workState(w)}` : `<div class="work-layout ${view.tab === "Chat" || view.layout === "chat-only" ? "chat-main" : ""} ${hiddenChat ? "chat-hidden" : ""} ${serviceArea ? "service-workspace" : ""} ${narrowChat ? "narrow-chat" : ""} ${narrow ? "canvas-narrow" : "canvas-wide"} ${inspecting ? "inspecting" : ""}"><section id="workspace-main" class="main-panel" ${view.layout === "chat-only" ? "inert" : ""}>${serviceContent}${view.tab === "Files" ? files(w) : ""}</section><div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="${esc(t('work.resizeAria'))}" aria-controls="workspace-main workspace-chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" data-ui-tip="${esc(t('work.resizeTitle'))}" tabindex="${serviceArea && !narrow && !hiddenChat && view.layout !== 'chat-only' ? 0 : -1}"><span class="workspace-splitter-grip" aria-hidden="true"></span></div><aside id="workspace-chat" class="agent-side" ${hiddenChat ? "inert" : ""}><div class="shared-chat" ${inspecting ? 'hidden inert' : ''}>${agent(w, view.tab === "Chat" || view.layout === "chat-only")}</div><div class="shared-inspector" ${inspecting ? '' : 'hidden inert'}>${inspection}</div></aside></div>`}`;
+  return `${workHeader(w, false, workTabs(false))}${serviceNotice(w)}${adapter.project(w).retainWorkspace && !adapter.project(w).usable ? feedback(t('work.statusUnconfirmed'), "warning", btn(t('work.checkWork'), "check-work", "small", `data-id="${esc(w.id)}"`)) : ""}${!adapter.project(w).retainWorkspace ? `${view.layout !== "workspace" ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ""}${directoryWithInspector(workState(w), inspection)}` : `<div class="work-layout ${view.tab === "Chat" || view.layout === "chat-only" ? "chat-main" : ""} ${hiddenChat ? "chat-hidden" : ""} ${serviceArea ? "service-workspace" : ""} ${narrowChat ? "narrow-chat" : ""} ${narrow ? "canvas-narrow" : "canvas-wide"} ${inspecting ? "inspecting" : ""} ${taskPanel ? 'task-inspecting' : ''}"><section id="workspace-main" class="main-panel" ${view.layout === "chat-only" ? "inert" : ""}>${serviceContent}${view.tab === "Files" ? files(w) : ""}</section><div id="workspace-splitter" class="workspace-splitter" role="separator" aria-orientation="vertical" aria-label="${esc(t('work.resizeAria'))}" aria-controls="workspace-main workspace-chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" data-ui-tip="${esc(t('work.resizeTitle'))}" tabindex="${serviceArea && !narrow && !hiddenChat && view.layout !== 'chat-only' ? 0 : -1}"><span class="workspace-splitter-grip" aria-hidden="true"></span></div><aside id="workspace-chat" class="agent-side" ${hiddenChat ? "inert" : ""}><div class="shared-chat" ${inspecting ? 'hidden inert' : ''}>${agent(w, view.tab === "Chat" || view.layout === "chat-only")}</div><div class="shared-inspector" ${inspecting ? '' : 'hidden inert'}>${inspection}</div></aside></div>`}`;
 }
 function workState(w: Work) {
   const state = adapter.project(w);
@@ -2086,7 +1870,7 @@ function workState(w: Work) {
   const details = state.operationIds.length ? btn(t('control.operationDetails'), 'work-operations', '', `data-id="${esc(w.id)}"`) : '';
   return `<main class="work-state">${!workControls.has(w.id) && state.operationIds.some(id => operationBusy(adapter.getOperation(id))) ? pendingStatus(t('state.working', { state: state.label })) : ''}${empty(stopped ? 'stop' : w.status === 'Failed' ? 'info' : 'clock', title,
     stopped ? t('state.stoppedBody') : esc(state.explanation || w.error || t('state.waitingBody')),
-    `<div class="actions">${quickAction(w)}${btn(t('work.settings'), 'settings')}${details}${state.exportable ? btn(`${icon('download', ICON.inline)} ${t('state.exportWork')}`, 'export', '', `data-id="${esc(w.id)}"`) : ''}</div>`)}
+    `<div class="actions">${quickAction(w)}${btn(t('work.settings'), 'settings')}${details}${exportProgressEntry(w)}${state.exportable ? btn(`${icon('download', ICON.inline)} ${t('state.exportWork')}`, 'export', '', `data-id="${esc(w.id)}"`) : ''}</div>`)}
     <details class="state-footnote"><summary>${t('state.details')}</summary><p>${t('state.target', { value: esc(stateText(w.desired)) })} · ${t('state.lastConfirmed', { value: esc(stateText(w.status)) })} · ${t('state.checked', { value: esc(w.checkedAt || t('common.notConfirmed')) })}</p></details></main>`;
 }
 function serviceUnavailableReason(service: Service) {
@@ -2333,7 +2117,7 @@ function agent(w: Work, focus: boolean) {
   // A reply status belongs to the last message of its own Run. A Run with
   // no messages yet gets a standalone slot in the conversation.
   const replySlot = replyRun && session && !session.messages.some(message => message.runId === replyRun.id) ? replyStatusMarkup(w,session.id,replyRun) : '';
-  return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', ICON.control)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", ICON.control), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" data-ui-tip="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout==="chat-only" || view.layout==='service-chat' && innerWidth<900) && view.fullscreenError?feedback(esc(view.fullscreenError),"warning"):""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w,session?.id || ""))}">${conversationError?readFailure(t('agent.conversationReadFailed'),conversationError,'retry-conversation',readingConversation):''}${session ? conversationHistoryControls(w,session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", ICON.display)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", ICON.inline)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", ICON.inline)}</button></div>` : messageMarkup(w,session.id,session.messages,replyRun,messageFormRenderer(w,session))}${replySlot}${session ? unmatchedExecutions(w,session.id,session.messages) : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", ICON.inline)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${replacement?.phase==='failed'?feedback(t('sessions.replacementFailed'),'warning',btn(t('sessions.newCompact'),'new-session','small')):''}${deleting?feedback(t('sessions.deleteChecking'),"warning"):""}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", runButtonTarget(activeRun.id, activeRun.sessionId))) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w,draftKey(w,session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}">${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand", ICON.control),"toggle-composer-editor","icon-button quiet composer-expand",`data-ui-tip="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment", ICON.control),"add-chat-images","icon-button quiet",`data-ui-tip="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w,session?.id || "")}</div><div class="composer-actions">${btn(icon("more", ICON.control),"chat-input-options","icon-button quiet chat-input-options",`data-ui-tip="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal==='chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', ICON.control) : checkingActive ? pendingDots() : icon("send", ICON.control), "send-message", `primary send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" data-ui-tip="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w,draft)}</div></div>${modelFeedback(w,session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/")?btn(view.literalSlash?t('chat.commandMode'):t('chat.sendAsText'),"toggle-slash-mode","text-button",`aria-pressed="${view.literalSlash}"`):""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
+  return `<section class="agent-panel ${focus ? "focused" : ""}"><div class="agent-header"><span class="agent-title">${icon('spark', ICON.control)}<span class="session-identity" title="${esc(sessionDisplayName(w, session))}">${readingSessions && !session ? '<i class="session-name-skeleton skeleton-fill" aria-hidden="true"></i>' : esc(sessionDisplayName(w, session))}</span></span><div>${btn(icon("clock", ICON.control), "sessions", "icon-button quiet", `id="sessions-trigger" aria-label="${esc(t('agent.sessions'))}" data-ui-tip="${readingConversation || readingSessions ? esc(t('agent.readingConversations')) : esc(t('agent.sessions'))}" ${readingConversation || readingSessions ? 'aria-busy="true" data-read-busy="true"' : ''}`)}${agentLayoutControls(w)}<span id="agent-command-mount" data-ui-leaf></span></div></div>${(view.layout==="chat-only" || view.layout==='service-chat' && innerWidth<900) && view.fullscreenError?feedback(esc(view.fullscreenError),"warning"):""}<div class="messages" id="messages" data-reading-key="${esc(draftKey(w,session?.id || ""))}">${conversationError?readFailure(t('agent.conversationReadFailed'),conversationError,'retry-conversation',readingConversation):''}${session ? conversationHistoryControls(w,session) : ''}${initialConversation ? readPlaceholder(t('agent.loadingConversation'), 'conversation') : !session?.messages.length && conversationError ? '' : !session?.messages.length ? `<div class="chat-welcome"><span class="chat-symbol">${icon("spark", ICON.display)}</span><h2>${t('chat.welcomeTitle')}</h2><p>${t('chat.welcomeBody')}</p><button data-action="suggest-message">${t('chat.suggestBuild')} ${icon("chevron", ICON.inline)}</button><button data-action="suggest-files">${t('chat.suggestFiles')} ${icon("chevron", ICON.inline)}</button></div>` : messageMarkup(w,session.id,session.messages,replyRun,messageFormRenderer(w,session))}${replySlot}${session ? unmatchedExecutions(w,session.id,session.messages) : ""}</div><div class="composer-wrap">${view.scrollPinned ? "" : btn(`${icon("down", ICON.inline)} ${t('chat.backToLatest')}`, "scroll-bottom", "back-latest")}${submissionMarkup(w)}${sessionRecoveryProblems.has(w.id) ? feedback(esc(sessionRecoveryProblems.get(w.id)), 'warning') : ''}${replacement?.phase==='failed'?feedback(t('sessions.replacementFailed'),'warning',btn(t('sessions.newCompact'),'new-session','small')):''}${deleting?feedback(t('sessions.deleteChecking'),"warning"):""}${activeUnconfirmed && !checkingActive ? feedback(esc(observed?.error || t('chat.statusUnconfirmed')), observed?.error ? "warning" : "info", btn(t('chat.checkStatus'), "check-active-run", "small")) : ""}${busy ? feedback(activeRun.source?.kind === "service" ? t('chat.runFromService', { name: esc(activeRun.source.serviceName || "") }) : t('chat.runOtherSession'), "warning", btn(t('chat.viewActiveRun'), "active-run", "small", runButtonTarget(activeRun.id, activeRun.sessionId))) : ""}<div class="composer${composerExpanded ? ' expanded' : ''}">${imageDraftMarkup(w,draftKey(w,session?.id || ""))}<div class="composer-text-wrap"><textarea id="composer" class="${fieldClass}" data-draft-key="${esc(composerKey)}" rows="2" ${deleting ? 'readonly aria-readonly="true"' : ''} placeholder="${esc(t('chat.composerPlaceholder'))}" aria-label="${esc(t('chat.composerAria'))}">${textareaContent(draft)}</textarea>${btn(icon(composerExpanded ? "composer-collapse" : "composer-expand", ICON.control),"toggle-composer-editor","icon-button quiet composer-expand",`data-ui-tip="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-label="${esc(t(composerExpanded ? 'chat.collapseEditor' : 'chat.expandEditor'))}" aria-expanded="${composerExpanded}" aria-controls="composer"`)}</div>${composerExpanded ? `<div class="composer-expand-hint"><span>${t('chat.composerLines', { count: draft.split("\n").length })}</span><span>${t('chat.editorHint')}</span></div>` : ''}<div class="composer-bottom"><div class="composer-options">${btn(icon("composer-attachment", ICON.control),"add-chat-images","icon-button quiet",`data-ui-tip="${esc(t('chat.addImages'))}" aria-label="${esc(t('chat.addImages'))}" ${deleting ? 'disabled' : ''}`)}${modelComposer(w,session?.id || "")}</div><div class="composer-actions">${btn(icon("more", ICON.control),"chat-input-options","icon-button quiet chat-input-options",`data-ui-tip="${esc(t('chat.inputOptions'))}" aria-label="${esc(t('chat.inputOptions'))}" aria-haspopup="dialog" aria-expanded="${view.modal==='chat-input-options'}"`)}${stopControl}${btn(showStopAndSend ? icon('stop-send', ICON.control) : checkingActive ? pendingDots() : icon("send", ICON.control), "send-message", `primary send-button${showStopAndSend ? " stop-and-send" : ""}${checkingActive ? " is-reading" : ""}`, `aria-label="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" data-ui-tip="${checkingActive ? esc(t('chat.checkingStatus')) : showStopAndSend ? esc(t('chat.stopAndSend')) : esc(t('chat.sendMessage'))}" ${checkingActive ? `aria-busy="true" data-read-busy="true"` : ''} ${stopAndSend ? `data-cancel-run-id="${esc(activeRun.id)}"` : ""} ${sendDisabled ? "disabled" : ""}`)}</div>${commandPalette(w,draft)}</div></div>${modelFeedback(w,session?.id || "")}<div class="composer-caption${draft.trimStart().startsWith("/") ? ' slash-mode' : ''}" id="composer-help">${draft.trimStart().startsWith("/")?btn(view.literalSlash?t('chat.commandMode'):t('chat.sendAsText'),"toggle-slash-mode","text-button",`aria-pressed="${view.literalSlash}"`):""}${draft.trimStart().startsWith("/") && !view.literalSlash ? t('chat.commandHint') : t('chat.enterHint')}</div></div></section>`;
 }
 function modelComposer(w: Work, sessionId: string) {
   const { name, thinking, state, initialLoading } = chatSettings(w, sessionId);
@@ -2485,7 +2269,7 @@ async function exitWorkspaceFocus() {
 }
 function nonmodalDialog() {
   if (view.modal === 'package-detail') return innerWidth >= 900;
-  return overlayRole(view.modal) !== 'modal' || view.modal === 'export';
+  return overlayRole(view.modal) !== 'modal';
 }
 const requestBody = () => root.querySelector<HTMLElement>('#request-inspector .work-inspector-body');
 function focusVisible(selector: string) {
@@ -2719,18 +2503,36 @@ function matchingRun(w: Work, runId: string, sessionId: string, preferDetails = 
   return { ...details, status: live.status, cursor: Math.max(details.cursor, live.cursor), finished: live.finished ?? details.finished,
     error: live.error, executionError: live.executionError, errorCode: live.errorCode, errorRetryable: live.errorRetryable };
 }
+function terminalHistoryRun(work: Work, runId: string, sessionId: string): Run | undefined {
+  const run = work.run;
+  // The adapter can reread only its original observation slot, not the active Run projection.
+  if (!work.accessRevoked && run?.id === runId && run.sessionId === sessionId && run.historyRecovery
+    && !['accepted', 'running', 'cancelling'].includes(run.status)) return run;
+}
+function runHistoryProblem(run: Run | undefined) {
+  return run?.error !== run?.executionError ? run?.error : undefined;
+}
+function runHistoryResource(runId: string, sessionId: string) {
+  return `run-history:${JSON.stringify([sessionId, runId])}`;
+}
 function canResumeRun(w: Work, run: Run) {
-  return run.id === w.run?.id && run.sessionId === w.run.sessionId
+  return !w.accessRevoked && run.id === w.run?.id && run.sessionId === w.run.sessionId
+    && !terminalHistoryRun(w, run.id, run.sessionId)
     && ['interrupted', 'accepted', 'running', 'cancelling'].includes(w.run.status)
     && (!!w.run.error || w.run.status === 'interrupted');
 }
 function executionMarkup(w: Work, sessionId: string, runId: string) {
-  const run = matchingRun(w, runId, sessionId);
+  const current = matchingRun(w, runId, sessionId);
+  const original = terminalHistoryRun(w, runId, sessionId);
+  const run = original || observedRunProblems(w, sessionId).find(item => item.id === runId) || current;
+  const reason = run?.error || run?.executionError;
   const target = runButtonTarget(runId, sessionId), label = esc(t('execution.runDetails'));
+  const summary = run && ['failed', 'cancelled', 'interrupted'].includes(run.status)
+    ? badge(t('execution.runStatus', { status: stateText(run.status) })) : !run ? `<span>${t('execution.execution')}</span>` : '';
   // Normal progress belongs to the reply; failures retain their original Run.
-  return `<div class="message-execution" data-message-key="${esc(`${adapter.identityEpoch}:${w.id}:${sessionId}:execution:${runId}`)}"><div class="execution-summary">${run&&['failed','cancelled','interrupted'].includes(run.status)?badge(t('execution.runStatus',{status:stateText(run.status)})):!run?`<span>${t('execution.execution')}</span>`:''}${btn(icon('info', ICON.control), 'run-details', 'icon-button quiet', `${target} aria-label="${label}" data-ui-tip="${label}" aria-controls="run-inspector"`)}</div>${run?.error?feedback(esc(run.error),'warning'):''}${modelFailureHelp(run)}${run && canResumeRun(w, run) ? btn(t('execution.resume'), 'resume-run', 'text-button', target) : ''}</div>`;
+  return `<div class="message-execution" data-message-key="${esc(`${adapter.identityEpoch}:${w.id}:${sessionId}:execution:${runId}`)}"><div class="execution-summary">${summary}${btn(icon('info', ICON.control), 'run-details', 'icon-button quiet', `${target} aria-label="${label}" data-ui-tip="${label}" aria-controls="run-inspector"`)}</div>${reason ? feedback(esc(reason), 'warning') : ''}${modelFailureHelp(run)}${current && canResumeRun(w, current) ? btn(t('execution.resume'), 'resume-run', 'text-button', target) : ''}</div>`;
 }
-function modelFailureHelp(run: Run | undefined) {
+function modelFailureHelp(run: Pick<Run, 'errorCode'> | undefined) {
   if (!run || !['MODEL_AUTHENTICATION_FAILED', 'MODEL_PERMISSION_DENIED'].includes(run.errorCode ?? '')) return '';
   if (adapter.state.core.role !== 'admin') return `<p class="muted">${t('merge.askAdmin')}</p>`;
   return adapter.hosted ? `<p class="muted">${t('merge.hostedAdminBefore')} <strong>${t('account.settings')}</strong>${t('merge.hostedAdminAfter')}</p>` : `<p class="muted">${t('merge.localAdmin')}</p>`;
@@ -2738,12 +2540,13 @@ function modelFailureHelp(run: Run | undefined) {
 function unmatchedExecutions(w: Work, sessionId: string, messages: import('./models.js').Message[]) {
   const bound=new Set(activityGroups(messages).flatMap(group=>group.messages.map(message=>message.runId)).filter(Boolean));
   const runs=[...(w.sessions.find(session=>session.id===sessionId)?.runs || [])];
+  const problems = observedRunProblems(w, sessionId);
   if(w.run?.sessionId===sessionId && !runs.some(run=>run.id===w.run!.id))runs.push(w.run);
   const active=adapter.activeRuns.get(w.id);
   if(active?.confirmed && active.run?.sessionId===sessionId && !runs.some(run=>run.id===active.run!.id))runs.push(active.run);
-  const missing=runs.filter(run=>!bound.has(run.id));
+  const missing=[...runs, ...problems.filter(run => !runs.some(item => item.id === run.id))].filter(run=>!bound.has(run.id));
   if(!missing.length)return '';
-  const current=missing.filter(run=>run.error || ['accepted','running','cancelling','failed','interrupted'].includes(run.status)), history=missing.filter(run=>!current.includes(run));
+  const current=missing.filter(run=>run.error || run.executionError || ['accepted','running','cancelling','failed','interrupted'].includes(run.status)), history=missing.filter(run=>!current.includes(run));
   return `<div class="unmatched-executions">${current.map(run=>executionMarkup(w,sessionId,run.id)).join('')}${history.length?`<details><summary>${t('execution.sessionExecutions', { count: history.length })}</summary>${history.map(run=>executionMarkup(w,sessionId,run.id)).join('')}</details>`:''}</div>`;
 }
 function workspaceChatToggle(w: Work) {
@@ -2980,6 +2783,7 @@ function files(w: Work) {
   // Helpers stay out of the idle path: with no upload the trigger is the plain menu button.
   const uploadLabel = upload ? uploadTriggerLabel(upload) : t('files.moreActions');
   const addAction = `<div class="file-add-anchor${upload ? ' uploading' : ''}">${btn(upload ? uploadTriggerMarkup(upload) : icon('more', ICON.control),'file-add','icon-button quiet',`id="file-add-trigger" aria-label="${esc(uploadLabel)}" data-ui-tip="${esc(uploadLabel)}" aria-haspopup="menu" aria-expanded="${!!fileActionsContext}" aria-controls="file-actions" ${upload ? 'aria-busy="true" data-pending-action="upload-input confirm-upload-overwrite confirm-install"' : ''}`)}${fileActionsContext ? `<div id="file-actions" class="file-actions-menu compact-menu" role="menu" aria-label="${esc(t('files.actionsMenu'))}">${btn(`${icon('upload', ICON.control)} ${t('files.upload')}`,'upload','','role="menuitem" tabindex="-1"')}${btn(`${icon('folder', ICON.control)} ${t('files.newFolder')}`,'new-folder','','role="menuitem" tabindex="-1"')}<div class="file-actions-separator" role="separator"></div>${btn(`${icon('external', ICON.control)} ${t('files.connectWebdav')}`,'webdav','','role="menuitem" tabindex="-1"')}${upload ? `<div class="file-upload-detail" role="status" aria-live="polite" data-upload-detail>${uploadDetailMarkup(upload)}</div>` : ''}</div>` : ''}</div>`;
+  const receipt = [...actions.records.values()].find(record => record.work === w.id && record.origin === view.path && record.kind === 'files' && record.resultTone === 'success' && record.result && !record.blocked && record.refresh !== 'failed' && (record.visibleUntil || 0) > Date.now());
   const toolbarActions = view.selected.length
     ? `<span class="selection-count" role="status">${t('files.selectedCount', { count: view.selected.length })}</span>${btn(icon("copy", ICON.control), "file-copy", "icon-button quiet", `aria-label="${esc(t('files.copySelected'))}" data-ui-tip="${esc(t('files.copySelected'))}"`)}${btn(icon("move", ICON.control), "file-move", "icon-button quiet", `aria-label="${esc(t('files.moveSelected'))}" data-ui-tip="${esc(t('files.moveSelected'))}"`)}${btn(icon("trash", ICON.control), "file-delete", "icon-button quiet danger", `aria-label="${esc(t('files.deleteSelected'))}" data-ui-tip="${esc(t('files.deleteSelected'))}"`)}${upload ? addAction : btn(icon("close", ICON.control), "clear-selection", "icon-button quiet", `aria-label="${esc(t('files.clearSelection'))}" data-ui-tip="${esc(t('files.clearSelection'))}"`)}`
     : `${fileRefreshButton(w)}${addAction}`;
@@ -2992,7 +2796,7 @@ function files(w: Work) {
     )
     .join(
       "",
-    )}</div><div class="actions file-toolbar-actions">${toolbarActions}</div></div><div class="file-drop-area" data-file-drop-area>${initialRead ? readPlaceholder(t('files.loadingPath', { path: view.path })) : !directory?.checkedAt && filesError ? '' : list.length ? `<div class="file-table"><div class="file-head"><span></span><span>${t('files.colName')}</span><span>${t('files.colSize')}</span><span>${t('files.colModified')}</span><span></span></div>${list.map((f) => `<div class="file-row"><label class="file-select-hit"><input type="checkbox" class="${checkboxClass}" aria-label="${esc(t('files.selectName', { name: f.name }))}" data-file-select="${esc(f.path)}" ${view.selected.includes(f.path) ? "checked" : ""}></label><button class="file-name" data-action="open-file" data-path="${esc(f.path)}">${busyIcon(fileReadPending(f.path), f.kind === "directory" ? "folder" : f.kind === "special" ? "terminal" : "file", ICON.control)}<span>${esc(f.name)}<small>${f.kind === "special" ? t('files.kindSpecial') : f.kind === "directory" ? t('files.kindFolder') : f.preview?.kind === "text" ? t('files.kindText') : f.preview?.kind === "image" ? t('files.kindImage') : f.preview?.kind === "download-only" ? t('files.kindDownloadOnly') : t('files.kindFile')}</small></span></button><span>${f.kind === "directory" || f.kind === "special" ? "—" : size(f.size)}</span><span>${esc(f.modified)}</span><span data-ui-leaf data-file-command="${esc(f.path)}"></span></div>`).join("")}</div>` : empty("folder", t('files.emptyTitle'), t('files.emptyBody'), btn(t('files.upload'), "upload", "primary"))}<div class="file-drop-overlay" data-file-drop-overlay aria-hidden="true" hidden>${icon("upload", ICON.display)}<strong>${t('files.dropHere')}</strong><span class="file-drop-path" data-file-drop-path></span></div></div>${transferResults()}`;
+    )}</div><div class="actions file-toolbar-actions">${toolbarActions}<span class="file-receipt" data-file-receipt role="status">${receipt ? `${icon('check', ICON.inline)}<span class="sr-only">${esc(receipt.result)}</span>` : ''}</span></div></div><div class="object-action-status" data-files-feedback>${fileDropProblems.has(filesFeedbackKey(w.id, view.path)) ? `<p role="status">${esc(fileDropProblems.get(filesFeedbackKey(w.id, view.path)))}</p>` : ''}</div><div class="file-drop-area" data-file-drop-area>${initialRead ? readPlaceholder(t('files.loadingPath', { path: view.path })) : !directory?.checkedAt && filesError ? '' : list.length ? `<div class="file-table"><div class="file-head"><span></span><span>${t('files.colName')}</span><span>${t('files.colSize')}</span><span>${t('files.colModified')}</span><span></span></div>${list.map((f) => `<div class="file-row"><label class="file-select-hit"><input type="checkbox" class="${checkboxClass}" aria-label="${esc(t('files.selectName', { name: f.name }))}" data-file-select="${esc(f.path)}" ${view.selected.includes(f.path) ? "checked" : ""}></label><button class="file-name" data-action="open-file" data-path="${esc(f.path)}">${busyIcon(fileReadPending(f.path), f.kind === "directory" ? "folder" : f.kind === "special" ? "terminal" : "file", ICON.control)}<span>${esc(f.name)}<small>${f.kind === "special" ? t('files.kindSpecial') : f.kind === "directory" ? t('files.kindFolder') : f.preview?.kind === "text" ? t('files.kindText') : f.preview?.kind === "image" ? t('files.kindImage') : f.preview?.kind === "download-only" ? t('files.kindDownloadOnly') : t('files.kindFile')}</small></span></button><span>${f.kind === "directory" || f.kind === "special" ? "—" : size(f.size)}</span><span>${esc(f.modified)}</span><span data-ui-leaf data-file-command="${esc(f.path)}"></span></div>`).join("")}</div>` : empty("folder", t('files.emptyTitle'), t('files.emptyBody'), btn(t('files.upload'), "upload", "primary"))}<div class="file-drop-overlay" data-file-drop-overlay aria-hidden="true" hidden>${icon("upload", ICON.display)}<strong>${t('files.dropHere')}</strong><span class="file-drop-path" data-file-drop-path></span></div></div>${transferResults()}`;
 }
 function fileTargetBackLink(): string {
   return btn(`${icon("arrow", ICON.inline)}<span>${t('files.backToFiles')}</span>`, "close-file", "quiet small file-target-back", `aria-label="${esc(t('files.backToFiles'))}"`);
@@ -3002,8 +2806,11 @@ function fileTarget(w: Work): string {
   const name = f?.name || path.slice(path.lastIndexOf('/') + 1) || path;
   const source = fileSourceReturn && fileSourceReturn.navigation.epoch === adapter.identityEpoch && fileSourceReturn.navigation.workId === w.id
     && fileSourceReturn.path === path;
+  const writes = [...actions.records.values()].filter(item => item.work === w.id && item.resource === path && ['save-file', 'dirty-save'].includes(item.action || ''));
+  const unconfirmed = view.fileWriteUncertain || writes.some(item => item.blocked);
+  const savedCheck = writes.find(item => item.result && !item.blocked && !item.error && item.resultTone !== 'error' && item.resultTone !== 'unknown' && (item.refresh === 'failed' || item.refresh === 'refreshing'));
   const savedState = view.fileEditable && (view.fileStatus === 'ready' || dirty())
-    ? `<span class="file-save-state">${badge(dirty() ? t('editor.unsaved') : t('editor.saved'))}</span>` : '';
+    ? `<span class="file-save-state">${badge(unconfirmed ? t('common.notConfirmed') : dirty() ? t('editor.unsaved') : t('editor.saved'))}</span>` : '';
   const toolbar = `<div class="files-toolbar file-target-toolbar">${fileTargetBackLink()}<div class="file-target-heading" title="${esc(path)}"><strong>${esc(name)}</strong><span class="mono muted">${esc(path)}</span></div><div class="actions file-toolbar-actions">${savedState}${source ? btn(`${icon('arrow', ICON.inline)} ${t('files.backToRequest')}`, 'back-to-file-source', 'quiet small') : ''}${fileRefreshButton(w, t('files.refreshFile'))}</div></div>`;
   const retry = `${btn(t('common.retry'), "retry-file-preview", "small")}${btn(t('files.backToFiles'), "close-file", "primary")}`;
   if (view.fileStatus === 'loading' || !f && view.fileStatus === 'idle') return `${toolbar}${readPlaceholder(t('files.readingName', { name }), 'file')}`;
@@ -3014,7 +2821,7 @@ function fileTarget(w: Work): string {
   if (f.kind === 'special') return `${toolbar}${empty("terminal", t('files.specialTitle'), t('files.specialBody'), fileTargetBackLink())}`;
   const preview = f.preview;
   const keepDraft = view.fileEditable && (dirty() || view.fileReread !== null || view.fileWriteUncertain);
-  if (keepDraft || preview?.kind === 'text') return `${toolbar}${textEditor(f)}`;
+  if (keepDraft || preview?.kind === 'text') return `${toolbar}${savedCheck ? savedCheck.refresh === 'failed' ? feedback(esc(actions.message(savedCheck)), 'warning', btn(t('editor.rereadSaved'), 'refresh-files', 'small')) : `<p role="status" class="file-version-check">${t('save.savedConfirming')}</p>` : ''}<div class="object-action-status" data-files-feedback></div>${textEditor(f)}`;
   if (preview?.kind === 'image') return `${toolbar}${imagePreview(f, preview)}`;
   if (preview?.kind === 'download-only') return `${toolbar}${downloadOnlyPreview(f, preview)}`;
   return `${toolbar}${readPlaceholder(t('files.readingName', { name }), 'file')}`;
@@ -3048,7 +2855,10 @@ function transferResultMessage(result: TransferResult) {
   return code ? esc(message) + ' <code>' + esc(code) + '</code>' : esc(message);
 }
 function transferResults() {
-  const results = current() ? adapter.transfersByWork.get(current()!.id) || [] : [];
+  const work = current();
+  const latest = work ? fileResultEvidence.get(filesFeedbackKey(work.id, view.path)) || [] : [];
+  const locked = work ? unknownFiles.reviewSnapshot(work.id).locks.flatMap(lock => lock.paths) : [];
+  const results = [...latest.filter(item => item.status !== 'unknown' || locked.includes(item.path)), ...[...new Set(locked)].filter(path => !latest.some(item => item.path === path && item.status === 'unknown')).map(path => ({ path, status: 'unknown' as const, message: t('fileResults.unknownMessage') }))];
   return results.some(result => result.status !== "succeeded")
     ? `<section class="transfer-results"><h3>${t('transfer.results')} <span>${results.some((r) => r.status !== "succeeded") ? t('transfer.someNeedAttention') : ""}</span></h3>${results.map((r) => `<div class="transfer-row">${icon(r.status === "succeeded" ? "check" : "info", ICON.inline)}<code>${esc(r.path)}</code><span>${transferResultMessage(r)}</span></div>`).join("")}${results.some((r) => r.status === "unknown") ? btn(t('transfer.refreshToVerify'), "refresh-files", "small") : ""}</section>`
     : "";
@@ -3057,7 +2867,7 @@ function textEditor(f: WorkspaceFile) {
   const editable = view.fileEditable;
   const reread = view.fileReread?.preview?.kind === 'text' ? view.fileReread.preview.content : null;
   const rereadOther = !!view.fileReread && view.fileReread.preview?.kind !== 'text';
-  return `${editable ? `${!view.fileBaseline ? feedback(t('editor.noModificationTime'), "warning", btn(t('editor.allowUnprotected'), "allow-unprotected-file", "small")) : ""}${view.fileWriteUncertain ? feedback(t('editor.previousWriteReview'), "warning", btn(t('editor.rereadSaved'), "refresh-files", "small")) : ""}${rereadOther ? feedback(t('editor.noLongerEditable'), "warning", btn(t('editor.downloadSaved'), "download-file", "small", `data-path="${esc(f.path)}"`)) : ""}${reread !== null ? `<section class="file-reread"><h3>${t('editor.currentSavedVersion')}</h3><pre>${esc(reread)}</pre>${btn(t('editor.overwriteReread'), "use-reread-version", "small")}</section>` : ""}<textarea id="file-editor" class="${cn(fieldClass, 'file-editor')}" spellcheck="false" aria-label="${esc(t('editor.editName', { name: f.name }))}">${textareaContent(view.fileDraft)}</textarea><div class="editor-footer"><span>${t('editor.footer', { size: size(new TextEncoder().encode(view.fileDraft).length) })}</span><div class="actions">${btn(t('editor.downloadSaved'), "download-file", "quiet", `data-path="${esc(f.path)}"`)}${btn(t('editor.discard'), "discard-file", "quiet", dirty() ? "" : "disabled")}${btn(t('editor.saveFile'), "save-file", "primary", dirty() ? "" : "disabled")}</div></div>` : empty("file", t('files.downloadToOpen'), t('editor.editorLimit'), btn(`${icon("download", ICON.inline)} ${t('files.downloadFile')}`, "download-file", "primary", `data-path="${esc(f.path)}"`))}`;
+  return `${editable ? `${!view.fileBaseline ? view.fileUnprotected ? feedback(t('save.unprotected'), "warning") : feedback(t('editor.noModificationTime'), "warning", btn(t('editor.allowUnprotected'), "allow-unprotected-file", "small")) : ""}${view.fileWriteUncertain ? feedback(t('editor.previousWriteReview'), "warning", btn(t('editor.rereadSaved'), "refresh-files", "small")) : ""}${rereadOther ? feedback(t('editor.noLongerEditable'), "warning", btn(t('editor.downloadSaved'), "download-file", "small", `data-path="${esc(f.path)}"`)) : ""}${reread !== null ? `<section class="file-reread"><h3>${t('editor.currentSavedVersion')}</h3><pre>${esc(reread)}</pre>${btn(t('editor.overwriteReread'), "use-reread-version", "small")}</section>` : ""}<textarea id="file-editor" class="${cn(fieldClass, 'file-editor')}" spellcheck="false" aria-label="${esc(t('editor.editName', { name: f.name }))}">${textareaContent(view.fileDraft)}</textarea><div class="editor-footer"><span>${t('editor.footer', { size: size(new TextEncoder().encode(view.fileDraft).length) })}</span><div class="actions">${btn(t('editor.downloadSaved'), "download-file", "quiet", `data-path="${esc(f.path)}"`)}${btn(t('editor.discard'), "discard-file", "quiet", dirty() ? "" : "disabled")}${btn(t('editor.saveFile'), "save-file", "primary", dirty() ? "" : "disabled")}</div></div>` : empty("file", t('files.downloadToOpen'), t('editor.editorLimit'), btn(`${icon("download", ICON.inline)} ${t('files.downloadFile')}`, "download-file", "primary", `data-path="${esc(f.path)}"`))}`;
 }
 const workSettingsTabs = [
   { tab: 'Skills', id: 'settings-tab-skills', label: 'settings.tabSkills', glyph: 'note' },
@@ -3078,7 +2888,7 @@ function settingsFrame(w: Work, status: string, actionsMarkup: string, body: str
       <div class="settings-tabs" role="tablist" aria-label="${esc(t('settings.title'))}">${tabs}</div>
       <div class="settings-savebar">${status}${actionsMarkup}${btn(icon('refresh', ICON.control), 'refresh-config', 'icon-button quiet', `aria-label="${refreshLabel}" data-ui-tip="${refreshLabel}"`)}</div>
     </header>
-    <div id="settings-panel" role="tabpanel" aria-labelledby="${activeTab.id}" class="settings-content">${serviceNotice(w)}${body}</div>
+    <div id="settings-panel" role="tabpanel" aria-labelledby="${activeTab.id}" class="settings-content">${serviceNotice(w)}<div class="object-action-status" data-config-feedback></div>${body}</div>
   </main>`;
 }
 function settingsFileState(w: Work, dirty: boolean, matches: (patch: SettingsPatch) => boolean) {
@@ -3130,9 +2940,16 @@ function settingsPage(w: Work) {
   const applyReason = esc(t(view.configDirty ? 'settings.saveDraftBeforeApply' : saveUnknown ? 'settings.checkOriginalSave' : 'settings.applyDisabledTitle'));
   const applyAction = confirmed && !configurationError && pending ? (canApply ? btn(t('settings.applyChanges'), 'apply-config', 'small') : `<span class="disabled-tip-owner" data-ui-tip="${applyReason}">${btn(t('settings.applyChanges'), 'apply-config', 'small', `disabled data-ui-tip="${applyReason}"`)}</span>`) : '';
   const originalApply = applyOperation && (applying || unknown || applyError) ? `<div class="settings-operation-link">${btn(t('quick.checkStatus'), 'check-task-operation', 'quiet small', `data-id="${esc(applyOperation.id)}"`)}${btn(t('common.details'), 'operation', 'quiet small', `data-id="${esc(applyOperation.id)}"`)}</div>` : '';
-  const statusMarkup = `<div id="settings-status" class="settings-status ${status.steady ? 'configuration-compact' : 'configuration-state'}" data-save-state="${status.save}" data-application-state="${status.application}"><div class="settings-status-facts" role="status">${status.steady ? icon('check', ICON.inline) : ''}<span>${esc(saveLabel)}</span><span>${esc(applicationLabel)}</span>${applyError ? `<span class="settings-status-error">${t('settings.applyFailed')}</span>` : ''}</div>${originalApply}</div>`;
+  // An explicit refresh already shows its wait on the button. Background reads
+  // have no remaining trigger; reserve their place beside the confirmed facts.
+  const refreshing = [...actions.records.values()].some(item => item.work === w.id && item.action === 'refresh-config' && item.pending);
+  const readingInStatus = !!w.resourceLoading?.configuration && !refreshing;
+  const readLabel = t('actions.readingSettings');
+  const readStatus = readingInStatus ? pendingStatus(readLabel) : `<span class="pending-status invisible" aria-hidden="true"><span class="pending-slot"></span><span>${esc(readLabel)}</span></span>`;
+  const statusMarkup = `<div id="settings-status" class="settings-status ${status.steady ? 'configuration-compact' : 'configuration-state'}" data-save-state="${status.save}" data-application-state="${status.application}"><div class="settings-status-facts" role="status">${status.steady ? icon('check', ICON.inline) : ''}<span>${esc(saveLabel)}</span><span>${esc(applicationLabel)}</span>${applyError ? `<span class="settings-status-error">${t('settings.applyFailed')}</span>` : ''}</div>${readStatus}${originalApply}</div>`;
   const tasks = settingsTaskRows(applyOperations.filter(item => item.id !== applyOperation?.id), retiredApply);
-  const warning = configurationError ? feedback(`${esc(configurationError)} ${t('settings.configPreserved')}`, 'warning') : '';
+  const confirmedSave = configurationError && writes.some(record => record.result && !record.blocked && record.refresh === 'failed' && String(record.refreshErrorMessage?.() || record.refreshError) === String(configurationError));
+  const warning = configurationError ? feedback(`${confirmedSave ? `${esc(t('save.settingsSaved'))} · ` : ''}${esc(configurationError)} ${t('settings.configPreserved')}`, 'warning') : '';
   const unsavedRecord = applyOperation?.localRecordSaved === false ? `<p class="settings-record-warning" role="status">${t('recovery.recordNotSaved')}</p>` : '';
   const content = view.settingsTab === 'Skills' ? skillsSettings(w, c) : view.settingsTab === 'Pi Packages' ? packagesSettings(w, c) : agentsSettings(w, c); // i18n-exempt: internal Settings tab identities.
   return settingsFrame(w, statusMarkup, draftActions + applyAction, `${warning || unsavedRecord || tasks ? `<div class="settings-page-feedback">${warning}${unsavedRecord}${tasks}</div>` : ''}${content}`, { checkingSave: saveUnknown });
@@ -3271,8 +3088,17 @@ function runInspectorMarkup(work: Work, target: RunInspectionTarget) {
   const readStatus = pending ? run ? pendingStatus(loading) : readPlaceholder(loading)
     : error ? feedback(esc(t(run ? 'runDetails.readFailedRetained' : 'runDetails.unconfirmed')) + `<p>${esc(describeError(error))}</p>`, 'warning', btn(t('common.retry'), 'retry-run-details', 'quiet small'))
     : !run ? `<p role="status">${t('runDetails.unconfirmed')}</p>` : '';
-  const runError = run?.executionError || run?.error;
-  const facts = run ? `${runFacts(run, 'work-inspector-properties')}${runError ? feedback(esc(runError), 'warning') : ''}${modelFailureHelp(run)}${canResumeRun(work, run) ? btn(t('execution.resume'), 'resume-run', 'text-button', runButtonTarget(runId, sessionId)) : ''}${temporaryCleanupMarkup(work.id, 'run', runId)}` : '';
+  const original = denied ? undefined : terminalHistoryRun(work, runId, sessionId);
+  const retained = denied ? undefined : observedRunProblems(work, sessionId).find(item => item.id === runId);
+  const runError = original?.error || original?.executionError || retained?.error || retained?.executionError || run?.error || run?.executionError;
+  const historyReading = !!actions.records.get(`read:${work.id}:${runHistoryResource(runId, sessionId)}:recheck-run-history`)?.pending;
+  const historyCheck = original && (historyReading || runHistoryProblem(original)) ? btn(
+    t(historyReading ? 'actions.readingRunHistory' : 'chat.recheckHistory'), 'recheck-run-history', 'text-button',
+    `${runButtonTarget(runId, sessionId)} data-work-id="${esc(work.id)}" ${historyReading ? 'aria-busy="true" aria-disabled="true" data-read-busy="true"' : pending ? 'disabled' : ''}`,
+  ) : '';
+  const resume = run && canResumeRun(work, run) ? btn(t('execution.resume'), 'resume-run', 'text-button', runButtonTarget(runId, sessionId)) : '';
+  const problem = runError ? feedback(esc(runError), 'warning') : '';
+  const facts = run ? `${runFacts(run, 'work-inspector-properties')}${problem}${modelFailureHelp(run)}${historyCheck || resume}${temporaryCleanupMarkup(work.id, 'run', runId)}` : problem;
   const technical = run ? `<details class="inspector-disclosure"><summary>${t('runDetails.technical')}</summary><dl class="work-inspector-properties"><dt>${t('runDetails.runId')}</dt><dd><code>${esc(run.id)}</code></dd><dt>${t('runDetails.sessionId')}</dt><dd><code>${esc(run.sessionId)}</code></dd><dt>${t('runDetails.cursor')}</dt><dd>${run.cursor}</dd></dl></details>` : '';
   const earlier = history.length ? `<details class="inspector-disclosure"><summary>${t('runDetails.earlier')}</summary>${history.map(item => `<p>${btn(`${esc(stateText(item.status))} · ${esc(item.created || t('runDetails.timeUnavailable'))} · ${esc(modelDisplayName(item.actualModel))}`, 'run-details', 'text-button', runButtonTarget(item.id, sessionId))}</p>`).join('')}</details>` : '';
   const title = t('execution.runDetails'), close = esc(t('runDetails.close'));
@@ -3313,17 +3139,81 @@ function positionSessionRowMenu(dialog: HTMLDialogElement) {
   menu.style.maxHeight = `${placed.maxHeight}px`;
   menu.style.visibility = 'visible';
 }
-function exportPanelInput(target?: Work): ExportPanelInput {
-  const flow = view.data.flowId ? exportFlows.get(view.data.flowId) : undefined;
-  const selectedID = flow?.snapshotId || view.data.snapshotId;
-  const snapshot = selectedID ? adapter.getSnapshot(selectedID) : undefined;
+function exportPanelInput(task: TaskInspection, target?: Work): ExportPanelInput {
+  const original = task.data.flowId ? exportFlows.get(task.data.flowId) : undefined;
+  const matched = original?.identityEpoch === task.epoch && original.workId === task.data.workId ? original : undefined;
+  const flow = !task.data.snapshotId || task.data.snapshotId === matched?.snapshotId ? matched : undefined;
+  const selectedID = task.data.snapshotId || flow?.snapshotId;
+  const known = selectedID ? adapter.getSnapshot(selectedID) : undefined;
+  const snapshot = known?.workId === task.data.workId ? known : undefined;
   return {
     work: target, flow, snapshot,
     transfer: snapshot ? adapter.downloads.get(snapshot.id) : undefined,
-    activeFlow: flow ? exportFlows.forWork(flow.workId) : target ? exportFlows.forWork(target.id) : undefined,
+    activeFlow: target ? exportFlows.forWork(target.id) : undefined,
     snapshots: target ? adapter.state.snapshots.filter(value => value.workId === target.id) : [],
-    snapshotQuery: view.snapshotQuery,
+    snapshotQuery: task.query,
   };
+}
+
+function operationListPanel(task: TaskInspection, work?: Work) {
+  const filter = task.data.filter || 'all';
+  const scope = `${adapter.state.core.address} · ${adapter.state.core.account}`;
+  const operations = adapter.state.operations.filter(op => work && op.scope === scope && op.workId === work.id &&
+    (filter === 'all' || adapter.operationNeedsAttention(op) === (filter === 'current')));
+  const records = adapter.operationRecords;
+  const retry = records.error || !records.receipt ? btn(t('common.retry'), 'retry-known-operations', 'quiet', records.reading ? 'disabled aria-busy="true"' : '') : '';
+  const description = work ? `<p class="operation-history-summary"><strong class="operation-history-work">${esc(work.name)}</strong><span>${esc(t('history.explanation'))}</span></p>` : `<p>${esc(t('recovery.workTasksBody'))}</p>`;
+  const filters = work ? `<div class="operation-history-filters" role="group" aria-label="${esc(t('history.title'))}">${[['all', 'history.all'], ['current', 'history.current'], ['history', 'history.completed']].map(([value, key]) => btn(t(key!), 'history-filter', 'small quiet', `data-filter="${value}" aria-pressed="${filter === value}"`)).join('')}</div>` : '';
+  const rows = operations.map(op => {
+    const time = op.created || op.terminalHint?.checkedAt || '';
+    return `<button class="operation-record" data-action="operation" data-id="${esc(op.id)}"><span class="operation-record-main"><strong class="operation-record-title">${esc(operationAction(op))}</strong>${badge(op.terminalHint?.state || op.state)}</span><small class="history-record-meta">${time ? `<time datetime="${esc(time)}">${esc(formatDateTime(time) || time)}</time>` : esc(t('runDetails.timeUnavailable'))}${op.terminalHint ? ` · ${esc(t('history.previousResult'))}` : ''}</small></button>`;
+  }).join('');
+  const emptyList = records.error ? '' : records.receipt ? `<p class="muted">${esc(t('recovery.noWorkTasks'))}</p>` : readPlaceholder(t('quick.checkStatus'), 'list');
+  const error = records.error ? `<p class="action-recovery" role="status">${esc(records.error)}</p>` : '';
+  return { title: t(work ? 'history.title' : 'ops.related'), body: `${description}${filters}${error}<div class="operation-list">${rows || emptyList}</div>`, footer: retry };
+}
+function operationDetailPanel(task: TaskInspection) {
+  const op = adapter.getOperation(task.data.id);
+  const id = esc(task.data.id);
+  const check = (label: string) => btn(label, 'check-operation', 'quiet small', `data-id="${id}"`);
+  if (!op) return { title: t('ops.operationId'), body: `${task.checking ? readPlaceholder(t('actions.checkingOperation')) : `<p>${esc(t('ops.notKnown'))}</p>`}<p><code>${id}</code></p>`, footer: task.checking ? '' : check(t('quick.checkStatus')) };
+  const kind = operationKind(op.checkedKind || op.kind), start = importStarts.get(op.id);
+  let title = operationAction(op);
+  const originalStart = start ? `<dt>${t('ops.originalStart')}</dt><dd><code>${esc(start.startId || start.phase)}</code></dd>` : '';
+  const work = adapter.getWork(op.workId);
+  const currentFacts = op.action && work ? `<div class="operation-work-status">${t('ops.workLine', { status: workStatus(work) + quickAction(work, false) })}</div>` : '';
+  const previousResult = op.terminalHint ? `<p class="operation-history-summary">${esc(stateText(op.terminalHint.state || 'unknown'))} · ${esc(t('history.previousResult'))}</p>` : phase(op);
+  const created = op.created ? `<p class="operation-history-summary"><time datetime="${esc(op.created)}">${esc(formatDateTime(op.created) || op.created)}</time></p>` : '';
+  const observation = op.observationError && !task.error ? `<p class="action-recovery" role="status">${t('ops.observationInterrupted', { error: esc(op.observationError) })}</p>` : '';
+  let body = `${previousResult}${created}${importNameFeedback(op)}${currentFacts}${op.state === 'unknown' && !observation ? `<p>${esc(t('ops.unknownNote'))}</p>` : ''}${operationFailure(op)}${observation}${op.localRecordSaved === false ? `<p>${esc(t('ops.localSaveFailed'))}</p>` : ''}${operationTechnicalDetails(op, originalStart)}`;
+  if (kind === 'transfer:import' && op.state === 'succeeded') {
+    const stopped = work?.status === 'Stopped' && work.desired === 'stopped' && !work.statusError;
+    title = t(start ? 'ops.importStartProgress' : stopped ? 'ops.importNotStarted' : 'ops.importedWork');
+    body = `<p>${t(start ? 'ops.importStartBody' : stopped ? 'ops.importStoppedBody' : 'ops.importDoneBody')}</p>${start ? controlMarkup(workControls.get(op.workId)) : ''}${body}`;
+  }
+  const pause = !op.terminalHint && !['succeeded', 'failed', 'superseded'].includes(op.state)
+    ? btn(t(adapter.operationPaused(op.id) ? 'ops.resume' : 'ops.pause'), adapter.operationPaused(op.id) ? 'resume-operation' : 'pause-operation', 'small', `data-id="${id}"`) : '';
+  const next = op.state === 'succeeded' && kind === 'transfer:import' ? importExitButtons(op) : op.state === 'succeeded' && kind === 'work:create' && work && adapter.project(work).usable ? workLink(t('quick.openWork'), op.workId, 'primary')
+    : op.snapshotId ? btn(t('ops.viewSnapshot'), 'view-snapshot', 'primary', `data-id="${esc(op.snapshotId)}" data-work-id="${esc(op.workId)}"`) : '';
+  return { title, body, footer: check(t(adapter.operationNeedsAttention(op) ? 'quick.checkStatus' : 'history.recheck')) + pause + next };
+}
+function taskInspectorMarkup() {
+  const task = activeTaskInspection();
+  if (!task) return '';
+  const work = task.data.workId ? adapter.getWork(task.data.workId) : undefined;
+  const panel = task.name === 'operations' ? operationListPanel(task, work)
+    : task.name === 'operation' ? operationDetailPanel(task)
+    : task.name === 'export-recovery' ? renderExportRecoveryPanel(exportPanelInput(task, work))
+    : task.name === 'export' ? renderExportPanel(exportPanelModel(exportPanelInput(task, work)))
+    : renderLogExportPanel(adapter.logExport, { size: formatNumber, time: formatDateTime });
+  const kind = { operations: 'operation-list-inspector', operation: 'operation-detail-inspector', 'export-recovery': 'export-recovery-panel', export: 'export-panel', 'log-export': 'log-export-panel' }[task.name];
+  const nested = task.parent || task.origin || inspector || activeRequests() || activeRunInspection();
+  const glyph = task.name === 'operations' ? 'clock' : task.name === 'operation' ? 'info' : 'download';
+  const label = t(nested ? 'inspector.closeAndBack' : 'inspector.close', { title: panel.title });
+  return inspectorPanel({ id: 'task-inspector', kind, title: panel.title, leading: icon(glyph, ICON.control),
+    close: btn(icon(nested ? 'arrow' : 'close', ICON.control), 'close-task-inspector', 'icon-button quiet', `aria-label="${esc(label)}" data-ui-tip="${esc(label)}"`),
+    body: `${task.error ? `<p class="task-inspector-error" role="status">${esc(task.error)}</p>` : ''}${panel.body}`,
+    footer: panel.footer });
 }
 
 function selectedCorePackage() {
@@ -3342,14 +3232,14 @@ function workReadAlertMarkup(work: Work, failure: WorkRouteReadFailure) {
   const next = recovery === 'start' ? 'workReadAlert.start' : recovery === 'retry' ? 'workReadAlert.retry' : recovery === 'check' ? 'workReadAlert.check' : 'workReadAlert.readAgain';
   const description = t('workReadAlert.reason', { name: `<strong>${esc(work.name)}</strong>` });
   const request = `GET /_desktop/api/works/${encodeURIComponent(work.id)}/history-capabilities`;
-  return `<dialog id="modal" class="desktop-dialog-surface desktop-dialog-layout work-read-alert" aria-modal="true" aria-labelledby="modal-title" aria-describedby="work-read-alert-description"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="modal-title"><span class="work-read-alert-icon" aria-hidden="true">${icon('alert', ICON.control)}</span><span>${esc(t('workReadAlert.title'))}</span></h2>${btn(icon('close', ICON.control), 'close-modal', 'desktop-dialog-close', `aria-label="${esc(t('modal.closeDialog'))}" data-ui-tip="${esc(t('modal.closeDialog'))}"`)}</header><div class="desktop-dialog-body"><p id="work-read-alert-description">${description} ${esc(t(next))}</p><details><summary>${esc(t('diag.title'))}</summary><dl><dt>${esc(t('workReadAlert.response'))}</dt><dd>${failure.status} · <code>${esc(failure.code)}</code></dd><dt>${esc(t('workReadAlert.request'))}</dt><dd><code>${esc(request)}</code></dd></dl></details></div><footer class="desktop-dialog-footer">${btn(t('common.close'), 'close-modal', '', 'autofocus')}</footer></dialog>`;
+  return `<dialog id="modal" class="desktop-dialog-surface desktop-dialog-layout work-read-alert" aria-modal="true" aria-labelledby="modal-title" aria-describedby="work-read-alert-description"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="modal-title"><span class="work-read-alert-icon" aria-hidden="true">${icon('alert', ICON.control)}</span><span>${esc(t('workReadAlert.title'))}</span></h2>${btn(icon('close', ICON.control), 'close-modal', 'desktop-dialog-close', `aria-label="${esc(t('modal.closeDialog'))}" data-ui-tip="${esc(t('modal.closeDialog'))}" autofocus`)}</header><div class="desktop-dialog-body"><p id="work-read-alert-description">${description} ${esc(t(next))}</p><details><summary>${esc(t('diag.title'))}</summary><dl><dt>${esc(t('workReadAlert.response'))}</dt><dd>${failure.status} · <code>${esc(failure.code)}</code></dd><dt>${esc(t('workReadAlert.request'))}</dt><dd><code>${esc(request)}</code></dd></dl></details></div></dialog>`;
 }
 
 function modalMarkup() {
   const w = adapter.getWork(
     view.data.workId || view.data.id || route()[1] || "",
   );
-  const target = view.modal === 'export-recovery' ? w : w || current();
+  const target = w || current();
   if (view.modal === 'work-read-alert') {
     const failure = currentWorkReadFailure(w);
     return w && failure ? workReadAlertMarkup(w, failure) : '';
@@ -3358,7 +3248,6 @@ function modalMarkup() {
     body = "",
     footer = "";
   const cancel = () => btn(t('common.cancel'), "close-modal");
-  const close = () => btn(t('common.close'), "close-modal");
   switch (view.modal) {
     case 'chat-history-status': {
       const sessionId=view.data.sessionId;
@@ -3367,7 +3256,7 @@ function modalMarkup() {
       const facts=[message?.historyIncomplete?t('chat.partialMessage'):'',message?.historyOrderUnconfirmed?t('chat.orderUnconfirmed'):'',message?.historyRecoveryUnconfirmed?t('chat.outputUnconfirmed'):''].filter(Boolean);
       title=t('chat.historyStatus');
       body=facts.map(fact=>`<p>${esc(fact)}</p>`).join('') || `<p>${esc(t('chat.historyUpdated'))}</p>`;
-      footer=`${close()}${original&&message&&adapter.project(original).usable?btn(t('chat.recheckHistory'),'reload-history','primary',`data-session="${esc(sessionId)}"`):''}`;
+      footer=`${original&&message&&adapter.project(original).usable?btn(t('chat.recheckHistory'),'reload-history','primary',`data-session="${esc(sessionId)}"`):''}`;
       break;
     }
     case 'chat-submission': {
@@ -3376,7 +3265,7 @@ function modalMarkup() {
       const submission=message?.submission;
       title=t(submission?.phase==='unknown'?'chat.sendUnknown':submission?.phase==='sending'?'chat.sending':'chat.sendFailed');
       body=submission?`<p>${esc(submission.error || title)}</p>${submission.phase==='failed'&&!adapter.canRetryChatSubmission(target!.id,sessionId,key)?`<p>${esc(t('chat.retryUnavailable'))}</p>`:''}`:`<p>${esc(t('chat.retryUnavailable'))}</p>`;
-      footer=`${close()}${target&&submission?.phase==='unknown'?btn(t('chat.checkOriginalSubmission'),'check-chat-submission','primary'):''}${target&&submission?.phase==='failed'&&adapter.canRetryChatSubmission(target.id,sessionId,key)?btn(t('chat.retryMessage'),'retry-chat-submission','primary',`data-submission-key="${esc(key)}" data-session="${esc(sessionId)}" ${adapter.chatSubmissions.has(target.id)?'disabled':''}`):''}`;
+      footer=`${target&&submission?.phase==='unknown'?btn(t('chat.checkOriginalSubmission'),'check-chat-submission','primary'):''}${target&&submission?.phase==='failed'&&adapter.canRetryChatSubmission(target.id,sessionId,key)?btn(t('chat.retryMessage'),'retry-chat-submission','primary',`data-submission-key="${esc(key)}" data-session="${esc(sessionId)}" ${adapter.chatSubmissions.has(target.id)?'disabled':''}`):''}`;
       break;
     }
     case 'chat-response-settings': {
@@ -3394,7 +3283,7 @@ function modalMarkup() {
     case 'chat-input-options':
       title=t('chat.inputOptions');
       body=`<label class="check-row"><input id="include-identity" type="checkbox" ${view.includeIdentity?'checked':''}> ${t('inputOptions.includeIdentity')}</label>${current() && (view.drafts[draftKey(current()!)] || '').trimStart().startsWith('/') && !view.literalSlash?`<p class="muted">${t('inputOptions.commandsNote')}</p>`:''}<p class="muted">${t('inputOptions.ordinaryNote')}</p><details><summary>${t('inputOptions.whatIncluded')}</summary><p>${t('inputOptions.identityOnly')}</p></details>`;
-      footer=close();
+
       break;
     case "connection":
       if (overlayAnchor === '#works-core-trigger') return worksConnectionPanel();
@@ -3414,7 +3303,7 @@ function modalMarkup() {
       const recovery = !!records.error || view.data.recordsRecovery === 'true';
       title = t('recovery.pendingTasks');
       body = `${records.error ? `<p class="action-recovery" role="status">${esc(records.error)}</p>` : ''}${orphanTaskList() || (!records.error && records.receipt ? `<p class="muted">${t('recovery.noWorkTasks')}</p>` : '')}`;
-      footer = `${close()}${recovery ? btn(t('recovery.findWorkTask'), 'find-work-task', 'quiet', 'data-recovery-scope="original-task"') : ''}${records.error ? btn(`<span class="button-pending-content${records.reading ? ' is-pending' : ''}"><span>${t('common.retry')}</span>${records.reading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'retry-known-operations', 'quiet', records.reading ? 'disabled aria-busy="true"' : '') : ''}`;
+      footer = `${recovery ? btn(t('recovery.findWorkTask'), 'find-work-task', 'quiet', 'data-recovery-scope="original-task"') : ''}${records.error ? btn(`<span class="button-pending-content${records.reading ? ' is-pending' : ''}"><span>${t('common.retry')}</span>${records.reading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'retry-known-operations', 'quiet', records.reading ? 'disabled aria-busy="true"' : '') : ''}`;
       break;
     }
     case "new-work":
@@ -3488,7 +3377,7 @@ function modalMarkup() {
           (busy?`<p class="session-menu-hint">${t('sessions.deleteBusy')}</p>`:'')+
           (operation?.phase==='failed' || s.autoNameState==='failed'?`<p class="session-menu-hint" role="status">${t('sessions.operationFailed')}</p>`:'')
         }</div>`:'';
-        return `<div class="session-choice-row${selected?' selected':''}" role="presentation"><button role="option" aria-selected="${selected}" data-action="select-session" data-id="${esc(s.id)}" class="session-choice ${selected?'selected':''}"><span class="session-choice-main">${icon("chat", ICON.control)}<span class="session-choice-copy"><span class="session-choice-title">${esc(sessionDisplayName(target,s))}</span>${target.run?.sessionId === s.id ? badge(target.run.status) : ""}${s.autoNameState==='pending'?`<small role="status">${t('sessions.naming')}</small>`:''}</span></span>${selected?`<span class="session-choice-check" aria-hidden="true">${icon("check", ICON.control)}</span>`:''}</button>${btn(icon('more', ICON.control),'toggle-session-menu','icon-button quiet session-more',`data-session="${esc(s.id)}" aria-label="${esc(t('sessions.manage',{name:sessionDisplayName(target,s)}))}" data-ui-tip="${esc(t('sessions.manage',{name:sessionDisplayName(target,s)}))}" aria-haspopup="menu" aria-expanded="${menu}" ${!capable?'disabled':''}`)}${controls}</div>`;
+        return `<div class="session-choice-row${selected?' selected':''}" role="presentation"><button role="option" aria-selected="${selected}" data-action="select-session" data-id="${esc(s.id)}" class="session-choice ${selected?'selected':''}"><span class="session-choice-main">${icon("chat", ICON.control)}<span class="session-choice-copy"><span class="session-choice-title">${esc(sessionDisplayName(target,s))}</span>${target.run?.sessionId === s.id ? badge(target.run.status) : ""}${s.autoNameState==='pending'?`<small role="status">${t('sessions.naming')}</small>`:''}${observedRunProblems(target, s.id).length && !selected ? `<small>${t('focus.runNeedsAttention')}</small>` : ''}</span></span>${selected?`<span class="session-choice-check" aria-hidden="true">${icon("check", ICON.control)}</span>`:''}</button>${btn(icon('more', ICON.control),'toggle-session-menu','icon-button quiet session-more',`data-session="${esc(s.id)}" aria-label="${esc(t('sessions.manage',{name:sessionDisplayName(target,s)}))}" data-ui-tip="${esc(t('sessions.manage',{name:sessionDisplayName(target,s)}))}" aria-haspopup="menu" aria-expanded="${menu}" ${!capable?'disabled':''}`)}${controls}</div>`;
       }).join('');
       body = `<p class="session-picker-context">${t('sessions.context', { name: `<strong>${esc(target?.name)}</strong>` })}</p><div class="session-list" role="listbox" aria-label="${esc(t('agent.sessions'))}" aria-busy="${!!target?.resourceLoading?.agent}">${rows || (target?.resourceLoading?.agent ? readPlaceholder(t('agent.loadingConversations')) : target?.resourceErrors?.agent ? "" : `<p>${t('sessions.none')}</p>`)}</div>${target?.resourceErrors?.agent?readFailure(t('sessions.readFailed'),target.resourceErrors.agent,"retry-conversation",!!target.resourceLoading?.agent):""}${capabilityNote?`<p class="session-capability-note" role="status">${esc(capabilityNote)}${capability?.error?` ${btn(t('common.retry'),'check-session-capabilities','quiet small')}`:''}</p>`:''}<p class="session-picker-note">${t('sessions.note')}</p>`;
       break;
@@ -3518,10 +3407,13 @@ function modalMarkup() {
         ${productInfoMarkup('Desktop', info.local, info.localLoading, info.localError)}
         ${productInfoMarkup(t('term.core'), info.core, info.coreLoading, info.coreError, info.coreChecked)}`;
       const refresh = btn(`<span class="button-pending-content${loading ? ' is-pending' : ''}"><span>${esc(t('about.refresh'))}</span>${loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-about', 'quiet', loading ? `aria-busy="true" data-pending-action="refresh-about about-piwork" data-ui-tip="${esc(t('about.loading'))}"` : '');
-      footer = `<a class="about-releases" href="https://github.com/pphboy/piwork/releases" target="_blank" rel="noopener noreferrer">${esc(t('product.allReleases'))}</a>${refresh}${close()}`;
+      footer = `<a class="about-releases" href="https://github.com/pphboy/piwork/releases" target="_blank" rel="noopener noreferrer">${esc(t('product.allReleases'))}</a>${refresh}`;
       break;
     }
-    case "chat-image-preview":title=t('imagePreview.title');body=`${target && !adapter.project(target).usable?`<p class="muted">${t('imagePreview.previous')}</p>`:''}<img class="chat-image-preview" src="${esc(view.data.url)}" alt="${esc(t('imagePreview.alt'))}">`;footer=close();break;
+    case 'chat-image-preview':
+      title = t('imagePreview.title');
+      body = `${target && !adapter.project(target).usable ? `<p class="muted">${t('imagePreview.previous')}</p>` : ''}<img class="chat-image-preview" src="${esc(view.data.url)}" alt="${esc(t('imagePreview.alt'))}">`;
+      break;
     case 'service-picker': {
       title = t('work.tabServices');
       body = target
@@ -3606,12 +3498,12 @@ function modalMarkup() {
     case "webdav":
       title = t('files.connectWebdav');
       body = `<p>${t('webdav.note')}</p><ol class="steps"><li>${t('webdav.step1', { command: '<code>piwork-cli proxy</code>' })}</li><li>${t('webdav.step2')}</li><li>${t('webdav.step3')}</li></ol><label class="field">${t('webdav.address')}<code class="copy-field">http://127.0.0.1:&lt;printed-port&gt;/works/${esc(target?.id)}/files/</code></label><p class="muted">${t('webdav.footnote')}</p>`;
-      footer = close();
+
       break;
     case "skill-detail": {
       title = esc(view.data.id || t('term.skill'));
       body = `<p class="muted">${esc(target?.name ?? '')}</p><dl><dt>${t('skillDetail.loaded')}</dt><dd>${target ? skillState(target, view.data.id, 'loaded') : t('common.notConfirmed')}</dd><dt>${t('skillDetail.visible')}</dt><dd>${target ? skillState(target, view.data.id, 'modelVisible') : t('common.notConfirmed')}</dd></dl><p class="muted">${t('skillDetail.note')}</p>`;
-      footer = close();
+
       break;
     }
     case "remove-package-confirm":
@@ -3622,14 +3514,14 @@ function modalMarkup() {
       const entry = target?.packageEntries?.find(p => p.name === view.data.id);
       title = esc(view.data.id);
       body = `${target?.resourceErrors?.packages ? feedback(t('package.observationUnavailable', { error: esc(target.resourceErrors.packages) }), "warning") : ""}${view.data.id === "piwork-brain" ? `<p>${t('package.editableSource', { path: '<code>.pi/packages/piwork-brain/</code>' })}</p>${btn(t('package.openBrain'), "open-source", "small", 'data-path="/.pi/packages/piwork-brain/brain.md"')}${brainCandidateDetails(entry)}` : `<pre class="code-editor">${esc(JSON.stringify(entry ?? p ?? { name: view.data.id }, null, 2))}</pre>`}<p class="muted">${t('package.statesNote')}</p>`;
-      footer = `${close()}${target ? btn(t('package.refresh'), "refresh-package-detail", "small") : ""}`;
+      footer = `${target ? btn(t('package.refresh'), "refresh-package-detail", "small") : ""}`;
       break;
     }
     case "add-skill": {
       const work = target, config = view.config;
       if (!work || !config) {
         body = `<p>${t('common.notConfirmed')}</p>`;
-        footer = close();
+
         break;
       }
       const status = adapter.catalog.skills;
@@ -3688,37 +3580,6 @@ function modalMarkup() {
       footer = `${cancel()}${btn(view.data.update ? t('package.updateButton') : t('settings.installPackage'), "confirm-install", "primary", packageSourceReady() ? '' : 'disabled')}`;
       break;
     }
-    case "log-export": {
-      title = t('logs.title');
-      const state = adapter.logExport;
-      if (!logExportTargetAvailable(view.data.originalLogKey, state)) {
-        body = `<p role="status">${t('d.export.intentGone')}</p>`;
-        footer = close();
-        break;
-      }
-      if (!state) {
-        body = `<p>${t('logs.none')}</p>`;
-        footer = `${close()}${adapter.state.core.role === "admin" ? btn(t('logs.title'), "export-logs-again", "primary") : ""}`;
-        break;
-      }
-      const label = state.phase === "creating" ? t('logs.preparing') : state.phase === "collecting" ? t('logs.collecting') : state.phase === "packing" ? t('logs.packing') : state.phase === "ready" ? (state.delivered ? t('logs.delivered') : t('logs.ready')) : state.phase === "unknown" ? t('logs.unknown') : state.phase === "expired" ? t('logs.expired') : t('logs.failed');
-      const progress = state.total ? t('logs.sources', { processed: state.processed, total: state.total }) : "";
-      const warnings = state.warnings.length ? `<div class="menu-list">${state.warnings.slice(0, 5).map(w => `<p>${esc(w.message)}</p>`).join("")}</div>` : "";
-      body = `<p>${t('logs.body')}</p><p role="status">${pendingStatus(label, 'check-log-export download-log-export')}${progress}</p>${state.error ? feedback(esc(state.error), state.phase === "failed" || state.phase === "interrupted" ? "warning" : "info") : ""}${state.phase === "ready" ? `<p>${esc(state.filename)} · ${t('logs.size', { size: formatNumber(state.size) })}${state.expiresAt ? t('logs.expires', { time: esc(formatDateTime(state.expiresAt)) }) : ""}</p>` : ""}${state.phase === "ready" && state.complete === false ? `<p role="status">${t('logs.gaps', { count: state.warningCount })}</p>` : ""}${warnings}<p class="muted">${icon("lock", ICON.inline)} ${t('logs.footnote')}</p>`;
-      footer = `${close()}${state.phase === "ready" && state.filename ? btn(t('logs.downloadAgain'), "download-log-export", "primary") : ""}${state.phase === "unknown" ? btn(t('logs.retrySame'), "retry-log-export", "primary") : ""}${["collecting", "packing", "creating"].includes(state.phase) || (state.id && state.error) ? btn(t('quick.checkStatus'), "check-log-export") : ""}${["failed", "interrupted", "expired"].includes(state.phase) ? btn(t('logs.exportAgain'), "export-logs-again", "primary") : ""}`;
-      break;
-    }
-    case "export": {
-      const panel = renderExportPanel(exportPanelModel(exportPanelInput(target)));
-      title = panel.title; body = panel.body; footer = panel.footer;
-      break;
-    }
-    case 'export-recovery': {
-      const panel = renderExportRecoveryPanel(exportPanelInput(target));
-      title = panel.title; body = panel.body; footer = panel.footer;
-      break;
-    }
-
     case "import": {
       title = t('import.title');
       const context = adapter.inspectionContext;
@@ -3728,7 +3589,7 @@ function modalMarkup() {
         const stopped = imported?.status === 'Stopped' && imported.desired === 'stopped' && !imported.statusError;
         if (importOp.state === 'succeeded') title = start ? t('ops.importStartProgress') : stopped ? t('ops.importNotStarted') : t('ops.importedWork');
         body = `${importOp.state === 'succeeded' ? `<p>${start ? t('ops.importStartBody') : stopped ? t('ops.importStoppedBody') : t('ops.importDoneBody')}</p>` : phase(importOp)}${importNameFeedback(importOp)}${start ? `<dl><dt>${t('ops.originalImport')}</dt><dd><code>${esc(importOp.id)}</code></dd><dt>${t('ops.originalStart')}</dt><dd>${start.startId ? `<code>${esc(start.startId)}</code>` : esc(start.phase)}</dd></dl>${controlMarkup(workControls.get(importOp.workId))}` : ''}${operationFailure(importOp)}${importOp.observationError ? feedback(t('ops.observationInterrupted', { error: esc(importOp.observationError) }), 'warning') : ''}${importOp.localRecordSaved === false ? feedback(t('ops.localSaveFailed'), 'warning') : ''}`;
-        footer = `${close()}${btn(t('common.details'), 'operation', '', `data-id="${esc(importOp.id)}"`)}${btn(t('quick.checkStatus'), 'check-operation', '', `data-id="${esc(importOp.id)}"`)}${!['succeeded','failed','superseded'].includes(importOp.state) ? btn(adapter.operationPaused(importOp.id) ? t('ops.resume') : t('ops.pause'), adapter.operationPaused(importOp.id) ? 'resume-operation' : 'pause-operation', '', `data-id="${esc(importOp.id)}"`) : ''}${importOp.state === 'succeeded' ? importExitButtons(importOp) : ''}`;
+        footer = `${btn(t('common.details'), 'operation', '', `data-id="${esc(importOp.id)}"`)}${btn(t('quick.checkStatus'), 'check-operation', '', `data-id="${esc(importOp.id)}"`)}${!['succeeded','failed','superseded'].includes(importOp.state) ? btn(adapter.operationPaused(importOp.id) ? t('ops.resume') : t('ops.pause'), adapter.operationPaused(importOp.id) ? 'resume-operation' : 'pause-operation', '', `data-id="${esc(importOp.id)}"`) : ''}${importOp.state === 'succeeded' ? importExitButtons(importOp) : ''}`;
         break;
       }
       const unsubmitted = !context || context.importState === 'unsubmitted';
@@ -3757,36 +3618,6 @@ function modalMarkup() {
       footer = `${cancel()}${adapter.inspection && (unsubmitted || context?.importState === 'submitting') ? btn(adapter.state.signedIn ? t('import.title') : t(adapter.privateAccess ? 'auth.connectToCore' : 'import.signIn'), adapter.state.signedIn ? "confirm-import" : "import-sign-in", "primary", context?.importState === 'submitting' ? 'disabled' : '') : ""}`;
       break;
     }
-    case "operations": {
-      title = view.data.history ? t('history.title') : t('ops.related');
-      const scope = `${adapter.state.core.address} · ${adapter.state.core.account}`;
-      const operations = adapter.state.operations.filter(
-        (o) => view.data.workId && o.scope === scope && o.workId === view.data.workId && (view.data.filter === 'current' ? adapter.operationNeedsAttention(o) : view.data.filter === 'history' ? !adapter.operationNeedsAttention(o) : true),
-      );
-      const records = adapter.operationRecords;
-      const recordsError = records.error ? `<p class="action-recovery" role="status">${esc(records.error)}</p>` : '';
-      body = `${recordsError}${view.data.history ? `<p class="operation-history-summary">${target ? `<strong class="operation-history-work">${esc(target.name)}</strong>` : ''}<span>${t('history.explanation')}</span></p><div class="operation-history-filters" role="group" aria-label="${esc(t('history.title'))}">${[['all','history.all'],['current','history.current'],['history','history.completed']].map(([filter,key])=>btn(t(key),'history-filter','small quiet',`data-filter="${filter}" aria-pressed="${(view.data.filter || 'all') === filter}"`)).join('')}</div>` : `<p>${t('recovery.workTasksBody')}</p>`}<div class="operation-list">${operations.length ? operations.map((op) => `<button class="operation-record" data-action="operation" data-id="${esc(op.id)}"><span class="operation-record-main"><strong class="operation-record-title">${esc(operationAction(op))}</strong>${badge(op.terminalHint?.state || op.state)}</span><small class="history-record-meta"><time datetime="${esc(op.created)}">${esc(formatDateTime(op.created) || op.created)}</time> · <code>${esc(op.id)}</code>${op.terminalHint ? ` · ${t("history.previousResult")}` : ""}</small></button>`).join("") : records.error ? '' : records.reading && !records.receipt ? readPlaceholder(t('quick.checkStatus'), 'list') : records.receipt ? `<p class="muted">${t('recovery.noWorkTasks')}</p>` : ''}</div>`;
-      footer = `${close()}${records.error || !records.receipt ? btn(`<span class="button-pending-content${records.reading ? ' is-pending' : ''}"><span>${t('common.retry')}</span>${records.reading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'retry-known-operations', 'quiet', records.reading ? 'disabled aria-busy="true"' : '') : ''}`;
-      break;
-    }
-    case "operation": {
-      const op = adapter.getOperation(view.data.id);
-      const kind = op ? operationKind(op.checkedKind || op.kind) : '', start = op && importStarts.get(op.id);
-      title = op ? esc(operationAction(op)) : t('ops.notFoundTitle');
-      const originalStart = start ? `<dt>${t('ops.originalStart')}</dt><dd><code>${esc(start.startId || start.phase)}</code></dd>` : '';
-      body = op
-        ? `${op.terminalHint ? `<p class="operation-history-summary">${stateText(op.terminalHint.state || 'unknown')} · ${t('history.previousResult')}</p>` : phase(op)}${importNameFeedback(op)}${op.action && adapter.getWork(op.workId) ? `<div class="operation-work-status">${t('ops.workLine', { status: workStatus(adapter.getWork(op.workId)!) + quickAction(adapter.getWork(op.workId)!, false) })}</div>` : ""}${op.state === 'unknown' ? feedback(t('ops.unknownNote'), 'warning') : ''}${operationFailure(op)}${op.observationError ? feedback(t('ops.observationInterrupted', { error: esc(op.observationError) }), "warning") : ""}${op.localRecordSaved === false ? feedback(t('ops.localSaveFailed'), "warning") : ""}${operationTechnicalDetails(op, originalStart)}`
-        : `<p>${t('ops.notKnown')}</p>`;
-      if (op && kind === 'transfer:import' && op.state === 'succeeded') {
-        const imported = adapter.getWork(op.workId);
-        const stopped = imported?.status === 'Stopped' && imported.desired === 'stopped' && !imported.statusError;
-        title = start ? t('ops.importStartProgress') : stopped ? t('ops.importNotStarted') : t('ops.importedWork');
-        body = `<p>${start ? t('ops.importStartBody') : stopped ? t('ops.importStoppedBody') : t('ops.importDoneBody')}</p>${start ? controlMarkup(workControls.get(op.workId)) : ''}${body}`;
-      }
-      const work = op && adapter.getWork(op.workId);
-      footer = `${btn(t('common.close'), 'close-modal', 'quiet')}${op ? btn(adapter.operationNeedsAttention(op) ? t('quick.checkStatus') : t('history.recheck'), "check-operation", "quiet small", `data-id="${esc(op.id)}"`) : ""}${op && !op.terminalHint && !["succeeded","failed","superseded"].includes(op.state) ? btn(adapter.operationPaused(op.id) ? t('ops.resume') : t('ops.pause'), adapter.operationPaused(op.id) ? "resume-operation" : "pause-operation", "small", `data-id="${esc(op.id)}"`) : ""}${op?.state === "succeeded" && kind === 'transfer:import' ? importExitButtons(op) : op?.state === "succeeded" && kind === 'work:create' && work && adapter.project(work).usable ? workLink(t('quick.openWork'), op.workId, 'primary') : op?.snapshotId ? btn(t('ops.viewSnapshot'), "view-snapshot", "primary", `data-id="${esc(op.snapshotId)}" data-work-id="${esc(op.workId)}"`) : ""}`;
-      break;
-    }
   }
   const role = overlayRole(view.modal);
   if(role==='menu') {
@@ -3799,12 +3630,11 @@ function modalMarkup() {
     return `<dialog id="modal" tabindex="-1" aria-modal="false" aria-labelledby="modal-title" class="modal anchored-overlay chat-response-settings compact-response-picker ${view.data.expanded === 'thinking' ? 'thinking-options' : 'model-options'}"><div id="modal-title" class="dropdown-title">${title}</div><div class="modal-body">${view.modalError ? feedback(esc(view.modalError), 'warning') : ''}${body}</div></dialog>`;
   }
   const submissionError=view.modal==='chat-submission'?target?.sessions.find(s=>s.id===view.data.sessionId)?.messages.find(m=>m.submission?.key===view.data.submissionKey)?.submission?.error:undefined;
-  // Shared compact presentation follows the centered modal role. Anchored
-  // menus/popovers, edge drawers and non-modal Export retain their presentation.
+  // Anchored menus/popovers and edge drawers keep their own presentation.
   const centeredDialog = role === 'modal' && !nonmodalDialog() && view.modal !== 'package-detail';
-  const compact = (name: string) => centeredDialog ? ` desktop-dialog-${name}` : '';
+  const compact = (name: string) => centeredDialog || role === 'drawer' && ['header', 'title', 'close', 'footer'].includes(name) ? ` desktop-dialog-${name}` : '';
   const serviceFromPicker = view.modal === 'service-details' && view.data.fromPicker === 'true';
-  return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role==='popover'?'anchored-overlay selection-popover':role==='drawer'?'inspector-drawer':''} ${view.modal === 'operations' ? 'operation-list-inspector' : view.modal === 'operation' ? 'operation-detail-inspector' : view.modal === 'export-recovery' ? 'export-recovery-panel' : ''} ${view.modal === 'export' ? 'export-panel' : view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal==='new-folder' || view.modal==='file-transfer' && view.data.transfer==='rename' ? 'modal-name' : ''} ${view.modal==="new-work"?"modal-create":""} ${view.modal==='chat-response-settings'?'chat-response-settings':''} ${view.modal==='sessions'?'session-picker':''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${serviceFromPicker ? 'service-inspector-split' : ''} ${['chat-submission','chat-history-status'].includes(view.modal)?'chat-submission-popover':''} ${["import", "manage-services", "operations", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${serviceFromPicker ? btn(`${icon('arrow', ICON.control)}<span class="sr-only">${t('service.backToServices')}</span>`, 'back-service-list', 'quiet service-detail-back', `aria-label="${esc(t('service.backToServices'))}" data-ui-tip="${esc(t('service.backToServices'))}"`) : ''}<h2 id="modal-title" class="${compact('title').trim()}" ${view.modal === 'service-details' ? 'tabindex="-1"' : ''}>${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", ICON.inline)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", ICON.control), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" data-ui-tip="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError!==submissionError && view.modal!=="new-work" && !(view.modal==='sessions' && view.modalError===target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}</div><div class="modal-action-status ${view.modal==="new-work"?"create-action-status":""}" data-action-status-slot>${view.modal==="new-work" && view.modalError?feedback(esc(view.modalError),"warning"):""}</div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
+  return `<dialog id="modal" aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role==='popover'?'anchored-overlay selection-popover':role==='drawer'?'inspector-drawer':''} ${view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal==='new-folder' || view.modal==='file-transfer' && view.data.transfer==='rename' ? 'modal-name' : ''} ${view.modal==="new-work"?"modal-create":""} ${view.modal==='chat-response-settings'?'chat-response-settings':''} ${view.modal==='sessions'?'session-picker':''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${serviceFromPicker ? 'service-inspector-split' : ''} ${['chat-submission','chat-history-status'].includes(view.modal)?'chat-submission-popover':''} ${["import", "manage-services", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${serviceFromPicker ? btn(`${icon('arrow', ICON.control)}<span class="sr-only">${t('service.backToServices')}</span>`, 'back-service-list', 'quiet service-detail-back', `aria-label="${esc(t('service.backToServices'))}" data-ui-tip="${esc(t('service.backToServices'))}"`) : ''}<h2 id="modal-title" class="${compact('title').trim()}" ${view.modal === 'service-details' ? 'tabindex="-1"' : ''}>${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", ICON.inline)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", ICON.control), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" data-ui-tip="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError!==submissionError && view.modal!=="new-work" && !(view.modal==='sessions' && view.modalError===target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}<div class="modal-action-status" data-action-status-slot>${view.modal==="new-work" && view.modalError?feedback(esc(view.modalError),"warning"):""}</div></div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
 }
 function importExitButtons(op: Operation) {
   const work = adapter.getWork(op.workId), start = importStarts.get(op.id);
@@ -3836,7 +3666,7 @@ function temporaryCleanupMarkup(workId: string, kind: 'run' | 'service', ref: st
   const state = adapter.temporaryCleanups.get(`${workId}:${kind}:${ref}`);
   if (!state) return '';
   const refresh = btn(`<span class="button-pending-content${state.loading ? ' is-pending' : ''}"><span>${esc(t('merge.refreshCleanup'))}</span>${state.loading ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-temporary-cleanups', 'small', `data-kind="${kind}" data-ref="${esc(ref)}" ${state.loading ? 'disabled aria-busy="true"' : ''}`);
-  const warning = state.error ? feedback(esc(state.error), 'warning') : '';
+  const warning = state.error ? `<div class="cleanup-read-error">${feedback(esc(state.error), 'warning')}</div>` : '';
   if (state.loading && !state.checkedAt) return `<section class="service-explanation"><h3>${t('merge.cleanupTitle')}</h3>${readPlaceholder(t('merge.checkingCleanup'), 'service')}${refresh}</section>`;
   if (state.error && !state.checkedAt) return `<section class="service-explanation"><h3>${t('merge.cleanupTitle')}</h3><p>${t('merge.cleanupUnconfirmed')}</p>${warning}${refresh}</section>`;
   if (!state.items.length) return kind === 'service' ? `<section class="service-explanation"><h3>${t('merge.cleanupTitle')}</h3><p>${t('merge.noCleanup')}</p>${warning}${refresh}</section>` : '';
@@ -3919,6 +3749,9 @@ function reviewOperation(op: Operation, check?: ActionRecord) {
   }
 }
 function targetWork(el: HTMLElement) {
+  if (el.dataset.workId) return adapter.getWork(el.dataset.workId);
+  const task = el.closest('#task-inspector') ? activeTaskInspection() : undefined;
+  if (task) return adapter.getWork(task.data.workId || (task.name === 'operation' ? adapter.getOperation(task.data.id)?.workId : '') || '');
   return (
     adapter.getWork(
       el.dataset.id || (view.modal ? view.data.workId || view.data.id : '') || route()[1],
@@ -3941,8 +3774,18 @@ function retainFileResults(workId: string, targets: readonly FileMutationTarget[
     }
     if (record && actions.current(record)) record.blocked = true;
   }
+  const directory = record?.origin || view.path;
+  if (!['save-file', 'dirty-save'].includes(record?.action || '')) rememberFileResults(workId, directory, results);
   adapter.state.transfers = results; adapter.transfersByWork.set(workId, results);
   return results;
+}
+function rememberFileResults(workId: string, directory: string, results: readonly TransferResult[]) {
+  const key = filesFeedbackKey(workId, directory);
+  const paths = new Set(results.map(result => result.path));
+  const previous = (fileResultEvidence.get(key) || []).filter(result => !paths.has(result.path));
+  const evidence = results.some(result => result.status !== 'succeeded') ? previous.concat(results) : previous.filter(result => result.status !== 'succeeded');
+  if (evidence.length) fileResultEvidence.set(key, evidence);
+  else fileResultEvidence.delete(key);
 }
 function confirmFileAttempt(record: ActionRecord | undefined, results: readonly TransferResult[]) {
   if (!record || !actions.current(record)) return;
@@ -3968,6 +3811,7 @@ async function performFileAttempt(attempt: FileModalAttempt, targets: readonly F
     const retained = retainFileResults(attempt.workId, [target], rows, record);
     attempt.ledger.record([target], retained); attempt.selected.delete(target.source);
     const combined = [...attempt.ledger.results];
+    rememberFileResults(attempt.workId, record?.origin || view.path, combined);
     adapter.state.transfers = combined; adapter.transfersByWork.set(attempt.workId, combined);
     if (fileAttempt === attempt) modalTransfers = combined;
     if (origin !== viewKey()) { confirm(combined); throw new ViewChanged(); }
@@ -3978,7 +3822,6 @@ async function performFileAttempt(attempt: FileModalAttempt, targets: readonly F
   if (feedbackOwner) void actions.refresh(feedbackOwner, () => adapter.loadDirectory(attempt.workId, view.path));
   if (results.length && results.every(result => result.status === 'succeeded')) { view.selected = [];
     closeModal();
-    if (!record) toast(new LocalizedMessage('fileResults.saved'));
   }
   else { view.modalError = t('fileResults.review'); render(); }
 }
@@ -4016,7 +3859,6 @@ async function saveFile(record?: ActionRecord) {
     }
     if (key === location.hash && view.file === path) { view.fileOriginal = content;
       view.fileBaseline = confirmed.modified || '';
-      if (!record) toast(new LocalizedMessage('save.savedConfirming'));
     }
   });
   if (epoch !== adapter.identityEpoch) throw new ViewChanged();
@@ -4025,17 +3867,16 @@ async function saveFile(record?: ActionRecord) {
   if (record) {
     record.refresh = result.versionReadback === 'unconfirmed' ? 'failed' : '';
     record.refreshError = result.versionReadback === 'unconfirmed' ? result.message : undefined;
+    record.refreshFailedAt = result.versionReadback === 'unconfirmed' ? Date.now() : undefined;
   }
   if (key !== location.hash || path !== view.file) throw new ViewChanged();
   if (result.status === "succeeded") {
     view.fileOriginal = content;
     view.fileBaseline = result.modified ?? ""; view.fileUnprotected = false; view.fileReread = null;
-    if (!record && result.versionReadback === 'unconfirmed') toast(result.message, 'warning');
     return true;
   }
   view.fileWriteUncertain = result.status === "unknown" || result.httpStatus === 412;
   view.modalError = result.message;
-  if (!record) toast(result.message, result.status === 'unknown' ? 'unknown' : 'error');
   return false;
 }
 function settingsApplyRecovered(work: Work, originalFailed: boolean, unknown: boolean, originalStarted: number) {
@@ -4130,8 +3971,6 @@ function retireAddedSkillReadback(workId: string, skillName: string, epoch: numb
     const evidence = settingsSaveEvidence.get(original);
     if (original.action !== 'confirm-add-skill' || !actions.current(original) || !original.result || original.pending || original.blocked || original.error || original.refresh !== 'failed' || evidence?.epoch !== epoch || !evidence.patch.addSkills?.includes(skillName)) continue;
     // Fresh reading of the confirmed Work copy retires only its read failure.
-    const previous = actionNotice(original, noticeIdentity(), () => actions.message(original));
-    if (previous) notices.resolve(previous);
     actions.retireConfirmedRefresh(original);
   }
 }
@@ -4169,7 +4008,7 @@ async function checkUnknownSettings(w: Work): Promise<boolean> {
       const name = evidence.importedDirectory;
       const exists = read.desired.skills.includes(name);
       rebaseSettingsConfiguration(w);
-      toast(new LocalizedMessage(exists ? 'settings.importCheckFound' : 'settings.importCheckNotFound', { name }), 'unknown');
+      original.phase = new LocalizedMessage(exists ? 'settings.importCheckFound' : 'settings.importCheckNotFound', { name });
       continue;
     }
     if (!settingsPatchMatchesRead(evidence.patch, read)) throw new Error(t('settings.savedStateDifferent'));
@@ -4180,8 +4019,6 @@ async function checkUnknownSettings(w: Work): Promise<boolean> {
       applySettingsDraft(view.config, confirmSettingsPatch(settingsDraft(view.config), evidence.patch));
       rebaseSettingsConfiguration(w);
     }
-    const previous = actionNotice(original, noticeIdentity(), () => actions.message(original));
-    if (previous) notices.resolve(previous);
     original.successFeedback = 'owner';
     actions.review(original, new LocalizedMessage('settings.savedStateConfirmed'));
   }
@@ -4193,8 +4030,7 @@ async function saveConfig(record?: ActionRecord, target?: SettingsAutoSaveTarget
   const w = current();
   if (!w || !view.config) return false;
   if (settingsWriteRecords(w.id).some(item => item.blocked)) {
-    toast(new LocalizedMessage('settings.checkOriginalSave'), 'unknown');
-    return false;
+    throw new Error(t('settings.checkOriginalSave'));
   }
   rebaseSettingsConfiguration(w);
   const patch = target ? buildSettingsAutoSavePatch(settingsDraft(view.config), settingsFacts(w.config), target) : buildSettingsPatch(settingsDraft(view.config), settingsFacts(w.config));
@@ -4214,11 +4050,10 @@ async function saveConfig(record?: ActionRecord, target?: SettingsAutoSaveTarget
   if (record) {
     record.successFeedback = 'owner';
     actions.confirm(record, new LocalizedMessage('save.settingsSaved'));
-    settingsSaveReadback.bind(record, { identity: noticeIdentity(), workId: w.id, source: 'configuration', reading: false, checkedAt: w.resourceChecked?.configuration });
+    settingsSaveReadback.bind(record, { identity: feedbackIdentity(), workId: w.id, checkedAt: w.resourceChecked?.configuration });
     void actions.refresh(record, () => adapter.loadConfiguration(w.id));
   }
   if (key !== location.hash) throw new ViewChanged();
-  if (!record) toast(new LocalizedMessage('save.changesSaved'));
   return true;
 }
 // Queue individual direct-edit sources, serializing through the existing action lock.
@@ -4268,16 +4103,8 @@ async function drainSettingsAutoSave() {
 function validateConfigDraft() {
   return !!view.config;
 }
-function downloadBlob(name: string, contents: string, type = "text/plain") {
-  const url = URL.createObjectURL(new Blob([contents], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast(new LocalizedMessage('download.started'));
-}
-async function handleAction(action: string, el: HTMLElement, record?: ActionRecord, requestEntry?: string) {
+async function handleAction(action: string, el: HTMLElement, record?: ActionRecord, requestEntry?: string, owner = el) {
+  if (el.dataset.taskChoice && (!activeTaskInspection() || Number(el.dataset.taskChoice) !== taskChoice)) throw new ViewChanged();
   if (adapter.coreGate.blocked && !coreSafeAction(action)) throw new Error(t('coreGate.actionBlocked'));
   const ownedView = () => record?.kind === 'identity' ? location.hash : record && ['lifecycle', 'transfer'].includes(record.kind) ? `${location.hash}:${modalChoice}` : viewKey();
   const stay = async <T>(pending: Promise<T>): Promise<T> => { const key = ownedView(), modal = view.modal; const value = await pending; if (key !== ownedView() || record?.kind === 'identity' && !!view.modal && view.modal !== modal) throw new ViewChanged(); return value; };
@@ -4514,7 +4341,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
           if (sessionReplacement?.workId === currentWork.id && originalChoice === sessionChoice && originalRoute === location.hash) {
             sessionReplacement.phase = 'failed';
           }
-          toast(new LocalizedMessage('sessions.deletedBeforeRecovery'), 'warning');
+          sessionRecoveryProblems.set(currentWork.id, new LocalizedMessage('sessions.deletedBeforeRecovery'));
         }
         else if (result.kind === 'session' && originalChoice === sessionChoice && originalRoute === location.hash && current()?.id === currentWork.id) {
           view.session = result.session.sessionId;
@@ -4523,8 +4350,6 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         }
         for (const old of actions.records.values()) {
           if (!original || !actions.current(old) || !acceptedChatSubmissionOwns(old, original, result)) continue;
-          const notice = actionNotice(old, noticeIdentity(), () => actions.message(old));
-          if (notice) notices.resolve(notice);
           old.notificationProjection = 'chat-submission-owner';
           old.businessId = result.kind === 'run' ? result.run.runId : result.session.sessionId;
           actions.review(old);
@@ -4534,6 +4359,9 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       if(view.modal==='chat-submission'&&!adapter.chatSubmissions.has(currentWork.id))closeModal();render();break;
     }
     case "close-modal": closeModal(); break;
+    case 'close-task-inspector':
+      closeTaskInspector();
+      break;
     case "back-works":
       await guard(() => {
         rememberWork();
@@ -4595,6 +4423,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     case "work-info": {
       if (!w) break;
+      closeTaskInspector(false);
       rememberChatPosition();
       closeRequests(false);
       closeRunInspector(false);
@@ -4686,10 +4515,17 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       void adapter.loadPreferences();
       openModal("switch-core");
       break;
-    case "retry-session": await stay(adapter.initialize()); if (adapter.state.sessionState === 'ready' && !adapter.state.signedIn) await stay(adapter.loadPreferences()); break;
+    case "retry-session":
+      await stay(adapter.initialize());
+      if (adapter.state.sessionState === 'ready' && !adapter.signInUnknown) {
+        for (const previous of actions.records.values()) if (previous.action === 'sign-in' && previous.error) actions.retireSignIn(previous);
+        if (!adapter.state.signedIn) await stay(adapter.loadPreferences());
+      }
+      break;
     case "check-sign-in":
       try {
         await stay(adapter.checkSignInOutcome());
+        if (!adapter.signInUnknown) for (const previous of actions.records.values()) actions.retireSignIn(previous);
       } catch (error) {
         if (!adapter.signInUnknown) throw error;
         // The original credential owner projects this readonly recovery failure.
@@ -4698,12 +4534,28 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
     case "sign-in": {
       const account = root.querySelector<HTMLInputElement>("#auth-account")?.value ?? "";
       const password = root.querySelector<HTMLInputElement>("#auth-password")?.value ?? "";
-      try { await stay(adapter.signIn(view.coreAddress || adapter.state.core.address, account, password)); } finally { const input = root.querySelector<HTMLInputElement>('#auth-password'); if (input) input.value = ''; }
+      const core = view.coreAddress || adapter.state.core.address, authView = viewKey();
+      try { await stay(adapter.signIn(core, account, password)); }
+      catch (error) {
+        // A confirmed local rejection may itself refresh the anonymous CSRF
+        // generation. Keep only this non-sensitive reason, never the old request.
+        if (error instanceof DesktopError && ['LOCAL_AUTH_REQUIRED', 'LOCAL_CSRF_OR_AUTH_REQUIRED'].includes(error.code) &&
+            authView === viewKey() && !adapter.state.signedIn && adapter.state.sessionState === 'ready' &&
+            adapter.state.core.address === core && view.authAccount === account) {
+          const owner = root.querySelector<HTMLElement>('.auth-main [data-action="sign-in"]');
+          if (owner) controlFeedback.set(owner, () => describeError(error), 'error');
+          return;
+        }
+        throw error;
+      } finally {
+        const input = root.querySelector<HTMLInputElement>('#auth-password');
+        if (input) input.value = '';
+      }
       if (importSignInSuspended && adapter.inspection) { importSignInSuspended = false;
         openModal("import");
       } else { importSignInSuspended = false;
         closeModal();
-      } toast(new LocalizedMessage('action.signedIn'));
+      }
       if (['work', 'app'].includes(route()[0])) await loadRoute();
         break;
     }
@@ -4715,11 +4567,9 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       const result = await stay(adapter.signOut()); if (adapter.hosted) { location.assign("/login"); break; } view.drafts = {};textDraftRevisions.clear();imageDrafts.clear();pendingImageSubmissions.clear();chatDraftSnapshots.clear();imageDraftErrors.clear(); view.config = null; view.configDirty = false; view.file = "";
       expandedComposerDrafts.clear();
       closeModal();
-      toast(result.credentialCleared === false ? new LocalizedMessage('action.signOutCleanup', { command: adapter.logoutCommand() }) : new LocalizedMessage(result.remoteRevocationConfirmed ? 'action.signedOut' : 'action.signedOutUnconfirmed'), result.credentialCleared === false ? 'error' : result.remoteRevocationConfirmed ? 'success' : 'warning');
+      if (result.credentialCleared !== false && !result.remoteRevocationConfirmed) signOutProblem = { epoch: adapter.identityEpoch, message: new LocalizedMessage('action.signedOutUnconfirmed') };
       break;
     }
-    case "reconnect": toast(new LocalizedMessage('action.reconnect'), 'warning');
-      break;
     case "confirm-switch-core": await stay(adapter.switchCore(view.coreAddress)); view.drafts = {};textDraftRevisions.clear();imageDrafts.clear();pendingImageSubmissions.clear();chatDraftSnapshots.clear();imageDraftErrors.clear(); view.config = null; view.configDirty = false; closeModal(); break;
     case "retry-works": await stay(adapter.listWorks()); break;
     case 'retry-services':
@@ -4744,7 +4594,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       const op = adapter.getOperation(el.dataset.importId || '');
       const importedWork = op && adapter.getWork(op.workId);
       if (!importCanStart(op, importedWork, importedWork ? adapter.project(importedWork).action : '', !!op && importStarts.has(op.id))) throw new Error(t('action.checkImported'));
-      const intent: ImportStartIntent = { workId: importedWork!.id, importId: op!.id, epoch: adapter.identityEpoch, origin: location.hash, choice: modalChoice, selection: `${areaChoice}:${serviceChoice}:${sessionChoice}:${fileChoice}`, consumed: false, phase: 'pending' };
+      const intent: ImportStartIntent = { workId: importedWork!.id, importId: op!.id, epoch: adapter.identityEpoch, origin: location.hash, choice: modalChoice, task: activeTaskInspection(), selection: `${areaChoice}:${serviceChoice}:${sessionChoice}:${fileChoice}`, consumed: false, phase: 'pending' };
       importStarts.set(op!.id, intent); await submitWorkStart(importedWork!, record, intent); advanceImportStarts(); break;
     }
     case 'check-work-progress':
@@ -4804,7 +4654,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       }); break;
     }
     case "confirm-stop":
-      if (w && (view.data.exportAfterStop || el.dataset.exportStop)) beginExport(w, true, record);
+      if (w && (view.data.exportAfterStop || el.dataset.exportStop)) beginExport(w, true, record, root.querySelector<HTMLElement>(overlayAnchor || ':not(*)') ?? undefined);
       else if (w) show(await stay(adapter.lifecycle(w.id, "stop")));
       break;
     case "confirm-delete":
@@ -4817,21 +4667,22 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       }
       break;
     case "retry-work-read": await loadRoute({ launcher: record?.owner }); break;
-    case 'work-operations': {
-      if (!w) break; const ids = adapter.project(w).operationIds;
-      if (ids.length === 1) openModal('operation', { id: ids[0] });
-      else openModal('operations', { workId: w.id });
+    case 'work-operations':
+    case 'work-current-tasks':
+      if (w) openTaskInspector('operations', { workId: w.id, filter: 'current' }, menuEntryForWork(el, w.id));
+      break;
+    case 'history-filter': {
+      const task = activeTaskInspection();
+      if (task?.name === 'operations') {
+        task.data.filter = el.dataset.filter || 'all';
+        render();
+      }
       break;
     }
-    case 'history-filter':
-      view.data.filter = el.dataset.filter || 'all'; render(); break;
     case 'work-history':
-    case 'work-current-tasks':
-      if (w) openModal('operations', { workId: w.id, history: "1", filter: action === 'work-current-tasks' ? 'current' : 'all' });
-      break;
     case 'find-work-task':
-      if (el.dataset.recoveryScope === 'original-task' && view.modal === 'works-tasks') openModal('operations', {});
-      else if (w) openModal('operations', { workId: w.id, history: "1" });
+      if (el.dataset.recoveryScope === 'original-task' && view.modal === 'works-tasks') openTaskInspector('operations', {});
+      else if (w) openTaskInspector('operations', { workId: w.id });
       break;
     case "check-work": {
       if (!w) break;
@@ -4847,8 +4698,8 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         }
       }
       if (op) { reviewOperation(op, record); openModal('operation', { id: op.id }); }
-      else { if (ids.length > 1) openModal('operations', { workId: w.id });
-        toast(new LocalizedMessage('action.workChecked'));
+      else { if (ids.length > 1) openModal('operations', { workId: w.id, filter: 'current' });
+        if (ids.length === 0) controlFeedback.set(owner, new LocalizedMessage('action.workChecked'));
       }
       break;
     }
@@ -5192,6 +5043,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         openRunInspector(currentWork, runId, session, focusKey(el));
         break;
       }
+      if (!canResumeRun(currentWork, original)) break;
       await stay(adapter.resumeRunConnection(currentWork.id));
       if (record) {
         record.businessId = original.id;
@@ -5206,6 +5058,17 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
     case 'close-run-inspector':
       closeRunInspector();
       break;
+    case 'recheck-run-history': {
+      const nav = activeRunInspection();
+      const { runId, session, workId } = el.dataset;
+      if (!nav || !currentWork || nav.workId !== workId || nav.target.runId !== runId || nav.target.sessionId !== session
+        || nav.target.denied || nav.target.pending || !runId || !session || !record || !actions.current(record)) break;
+      const original = terminalHistoryRun(currentWork, runId, session);
+      if (!runHistoryProblem(original)) break;
+      // historyRecovery keeps this on the original GET/history path. The adapter owns the outcome.
+      await adapter.resumeRunConnection(currentWork.id).catch(() => undefined);
+      break;
+    }
     case 'retry-run-details': {
       const nav = activeRunInspection();
       if (nav && !nav.target.pending) {
@@ -5227,7 +5090,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         const path = el.dataset.path!;
         const link = filesDeepLink(currentWork.id, path);
         if (!link) {
-          toast(new LocalizedMessage('action.invalidFileRef'), 'warning');
+          controlFeedback.set(owner, new LocalizedMessage('action.invalidFileRef'), 'warning');
           break;
         }
         sourceGuardReturn = (dirty() || view.configDirty) && view.modal ? { epoch: adapter.identityEpoch, route: location.hash, modal: view.modal, data: { ...view.data }, focus: focusKey(el) } : undefined;
@@ -5257,10 +5120,10 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       }
       break;
     case "copy":
-      await copy(el.dataset.copy || "");
+      await copy(owner, el.dataset.copy || "");
       break;
     case "copy-domain":
-      if (s) await copy(s.domain);
+      if (s) await copy(owner, s.domain);
       break;
     case "copy-local":
     case "open-app":
@@ -5272,7 +5135,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         if (problem) throw new Error(problem);
       }
       if (action === 'copy-local') {
-        await copy(adapter.localLink(currentWork.id, s.id, view.port),
+        await copy(owner, adapter.localLink(currentWork.id, s.id, view.port),
           new LocalizedMessage(adapter.hosted ? 'service.accessCopied' : 'service.localCopied'));
         break;
       }
@@ -5362,6 +5225,9 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
               view.fileReread = { ...fresh };
               view.fileStatus = "ready";
             } else applyFilePreview(fresh);
+            if (fresh.kind === 'file' && fresh.modified) for (const write of actions.records.values()) {
+              if (write.work === currentWork.id && write.resource === openPath && ['save-file', 'dirty-save'].includes(write.action || '') && write.refresh === 'failed') actions.retireConfirmedRefresh(write);
+            }
           } catch (error) {
             if (error instanceof DOMException && error.name === 'AbortError') {
               requireOriginalRead();
@@ -5465,7 +5331,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     case "allow-unprotected-file":
       view.fileUnprotected = true;
-        toast(new LocalizedMessage('save.unprotected'));
+        render();
         break;
     case "use-reread-version":
       if (view.fileReread?.preview?.kind === "text") { view.fileBaseline = fileVersion(view.fileReread.modified); view.fileOriginal = view.fileReread.preview.content; view.fileUnprotected = false; view.fileWriteUncertain = false; view.fileReread = null; render(); }
@@ -5508,7 +5374,6 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         if (origin !== viewKey()) throw new ViewChanged(); modalTransfers = [...modalTransfers.filter(row=>!targets.some(target=>target.source===row.path)),...results];
         pendingUploadFiles = pendingUploadFiles.filter(file => modalTransfers.some(row => row.path === joinPath(directory, file.name) && row.status !== 'succeeded'));
         if (!pendingUploadFiles.length && modalTransfers.length && modalTransfers.every(row => row.status === 'succeeded')) { closeModal();
-          if (!record) toast(new LocalizedMessage('upload.complete'));
         } else { view.modalError = t('upload.review');
           render();
         }
@@ -5523,7 +5388,6 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
         const retained = retainFileResults(currentWork.id, targets, results, record); confirmFileAttempt(record, retained);
         if (origin !== viewKey()) throw new ViewChanged(); modalTransfers = retained;
         if (filesConfirmed(retained)) { closeModal();
-          if (!record) toast(new LocalizedMessage('files.folderCreated'));
         }
       }
       break;
@@ -5587,7 +5451,12 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       root.querySelector<HTMLInputElement>("#upload-input")?.click();
       break;
     case "download-file": {
-      if (currentWork) downloadURL(adapter.fileURL(currentWork.id, el.dataset.path || view.file));
+      if (currentWork) {
+        downloadURL(adapter.fileURL(currentWork.id, el.dataset.path || view.file));
+        const trigger = owner.closest('[role="menu"]') && el.dataset.path
+          ? root.querySelector<HTMLElement>(`[data-file-command="${CSS.escape(el.dataset.path)}"] [data-action="file-menu"]`) : owner;
+        if (trigger) controlFeedback.set(trigger, new LocalizedMessage('download.startedBrowser'));
+      }
       break;
     }
     case "settings-section":
@@ -5754,9 +5623,8 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       }
       break;
     case "check-catalog":
-      const available = await stay(adapter.checkCatalog());
-      if (available) toast(new LocalizedMessage('action.catalogsConfirmed'));
-      // Each actual failed catalog retains its own read notice and local recovery.
+      await stay(adapter.checkCatalog());
+      // Each failed catalog keeps its own reason and read-only recovery.
       break;
     case "skill-detail": {
       const trigger = root.querySelector<HTMLElement>('#settings-skill-actions');
@@ -5767,7 +5635,7 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     }
     case "package-detail":
-      openModal(action, { id: el.dataset.id! });
+      if (currentWork && !currentWork.accessRevoked) openModal(action, { id: el.dataset.id!, workId: currentWork.id }, owner);
       break;
     case "refresh-package-detail":
       if (currentWork) await stay(adapter.loadPackages(currentWork.id));
@@ -5849,33 +5717,30 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
     case "confirm-import":
       accept(await stay(adapter.importWork(view.importName.trim())));
       break;
-    case "export-logs":
+    case 'export-logs':
+      if (!adapter.state.signedIn || adapter.state.core.role !== 'admin') break;
       adapter.recoverLogExport();
-      if (!adapter.logExport || (!adapter.logExport.restored && ["ready", "failed", "interrupted", "expired"].includes(adapter.logExport.phase))) startLogExportWithFeedback();
-      openModal("log-export");
+      if (!adapter.logExport) adapter.startLogExport();
+      openTaskInspector('log-export', {}, root.querySelector<HTMLElement>(focusReturn || ':not(*)') ?? undefined);
       break;
-    case "export-logs-again":
-      startLogExportWithFeedback();
+    case 'export-logs-again':
+      if (activeTaskInspection()?.name === 'log-export') adapter.startLogExport();
       break;
-    case "retry-log-export":
-      adapter.retryLogExportSameKey();
+    case 'retry-log-export':
+      if (activeTaskInspection()?.name === 'log-export') adapter.retryLogExportSameKey();
       break;
-    case "check-log-export": {
-      const original = adapter.logExport, epoch = adapter.identityEpoch;
-      const registered = exportFeedback.logOwner(original);
-      try { await stay(adapter.checkLogExport()); }
-      catch (error) {
-        if (!registered || epoch !== adapter.identityEpoch || adapter.logExport !== original || registered.owner.task !== `log-export:${original?.key}` || !original?.error || String(original.error) !== describeError(error)) throw error;
-        // The exact accepted task already retains this error and its original Details recovery.
+    case 'check-log-export':
+      if (activeTaskInspection()?.name === 'log-export') {
+        // The adapter retains the error on the original result; never project it twice.
+        await adapter.checkLogExport(false);
       }
       break;
-    }
-    case "download-log-export":
-      adapter.deliverLogExport();
+    case 'download-log-export':
+      if (activeTaskInspection()?.name === 'log-export' && adapter.logExport && logExportDownloadable(adapter.logExport)) adapter.deliverLogExport();
       break;
     case 'export':
     case 'prepare-export':
-      if (w) beginExport(w, false, record);
+      if (w) beginExport(w, false, record, menuEntryForWork(el, w.id));
       break;
     case 'show-export-progress': {
       const flow = exportFlows.get(el.dataset.id!);
@@ -5883,17 +5748,20 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     }
     case 'find-previous-export':
-      if (w) openModal('export-recovery', { id: w.id, flowId: exportFlows.forWork(w.id)?.id || '' });
+      if (w) openTaskInspector('export-recovery', { workId: w.id, flowId: exportFlows.forWork(w.id)?.id || '' });
       break;
     case 'view-snapshot': {
+      const source = activeTaskInspection(), choice = taskChoice, epoch = adapter.identityEpoch;
       const snap = await stay(adapter.fetchSnapshot(el.dataset.id!, true, el.dataset.workId));
-      openModal('export-recovery', { id: snap.workId, snapshotId: snap.id });
+      if (source !== activeTaskInspection() || choice !== taskChoice || epoch !== adapter.identityEpoch || !record?.owner?.isConnected || view.modal) throw new ViewChanged();
+      openTaskInspector('export-recovery', { workId: snap.workId, snapshotId: snap.id, flowId: source?.data.flowId || exportFlows.forWork(snap.workId)?.id || '', returnToRail: 'true' }, record.owner);
       break;
     }
     case 'download-work': {
       const snap = adapter.getSnapshot(el.dataset.id!);
-      if (!snap) throw new Error(t('export.checkSnapshot'));
-      openExportFlow(acceptedExportFlow(exportFlows.start(snap.workId, { mode: 'existing', snapshotId: snap.id })), record);
+      const owner = activeTaskInspection();
+      if (!snap || owner?.name !== 'export-recovery' || snap.workId !== owner.data.workId) throw new Error(t('export.checkSnapshot'));
+      openExportFlow(exportFlows.start(snap.workId, { mode: 'existing', snapshotId: snap.id }), record);
       break;
     }
     case 'check-export-flow': {
@@ -5912,19 +5780,17 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       break;
     }
     case 'save-export-file': {
-      const originalFlow = view.data.flowId ? exportFlows.get(view.data.flowId) : undefined;
+      const flowId = activeTaskInspection()?.data.flowId;
+      const originalFlow = flowId ? exportFlows.get(flowId) : undefined;
       const delivered = await saveExportFile(el.dataset.id!, {
         get identityEpoch() { return adapter.identityEpoch; },
         fetchSnapshot: id => stay(adapter.fetchSnapshot(id)),
         checkTransfer: id => stay(adapter.checkDownload(id)),
         currentSnapshot: id => adapter.getSnapshot(id),
         currentTransfer: id => adapter.downloads.get(id),
-        deliver: (url, workId) => downloadURL(url, adapter.getWork(workId)?.name || workId),
+        deliver: url => downloadURL(url),
       });
-      if (originalFlow && exportFlows.confirmDelivery(originalFlow.id, delivered.snapshotId, delivered.transferId, delivered.identityEpoch)) {
-        const registered = exportFeedback.flowOwner(originalFlow);
-        if (registered) notices.resolve(registered.owner);
-      }
+      if (originalFlow) exportFlows.confirmDelivery(originalFlow.id, delivered.snapshotId, delivered.transferId, delivered.identityEpoch);
       break;
     }
     case 'check-download': {
@@ -5936,29 +5802,42 @@ async function handleAction(action: string, el: HTMLElement, record?: ActionReco
       }
       adapter.observeDownload(id); break;
     }
-    case "operation":
-      openModal("operation", { id: el.dataset.id! });
-      if (!adapter.getOperation(el.dataset.id!) || adapter.getOperation(el.dataset.id!)?.terminalHint) await stay(adapter.checkOperation(el.dataset.id!));
+    case 'operation': {
+      const id = el.dataset.id!;
+      const original = adapter.getOperation(id);
+      const source = activeTaskInspection();
+      const fromPackage = view.modal === 'package-detail' && owner.closest('#modal');
+      const workId = fromPackage ? view.data.workId : source && el.dataset.taskChoice ? source.data.workId : undefined;
+      if (workId && original && original.workId !== workId) throw new ViewChanged();
+      openTaskInspector('operation', { id, ...(workId ? { workId } : {}) }, fromPackage ? owner : undefined);
+      const task = activeTaskInspection();
+      if (task?.name === 'operation' && (!original || original.terminalHint)) await readInspectorOperation(task);
       break;
-    case "pause-operation": adapter.pauseOperation(el.dataset.id!); render(); break;
-    case "resume-operation": await stay(adapter.checkOperation(el.dataset.id!)); adapter.resumeOperation(el.dataset.id!); render(); break;
-    case "check-operation":
-      reviewOperation(await stay(adapter.checkOperation(el.dataset.id!)), record);
+    }
+    case 'pause-operation':
+      adapter.pauseOperation(el.dataset.id!);
+      render();
       break;
-    case "lookup-snapshot": {
-      const workId = el.dataset.workId || view.data.workId || view.data.id;
-      if (!workId) throw new Error(t('export.snapshotMismatch'));
-      const owner = {
-        identity: adapter.identityEpoch, route: location.hash, currentWorkId: current()?.id,
-        modal: view.modal, choice: modalChoice, workId: view.data.workId, id: view.data.id, query: view.snapshotQuery.trim(),
-      };
-      const snap = await adapter.fetchSnapshot(owner.query, true, workId);
-      if (owner.identity !== adapter.identityEpoch || owner.route !== location.hash || owner.currentWorkId !== current()?.id ||
-        owner.modal !== view.modal || owner.choice !== modalChoice || owner.workId !== view.data.workId || owner.id !== view.data.id ||
-        owner.query !== view.snapshotQuery.trim() || record && !actions.current(record)) throw new ViewChanged();
-      if (snap) openModal("export-recovery", { id: snap.workId, snapshotId: snap.id });
-      else
-        throw Error(t('export.snapshotMissing'));
+    case 'resume-operation':
+    case 'check-operation': {
+      const task = el.dataset.taskChoice ? activeTaskInspection() : undefined;
+      const op = task?.name === 'operation' ? await readInspectorOperation(task) : await stay(adapter.checkOperation(el.dataset.id!));
+      if (op) {
+        if (action === 'resume-operation') adapter.resumeOperation(op.id);
+        else reviewOperation(op, record);
+      }
+      break;
+    }
+    case 'lookup-snapshot': {
+      const owner = activeTaskInspection();
+      const workId = owner?.data.workId, query = owner?.query.trim();
+      if (owner?.name !== 'export-recovery' || !workId || workId !== el.dataset.workId) throw new ViewChanged();
+      const snap = await adapter.fetchSnapshot(query || '', true, workId);
+      if (activeTaskInspection() !== owner || owner.query.trim() !== query || (record && !actions.current(record))) throw new ViewChanged();
+      if (!snap) throw Error(t('export.snapshotMissing'));
+      owner.data = { ...owner.data, snapshotId: snap.id };
+      owner.error = '';
+      render();
       break;
     }
   }
@@ -6083,14 +5962,14 @@ async function openFile(w: Work, path: string) {
     throw error;
   }
 }
-async function copy(text: string, successMessage: string | LocalizedMessage = new LocalizedMessage('clipboard.copied')) {
+async function copy(owner: HTMLElement, text: string, successMessage: string | LocalizedMessage = new LocalizedMessage('clipboard.copied')) {
   const epoch = adapter.identityEpoch, origin = viewKey();
-  const currentOwner = () => epoch === adapter.identityEpoch && origin === viewKey();
+  const currentOwner = () => epoch === adapter.identityEpoch && origin === viewKey() && owner.isConnected;
   try {
     await navigator.clipboard.writeText(text);
-    if (currentOwner()) toast(successMessage);
+    if (currentOwner()) controlFeedback.set(owner, successMessage);
   } catch {
-    if (currentOwner()) toast(new LocalizedMessage('clipboard.unavailable', { value: text }), 'error');
+    if (currentOwner()) controlFeedback.set(owner, new LocalizedMessage('clipboard.unavailable', { value: text }), 'error');
   }
 }
 
@@ -6099,20 +5978,33 @@ function createFormOwnsFeedback(record: Readonly<ActionRecord>) {
     !!record.owner?.isConnected && !!record.owner.closest('#modal.modal-create');
 }
 
+function taskActionOwnsFeedback(record: Readonly<ActionRecord>) {
+  // The original button may have disappeared when the outcome was rendered.
+  return !!record.anchor?.startsWith('#task-inspector ') && ['lookup-snapshot', 'view-snapshot', 'save-export-file', 'download-work', 'check-download', 'check-operation', 'resume-operation', 'check-export-flow', 'resume-export-flow', 'retry-known-operations', 'start-import-open'].includes(record.action || '');
+}
 function visibleActionRecord(record: ActionRecord) {
+  if (taskActionOwnsFeedback(record) && !record.pending) return false;
   if (view.modal === 'add-skill' && view.addSkillError && record.action === 'confirm-add-skill' && record.work === view.data.workId) return false;
   if (record.kind === 'configuration' && settingsFailureWithdrawn(record)) return false;
+  if (record.key.startsWith('file-input:') && record.kind === 'read' && (record.sourceContext !== viewKey() || !record.resource || fileSelections.get(record.resource) !== Number(record.key.split(':').at(-1)))) return false;
   if (['save-config', 'dirty-config-save'].includes(record.action ?? '') && record.successFeedback === 'owner' && !record.pending && !record.error && !record.blocked && record.refresh !== 'failed') return false;
   if (record.action === 'save-config' && record.owner?.id === 'settings-status' && record.pending && !record.error && !record.blocked) return false;
   if (!record.pending && createFormOwnsFeedback(record) && (view.modalError || currentNameError())) return false;
-  if (!signInActionFeedbackVisible(record, adapter.signInUnknown)) return false;
-  if (record.notificationProjection === 'chat-submission-owner') return false;
-  if (record.kind === 'read' && resourceReadOwnedActions.has(record)) return false;
+  if (record.action === 'sign-in' && adapter.signInUnknown || record.action === 'retry-session' && startupSessionVisible()) return false;
+  if (record.action === 'create-work' && !createFormOwnsFeedback(record) || record.action === 'confirm-import' && !view.modal && !record.pending && !record.error) return false;
+  if (record.kind === 'files' && !record.pending && (record.resultTone === 'unknown' || record.resultTone === 'error') && record.result && !record.error) return false;
+  if (record.kind === 'files' && record.result && record.refresh === 'failed' && ['save-file', 'dirty-save'].includes(record.action || '')) return false;
+  if (record.kind === 'configuration' && record.refresh === 'failed' && current()?.id === record.work && current()?.resourceErrors?.configuration && String(record.refreshErrorMessage?.() || record.refreshError) === String(current()?.resourceErrors?.configuration)) return false;
+  if (record.notificationProjection === 'chat-submission-owner' || record.notificationProjection === 'ledger-secondary') return false;
+  if (['check-connection', 'retry-known-operations'].includes(record.action || '') && record.error) return false;
   if (record.action === 'pi-requests') return false;
   if (['refresh-pi-requests', 'next-pi-requests'].includes(record.action || '')) return !!requestList() && record.work === current()?.id && record.sourceContext === `requests:${requestList()?.serviceName}` && !record.error;
   if (['pi-request-detail', 'next-pi-evidence', 'cancel-pi-request', 'retry-pi-request'].includes(record.action || '')) return record.work === current()?.id && record.resource === `request:${activeRequests()?.detail?.id}` && !record.error;
   if(['send-message','retry-chat-submission'].includes(record.action||'')&&record.businessId){const work=adapter.getWork(record.work || '');if(work?.sessions.some(session=>session.messages.some(m=>m.runId===record.businessId||record.businessId===`submission:${m.submission?.key}`||m.submission?.previousKeys?.some(key=>record.businessId===`submission:${key}`))))return false;}
-  if (record.action === 'cancel-run' && !record.error && !record.blocked) return false;
+  if (record.action === 'cancel-run' && !record.error && !record.blocked || record.action === 'recheck-run-history') return false;
+  if (record.kind === 'service' && record.pending && !record.error && view.modal === 'service-details'
+    && record.work === current()?.id && record.resource === `service:${view.data.serviceId}`
+    && serviceControls.get(`${record.work}:${view.data.serviceId}`)?.phase === 'pending') return false;
   const operation = record.businessId && adapter.getOperation(record.businessId);
   if (route()[0] === 'works' && record.kind === 'lifecycle' && operation && ['succeeded', 'failed', 'superseded'].includes(operation.state) && !operation.observationError && !record.blocked && !record.pending && record.refresh !== 'failed' && record.refresh !== 'refreshing') return false;
   if (record.kind === 'read' && record.action === 'retry-works' && record.error && adapter.worksError) return false;
@@ -6123,7 +6015,7 @@ function visibleActionRecord(record: ActionRecord) {
     if (record.resource !== (view.file || view.path)) return false;
     if (record.error && !view.file) {
       const directory = adapter.directories.get(`${record.work}:${view.path}`);
-      return (directory ? directory.error : current()?.resourceErrors?.files) === record.error;
+      return (directory ? directory.error : current()?.resourceErrors?.files) !== record.error;
     }
     return true;
   }
@@ -6137,6 +6029,19 @@ function visibleActionRecord(record: ActionRecord) {
     return error === record.error;
   }
   return !record.resource?.startsWith('service:') || record.resource === `service:${view.data.serviceId || (current() ? activeService(current()!)?.id : view.service)}${record.kind === 'service' ? '' : `:${view.port}`}`;
+}
+function actionObjectSlot(record: ActionRecord) {
+  const work = current();
+  if (record.work && (record.work !== work?.id || work.accessRevoked)) return null;
+  if (record.action === 'sign-out') return root.querySelector<HTMLElement>('.auth-main');
+  if (record.key.startsWith('file-input:') && record.sourceContext === viewKey() && record.resource && fileSelections.get(record.resource) === Number(record.key.split(':').at(-1))) {
+    if (record.resource === 'agents-input') return root.querySelector<HTMLElement>('[data-config-feedback]');
+    if (record.resource !== 'upload-input') return root.querySelector<HTMLElement>('#modal [data-action-status-slot]');
+  }
+  if (record.kind === 'files' && view.tab === 'Files' && route()[2] !== 'settings' && (view.file ? record.resource === view.file : record.origin === view.path)) return root.querySelector<HTMLElement>('[data-files-feedback]');
+  if (route()[2] === 'settings' && (record.kind === 'configuration' || record.action === 'refresh-config')) return root.querySelector<HTMLElement>('[data-config-feedback]');
+  if (record.kind === 'read' && record.action === 'refresh-files' && view.tab === 'Files' && record.resource === (view.file || view.path)) return root.querySelector<HTMLElement>('[data-files-feedback]');
+  return null;
 }
 function observeCurrentPage() {
   const [area,id]=route(),w=adapter.getWork(id || '');
@@ -6179,6 +6084,7 @@ function render() {
   const active = document.activeElement as HTMLInputElement | null;
   const activeKey = focusKey(active);
   const focusedRun = active?.closest('#run-inspector') ? activeRunInspection() : undefined;
+  const focusedTask = active?.closest('#task-inspector') ? activeTaskInspection() : undefined;
   const settingsFocusChoice = chatSettingsContextCurrent() && active?.closest('#modal') ? modalChoice : undefined;
   const selection =
     active && "selectionStart" in active ? active.selectionStart : null;
@@ -6188,9 +6094,10 @@ function render() {
   const readingAnchor=messages && !view.scrollPinned?captureChatAnchor(messages):undefined;
   if (!preserveChatReading && messages?.clientHeight && messages.dataset.readingKey) chatReading.set(messages.dataset.readingKey, { scroll, pinned: view.scrollPinned, anchor: readingAnchor });
   const modalScroll =
-    root.querySelector<HTMLElement>(".modal-body")?.scrollTop || 0;
+    root.querySelector<HTMLElement>(".modal-body, #modal > .desktop-dialog-body")?.scrollTop || 0;
   const r = route();
-  if (inspector && (inspector.route !== location.hash || !adapter.state.signedIn)) inspector = undefined;
+  if (inspector && (inspector.route !== location.hash || !adapter.state.signedIn || adapter.getWork(inspector.id)?.accessRevoked)) inspector = undefined;
+  if (taskInspection && !activeTaskInspection()) taskInspection = undefined;
   updateRecentWorks();
   // One place decides the browser title (and <html lang>) from the current route.
   const titleWork = (r[0] === 'work' || r[0] === 'app') ? adapter.getWork(r[1]) : undefined;
@@ -6223,7 +6130,7 @@ function render() {
     if (w) {
       view.service = r[2];
       view.port = Number(r[3]);
-      html = `${workHeader(w, true)}<div class="standalone-label">${t('standalone.windowNote')}</div><main class="standalone-app">${!adapter.project(w).retainWorkspace ? `${view.layout !== 'workspace' ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ''}${workState(w)}` : services(w)}</main>`;
+      html = `${workHeader(w, true)}<div class="standalone-label">${t('standalone.windowNote')}</div>${directoryWithInspector(`<main class="standalone-app">${!adapter.project(w).retainWorkspace ? `${view.layout !== 'workspace' ? `<div class="focus-unavailable"><b>${esc(w.name)}</b>${focusControls(w)}</div>` : ''}${workState(w)}` : services(w)}</main>`, taskInspectorMarkup() || (inspector?.id === w.id ? inspectorMarkup(w) : ''))}`;
     } else html = standaloneWorkUnavailable(r);
   } else if (r[0] === 'core') {
     html = canOpenCoreSettings() ? `<div id="core-settings-slot"><div id="core-settings-mount" data-ui-leaf></div>${coreSettingsError ? `<p role="alert">${esc(coreSettingsError)}</p>${btn(t('common.retry'), 'retry-core-settings', 'small')}` : ''}</div>` : `${topbar()}<main class="auth-main">${empty('lock', t('work.unavailableTitle'), '', '')}</main>`;
@@ -6233,6 +6140,9 @@ function render() {
       ? workPage(w)
       : workReadPending(r[1]) ? `${topbar()}<main class="work-loading">${readPlaceholder(t('work.loading'), 'service')}${btn(t('work.backToWorks'), 'back-works')}</main>` : `${topbar()}${empty("grid", workReadErrors.get(r[1])?.missing ? t('work.notFoundTitle') : t('work.unavailableTitle'), esc(workReadErrors.get(r[1])?.message || adapter.worksError || t('work.readAgainHint')), btn(t('common.retry'), "retry-work-read", "primary") + btn(t('work.backToWorks'), "back-works"))}`;
   } else html = works();
+  const recoveryInspector = gate.blocked && adapter.state.signedIn ? taskInspectorMarkup() : '';
+  if (recoveryInspector && !retainedCoreView && r[0] !== 'core') html = directoryWithInspector(html, recoveryInspector);
+  if (!gate.blocked && activeTaskInspection() && r[0] === 'work' && !current()) html = directoryWithInspector(`<div class="unavailable-work-main">${html}</div>`, taskInspectorMarkup());
   if(!gate.blocked && view.modal==='chat-response-settings' && (!chatSettingsContextCurrent() || !html.includes('id="composer"'))) {
     if(pendingWebCommand && !pendingWebCommand.pair && ['model','thinking'].includes(pendingWebCommand.kind)) pendingWebCommand=undefined;
     view.modal='';view.modalError='';view.modalNameError=null;focusReturn='';lastFocus=null;modalChoice++;
@@ -6253,7 +6163,9 @@ function render() {
     lastAdmittedView = `${adapter.identityEpoch}:${location.hash}`;
   }
   if (retainedCoreView) html += `<aside id="core-recovery-banner" class="core-recovery-banner" role="status"><span>${t('coreGate.title.' + gate.phase)} · ${t('coreGate.workspacePaused')}</span>${btn(t('coreGate.viewStatus'),'connection','small')}${gate.phase !== 'recovering' ? btn(t('coreGate.checkAgain'),'check-connection','small') : ''}${btn(t('work.backToWorks'),'back-works','small')}<span id="recovery-account-command-mount" data-ui-leaf></span></aside>`;
-  reconcileHTML(root, `${html}${pageCleanup}${view.modal === 'stop-work' && !gate.blocked ? '<div id="stop-confirmation-mount" data-ui-leaf></div>' : view.modal && (!gate.blocked || ["connection","switch-core","operation","operations","log-export","dirty-file","dirty-settings","about-piwork"].includes(view.modal)) ? modalMarkup() : ""}<input type="file" id="chat-image-input" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" id="upload-input" multiple hidden><input type="file" id="agents-input" accept=".md,.txt" hidden><input type="file" id="create-agents-input" accept=".md,.txt" hidden><input type="file" id="work-file-input" accept=".work" hidden><input type="file" id="package-zip-input" accept=".zip" hidden><input type="file" id="package-directory-input" webkitdirectory multiple hidden><input type="file" id="skill-directory-input" webkitdirectory multiple hidden>`);
+  root.classList.toggle('inspecting-with-recovery', !!(retainedCoreView && recoveryInspector));
+  if (retainedCoreView && recoveryInspector) html += `<aside id="core-recovery-inspector" class="directory-inspector">${recoveryInspector}</aside>`;
+  reconcileHTML(root, `${html}${pageCleanup}${view.modal === 'stop-work' && !gate.blocked ? '<div id="stop-confirmation-mount" data-ui-leaf></div>' : view.modal && (!gate.blocked || ["connection","switch-core","dirty-file","dirty-settings","about-piwork"].includes(view.modal)) ? modalMarkup() : ""}<input type="file" id="chat-image-input" accept="image/png,image/jpeg,image/webp" multiple hidden><input type="file" id="upload-input" multiple hidden><input type="file" id="agents-input" accept=".md,.txt" hidden><input type="file" id="create-agents-input" accept=".md,.txt" hidden><input type="file" id="work-file-input" accept=".work" hidden><input type="file" id="package-zip-input" accept=".zip" hidden><input type="file" id="package-directory-input" webkitdirectory multiple hidden><input type="file" id="skill-directory-input" webkitdirectory multiple hidden>`);
   observeCanvas();
   syncCoreSettings();
   syncAgentCommandMenu(!gate.blocked);
@@ -6262,11 +6174,14 @@ function render() {
   syncAccountCommandMenu();
   syncStopConfirmation(!gate.blocked);
   syncFileDropOverlay();
-  for (const child of [...root.children]) if (child instanceof HTMLElement && !['modal','core-recovery-banner'].includes(child.id)) child.inert = !!retainedCoreView;
+  for (const child of [...root.children]) if (child instanceof HTMLElement && !['modal','core-recovery-banner','core-recovery-inspector'].includes(child.id)) child.inert = !!retainedCoreView;
+  const dialog = root.querySelector<HTMLDialogElement>('#modal');
+  if (dialog) dialog.dataset.modalChoice = String(modalChoice);
 
-  syncNotices();
+  syncFeedbackRecovery();
   observeServiceFrames();
-  renderActionStates(root, actions, location.hash, el => actionIntent(el), visibleActionRecord);
+  renderActionStates(root, actions, location.hash, el => actionIntent(el), visibleActionRecord, actionObjectSlot);
+  controlFeedback.render(root);
   for(const el of root.querySelectorAll<HTMLElement>('[data-history-image]'))if(!el.dataset.imageObserved){el.dataset.imageObserved='true';imageObserver.observe(el);}
   if (!servicePreparationScheduled) {
     servicePreparationScheduled = true;
@@ -6286,7 +6201,6 @@ function render() {
   // Reconciliation replaces transient placement styles; a focused or hovered
   // trigger must stay anchored even if a background read caused this render.
   repositionUiTip();
-  const dialog = root.querySelector<HTMLDialogElement>("#modal");
   if (dialog instanceof HTMLDialogElement) {
     syncDialogPresentation(dialog, nonmodalDialog());
     if(anchoredOverlay(view.modal))positionOverlay(dialog);
@@ -6295,7 +6209,7 @@ function render() {
       closeModal();
     });
     }
-    const body = dialog.querySelector<HTMLElement>(".modal-body");
+    const body = dialog.querySelector<HTMLElement>(".modal-body, .desktop-dialog-body");
     if (body) {
       body.scrollTop = modalScroll;
       if (!body.dataset.sessionMenuScrollBound) {
@@ -6305,19 +6219,9 @@ function render() {
     }
     positionSessionRowMenu(dialog);
   }
-  const noticeParent = dialog?.matches(':modal') ? dialog : document.body;
-  if (noticeHost.element.parentElement !== noticeParent) noticeParent.append(noticeHost.element);
-  const noticeRegion = dialog?.open && dialog.getClientRects().length && getComputedStyle(dialog).visibility !== 'hidden'
-    && (noticeParent === dialog || view.modal === 'export' || dialog.classList.contains('inspector-drawer')) ? dialog : null;
-  noticeHost.setModalRegion(noticeRegion ? {
-    container: noticeRegion,
-    header: noticeRegion.querySelector<HTMLElement>('.modal-head, .desktop-dialog-header'),
-    footer: noticeRegion.querySelector<HTMLElement>('.modal-footer'),
-  } : null);
-  noticeHost.setPageRegion(desktopNoticePageRegion(root));
   if (activeKey) {
     const replacement = active?.isConnected ? active : root.querySelector<HTMLInputElement>(activeKey);
-    if (replacement && replacement !== document.activeElement && (!dialog || nonmodalDialog() || dialog.contains(replacement))) {
+    if (replacement && replacement.getClientRects().length && !replacement.closest('[inert]') && replacement !== document.activeElement && (!dialog || nonmodalDialog() || dialog.contains(replacement))) {
       replacement.focus({ preventScroll: true });
       if (
         selection !== null &&
@@ -6329,8 +6233,10 @@ function render() {
         } catch {}
     }
   }
+  if (focusedTask && activeTaskInspection() === focusedTask && !view.modal && active &&
+    (!active.isConnected || active.matches(':disabled') || !active.getClientRects().length) && document.activeElement === document.body) focusVisible('#task-inspector-title');
   if (focusedRun && activeRunInspection() === focusedRun && !dialog?.open && active
-    && (!active.isConnected || !active.getClientRects().length || active.matches(':disabled, [aria-disabled="true"]'))
+    && (!active.isConnected || !active.getClientRects().length || active.matches(':disabled, [aria-disabled="true"]:not([data-read-busy])'))
     && (document.activeElement === document.body || document.activeElement === active)) focusVisible('#run-inspector-title');
   if (sessionInitialFocus && view.modal === 'sessions' && sessionInitialFocus.choice === modalChoice && document.activeElement === sessionInitialFocus.fallback) {
     const selected = root.querySelector<HTMLElement>('#modal [role=option][aria-selected=true]:not([disabled])');
@@ -6393,14 +6299,13 @@ function updatePendingNotices() {
     if (remaining > 0) { next = Math.min(next, remaining); continue; }
     let notice = node.querySelector<HTMLElement>('.pending-wait-message');
     if (!notice) {
-      notice = document.createElement('small'); notice.className = node.tagName === 'BUTTON' ? 'pending-wait-message action-slow-status' : 'pending-wait-message';
+      notice = document.createElement('small');
+      notice.className = node.tagName === 'BUTTON' ? 'pending-wait-message sr-only' : 'pending-wait-message';
       if (node.tagName === 'BUTTON') notice.setAttribute('role', 'status');
       node.append(notice);
     }
     notice.textContent = node.tagName === 'BUTTON' ? `${label} · ${t('pending.stillWaitingLong')}` : t('pending.stillWaitingLong');
-    if (node.tagName === 'BUTTON') positionSlowStatus(notice, node);
   }
-  pruneSlowStatuses();
   if (Number.isFinite(next)) pendingNoticeTimer = setTimeout(updatePendingNotices, next);
 }
 let splitDrag: {pointer:number;workId:string;epoch:number;ratio:number;node:HTMLElement;layout:HTMLElement}|undefined;
@@ -6557,9 +6462,8 @@ root.addEventListener("click", (e) => {
   const requestFile = (e.target as HTMLElement).closest<HTMLAnchorElement>('#request-inspector a.chat-file-link');
   if (requestFile && !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !requestFile.closest('[inert]')) {
     e.preventDefault();
-    void dispatchAction(requestFile, record => handleAction('open-source', requestFile, record), actionIntent(requestFile, 'open-source')).catch(error => {
-      if (!(error instanceof ViewChanged)) toast(() => describeError(error), 'error');
-    });
+    const epoch = adapter.identityEpoch;
+    void dispatchAction(requestFile, record => handleAction('open-source', requestFile, record), actionIntent(requestFile, 'open-source')).catch(error => controlError(requestFile, epoch, error));
     return;
   }
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-action]");
@@ -6576,31 +6480,37 @@ root.addEventListener("click", (e) => {
   let menuFailed=false;
   if(el.closest('#file-actions')) {fileActionsContext='';root.querySelector<HTMLElement>('#file-add-trigger')?.focus({preventScroll:true});}
   if(["select-session","new-session"].includes(el.dataset.action || ""))imageSelection++;
-  if (view.modal === 'export' && !el.closest('#modal')) {
-    closeModal(false);
-    view.data = {};
-  }
   // A background menu click owns its anchor, not the drawer's previous trigger.
   if (overlayRole(overlayForAction(el.dataset.action || '')) === 'menu' && !el.closest('#modal')) {
     const trigger = el.isConnected ? el : root.querySelector<HTMLElement>(focusKey(el));
     trigger?.focus({ preventScroll: true });
   }
   if (!view.modal) focusReturn = focusKey(el);
-  const origin = viewKey();
+  const origin = viewKey(), epoch = adapter.identityEpoch, taskAtClick = el.closest('#task-inspector') ? activeTaskInspection() : undefined, taskAtEntry = taskChoice;
+  const dialogAtClick = el.closest('#modal');
+  if (taskAtClick && ['lookup-snapshot', 'view-snapshot', 'save-export-file', 'download-work'].includes(el.dataset.action || '')) taskAtClick.error = '';
   const submittedName = view.modal === 'new-work' && el.dataset.action === 'create-work' ? view.createName.trim()
     : view.modal === 'import' && el.dataset.action === 'confirm-import' ? view.importName.trim() : undefined;
   void dispatchAction(el).catch((error) => {
-    if (error instanceof ViewChanged || origin !== viewKey()) return;
+    if (error instanceof ViewChanged || origin !== viewKey() || epoch !== adapter.identityEpoch) return;
     menuFailed=menuCommand;
     if (view.modal === 'add-skill' && el.dataset.action === 'confirm-add-skill' && view.addSkillError) return;
-    if (view.modal) {
+    if (taskAtClick) {
+      if (activeTaskInspection() !== taskAtClick || taskChoice !== taskAtEntry) return;
+      // An interrupted transfer read is already shown by the original transfer.
+      const retainedTransferError = el.dataset.action === 'check-download' && adapter.downloads.get(el.dataset.id || '')?.observationError;
+      const retainedImportStartError = el.dataset.action === 'start-import-open' && importStarts.get(taskAtClick.data.id)?.error;
+      if (!retainedTransferError && !retainedImportStartError) taskAtClick.error = describeError(error);
+      render();
+    } else if (view.modal && dialogAtClick?.isConnected) {
+      if (el.dataset.action === 'check-connection') return; // The Connection body owns the same error.
       const nameConflict = submittedName !== undefined && error instanceof DesktopError && error.code === 'WORK_NAME_CONFLICT';
       view.modalNameError = nameConflict ? { name: submittedName, message: error.message } : null;
       view.modalError = nameConflict ? currentNameError() ? '' : t('name.requestRejected', { name: submittedName, detail: error.message })
         : error instanceof Error ? error.message : String(error);
       render();
       if (currentNameError()) root.querySelector(`#${view.modal === 'import' ? 'import-name-error' : 'create-name-error'}`)?.scrollIntoView({ block: 'nearest' });
-    } else if (!el.closest('#request-inspector') && ![...actions.records.values()].some(record => record.owner === el && !!record.error) && ![...((el.dataset.action==='send-message'&&[...actions.records.values()].some(r=>r.owner===el&&!visibleActionRecord(r)))?['send-message']:[]),'refresh-files','file-path','open-source','select-session','retry-conversation','check-active-run'].includes(el.dataset.action || '')) toast(() => describeError(error), 'error');
+    } else if (!el.closest('#request-inspector') && !['download-work', 'refresh-files','file-path','open-source','select-session','retry-conversation','check-active-run'].includes(el.dataset.action || '')) controlError(el, epoch, error);
   }).finally(() => { if(menuCommand && !menuFailed && modalChoice===menuChoice && overlayRole(view.modal)==='menu' && !(el.dataset.action==='language' && languagePicker.isSubmenu))closeModal();
   else render();
   });
@@ -6725,9 +6635,14 @@ root.addEventListener("input", (e) => {
       view.importName = value;
       clearNameFieldError();
       break;
-    case "snapshot-query":
-      view.snapshotQuery = value;
+    case 'snapshot-query': {
+      const task = activeTaskInspection();
+      if (task?.name === 'export-recovery') {
+        task.query = value;
+        task.error = '';
+      }
       break;
+    }
   }
 });
 root.addEventListener("change", (e) => {
@@ -6856,13 +6771,18 @@ root.addEventListener("change", (e) => {
   }
   if (input instanceof HTMLInputElement && input.type === "file") {
     const selection = ++selectionRequest; fileSelections.set(input.id, selection);
-    const intent: ActionIntent = { key: `file-input:${w?.id || 'local'}:${input.id}:${selection}`, action: input.id, kind: input.id === 'upload-input' ? 'files' : 'read', work: w?.id, resource: input.id,
-      label: input.id === 'upload-input' ? t('actions.checkingUploadTargets') : t('actions.readingSelectedFile'), target: `${w?.name || (adapter.hosted ? t('target.server') : t('target.localCli'))} · ${input.files?.[0]?.name || t('target.selectedFiles')}`, view: location.hash };
-    const origin = viewKey();
+    const upload = input.id === 'upload-input';
+    const origin = viewKey(), epoch = adapter.identityEpoch;
+    const launcher: Record<string, string> = { 'upload-input': 'file-add', 'agents-input': 'import-agents', 'create-agents-input': 'create-import-agents', 'work-file-input': 'choose-work-file', 'package-zip-input': 'choose-package-source', 'package-directory-input': 'choose-package-source', 'skill-directory-input': 'choose-skill-directory' };
+    const owner = root.querySelector<HTMLElement>(`[data-action="${launcher[input.id]}"]`) || undefined;
+    const intent: ActionIntent = { key: `file-input:${w?.id || 'local'}:${input.id}:${selection}`, action: input.id, kind: upload ? 'files' : 'read', work: w?.id, resource: input.id,
+      label: upload ? t('actions.checkingUploadTargets') : t('actions.readingSelectedFile'), target: `${w?.name || (adapter.hosted ? t('target.server') : t('target.localCli'))} · ${input.files?.[0]?.name || t('target.selectedFiles')}`, anchor: `[data-action="${launcher[input.id]}"]`, owner, origin: upload ? view.path : undefined, sourceContext: origin, view: location.hash };
     void dispatchAction(input, record => handleFiles(input, record), intent).catch((err) => {
-      if (err instanceof ViewChanged || origin !== viewKey()) return;
-      view.modalError = String(err.message || err);
-      toast(() => describeError(err), 'error');
+      if (err instanceof ViewChanged || epoch !== adapter.identityEpoch || origin !== viewKey() || selection !== fileSelections.get(input.id)) return;
+      if (view.modal && !(input.id === 'work-file-input' && adapter.transferProgress?.error)) {
+        view.modalError = describeError(err);
+        render();
+      }
     });
   }
 });
@@ -6883,7 +6803,6 @@ async function submitFilesUpload(files: File[], selected: NonNullable<typeof upl
     openModal("upload-overwrite");
     modalTransfers = results;
   }
-  else if (!record && results.length && results.every(row => row.status === "succeeded")) toast(new LocalizedMessage('upload.complete'));
   render();
 }
 async function handleFiles(input: HTMLInputElement, record?: ActionRecord) {
@@ -7005,6 +6924,17 @@ root.addEventListener("keydown", (e) => {
   }
   if (e.isComposing || composition) { if(e.key==='Enter')e.preventDefault();return; }
   if(dialog?.open && (anchoredOverlay(view.modal) || !nonmodalDialog() || dialog.contains(e.target as Node)) && e.key==='Escape') {e.preventDefault();e.stopPropagation();closeModal();return;}
+  if (e.key === 'Enter' && (e.target as HTMLElement).id === 'snapshot-query' && activeTaskInspection()?.name === 'export-recovery') {
+    e.preventDefault();
+    root.querySelector<HTMLButtonElement>('#task-inspector [data-action="lookup-snapshot"]:not([disabled])')?.click();
+    return;
+  }
+  if (e.key === 'Escape' && activeTaskInspection() && !view.modal && !document.querySelector('dialog:modal, [role="menu"][data-state="open"]')) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeTaskInspector();
+    return;
+  }
   if (e.key === 'Escape' && activeRunInspection() && !dialog?.open && !document.querySelector('dialog:modal, [role="menu"][data-state="open"]')) {
     e.preventDefault();
     e.stopPropagation();
@@ -7141,7 +7071,8 @@ function handleRouteNavigation() {
   if (narrowShell.matches && shellExpanded) setShellExpanded(false, !!document.activeElement?.closest('#desktop-sidebar'));
   sessionReplacement = undefined;
   lastRoute = location.hash; view.modal = ""; modalChoice++;
-  void loadRoute(intent?.destination === lastRoute && intent.epoch === adapter.identityEpoch ? intent : undefined).catch(error => toast(() => describeError(error), 'error'));
+  const epoch = adapter.identityEpoch, origin = location.hash;
+  void loadRoute(intent?.destination === lastRoute && intent.epoch === epoch ? intent : undefined).catch(error => reportInitializationFailure(error, epoch, origin));
   render();
 }
 window.addEventListener("hashchange", () => languagePicker.close());
@@ -7186,6 +7117,11 @@ adapter.subscribe(() => {
     lastAdmittedView = '';
     routeDeferredByCore = false;
     actions.clear();
+    controlFeedback.clear();
+    signOutProblem = undefined;
+    sessionRecoveryProblems.clear();
+    fileDropProblems.clear();
+    fileResultEvidence.clear();
     createDraft.clear();
     resetCreateFields();
     unknownFiles.clear();
@@ -7208,7 +7144,8 @@ adapter.subscribe(() => {
     workRouteReadFailures.clear();
     workReadNavigation = undefined;
     view.serviceOpenError = "";
-    view.snapshotQuery = '';
+    taskInspection = undefined;
+    taskChoice++;
     expandedComposerDrafts.clear();
     runInspection = undefined;
     inspector = undefined; composerSelection = undefined; view.config = null; view.configDirty = false; view.drafts = {};textDraftRevisions.clear();imageDrafts.clear();pendingImageSubmissions.clear();chatDraftSnapshots.clear();imageDraftErrors.clear();resetWorkspaceFocus();workspacePanels.clear();chatReading.clear();expandedActivity.clear();activityLayouts.clear();pendingWebCommand=undefined; fileSelections.clear(); runtimeAvailability.clear(); fileSourceReturn = undefined; clearFileTarget();
@@ -7258,11 +7195,10 @@ void initialization.then(async () => {
 
 let packageFiles: File[] = [];
 let pendingUploadFiles: File[] = [];
-function downloadURL(url: string, workName = '') { const link = document.createElement('a');
+function downloadURL(url: string) { const link = document.createElement('a');
   link.href = url;
   link.download = '';
   link.click();
-  toast(() => `${workName ? workName + ' · ' : ''}${t('download.startedBrowser')}`);
 }
 function reportInitializationFailure(error: unknown, epoch: number, origin: string) {
   if (epoch !== adapter.identityEpoch || origin !== location.hash) return;
@@ -7274,7 +7210,7 @@ function reportInitializationFailure(error: unknown, epoch: number, origin: stri
     render();
     return;
   }
-  toast(() => describeError(error), 'error'); // Persistent admission recovery remains in the owning page.
+  render(); // Startup and the route's own read error own recovery.
 }
 function standaloneWorkUnavailable(r: string[]): string {
   const error = workReadErrors.get(r[1]);
@@ -7442,7 +7378,10 @@ function syncStopConfirmation(admitted: boolean) {
     cancel: t('common.cancel'), confirm: view.data.exportAfterStop ? t('stopWork.stopAndExport') : t('workMenu.stop'),
     workId: work?.id || '', exportStop: !!view.data.exportAfterStop,
     onClose: () => closeModal(),
-    onConfirm: element => { void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
+    onConfirm: element => {
+      const epoch = adapter.identityEpoch;
+      void dispatchAction(element).catch(error => controlError(element, epoch, error)).finally(render);
+    },
   });
 }
 
@@ -7461,7 +7400,7 @@ function syncAgentCommandMenu(admitted: boolean) {
   if (view.layout === 'chat-only') items.push({ action: 'service-fullscreen', label: t(full ? 'focus.exitFullscreen' : 'focus.browserFullscreen'), icon: icon('focus', ICON.control) });
   agentCommandMount.menu.render({ label: t('agent.options'), icon: icon('more', ICON.control), scope: { kind: 'agent', epoch: String(adapter.identityEpoch), work: work.id }, items,
     onAction: element => { void dispatchAction(element).catch(error => {
-      if (!(error instanceof ViewChanged) && element.dataset.action !== 'pi-requests') toast(() => describeError(error), 'error');
+      if (element.dataset.action !== 'pi-requests') controlError(element, Number(element.dataset.menuEpoch), error);
     }).finally(render); },
   });
 }
@@ -7498,7 +7437,14 @@ function syncAccountCommandMenu() {
       context,
       languageLabel: t('lang.menu'), languageIcon: icon('globe', ICON.control), choices: languageChoices(), items,
       onLocale: locale => chooseLocale(locale),
-      onAction: element => { focusReturn = `#${node.id} [data-action="account"]`; void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render); },
+      onAction: element => {
+        focusReturn = `#${node.id} [data-action="account"]`;
+        const epoch = adapter.identityEpoch;
+        void dispatchAction(element).catch(error => {
+          const trigger = node.querySelector<HTMLElement>('[data-action="account"]');
+          if (trigger && element.dataset.action !== 'sign-out') controlError(trigger, epoch, error);
+        }).finally(render);
+      },
     });
   }
 }
@@ -7529,7 +7475,8 @@ function syncFileCommandMenus(admitted: boolean) {
       onAction: element => {
         const trigger = node.querySelector<HTMLElement>('[data-action="file-menu"]');
         focusReturn = focusKey(trigger);
-        void dispatchAction(element).catch(error => toast(() => describeError(error), 'error')).finally(render);
+        const epoch = adapter.identityEpoch;
+        void dispatchAction(element).catch(error => { if (trigger && element.dataset.action !== 'open-file') controlError(trigger, epoch, error); }).finally(render);
       },
     });
   }
@@ -7549,11 +7496,19 @@ function syncWorkCommandMenus(admitted: boolean) {
     const commands = menuCommands({ scope: kind, identity: adapter.identityEpoch, currentIdentity: adapter.identityEpoch, targetWorkId: work.id, openedWorkId: current()?.id, canStop: adapter.project(work).action === 'stop' });
     const items = commands.map(command => ({ action: command.action, label: t(command.labelKey), icon: icon(command.icon), separatorBefore: command.separatorBefore, danger: command.danger }));
     if (kind === 'work-header' && currentWorkReadFailure(work)) items.splice(2, 0, { action: 'work-read-alert', label: t('workReadAlert.review'), icon: icon('alert'), separatorBefore: false, danger: false });
+    const exportFlow = exportFlows.forWork(work.id);
+    if (exportFlow && exportFlow.phase !== 'revoked') {
+      items.splice(items.findIndex(item => item.action === 'export') + 1, 0, { action: 'show-export-progress', label: t('export.progress'), icon: icon('clock'), separatorBefore: false, danger: false });
+    }
     if (commands.length && workMenuTasks(work)) items.unshift({ action: 'work-current-tasks', label: t('history.currentTasks'), icon: icon('clock'), separatorBefore: false, danger: false });
     if (!workCommandMounts.has(node)) workCommandMounts.set(node, { key: `${adapter.identityEpoch}:${work.id}:${node.dataset.workCommand}`, menu: mountCommandMenu(node) });
     workCommandMounts.get(node)!.menu.render({ label: kind === 'work-row' ? t('works.moreAria', { name: work.name }) : t('work.optionsAria'), hint: kind === 'work-row' ? t('topbar.more') : undefined, icon: icon('more'), scope: { kind, epoch: String(adapter.identityEpoch), work: work.id }, items,
-      onAction: element => { void dispatchAction(element).catch(error => {
-        if (!(error instanceof ViewChanged) && ![...actions.records.values()].some(record => record.owner === element && !!record.error)) toast(() => describeError(error), 'error');
+      onAction: element => { void dispatchAction(element, element.dataset.action === 'show-export-progress' ? async () => {
+        if (Number(element.dataset.menuEpoch) !== adapter.identityEpoch || element.dataset.id !== work.id || adapter.getWork(work.id)?.accessRevoked) return;
+        const flow = exportFlows.forWork(work.id);
+        if (flow && flow.phase !== 'revoked') openExportFlow(flow, undefined, node.querySelector<HTMLElement>('[data-action="work-menu"]') ?? undefined);
+      } : undefined).catch(error => {
+        controlError(element, Number(element.dataset.menuEpoch), error);
       }).finally(render); },
     });
   }
@@ -7594,13 +7549,13 @@ function reconcileHTML(parent: Element, html: string) {
     } else if (target.nodeValue !== incoming.nodeValue) target.nodeValue = incoming.nodeValue;
   };
   const children = (target: Node, incoming: Node) => {
-    const external = (node: Node) => node instanceof Element && node.hasAttribute('data-action-status');
+    const external = (node: Node) => node instanceof Element && node.matches('[data-action-status], [data-control-feedback], [data-control-problem]');
     const nextOwned = (node: ChildNode | null): ChildNode | null => { while (node && external(node)) node = node.nextSibling; return node; };
     let cursor = nextOwned(target.firstChild); const used = new Set<Node>();
     const desired = Array.from(incoming.childNodes);
     for (const [index, child] of desired.entries()) {
-      // Remove obsolete notices before matching the next node. Moving a stable
-      // ancestor ahead of a disappearing notice unloads its iframe document.
+      // Remove obsolete siblings before matching the next node. Moving a stable
+      // ancestor ahead of disappearing feedback unloads its iframe document.
       if (cursor && key(cursor) !== key(child)) {
         const remaining = new Set(desired.slice(index).map(key));
         while (cursor && !remaining.has(key(cursor))) {
@@ -7733,19 +7688,19 @@ root.addEventListener('drop', event => {
   const target = fileDropTarget, currentTarget = currentFileDropTarget(), invalidated = fileDropInvalidated;
   const files = droppedFiles(Array.from(event.dataTransfer?.items ?? []));
   clearFileDrop();
-  if (invalidated || target && (!currentTarget || !sameFileDropTarget(target, currentTarget))) {
-    toast(new LocalizedMessage('files.dropTargetChanged'), 'warning');
+  const rejection = invalidated || target && (!currentTarget || !sameFileDropTarget(target, currentTarget)) ? 'files.dropTargetChanged'
+    : !target || !currentTarget || fileDropUnavailable(currentTarget) ? 'files.dropUnavailable'
+    : !files ? 'files.dropInvalid' : '';
+  if (rejection) {
+    if (currentTarget) {
+      fileDropProblems.set(filesFeedbackKey(currentTarget.workId, currentTarget.directory), new LocalizedMessage(rejection));
+      render();
+    }
     return;
   }
-  if (!target || !currentTarget || fileDropUnavailable(currentTarget)) {
-    toast(new LocalizedMessage('files.dropUnavailable'), 'warning');
-    return;
-  }
-  if (!files) {
-    toast(new LocalizedMessage('files.dropInvalid'), 'error');
-    return;
-  }
+  if (!target || !files) return;
   const work = adapter.getWork(target.workId);
+  fileDropProblems.delete(filesFeedbackKey(target.workId, target.directory));
   const intent: ActionIntent = { key: `file-drop:${target.workId}:${++selectionRequest}`, action: 'upload-input', kind: 'files',
     work: target.workId, resource: target.directory, label: t('actions.checkingUploadTargets'),
     target: `${work?.name || target.workId} · ${target.directory}`, owner: area, view: location.hash, origin: target.directory, projected: true };
@@ -7755,7 +7710,7 @@ root.addEventListener('drop', event => {
   };
   void dispatchAction(area, record => submitFilesUpload(files, target, valid, record), intent).catch(error => {
     if (error instanceof ViewChanged || !valid()) return;
-    toast(() => describeError(error), 'error');
+    render(); // The Files action record retains the failure and original path.
   });
 });
 document.addEventListener('dragover', event => {

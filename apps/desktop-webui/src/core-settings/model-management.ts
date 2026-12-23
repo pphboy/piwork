@@ -1,11 +1,10 @@
-import { resultNotice, type NoticeSink, type FeedbackOwner } from './feedback-policy.js';
 import {pendingDots} from './pending.js';
 import {ConsoleError} from './adapter.js';
 import {modelPort, type ModelPort} from './model-port.js';
 import type {ModelConfig,ModelTestResult} from '@piwork/contracts';
-import {esc,PageHeader,Section,Feedback,NavLink,StatusLabel} from './components.js';
+import {esc,PageHeader,Section,Feedback,NavLink,StatusLabel,OwnedFeedback} from './components.js';
 import {blankModel,modelDraftIssue,modelFields,modelField,modelPlaceholder,modelProtocolHelp,readModelDraft,validateModelControl,modelTestSummary,modelTestDetails,validModelTest,type ModelDraft,type ModelTestRecord} from './model-form.js';
-import {t,currentLocale,LocalizedMessage,messageText,type Feedback as FeedbackText} from './locale.js';
+import {t,LocalizedMessage,messageText,type Feedback as FeedbackText} from './locale.js';
 const blank=blankModel;
 const part=encodeURIComponent;
 const message=(e:unknown):FeedbackText=>e instanceof ConsoleError?e.feedback:e instanceof Error?e.message:new LocalizedMessage('models.requestFailed');
@@ -33,15 +32,13 @@ export class ModelManagement{
  private uncertain=false;
  private note:FeedbackText='';
  private noteError=false;
+ private readError: FeedbackText = '';
  private fieldError:{field:string;message:FeedbackText}|null=null;
- private uncertainWrites=new Map<string,{identity:number;owner?:FeedbackOwner}>();
- private noteEvent=0;
- private notifiedNote:FeedbackText='';
- private lastAction='read';
+ private uncertainWrites=new Map<string,{identity:number;confirmedId?:string;confirmed:boolean;message:FeedbackText}>();
  private testResult:TestResult|null=null;
  private testDialog:ModelTestDialog|null=null;
  private testSlowTimer:ReturnType<typeof setTimeout>|undefined;
- constructor(private render:()=>void,private dirty:(v:boolean)=>void,private sessionError:(e:unknown,identity:number)=>boolean=()=>false,private showTestDialog?:(body:string)=>ModelTestDialog,private notify:NoticeSink=()=>{},private port:ModelPort=modelPort,private resolveNotice:(owner:FeedbackOwner)=>void=()=>{}, private root: ParentNode = document, private confirmModel:(action:'enable'|'disable'|'delete', name:string)=>Promise<boolean>=async()=>false, private confirmAddDiscard:(action:()=>void)=>void=()=>{}, private openSavedModel:(id:string)=>void=()=>{}){
+ constructor(private render:()=>void,private dirty:(v:boolean)=>void,private sessionError:(e:unknown,identity:number)=>boolean=()=>false,private showTestDialog?:(body:string)=>ModelTestDialog,private port:ModelPort=modelPort, private root: ParentNode = document, private confirmModel:(action:'enable'|'disable'|'delete', name:string)=>Promise<boolean>=async()=>false, private confirmAddDiscard:(action:()=>void)=>void=()=>{}, private openSavedModel:(id:string)=>void=()=>{}){
  this.root.addEventListener('input',e=>{
    const el=e.target as HTMLElement;
    if(!el.closest('[data-model-form]'))return;
@@ -104,6 +101,7 @@ export class ModelManagement{
  this.testResult=null;
  this.fieldError=null;
  this.note='';
+ this.readError='';
  this.saving=false;
  this.testing=false;
  this.uncertain=false;
@@ -132,8 +130,10 @@ export class ModelManagement{
  this.testResult=null;
  this.fieldError=null;
  this.note='';
- this.uncertain=this.uncertainWrites.get(path)?.identity===epoch;
- if(this.uncertain){this.note=new LocalizedMessage('models.resultUnknown');
+ this.readError='';
+ const uncertain = this.uncertainWrites.get(path);
+ this.uncertain = uncertain?.identity === epoch;
+ if(this.uncertain){this.note=uncertain?.message;
  this.noteError=true;}}
  this.revision++;
  this.markTestStale();
@@ -174,8 +174,7 @@ export class ModelManagement{
  }
  private inputFailure(field:string,text:FeedbackText){
    this.fieldError={field,message:text};
-   this.note=text;
-   this.noteError=true;
+   this.note='';
    this.render();
    this.fieldInput(field)?.focus();
  }
@@ -194,8 +193,7 @@ export class ModelManagement{
   }
   refreshLocale(){if(this.testResult)this.testDialog?.update(this.testModalMarkup());}
 
- private beginPending(action:string){this.lastAction=action;
- this.pendingAction=action;
+ private beginPending(action:string){this.pendingAction=action;
  this.pendingStarted=Date.now();
  clearInterval(this.pendingTimer);
  this.pendingTimer=setInterval(()=>{if(Date.now()-this.pendingStarted>=10000)this.render();},1000);}
@@ -213,37 +211,22 @@ export class ModelManagement{
    const d=this.draft;
    return `<form data-model-form="model" class="form-grid">
  ${modelFields(d,!!m)}
- <div class="form-actions">${!m?`<button class="btn secondary" type="button" data-model-action="cancel-add" ${this.saving?'disabled':''}>${t('common.cancel')}</button>`:''}<button class="btn primary" type="submit" ${this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy('save')}>${this.pendingText('save',m?t('models.save'):t('models.add'))}</button><button class="btn secondary" type="button" data-model-action="test" ${this.testing?'disabled':''} aria-busy="${this.testing}"><span class="button-pending-content${this.testing?' is-pending':''}"><span>${t('setup.model.test')}</span><span class="button-pending-indicator">${this.testing?pendingDots():''}</span></span></button></div><p class="help">${t('setup.model.testHelp')}</p></form>`;}
- private markUncertain(value:boolean){
+ <div class="form-actions">${!m?`<button class="btn secondary" type="button" data-model-action="cancel-add" ${this.saving?'disabled':''}>${t('common.cancel')}</button>`:''}<button class="btn primary" type="submit" ${this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy('save')}>${this.pendingText('save',m?t('models.save'):t('models.add'))}</button><button class="btn secondary" type="button" data-model-action="test" ${this.testing||this.uncertain?'disabled':''} aria-busy="${this.testing}"><span class="button-pending-content${this.testing?' is-pending':''}"><span>${t('setup.model.test')}</span><span class="button-pending-indicator">${this.testing?pendingDots():''}</span></span></button></div><p class="help">${t('setup.model.testHelp')}</p></form>`;}
+ private markUncertain(value:boolean, confirmedId?:string, confirmed=!!confirmedId){
   this.uncertain=value;
-  const previous=this.uncertainWrites.get(this.path);
-  if(value)this.uncertainWrites.set(this.path,{identity:this.port.identityEpoch,owner:previous?.owner});
-  else {
-   if(previous?.owner)this.resolveNotice(previous.owner);
-   this.uncertainWrites.delete(this.path);
-  }
+  if(value)this.uncertainWrites.set(this.path,{identity:this.port.identityEpoch,confirmedId,confirmed,message:this.note});
+  else this.uncertainWrites.delete(this.path);
  }
- private publishNote(){
-  if(!this.note||this.note===this.notifiedNote)return;
-  this.notifiedNote=this.note;
-  const note=this.note,path=this.path,epoch=this.port.identityEpoch,view=this.view;
-  const event=resultNotice({identity:String(epoch),object:path,task:this.lastAction,generation:this.pendingStarted||view},{
-   phase:String(++this.noteEvent),message:()=>messageText(note),error:this.noteError,unknown:this.uncertain,
-   ...(this.noteError?{recovery:{label:()=>t('models.read'),run:()=>{if(this.sameView(path,epoch,view))void this.action('read');}}}:{}),
-  });
-  if(event){
-   if(this.uncertain){const lock=this.uncertainWrites.get(path);
-   if(lock)lock.owner=event;}
-   this.notify(event);
-  }
- }
- markup(defaultRef?: string, defaultActionDisabled = false){this.publishNote();
+ markup(defaultRef?: string, defaultActionDisabled = false){
  const defaultBadge = (model: ModelConfig) => model.modelRef === defaultRef
    ? StatusLabel(t('coreSettings.defaultModel'), 'neutral') : '';
  const m=this.model();
+ const message=this.readError&&this.note?t('models.readAfterWriteFailed',{result:messageText(this.note),detail:messageText(this.readError)}):messageText(this.readError||this.note);
+ const unknown=this.uncertain&&!this.uncertainWrites.get(this.path)?.confirmed;
+ const note=message&&!this.fieldError?OwnedFeedback(message,unknown?'unknown':this.noteError||this.readError?'warning':'success'):'';
  let body=PageHeader(t('coreSettings.models'),t('models.pageDescription'),`<button class="btn secondary" data-model-action="read" ${this.reading||this.saving?'disabled':''} ${this.busy('read')}>${this.pendingText('read',t('models.read'))}</button>${NavLink(t('models.configureRuntime'),'/runtime','btn secondary')}`,this.path!=='/models'?NavLink(t('models.all'),'/models'):'');
- body+=`<div id="model-pending-note" role="status">${this.pendingAction&&Date.now()-this.pendingStarted>=10000?t('models.pendingNote',{target:this.pendingAction==='read'?t('models.pendingRead'):t('models.pendingWrite'),seconds:Math.floor((Date.now()-this.pendingStarted)/1000)}):''}</div><div id="model-note">${this.note&&this.noteError?`<div class="owned-feedback warning" role="status">${esc(messageText(this.note))}</div>`:''}</div>`;
- if(this.path==='/models')return body+Section(t('models.sectionModels'),t('models.sectionModelsDescription'),`<div class="section-body"><button class="btn primary" type="button" data-model-action="open-add">${t('models.add')}</button>${this.models.length?this.models.map(m=>`<div class="catalog-row"><div><a href="/models/${part(m.id)}" data-nav><strong>${esc(m.name)}</strong></a><p>${esc(m.api==='openai-responses'?'OpenAI Responses':'Anthropic Messages')} · <code>${esc(m.model)}</code> · <small>${esc(m.id.slice(-8))}</small></p><p>${m.credentialAvailable?t('models.keyAvailable'):t('models.keyUnavailable')}</p></div><div class="settings-model-badges">${StatusLabel(m.enabled?t('models.enabled'):t('models.disabled'),m.enabled?'success':'neutral')}${defaultBadge(m)}</div></div>`).join(''):`<p>${t('models.empty')}</p>`}</div>`)+(this.addOpen?`<dialog data-model-add-dialog class="settings-child-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="model-add-title"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="model-add-title">${t('models.addSection')}</h2></header><div class="desktop-dialog-body"><p>${t('models.addDescription')}</p>${this.note?`<div role="status" class="owned-feedback ${this.noteError?'warning':''}">${esc(messageText(this.note))}</div>`:''}${this.uncertain?`<button class="btn secondary" type="button" data-model-action="read" ${this.reading||this.saving?'disabled':''} ${this.busy('read')}>${this.pendingText('read',t('models.read'))}</button><ul>${this.models.map(model=>`<li>${esc(model.name)} · <code>${esc(model.id)}</code> · <code>${esc(model.model)}</code></li>`).join('')}</ul>`:''}${this.form()}<div id="model-test-result">${this.testMarkup()}</div></div></dialog>`:'');
+ body+=`<div id="model-pending-note" role="status">${this.pendingAction&&Date.now()-this.pendingStarted>=10000?t('models.pendingNote',{target:this.pendingAction==='read'?t('models.pendingRead'):t('models.pendingWrite'),seconds:Math.floor((Date.now()-this.pendingStarted)/1000)}):''}</div><div id="model-note">${!this.addOpen?note:''}</div>`;
+ if(this.path==='/models')return body+Section(t('models.sectionModels'),t('models.sectionModelsDescription'),`<div class="section-body"><button class="btn primary" type="button" data-model-action="open-add">${t('models.add')}</button>${this.models.length?this.models.map(m=>`<div class="catalog-row"><div><a href="/models/${part(m.id)}" data-nav><strong>${esc(m.name)}</strong></a><p>${esc(m.api==='openai-responses'?'OpenAI Responses':'Anthropic Messages')} · <code>${esc(m.model)}</code> · <small>${esc(m.id.slice(-8))}</small></p><p>${m.credentialAvailable?t('models.keyAvailable'):t('models.keyUnavailable')}</p></div><div class="settings-model-badges">${StatusLabel(m.enabled?t('models.enabled'):t('models.disabled'),m.enabled?'success':'neutral')}${defaultBadge(m)}</div></div>`).join(''):`<p>${t('models.empty')}</p>`}</div>`)+(this.addOpen?`<dialog data-model-add-dialog class="settings-child-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="model-add-title"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="model-add-title">${t('models.addSection')}</h2></header><div class="desktop-dialog-body"><p>${t('models.addDescription')}</p>${note}${this.uncertain?`<button class="btn secondary" type="button" data-model-action="read" ${this.reading||this.saving?'disabled':''} ${this.busy('read')}>${this.pendingText('read',t('models.read'))}</button><ul>${this.models.map(model=>`<li>${esc(model.name)} · <code>${esc(model.id)}</code> · <code>${esc(model.model)}</code></li>`).join('')}</ul>`:''}${this.form()}<div id="model-test-result">${this.testMarkup()}</div></div></dialog>`:'');
  if(!m)return body+Feedback(t('models.unavailable'),'warning');
  return body+Section(m.name,m.api==='openai-responses'?'OpenAI Responses':'Anthropic Messages',`<div class="section-body"><p class="settings-model-badges">${StatusLabel(m.enabled?t('models.enabled'):t('models.disabled'),m.enabled?'success':'neutral')}${defaultBadge(m)}</p>${this.form(m)}<div id="model-test-result">${this.testMarkup()}</div><div class="form-actions"><button class="btn secondary" data-model-action="${m.enabled?'disable':'enable'}" data-id="${esc(m.id)}" ${this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy(m.enabled?'disable':'enable')}>${this.pendingText(m.enabled?'disable':'enable',m.enabled?t('models.disableModel'):t('models.enableModel'))}</button><button class="btn danger" data-model-action="delete" data-id="${esc(m.id)}" ${this.saving||this.reading||this.uncertain?'disabled':''} ${this.busy('delete')}>${this.pendingText('delete',t('models.deleteModel'))}</button><button class="btn secondary" data-action="choose-default-model" data-model-ref="${esc(m.modelRef)}" ${defaultActionDisabled||!defaultRef||m.modelRef===defaultRef||!m.enabled||!m.credentialAvailable||this.saving||this.reading||this.uncertain?'disabled':''}>${t('coreSettings.setDefaultModel')}</button></div><p class="help">${t('models.helpExisting')}</p></div>`);
  }
@@ -252,31 +235,33 @@ export class ModelManagement{
  const issue=modelDraftIssue(this.draft,!!this.model());
  if(issue){this.inputFailure(issue.field,issue.message);
  return;}const m=this.model(),path=this.path,epoch=this.port.identityEpoch,view=this.view,submitted=this.draft;
- let committed=false;
+ let confirmedId: string | undefined;
  this.saving=true;
  this.beginPending('save');
  this.note='';
+ this.readError='';
  this.fieldError=null;
  this.render();
  try{const d=submitted;
  const value=await (m?this.port.update(m.id,{name:d.name.trim(),model:d.model.trim(),api:d.api,baseUrl:d.baseUrl.trim(),...(d.key?{credential:d.key}:{})}):this.port.create({name:d.name.trim(),model:d.model.trim(),api:d.api,baseUrl:d.baseUrl.trim(),...(d.key?{credential:d.key}:{})}));
  if(typeof value.id!=='string')throw new ConsoleError('RESULT_UNKNOWN',new LocalizedMessage('models.resultUnknown'));
- committed=true;
+ confirmedId=value.id;
  if(!this.sameView(path,epoch,view))return;
- this.note=new LocalizedMessage('models.saved');
- this.noteError=false;
  this.revision++;
  const newerDraft=this.draft!==submitted;
  this.dirty(newerDraft);
  if(!m&&!newerDraft){this.draft=blank(); this.addOpen=false; this.addDirty=false;}
  this.render();
  await this.load(path,true);
- if(!m&&!newerDraft&&this.sameView(path,epoch,view))this.openSavedModel(value.id);}
+ if(!this.sameView(path,epoch,view))return;
+ this.note=new LocalizedMessage('models.saved');
+ this.noteError=false;
+ if(!m&&!newerDraft)this.openSavedModel(value.id);}
  catch(e){if(this.sessionError(e,epoch))return;
- if(this.sameView(path,epoch,view)){if(!committed&&e instanceof ConsoleError&&e.field)this.fieldError={field:e.field,message:e.feedback};
- this.note=committed?new LocalizedMessage('models.savedRefresh'):message(e);
+ if(this.sameView(path,epoch,view)){if(!confirmedId&&e instanceof ConsoleError&&e.field)this.fieldError={field:e.field,message:e.feedback};
+ this.note=confirmedId?new LocalizedMessage('models.savedRefresh'):message(e);
  this.noteError=true;
- this.markUncertain(committed||e instanceof ConsoleError&&e.code==='RESULT_UNKNOWN');}}
+ this.markUncertain(!!confirmedId||e instanceof ConsoleError&&e.code==='RESULT_UNKNOWN',confirmedId);}}
  finally{
    submitted.key='';
    if(this.sameView(path,epoch,view)){
@@ -295,6 +280,11 @@ export class ModelManagement{
    if(this.path!=='/models'||this.addOpen)return;
    this.addOpen=true; this.focusAdd=true; this.addDirty=false;
    this.draft=blank(); this.testResult=null; this.fieldError=null;
+   if(!this.uncertain){
+     this.note='';
+     this.readError='';
+     this.noteError=false;
+   }
    this.render();
    return;
  }
@@ -340,15 +330,17 @@ export class ModelManagement{
    this.render();
    try{await this.load(path,true);
    if(!this.sameView(path,epoch,view))return;
-   // A create without a returned ID cannot be correlated to a list entry: a
-   // matching name or model may already have existed. Keep its write lock.
-   if(!(path==='/models'&&this.uncertain))this.markUncertain(false);
-   this.note=this.uncertain?new LocalizedMessage('models.resultUnknown'):new LocalizedMessage('models.readDone',{time:new Date().toLocaleTimeString(currentLocale()==='zh-CN'?'zh-CN':'en-US')});
+   // Without a returned create ID, a matching name/model may predate the
+   // write. With a receipt, only the original ID can recover the catalog.
+   const lock=this.uncertainWrites.get(path);
+   if(path!=='/models'||!this.uncertain||(lock?.confirmedId&&this.models.some(model=>model.id===lock.confirmedId)))this.markUncertain(false);
+   this.note=this.uncertain?lock?.message:lock?.confirmedId?new LocalizedMessage('models.saved'):'';
+   this.readError='';
    this.noteError=this.uncertain;}
    catch(e){
      if(this.sessionError(e,epoch)||!this.sameView(path,epoch,view))return;
-     this.note=message(e);
-     this.noteError=true;
+     this.readError=message(e);
+     if(!this.uncertain)this.note='';
    }
    finally{
      if(this.sameView(path,epoch,view)){
@@ -370,22 +362,24 @@ export class ModelManagement{
  let committed=false;
  this.saving=true;
  this.beginPending(action);
+ this.note='';
+ this.readError='';
  this.render();
  try{if(action==='delete')await this.port.remove(m.id);
  else await this.port.setEnabled(m.id,action==='enable');
  committed=true;
  if(!this.sameView(path,epoch,view))return;
+ await this.load(path,true);
+ if(!this.sameView(path,epoch,view))return;
  this.note=new LocalizedMessage('models.stateSaved');
- this.noteError=false;
- this.render();
- await this.load(path,true);}catch(e){if(this.sessionError(e,epoch))return;
+ this.noteError=false;}catch(e){if(this.sessionError(e,epoch))return;
  if(this.sameView(path,epoch,view)){this.note=committed?new LocalizedMessage('models.stateSavedRefresh'):message(e);
  this.noteError=true;
- this.markUncertain(committed||e instanceof ConsoleError&&e.code==='RESULT_UNKNOWN');}}finally{if(this.sameView(path,epoch,view)){this.saving=false;
+ this.markUncertain(committed||e instanceof ConsoleError&&e.code==='RESULT_UNKNOWN',undefined,committed);}}finally{if(this.sameView(path,epoch,view)){this.saving=false;
  this.endPending();
  this.render();}}
  }
- private async test(){if(this.testing)return;
+ private async test(){if(this.testing||this.saving||this.reading||this.uncertain)return;
  this.capture();
  const m=this.model(),path=this.path,epoch=this.port.identityEpoch,view=this.view,revision=this.revision,d={...this.draft};
  const model=d.model.trim(),baseUrl=d.baseUrl.trim();

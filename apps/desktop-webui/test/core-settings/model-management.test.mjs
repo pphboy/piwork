@@ -31,8 +31,7 @@ function fixture(overrides = {}) {
     },
   };
   globalThis.confirm = () => true;
-  const calls = [],
-    notices = [];
+  const calls = [];
   const port = {
     identityEpoch: 1,
     readModels: async () => ({ models: [] }),
@@ -60,29 +59,36 @@ function fixture(overrides = {}) {
     () => {},
     () => false,
     undefined,
-    notice => notices.push(notice),
     port,
-    undefined,
     document,
     async () => true,
   );
-  return { manager, port, calls, notices };
+  return { manager, port, calls };
 }
-test('confirmed model save is visible before catalog read; read failure never repeats the write', async () => {
+test('confirmed model save with failed catalog read is distinct from unknown creation and checks only the returned ID', async () => {
   const read = deferred();
-  const { manager, calls, notices } = fixture({ readModels: () => read.promise });
+  const { manager, port, calls } = fixture({ readModels: () => read.promise });
+  await manager.action('open-add');
   manager.draft = draft('synthetic-old-key');
   const save = manager.save();
   await tick();
   assert.equal(calls.length, 1);
-  assert.ok(notices.some(notice => notice.tone === 'success'));
   assert.equal(manager.saving, true);
   read.reject(new Error('Synthetic catalog unavailable'));
   await save;
-  assert.equal(calls.length, 1);
   assert.equal(manager.draft.key, '');
-  assert.ok(notices.some(notice => notice.tone === 'unknown'));
-  assert.match(manager.markup(), /owned-feedback/);
+  assert.equal(manager.addOpen, false);
+  assert.equal(manager.markup().match(/Saved\. Current data could not be refreshed/g)?.length, 1);
+  assert.match(manager.markup(), /class="owned-feedback warning"/);
+  port.readModels = async () => ({ models: [{id:'other', name:'Fixture', model:'fixture'}] });
+  await manager.load('/models');
+  await manager.action('read');
+  assert.equal(manager.uncertain, true);
+  port.readModels = async () => ({ models: [{id:'model-fixture', name:'Fixture', model:'fixture'}] });
+  await manager.action('read');
+  assert.equal(manager.uncertain, false);
+  assert.equal(calls.length, 1);
+  assert.match(manager.markup(), /Model saved/);
   manager.leave();
 });
 test('a late old save cannot clear a newly entered model key or release a new view', async () => {

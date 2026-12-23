@@ -712,7 +712,8 @@ for (const type of ['agents-input', 'create-agents-input'])
       };
     });
     await page.locator('#' + type).setInputFiles({ name: 'slow.txt', mimeType: 'text/plain', buffer: Buffer.from('old') });
-    await expect(page.locator('[data-action-status][aria-busy="true"]')).toContainText('Reading selected file');
+    const launcher = button(page, type === 'agents-input' ? 'import-agents' : 'create-import-agents');
+    await expect(launcher.locator('[role=status]')).toContainText('Reading selected file');
     const text = 'new file';
     await page.locator('#' + type).setInputFiles({ name: 'new.txt', mimeType: 'text/plain', buffer: Buffer.from(text) });
     await page.evaluate(() => (window as any).releaseRead());
@@ -730,12 +731,10 @@ test('first configuration failure remains retry-only despite the Work default co
   await expect(page.locator('.settings-page')).toContainText('Original configuration read unavailable');
   await expect(page.locator('.settings-page textarea')).toHaveCount(0);
   await expect(button(page, 'save-config')).toHaveCount(0);
-  await expect(page.locator('.notice-error').filter({ hasText: 'Original configuration read unavailable' })).toHaveCount(1);
-  await api(page, "const work = adapter.getWork('work-1'); work.resourceErrors = {}; adapter.emit();");
-  await expect(page.locator('.notice-error').filter({ hasText: 'Original configuration read unavailable' })).toHaveCount(1);
+  await expect(page.locator('.settings-page .feedback').filter({ hasText: 'Original configuration read unavailable' })).toHaveCount(1);
   failed = false;
-  await api(page, "await adapter.loadConfiguration('work-1')");
-  await expect(page.locator('.notice-error').filter({ hasText: 'Original configuration read unavailable' })).toHaveCount(0);
+  await button(page, 'refresh-config').click();
+  await expect(page.locator('.settings-page')).not.toContainText('Original configuration read unavailable');
   assert.equal(requests.filter(r => r.path === 'works/work-1/configuration' && r.method === 'PUT').length, 0);
 });
 
@@ -751,12 +750,12 @@ test('package metadata read recovery preserves the saved selection and unsaved c
   await page.locator('[data-action="settings-section"][data-tab="Pi Packages"]').click();
   await expect(page.locator('.package-list')).toContainText('pkg');
   await expect(page.locator('.settings-page')).toContainText('Original package metadata unavailable');
-  await expect(page.locator('.notice-error').filter({ hasText: 'Original package metadata unavailable' })).toHaveCount(1);
+  await expect(page.locator('.settings-page .feedback').filter({ hasText: 'Original package metadata unavailable' })).toHaveCount(1);
   const before = requests.filter(r => r.path === 'works/work-1/packages').length;
   failed = false;
   await button(page, 'refresh-packages').click();
   await expect.poll(() => requests.filter(r => r.path === 'works/work-1/packages').length).toBe(before + 1);
-  await expect(page.locator('.notice-error').filter({ hasText: 'Original package metadata unavailable' })).toHaveCount(0);
+  await expect(page.locator('.settings-page .feedback').filter({ hasText: 'Original package metadata unavailable' })).toHaveCount(0);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await expect(page.locator('#agents-editor')).toHaveValue('Retained original unsaved draft');
   assert.equal(requests.filter(r => r.method === 'PUT').length, 0);
@@ -855,13 +854,13 @@ test('withdrawing a rejected file save retires its feedback while preserving unr
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
   await page.locator('#skill-file-editor').fill('# Rejected');
   await button(page, 'save-config').click();
-  await expect(page.locator('.notice-host')).toContainText('Rejected file edit');
+  await expect(page.locator('.settings-page')).toContainText('Rejected file edit');
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await page.locator('#agents-editor').fill('unrelated draft');
   await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
   await page.locator('#skill-file-editor').fill('# Original');
   await expect(page.locator('[data-action-status]').filter({ hasText: 'Rejected file edit' })).toHaveCount(0);
-  await expect(page.locator('.notice-host')).not.toContainText('Rejected file edit');
+  await expect(page.locator('.settings-page')).not.toContainText('Rejected file edit');
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'unsaved');
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await expect(page.locator('#agents-editor')).toHaveValue('unrelated draft');
@@ -1255,12 +1254,11 @@ test('confirmed Skill addition stays saved when its subsequent file read fails',
   await addSkillFromCatalog(page, 'new');
   await expect(page.locator('[data-action="settings-skill"][data-skill="new"]')).toBeVisible();
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
-  await expect(page.locator('[data-action-status]').filter({ hasText: 'refresh not confirmed' })).toBeVisible();
+  await expect(page.locator('.settings-page')).toContainText('Added Skill file read unavailable');
   readFails = false;
   await page.locator('.settings-file-empty [data-action="settings-file"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Added copy');
   await expect(page.locator('[data-action-status]').filter({ hasText: 'refresh not confirmed' })).toHaveCount(0);
-  await expect(page.locator('.notice-host')).not.toContainText('Added Skill file read unavailable');
   assert.equal(requests.filter(r => r.path.endsWith('/configuration/editor') && r.method === 'PATCH').length, 1);
 });
 
@@ -1406,13 +1404,14 @@ test('FS52-E-save fresh configuration GET retires only the confirmed Save readba
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await page.locator('#agents-editor').fill('saved new instructions');
   await button(page, 'save-config').click();
-  await expect(page.locator('.notice-host .notice-error')).toHaveCount(1);
-  await expect(page.locator('.notice-host .notice-error')).toContainText('FS52 original configuration read unavailable');
+  const warning = page.locator('.settings-page .feedback').filter({ hasText: 'FS52 original configuration read unavailable' });
+  await expect(warning).toHaveCount(1);
+  await expect(warning).toContainText('Settings saved');
   await expect(page.locator('#agents-editor')).toHaveValue('saved new instructions');
   failRead = false;
   await button(page, 'refresh-config').click();
   await expect(button(page, 'apply-config')).toBeEnabled();
-  await expect(page.locator('.notice-host .notice-error')).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
   await expect(
     page.locator('[data-action-status]').filter({ hasText: 'FS52 original configuration read unavailable' }),
   ).toHaveCount(0);
@@ -1446,7 +1445,7 @@ test('FS52-E-apply failed configuration read cannot authorize Apply from stale p
   });
   await openWorkSettings(page);
   await button(page, 'apply-config').click();
-  await expect(page.locator('.notice-host .notice-error')).toContainText('FS52 Apply read unavailable');
+  await expect(page.locator('.settings-page .feedback')).toContainText('FS52 Apply read unavailable');
   await expect(button(page, 'apply-config')).toHaveCount(0);
   await expect(page.locator('.configuration-state')).toContainText('Not confirmed');
   failRead = false;
@@ -1494,7 +1493,7 @@ test('DWUI-011/012 a timed-out configuration read preserves focus, draft and loc
   }
   gate.resolve();
   await expect(page.locator('.settings-page')).not.toContainText('Configuration readback unavailable');
-  await expect(page.locator('[data-action-status]').filter({ hasText: 'The read timed out' })).toHaveCount(1);
+  await expect(page.locator('.settings-page .feedback').filter({ hasText: 'The read timed out' })).toHaveCount(1);
   await expect(page.locator('#agents-editor')).toHaveValue('draft retained while checking');
   armed = false;
   await button(page, 'refresh-config').click();
@@ -1625,7 +1624,7 @@ test('DWUI-OPREC-001 an unsaved Apply record explains reload limits and retains 
   await button(page, 'apply-config').click();
   await expect(page.locator('.settings-page')).toContainText('The record was not saved');
   await page.locator('.settings-page [data-action="operation"][data-id="unsaved-apply"]').click();
-  await expect(page.locator('#modal')).toContainText('recovery after reload is not guaranteed');
+  await expect(page.locator('#task-inspector')).toContainText('recovery after reload is not guaranteed');
   await page.locator('.operation-technical > summary').click();
   await expect(page.locator('.operation-technical')).toContainText('unsaved-apply');
   assert.equal(requests.filter(r => r.method === 'POST' && r.path.endsWith('/configuration/apply')).length, 1);
@@ -1680,6 +1679,6 @@ test('D14 configuration confirms before failed refresh and preserves newer edits
   await expect(page.locator('[data-action-status]').filter({ hasText: 'Settings saved' })).toHaveCount(0);
   await expect(page.locator('#agents-editor')).toHaveValue('newer unsaved draft');
   readback.resolve();
-  await expect(page.locator('[data-action-status]').filter({ hasText: 'refresh not confirmed' })).toBeVisible();
+  await expect(page.locator('.settings-page-feedback .feedback').filter({ hasText: 'readback offline' })).toContainText('Settings saved');
   assert.equal(requests.filter(r => r.method === 'PATCH' && r.path === 'works/work-1/configuration/editor').length, 1);
 });

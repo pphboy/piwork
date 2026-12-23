@@ -1,10 +1,17 @@
 /** Presentation only: action admission, object identity and write locks stay in their owners. */
-export function overlayRole(name: string): 'menu' | 'popover' | 'drawer' | 'modal' {
+const taskInspectors = ['operations', 'operation', 'export-recovery', 'export', 'log-export'] as const;
+export type TaskInspectorName = typeof taskInspectors[number];
+export function isTaskInspector(name: string): name is TaskInspectorName {
+  return taskInspectors.some(view => view === name);
+}
+
+export function overlayRole(name: string): 'menu' | 'popover' | 'drawer' | 'modal' | 'inspector' {
+  if (isTaskInspector(name)) return 'inspector';
   // The Works task list is a non-modal disclosure of the current identity's own
   // outstanding tasks, not a global operations centre.
   if (name === 'works-tasks') return 'drawer';
   if (['chat-history-status', 'chat-submission', 'service-picker', 'sessions', 'chat-response-settings', 'chat-input-options', 'connection', 'service-details', 'skill-detail'].includes(name)) return 'popover';
-  if (['operations', 'operation', 'package-detail', 'export-recovery'].includes(name)) return 'drawer';
+  if (name === 'package-detail') return 'drawer';
   return 'modal';
 }
 export function anchoredOverlay(name: string) { return ['menu', 'popover'].includes(overlayRole(name)); }

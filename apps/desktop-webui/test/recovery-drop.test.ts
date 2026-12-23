@@ -56,7 +56,7 @@ test('Files drop supports empty subdirectories and rejects folders before writin
   const mixed = [{ name: 'good.txt' }, { name: 'folder', directory: true }];
   await fileDrag(page, 'dragenter', '[data-file-drop-area]', mixed);
   await fileDrag(page, 'drop', '[data-file-drop-area]', mixed);
-  await expect(page.locator('.notice-host')).toContainText('folders and unreadable items are not supported');
+  await expect(page.locator('[data-files-feedback]')).toContainText('folders and unreadable items are not supported');
   assert.equal(requests.filter(r => r.method === 'HEAD' || r.method === 'PUT').length, 0);
   await fileDrag(page, 'dragenter', '[data-file-drop-area]');
   await expect(page.locator('[data-file-drop-path]')).toHaveText('/folder');
@@ -92,7 +92,7 @@ test('Files drop cleans up on movement, Escape and target change and protects th
   await fileDrag(page, 'dragover', '[data-file-drop-area]');
   await expect(page.locator('[data-file-drop-overlay]')).toBeHidden();
   await fileDrag(page, 'drop', '[data-file-drop-area]');
-  await expect(page.locator('.notice-host')).toContainText('directory, or view changed');
+  await expect(page.locator('[data-files-feedback]')).toContainText('directory, or view changed');
   assert.equal(requests.filter(r => r.method === 'HEAD' || r.method === 'PUT').length, 0);
   assert.equal(await fileDrag(page, 'drop', '.work-header'), true);
   assert.match(page.url(), /#\/work\/work-1/);
@@ -162,7 +162,7 @@ test('Files drop rejects a second batch while a first upload is checking its tar
   await fileDrag(page, 'dragenter', '[data-file-drop-area]', second);
   await expect(page.locator('[data-file-drop-overlay]')).toBeHidden();
   await fileDrag(page, 'drop', '[data-file-drop-area]', second);
-  await expect(page.locator('.notice-host')).toContainText('another file action is in progress');
+  await expect(page.locator('[data-files-feedback]')).toContainText('another file action is in progress');
   assert.deepEqual(
     requests.filter(r => r.method === 'HEAD').map(r => r.path),
     ['/_desktop/files/works/work-1/files/first.txt'],
@@ -334,7 +334,7 @@ test('Files drop cannot replay an unknown target before explicit review', async 
   await page.locator('#modal .modal-footer [data-action=close-modal]').click();
   await fileDrag(page, 'dragenter', '[data-file-drop-area]', files);
   await fileDrag(page, 'drop', '[data-file-drop-area]', files);
-  await expect(page.locator('.notice-host')).toContainText('The earlier result for /unknown.txt is unknown');
+  await expect(page.locator('[data-files-feedback]')).toContainText('The earlier result for /unknown.txt is unknown');
   assert.equal(requests.filter(r => r.method === 'HEAD').length, 1);
   assert.equal(requests.filter(r => r.method === 'PUT').length, 1);
 });
@@ -659,7 +659,7 @@ test('Files native file-manager drag reaches the ordinary browser upload path', 
   } finally {
     xdo('mouseup', '1');
   }
-  await expect(page.locator('.notice-host')).toContainText('another file action is in progress');
+  await expect(page.locator('[data-files-feedback]')).toContainText('another file action is in progress');
   assert.equal(requests.filter(r => r.method === 'HEAD').length, 1);
   release();
   try {
@@ -670,7 +670,7 @@ test('Files native file-manager drag reaches the ordinary browser upload path', 
       JSON.stringify(
         await page.evaluate(() => ({
           events: (window as any).__nativeDragEvents,
-          notice: document.querySelector('.notice-host')?.textContent,
+          notice: document.querySelector('[data-files-feedback]')?.textContent,
         })),
       ),
     );

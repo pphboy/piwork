@@ -2,6 +2,7 @@
 // unshare -Urnm bash -ec 'mount -t tmpfs -o mode=1777,size=256m tmpfs /tmp; ip link set lo up; exec node apps/desktop-webui/test/work-chrome-hosts.mjs'
 // --recent-works checks reload; --run-acceptance checks both screenshots on both
 // hosts. --preview-run exposes the Run fixture in the genuine hosted Desktop.
+// --panels-feedback[-baseline] checks Work history and both exports; see host-validation.md in the matching OpenSpec change.
 // Use a Unix socket across the isolated
 // network namespace, e.g. PIWORK_PREVIEW_SOCKET=/path/to/review.sock inside
 // unshare, then socat TCP-LISTEN:$PORT,bind=$HOST,reuseaddr,fork
@@ -21,6 +22,7 @@ import { join, resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
 import { chatReply, historyPage } from './work-chat.ts';
 import { openSharedChat, openWorkTab } from './work-navigation.ts';
+import { checkPanelsHosts, panelsFixture, panelsMode, panelsPreview, panelsSafeRead } from './panels-feedback-hosts.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'piwork-chrome-hosts-'));
 const repo = resolve(import.meta.dirname, '../../..');
@@ -56,7 +58,7 @@ const recentMode = process.argv.includes('--recent-works') || process.argv.inclu
 const transparent = 'rgba(0, 0, 0, 0)';
 const previewRun = process.argv.includes('--preview-run');
 const previewCheck = process.argv.includes('--check-preview-run');
-const withRun = previewRun || process.argv.includes('--run-acceptance');
+const withRun = previewRun || panelsMode || process.argv.includes('--run-acceptance');
 const recentWorks = [
   {id:'work-a',name:'Acceptance A',observedState:'ready',desiredState:'running'},
   {id:'work-b',name:'Acceptance B · 这是用于测试省略的较长工作区名称 Long workspace name for truncation',observedState:'ready',desiredState:'running'},
@@ -114,7 +116,7 @@ function fixtureReply(path, method, url) {
     return { status: 207, contentType: 'application/xml', body: id ? xml.replace('works/work-1/', `works/${id}/`) : xml };
   }
   if (withRun && path === servicePath && method === 'GET') return { status: 200, contentType: 'text/html; charset=utf-8',
-    body: '<!doctype html><html><meta charset="utf-8"><title>Notes fixture</title><h1>Notes · 合成 Service</h1><p>Read-only acceptance data · 只读验收数据</p></html>' };
+    body: '<!doctype html><html><meta charset="utf-8"><title>Notes fixture</title><h1>Notes · 合成 Service</h1><p>Read-only acceptance data · 只读验收数据</p>' + (panelsMode ? '<label>Service fixture focus <input></label>' : '') + '</html>' };
   if (!path.startsWith('/_desktop/api/')) return;
   const key = path.slice('/_desktop/api/'.length);
   let data = withRun ? runReply(url, method, key) : undefined;
@@ -137,35 +139,39 @@ function fixtureReply(path, method, url) {
 
 // Optional managed review: the real hosted Desktop listens behind this local
 // test gateway. Work data is the same fixture as in the browser checks.
-function startReview(ui) {
+function startReview(ui, { panelData = panelsPreview && panelsFixture(work).reply, cliHost = false, ephemeral = false, observe } = {}) {
   const readPaths = new Set(['/_desktop/api/session', '/_desktop/api/about', '/_desktop/api/core-about']);
   const server = createHTTPServer((req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || 'review.invalid'}`);
     const path = url.pathname;
-    if (req.method === 'GET' && path === '/' && !recentMode && !previewRun) {
+    observe?.({ path, method: req.method });
+    if (req.method === 'GET' && path === '/' && !recentMode && !previewRun && !panelData) {
       res.writeHead(302, { Location: '/works/work-1' }).end();
       return;
     }
     const directoryRead = req.method === 'PROPFIND';
     const settingsRead = req.method === 'POST' && /^\/_desktop\/api\/works\/work-(?:1|a|b)\/configuration\/editor\/read$/.test(path);
-    const serviceRead = previewRun && req.method === 'POST' && path === '/_desktop/api/service-entries';
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !directoryRead && !settingsRead && !serviceRead) {
+    const serviceRead = (previewRun || panelData) && req.method === 'POST' && path === '/_desktop/api/service-entries';
+    const synthetic = panelData && panelData(url, req.method, req.headers);
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !directoryRead && !settingsRead && !serviceRead && !synthetic) {
       res.writeHead(405).end();
       return;
     }
-    const reply = fixtureReply(path, req.method, url);
+    const fixtureURL = new URL(url);
+    if (cliHost && path === '/_desktop/api/service-entries') fixtureURL.port = String(ui);
+    const reply = synthetic || fixtureReply(path, req.method, fixtureURL);
     if (reply) {
       req.resume();
-      res.writeHead(reply.status, { 'Content-Type': reply.contentType, 'Cache-Control': 'no-store' }).end(reply.body);
+      res.writeHead(reply.status, { 'Content-Type': reply.contentType, 'Cache-Control': 'no-store', ...reply.headers }).end(reply.body);
       return;
     }
-    if ((previewRun && path.startsWith('/_web/api/')) || (path.startsWith('/_desktop/') && !readPaths.has(path))) {
+    if ((panelData && !panelsSafeRead(path, req.method)) || (previewRun && path.startsWith('/_web/api/')) || (path.startsWith('/_desktop/') && !readPaths.has(path))) {
       res.writeHead(404, { 'Content-Type': 'application/json' }).end('{"code":"NOT_FOUND"}');
       return;
     }
     const upstream = request(`http://127.0.0.1:${ui}${path}`, {
       method: req.method,
-      headers: { accept: req.headers.accept || '*/*', cookie: req.headers.cookie || '' },
+      headers: { host: `${cliHost ? 'desktop.localhost' : '127.0.0.1'}:${ui}`, accept: req.headers.accept || '*/*', cookie: req.headers.cookie || '' },
     }, response => {
       res.writeHead(response.statusCode, response.headers);
       response.pipe(res);
@@ -173,6 +179,7 @@ function startReview(ui) {
     upstream.on('error', () => res.writeHead(502).end());
     upstream.end();
   });
+  if (ephemeral) return server.listen(0, '127.0.0.1');
   return process.env.PIWORK_PREVIEW_SOCKET
     ? server.listen(process.env.PIWORK_PREVIEW_SOCKET)
     : server.listen(Number(process.env.PORT), process.env.HOST || '127.0.0.1');
@@ -201,21 +208,34 @@ try {
 async function runHosts() {
   const [ui, core, desktop] = await Promise.all([free(), free(), free()]);
   const coreUrl = `http://127.0.0.1:${core}`;
-  const server = start(binary('core'), ['--ui-port', String(ui), '--core-port', String(core), '--data-dir', join(root, 'core')], { PATH: '/nonexistent' });
+  const isolatedEnv = panelsMode ? {
+    HOME: root, XDG_CONFIG_HOME: root, XDG_DATA_HOME: root, XDG_STATE_HOME: root, XDG_CACHE_HOME: root,
+    DOCKER_HOST: `unix://${join(root, 'no-engine.sock')}`, DOCKER_CONTEXT: '', DOCKER_CONFIG: join(root, 'docker'),
+  } : {};
+  const server = start(binary('core'), ['--ui-port', String(ui), '--core-port', String(core), '--data-dir', join(root, 'core')], { ...isolatedEnv, PATH: '/nonexistent' });
   await wait(async () => {
     if (server.child.exitCode !== null) throw new Error(server.output());
     return fetch(coreUrl + '/healthz').then(response => response.ok, () => false);
   }, 'Core health');
-  if (previewRun || process.argv.includes('--preview') || process.argv.includes('--preview-recent-works')) {
+  if (panelsPreview || previewRun || process.argv.includes('--preview') || process.argv.includes('--preview-recent-works')) {
     const server = startReview(ui);
     const stop = () => server.close();
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);
     await once(server, 'listening');
-    console.log(`Hosted Desktop preview on ${process.env.HOST}:${process.env.PORT} (read-only synthetic Work)`);
-    await once(server, 'close');
+    console.log(`Hosted Desktop preview on ${process.env.HOST}:${process.env.PORT} (${panelsPreview ? 'synthetic data only; exports never contact Core' : 'read-only synthetic Work'})`);
+    try { await once(server, 'close'); }
+    finally {
+      process.off('SIGTERM', stop);
+      process.off('SIGINT', stop);
+    }
   } else {
-    if (process.argv.includes('--standalone-service-only')) await checkStandaloneHosts(ui, coreUrl, desktop);
+    if (panelsMode) {
+      const cli = start(binary('cli'), ['--core', coreUrl, 'desktop', '--port', String(desktop), '--no-open'], { ...isolatedEnv, PIWORK_CONFIG_PATH: join(root, 'config.json'), PATH: '/nonexistent' });
+      const cliUrl = await wait(() => cli.output().match(/http:\/\/desktop\.localhost:\d+\//)?.[0], 'CLI Desktop URL');
+      browser = await chromium.launch({ headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN || undefined });
+      await checkPanelsHosts({ browser, ui, cliUrl, startReview, fixtureReply, work, servicePath, binary });
+    } else if (process.argv.includes('--standalone-service-only')) await checkStandaloneHosts(ui, coreUrl, desktop);
     else if (withRun || process.argv.includes('--icon-acceptance')) await checkIconHosts(ui, coreUrl, desktop);
     else if (recentMode) await checkRecentHosts(ui, coreUrl, desktop);
     else await checkHosts(ui, coreUrl, desktop);
