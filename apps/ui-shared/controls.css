@@ -228,10 +228,10 @@
 .feedback-actions { margin-top: 9px; display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* The same command rows are used by Desktop and administrator account menus. */
-.command-dropdown .dropdown-title { padding:12px 14px 6px;font-size:12px;font-weight:600;color:var(--muted);overflow-wrap:anywhere; }
+.command-dropdown .dropdown-title { padding:12px 14px 6px;font-size:12px;font-weight:400;color:var(--muted);overflow-wrap:anywhere; }
 .command-dropdown .modal-body { padding:4px 6px 6px; }
 .command-dropdown .menu-list { display:flex;flex-direction:column;gap:2px;margin:0;min-width:0; }
-.command-dropdown .menu-list :is(.button,.btn) { border:0;min-height:40px;width:100%;padding:12px;gap:8px;font-weight:450;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere; }
+.command-dropdown .menu-list :is(.button,.btn) { border:0;min-height:40px;width:100%;padding:12px;gap:8px;font-weight:400;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere; }
 .command-dropdown .account-context { display:flex;flex-direction:column;padding:0 8px 10px;margin:4px 8px 8px;font-size:11px;line-height:1.6;color:var(--muted); }
 .command-dropdown .account-context span { overflow-wrap:anywhere; }
 
@@ -330,7 +330,7 @@
 :is(.modal, .admin-account-dropdown).compact-menu .dropdown-title {
   padding: 8px 12px 4px;
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 400;
   line-height: 1.5;
   white-space: nowrap;
   overflow: hidden;
@@ -351,7 +351,7 @@
   border-radius: 4px;
   gap: 8px;
   font-size: 12px;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.45;
   white-space: normal;
   text-align: left;

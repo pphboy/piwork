@@ -93,7 +93,7 @@
 .modal.export-recovery-panel .modal-head h2 {
   max-height: 2.8em;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .modal.operation-list-inspector .modal-body,
 .modal.operation-detail-inspector .modal-body,
@@ -122,7 +122,7 @@
 }
 .modal.operation-list-inspector .operation-history-work {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .modal.operation-list-inspector .operation-history-filters {
@@ -162,7 +162,7 @@
 }
 .modal.operation-list-inspector .operation-record-title {
   min-width: 0;
-  font-weight: 600;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .modal.operation-list-inspector .operation-record-main .status {
@@ -238,7 +238,7 @@
 .modal.operation-detail-inspector .operation-technical > summary {
   color: var(--muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .modal.operation-detail-inspector .operation-technical .property-list {
   grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
@@ -273,7 +273,7 @@
   margin-bottom: 3px;
   color: var(--ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .modal.export-recovery-panel .export-privacy {
   color: var(--muted);
@@ -328,7 +328,7 @@
 .modal.export-recovery-panel .export-recovery-heading {
   margin: 12px 0 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .modal.export-recovery-panel .export-recovery-known {
   border-top: 1px solid var(--border);

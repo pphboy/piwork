@@ -9,6 +9,14 @@
 @import "./command-palette.css";
 @source "./";
 
+/* Interface semantics do not imply emphasis; authored chat content keeps its own formatting. */
+#app :is(strong, b, th):not(.chat-markdown *),
+.core-settings-page :is(strong, b, th) { font-weight: 400; }
+#app :is(.auth-main h1, .core-startup-state h1, .page-heading h1, .work-header h1),
+#app dialog[aria-modal="true"] > .modal-head h2 { font-weight: 600; }
+body[data-core-setup="true"] #app :is(strong, b, th) { font-weight: 400; }
+.chat-markdown :is(h1, h2, h3) { font-weight: 600; }
+
 /* Shared dialog presentation only: callers own modality, dismissal and focus.
    Native dialogs reach the backdrop through ::backdrop; Radix reuses the same
    color token on its overlay element. Width and content stay with consumers. */
@@ -72,6 +80,7 @@ dialog.desktop-dialog-surface::backdrop {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+#app dialog[aria-modal="false"] > .modal-head .desktop-dialog-title { font-weight: 400; }
 .desktop-dialog-close {
   --icon-hit-size: var(--icon-feedback-size);
   flex: 0 0 var(--icon-hit-size);

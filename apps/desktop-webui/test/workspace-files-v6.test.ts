@@ -49,6 +49,8 @@ for (const colorScheme of ['light', 'dark'] as const) test(`Files list header an
   assert.notEqual(styles.borderWidth, '0px');
   assert.equal(styles.headColor, styles.rowColor);
   assert.equal(styles.headColumns, styles.rowColumns);
+  await expect(head.locator('span').nth(2)).toHaveCSS('font-weight', '400');
+  await expect(row.locator('.file-name').first()).toHaveCSS('font-weight', '400');
   await expect(head.locator('span').nth(2)).toBeVisible();
   await expect(head.locator('span').nth(3)).toBeVisible();
   await page.locator('[data-file-select="/note.txt"]').check();
@@ -77,6 +79,8 @@ for (const [width, height] of [[390, 450], [360, 640]] as const) for (const colo
   assert.ok(geometry.scroll > geometry.client); assert.ok(['auto', 'scroll'].includes(geometry.overflow));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.locator('.file-name').first().click(); await expect(page.locator('#file-editor')).toHaveValue('original content');
+  await expect(page.locator('#file-editor')).toHaveCSS('font-weight', '400');
+  assert.match(await page.locator('#file-editor').evaluate(el => getComputedStyle(el).fontFamily), /mono/i);
   await button(page, 'close-file').click(); await expect(page.locator('.breadcrumbs')).toContainText(longDirectory);
   await expect(page.locator('.file-name').first()).toContainText('long-很长的文件名称.txt');
   assert.equal(requests.filter(r => ['PUT','DELETE','COPY','MOVE','MKCOL'].includes(r.method)).length, 0);

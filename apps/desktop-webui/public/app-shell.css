@@ -38,12 +38,12 @@
 #app .desktop-shell:not(.is-expanded) .desktop-canvas > :is(.topbar, .work-header),
 #app .desktop-shell:not(.is-expanded) .works-page .works-toolbar { padding-inline-start:80px; }
 .desktop-shell:not(.is-expanded) #core-settings-main { padding-block-start:50px; }
-#desktop-sidebar-slot [aria-current="page"] { background:var(--accent-soft); color:var(--selected-ink); font-weight:600; }
+#desktop-sidebar-slot [aria-current="page"] { background:var(--accent-soft); color:var(--selected-ink); font-weight:400; }
 #desktop-sidebar-slot a > svg { display:inline-block; margin-inline-end:8px; vertical-align:middle; }
-.work-sidebar-name { overflow:hidden; padding:18px 8px 6px; text-overflow:ellipsis; font-weight:600; }
+.work-sidebar-name { overflow:hidden; padding:18px 8px 6px; text-overflow:ellipsis; font-weight:400; }
 #desktop-sidebar-slot .work-sidebar-action { display:flex; justify-content:flex-start; align-items:center; gap:8px; width:100%; text-align:left; padding:8px; border-color:transparent; border-radius:6px; background:transparent; color:var(--ink); }
 #desktop-sidebar-slot .work-sidebar-action:hover { background:var(--control-hover); }
-#desktop-sidebar-slot .work-sidebar-action.active { background:var(--accent-soft); color:var(--selected-ink); font-weight:600; }
+#desktop-sidebar-slot .work-sidebar-action.active { background:var(--accent-soft); color:var(--selected-ink); font-weight:400; }
 @media (max-width:760px) {
   .desktop-sidebar { position:absolute; inset:0 auto 0 0; z-index:20; height:100dvh; }
   .desktop-shell.is-expanded .desktop-sidebar { box-shadow:0 0 0 100vmax #0005; }

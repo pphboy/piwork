@@ -110,6 +110,37 @@ async function openWorks(t: { after: (fn: () => Promise<void>) => void }, option
   return { page, requests };
 }
 
+test('directory text roles keep their weight through filtering, menus and About', async t => {
+  const { page } = await openWorks(t, { status: record => record.path === 'works/work-1' ? { json: defaultWorks[0] } : undefined });
+  const weight = async (selector: string) => page.locator(selector).first().evaluate(node => getComputedStyle(node).fontWeight);
+  assert.equal(await weight('.directory-heading h1'), '600');
+  for (const selector of ['.desktop-sidebar-brand strong', '.works-filter', '.works-filter-count', '.work-table-head', '.work-name strong', '.works-initial', '.work-row-id']) {
+    assert.equal(await weight(selector), '400', selector);
+  }
+  const filter = page.locator('.works-filter[data-filter="Ready"]');
+  await filter.hover();
+  assert.equal(await weight('.works-filter[data-filter="Ready"]'), '400');
+  await filter.click();
+  assert.equal(await weight('.works-filter[data-filter="Ready"]'), '400');
+  await page.locator('.works-filter[data-filter="all"]').click();
+  await page.locator('.work-name[data-id="work-1"]').click();
+  await expect(page.locator('.work-header h1')).toHaveCSS('font-weight', '600');
+  await page.route('**/_desktop/files/**', route => route.fulfill({ status: 207, contentType: 'application/xml', body: '<d:multistatus xmlns:d="DAV:"></d:multistatus>' }));
+  await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('piwork:recent-works:v1'))).toContain('work-1');
+  await page.locator('#desktop-sidebar-slot a[href="#/works"]:visible').click();
+  await expect(page.locator('.works-recent-item[data-id="work-1"]')).toBeVisible();
+  assert.equal(await weight('.works-recent h2'), '400');
+  assert.equal(await weight('.works-recent-item[data-id="work-1"] span:last-child'), '400');
+  assert.equal(await weight('.work-name[data-id="work-1"] strong'), '400');
+  await page.locator('[data-action="account"]:visible').first().click();
+  await expect(page.locator('[data-menu-scope="global-account"] [data-action="about-piwork"]')).toHaveCSS('font-weight', '400');
+  await page.locator('[data-menu-scope="global-account"] [data-action="about-piwork"]').click();
+  await expect(page.locator('#modal-title')).toHaveCSS('font-weight', '600');
+  await expect(page.locator('#modal .about-intro strong')).toHaveCSS('font-weight', '400');
+  await expect(page.locator('#modal .modal-footer button').first()).toHaveCSS('font-weight', '400');
+});
+
 type HintBox = { left: number; top: number; right: number; bottom: number; width: number; height: number };
 type HintSide = 'top' | 'bottom' | 'left' | 'right';
 type HintGeometry = {

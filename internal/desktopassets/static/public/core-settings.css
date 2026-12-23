@@ -12,15 +12,16 @@ a:where(:not(.btn, .button)):hover {
 h1 {
   font-size: 22px;
   letter-spacing: -0.5px;
-  font-weight: 650;
+  font-weight: 600;
   margin: 0 0 4px;
 }
 h2 {
   font-size: 16px;
   letter-spacing: -0.2px;
   margin: 0;
-  font-weight: 650;
+  font-weight: 400;
 }
+.settings-child-dialog .desktop-dialog-title { font-weight: 600; }
 h3 {
   font-size: 14px;
   margin: 0 0 6px;
@@ -49,7 +50,7 @@ pre {
 }
 .text-link {
   font-size: var(--text-body);
-  font-weight: 550;
+  font-weight: 400;
 }
 .text-danger {
   color: var(--danger);
@@ -72,7 +73,7 @@ pre {
   align-items: center;
   gap: 9px;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--ink);
   flex-shrink: 0;
   letter-spacing: -0.4px;
@@ -100,7 +101,7 @@ pre {
 }
 .brand-sub {
   font-size: var(--text-small);
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0;
   color: var(--muted);
 }
@@ -117,7 +118,7 @@ pre {
   align-items: center;
   position: relative;
   font-size: var(--text-small);
-  font-weight: 550;
+  font-weight: 400;
   color: var(--muted);
 }
 .nav a:hover,
@@ -160,7 +161,7 @@ pre {
   color: var(--muted);
   background: var(--border);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 400;
 }
 .account-popover {
   position: absolute;
@@ -283,7 +284,7 @@ pre {
 }
 .status-label {
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 400;
   display: inline-flex;
   gap: 6px;
   align-items: center;
@@ -392,7 +393,7 @@ pre {
   color: var(--positive);
 }
 .check-row .check-name {
-  font-weight: 550;
+  font-weight: 400;
 }
 .check-row > span:last-child {
   justify-self: end;
@@ -435,7 +436,7 @@ pre {
 }
 .about-build .about-version {
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 400;
 }
 .about-build .row-line {
   flex-wrap: wrap;
@@ -458,7 +459,7 @@ pre {
 .release-note-group h4 {
   margin: 0 0 8px;
   font-size: var(--text-body);
-  font-weight: 650;
+  font-weight: 400;
 }
 .release-note-group ul {
   margin: 0;
@@ -493,7 +494,7 @@ th {
   height: 38px;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 400;
   background: var(--surface-subtle);
   padding: 7px 16px;
   white-space: nowrap;
@@ -515,7 +516,7 @@ td:last-child {
 }
 td .name-link {
   font-size: var(--text-body);
-  font-weight: 550;
+  font-weight: 400;
   color: var(--ink);
 }
 td .name-link:hover {
@@ -561,7 +562,7 @@ td .subtext {
 }
 .field > label {
   font-size: var(--text-body);
-  font-weight: 550;
+  font-weight: 400;
   padding-top: 8px;
 }
 .field-body {
@@ -653,7 +654,7 @@ input[type="radio"] {
   cursor: pointer;
   padding: 13px 20px;
   color: var(--muted);
-  font-weight: 550;
+  font-weight: 400;
 }
 .disclosure-body {
   padding: 0 20px 18px;
@@ -896,7 +897,7 @@ progress {
 .phase-step.current {
   border-color: var(--accent);
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 400;
 }
 .phase-step.current:before {
   background: var(--accent);
@@ -1443,7 +1444,7 @@ progress {
 .eyebrow {
   font-size: 10px !important;
   letter-spacing: 1.4px;
-  font-weight: 650;
+  font-weight: 400;
   color: var(--muted);
   margin: 0 0 10px !important;
 }
@@ -1581,7 +1582,7 @@ progress {
 }
 .setup-progress .active {
   color: var(--accent) !important;
-  font-weight: 550;
+  font-weight: 400;
 }
 .setup-progress .active i {
   background: var(--accent);
@@ -1644,7 +1645,7 @@ progress {
 }
 .task-action-copy strong {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .task-action-copy > span {
   font-size: var(--text-small);
@@ -1717,7 +1718,7 @@ progress {
   font-size: 10px;
   letter-spacing: 1.2px;
   color: var(--muted);
-  font-weight: 650;
+  font-weight: 400;
   margin-bottom: 15px;
 }
 .task-rail ol {
@@ -1759,7 +1760,7 @@ progress {
 .task-rail li strong,
 .rail-link {
   font-size: var(--text-small);
-  font-weight: 550;
+  font-weight: 400;
   line-height: 1.65;
 }
 .rail-link {
@@ -1869,7 +1870,7 @@ progress {
   color: var(--muted);
   font-size: var(--text-small);
   padding: 0 1px 12px;
-  font-weight: 550;
+  font-weight: 400;
 }
 .context-tabs a.active {
   color: var(--accent);
@@ -1986,7 +1987,7 @@ progress {
 }
 .draft-commit strong {
   font-size: var(--text-small);
-  font-weight: 550;
+  font-weight: 400;
 }
 .draft-commit p {
   color: var(--muted);
@@ -2078,7 +2079,7 @@ progress {
   gap: var(--space-2);
 }
 .access-task-summary strong {
-  font-weight: 550;
+  font-weight: 400;
   color: var(--ink);
 }
 .access-outcome {
@@ -2555,7 +2556,7 @@ progress {
   gap:9px;
   color:var(--ink);
   font-size:17px;
-  font-weight:650;
+  font-weight:400;
   text-decoration:none;
 }
 .setup-brand img { display:block; }
@@ -2621,7 +2622,7 @@ progress {
 }
 .setup-steps .current {
   color:var(--accent);
-  font-weight:550;
+  font-weight:400;
 }
 .setup-steps .current .step-marker {
   border-color:var(--accent);
@@ -2645,7 +2646,7 @@ progress {
 .setup-main .field > label {
   padding:0;
   font-size:12px;
-  font-weight:550;
+  font-weight:400;
 }
 .setup-main .field-body { width:100%; }
 .setup-main .field .help { margin:6px 0 0; }
@@ -2665,7 +2666,7 @@ progress {
 .setup-api-guidance-title {
   color:var(--ink);
   font-size:13px;
-  font-weight:550;
+  font-weight:400;
   line-height:1.5;
 }
 .setup-api-guidance-help {
@@ -2735,7 +2736,7 @@ progress {
   overflow-wrap:anywhere;
 }
 .preparation-list li > p:empty { display:none; }
-.preparation-state .owned-feedback strong { font-weight:550; }
+.preparation-state .owned-feedback strong { font-weight:400; }
 .preparation-state .owned-feedback p { margin:4px 0 0; }
 .preparation-list code {
   font-size:11px;
@@ -2814,6 +2815,7 @@ progress {
 }
 .quick-setup .setup-heading { margin:26px 0 20px; }
 .quick-setup .setup-heading h2 {
+  font-weight: 600;
   font-size:23px;
   line-height:1.3;
   margin:0;
@@ -3019,7 +3021,7 @@ progress {
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: var(--text-small);
-  font-weight: 600;
+  font-weight: 400;
 }
 .overview-facts small {
   color: var(--muted);
@@ -3173,7 +3175,7 @@ progress {
 }
 .type-tab.active {
   color: var(--accent);
-  font-weight: 550;
+  font-weight: 400;
 }
 .type-tab.active::after {
   content: "";
@@ -3249,7 +3251,7 @@ progress {
 .navigator-item.selected { background: transparent; }
 .navigator-item.selected .item-copy strong {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 400;
 }
 .navigator-item.item-disabled { color: var(--muted); }
 .navigator-item[aria-expanded] { padding-left: 7px; }
@@ -3271,7 +3273,7 @@ progress {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-small);
-  font-weight: 450;
+  font-weight: 400;
   letter-spacing: -0.1px;
 }
 .row-note {
@@ -3360,7 +3362,7 @@ progress {
 }
 .inspector-heading h2 {
   font-size: 20px;
-  font-weight: 550;
+  font-weight: 400;
   letter-spacing: -0.45px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -3412,7 +3414,7 @@ progress {
 .library-empty h3 {
   margin: 13px 0 18px;
   font-size: var(--text-body);
-  font-weight: 500;
+  font-weight: 400;
 }
 .mobile-detail-back { display: none; }
 .editor-pane {
@@ -3436,7 +3438,7 @@ progress {
   min-width: 0;
   gap: var(--space-2);
   font-size: var(--text-small);
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.7;
   letter-spacing: 0;
 }
@@ -3540,7 +3542,7 @@ progress {
 }
 .editor-placeholder h3 {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
 }
 .editor-placeholder p {
   font-size: var(--text-small);

@@ -17,7 +17,7 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
     try {
       for (const scheme of ['light', 'dark'] as const) for (const reducedMotion of ['reduce', 'no-preference'] as const) {
         const page = await browser.newPage({ viewport: { width: 360, height: 844 }, colorScheme: scheme, reducedMotion });
-        await page.setContent(`<div id="root"></div><h1>工作区 Workspaces</h1><p id="text">正文 Content</p><label class="field">Name 名称<input id="input"></label><button class="button primary" id="primary">Primary</button><button class="button" id="secondary">Secondary</button><button class="button" id="selected" aria-pressed="true">Selected 已选择</button><button class="button" id="disabled" disabled>Disabled 已禁用</button><button class="button" id="busy" disabled aria-busy="true">Loading 正在加载</button><button class="button icon-button" id="icon" aria-label="icon">+</button><button class="button" id="long" style="max-width:180px">A very long action label 长标签需要完整显示并换行</button><dialog id="native">Native dialog</dialog>`);
+        await page.setContent(`<div id="root"></div><h1>工作区 Workspaces</h1><div id="app" hidden><div class="page-heading"><h1>Page title</h1></div><div class="chat-markdown"><h2>Markdown heading</h2><strong>emphasis</strong><code>code</code></div><strong id="ui-strong">Brand</strong></div><p id="text">正文 Content</p><label class="field">Name 名称<input id="input"></label><button class="button primary" id="primary">Primary</button><button class="button" id="secondary">Secondary</button><button class="button" id="selected" aria-pressed="true">Selected 已选择</button><button class="button" id="disabled" disabled>Disabled 已禁用</button><button class="button" id="busy" disabled aria-busy="true">Loading 正在加载</button><button class="button icon-button" id="icon" aria-label="icon">+</button><button class="button" id="long" style="max-width:180px">A very long action label 长标签需要完整显示并换行</button><dialog id="native">Native dialog</dialog>`);
         await page.addStyleTag({ content: readFileSync(css, 'utf8') });
         await page.addScriptTag({ content: readFileSync(js, 'utf8') });
         await page.getByTestId('react-size').waitFor();
@@ -131,7 +131,11 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
           const style = getComputedStyle(document.querySelector(selector)!);
           return [selector, [style.fontSize, style.fontWeight]];
         })));
-        assert.deepEqual(typography, { h1: ['15px', '600'], '#input': ['13px', '400'], '#primary': ['13px', '500'] });
+        assert.deepEqual(typography, { h1: ['15px', '400'], '#input': ['13px', '400'], '#primary': ['13px', '400'] });
+        assert.equal(await page.locator('.page-heading h1').evaluate(el => getComputedStyle(el).fontWeight), '600');
+        assert.equal(await page.locator('#ui-strong').evaluate(el => getComputedStyle(el).fontWeight), '400');
+        assert.equal(await page.locator('.chat-markdown strong').evaluate(el => getComputedStyle(el).fontWeight), '700');
+        assert.equal(await page.locator('.chat-markdown h2').evaluate(el => getComputedStyle(el).fontWeight), '600');
         await page.locator('#primary').focus();
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(() => document.activeElement?.id), 'secondary');

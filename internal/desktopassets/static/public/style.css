@@ -648,7 +648,7 @@
   --text-body: 13px;
   --text-section: 14px;
   --text-title: 15px;
-  --weight-control: 500;
+  --weight-control: 400;
   --weight-heading: 600;
   --space-1: 4px;
   --space-2: 8px;
@@ -773,7 +773,7 @@ h1, h2, h3, p {
   margin-top: 0;
 }
 h1, h2, h3 {
-  font-weight: var(--weight-heading);
+  font-weight: 400;
   letter-spacing: -.015em;
 }
 h1 {
@@ -1111,7 +1111,7 @@ button:where(:not(.button, .btn)) {
 .command-dropdown .dropdown-title {
   padding: 12px 14px 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -1131,7 +1131,7 @@ button:where(:not(.button, .btn)) {
   width: 100%;
   padding: 12px;
   gap: 8px;
-  font-weight: 450;
+  font-weight: 400;
   justify-content: flex-start;
   text-align: left;
   white-space: normal;
@@ -1283,7 +1283,7 @@ button:where(:not(.button, .btn)) {
 :is(.modal, .admin-account-dropdown).compact-menu .dropdown-title {
   padding: 8px 12px 4px;
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 400;
   line-height: 1.5;
   white-space: nowrap;
   overflow: hidden;
@@ -1304,7 +1304,7 @@ button:where(:not(.button, .btn)) {
   border-radius: 4px;
   gap: 8px;
   font-size: 12px;
-  font-weight: 450;
+  font-weight: 400;
   line-height: 1.45;
   white-space: normal;
   text-align: left;
@@ -1619,7 +1619,7 @@ button:where(:not(.button, .btn)) {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 400;
 }
 #app .works-recent-items {
   display: flex;
@@ -1658,7 +1658,7 @@ button:where(:not(.button, .btn)) {
   border-radius: 7px;
   background: var(--accent-soft);
   color: var(--selected-ink);
-  font-weight: 600;
+  font-weight: 400;
 }
 #app .works-recent-item .works-initial {
   width: 44px;
@@ -1690,7 +1690,7 @@ button:where(:not(.button, .btn)) {
 #app .works-filter[aria-pressed="true"] {
   background: var(--accent-soft);
   color: var(--selected-ink);
-  font-weight: 600;
+  font-weight: 400;
 }
 #app .works-filter-count {
   margin-left: auto;
@@ -1742,7 +1742,7 @@ button:where(:not(.button, .btn)) {
   white-space: nowrap;
 }
 #app .works-page .work-name strong {
-  font-weight: 600;
+  font-weight: 400;
 }
 #app .works-page .work-name small {
   color: var(--muted);
@@ -2452,7 +2452,7 @@ button:where(:not(.button, .btn)) {
 .modal.operation-list-inspector .modal-head h2, .modal.operation-detail-inspector .modal-head h2, .modal.export-recovery-panel .modal-head h2 {
   max-height: 2.8em;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .modal.operation-list-inspector .modal-body, .modal.operation-detail-inspector .modal-body, .modal.export-recovery-panel .modal-body {
   padding: 12px 16px;
@@ -2475,7 +2475,7 @@ button:where(:not(.button, .btn)) {
 }
 .modal.operation-list-inspector .operation-history-work {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .modal.operation-list-inspector .operation-history-filters {
@@ -2515,7 +2515,7 @@ button:where(:not(.button, .btn)) {
 }
 .modal.operation-list-inspector .operation-record-title {
   min-width: 0;
-  font-weight: 600;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .modal.operation-list-inspector .operation-record-main .status {
@@ -2589,7 +2589,7 @@ button:where(:not(.button, .btn)) {
 .modal.operation-detail-inspector .operation-technical > summary {
   color: var(--muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .modal.operation-detail-inspector .operation-technical .property-list {
   grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
@@ -2620,7 +2620,7 @@ button:where(:not(.button, .btn)) {
   margin-bottom: 3px;
   color: var(--ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .modal.export-recovery-panel .export-privacy {
   color: var(--muted);
@@ -2673,7 +2673,7 @@ button:where(:not(.button, .btn)) {
 .modal.export-recovery-panel .export-recovery h3, .modal.export-recovery-panel .export-recovery-heading {
   margin: 12px 0 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .modal.export-recovery-panel .export-recovery-known {
   border-top: 1px solid var(--border);
@@ -2818,7 +2818,7 @@ p {
 }
 #modal.modal-create .create-agents-heading label {
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 400;
 }
 #modal.modal-create .create-agents-heading .button {
   height: 28px;
@@ -2964,7 +2964,7 @@ p {
   border-radius: 50%;
   background: #e9edf3;
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 400;
   color: #57697e;
 }
 .avatar.large {
@@ -3060,7 +3060,7 @@ p {
   height: 34px;
   background: #fafcff;
   font-size: 9px;
-  font-weight: 650;
+  font-weight: 400;
   color: var(--muted);
   letter-spacing: 0.9px;
   border-bottom: 1px solid var(--border);
@@ -3090,7 +3090,7 @@ p {
 .work-name strong {
   display: block;
   font-size: var(--text-body);
-  font-weight: 650;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3138,7 +3138,7 @@ p {
   align-items: center;
   gap: 6px;
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 400;
   color: var(--muted);
   line-height: 1.5;
   white-space: nowrap;
@@ -3360,7 +3360,7 @@ p {
 }
 .notes-brand b {
   font-size: 20px;
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: -0.5px;
 }
 .notes-brand button {
@@ -3392,7 +3392,7 @@ p {
 }
 .note-row strong {
   font-size: var(--text-small);
-  font-weight: 600;
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3824,7 +3824,7 @@ p {
   font-size: 21px;
   color: var(--ink);
   margin-bottom: 10px;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.35px;
 }
 .empty p {
@@ -3959,7 +3959,7 @@ p {
 }
 .file-drop-overlay > strong {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .file-drop-path {
   max-width: 100%;
@@ -4046,7 +4046,7 @@ p {
 }
 .editor-toolbar strong {
   font-size: var(--text-small);
-  font-weight: 500;
+  font-weight: 400;
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -4186,7 +4186,7 @@ p {
 .configuration-state strong {
   display: block;
   font-size: var(--text-body);
-  font-weight: 600;
+  font-weight: 400;
 }
 .configuration-state span {
   display: block;
@@ -4348,7 +4348,7 @@ p {
 .capability-check strong {
   font-size: var(--text-body);
   display: block;
-  font-weight: 550;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .capability-check small {
@@ -4548,7 +4548,7 @@ p {
   flex-direction: column;
   gap: 7px;
   font-size: var(--text-small);
-  font-weight: 550;
+  font-weight: 400;
   color: var(--ink);
   margin-bottom: 17px;
 }
@@ -4650,7 +4650,7 @@ dd > .button {
   justify-content: flex-start;
   padding: 12px;
   min-height: 45px;
-  font-weight: 450;
+  font-weight: 400;
 }
 .menu-list + p {
   font-size: 11px;
@@ -4701,7 +4701,7 @@ dd > .button {
   margin-top: 4px;
 }
 .operation-list strong, .service-list strong {
-  font-weight: 550;
+  font-weight: 400;
 }
 .service-list > button > span:nth-child(2) {
   margin-right: auto;
@@ -4828,7 +4828,7 @@ dd > .button {
 }
 .file-drop strong {
   font-size: var(--text-body);
-  font-weight: 550;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 .file-drop span {
@@ -6375,7 +6375,7 @@ dd > .button {
   margin: 0 0 10px;
 }
 .export-work-name {
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -6891,7 +6891,7 @@ dd > .button {
 .command-dropdown .dropdown-title {
   padding: 12px 14px 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -6927,7 +6927,7 @@ dd > .button {
 }
 .session-picker-context strong {
   color: var(--ink);
-  font-weight: 500;
+  font-weight: 400;
 }
 .session-picker .modal-head h2 {
   margin-right: auto;
@@ -7460,7 +7460,7 @@ a.work-name {
   max-inline-size: 100%;
   margin-block-end: 4px;
   padding: 0;
-  font-weight: 600;
+  font-weight: 400;
 }
 .chat-form .muted {
   font-size: var(--text-small);
@@ -8244,10 +8244,10 @@ a.work-name {
   padding: 4px 6px;
   gap: 7px;
   font-size: var(--text-small);
-  font-weight: 450;
+  font-weight: 400;
 }
 .service-toolbar .service-trigger .service-name {
-  font-weight: 450;
+  font-weight: 400;
   color: var(--muted);
 }
 .service-toolbar .service-trigger .status {
@@ -8345,7 +8345,7 @@ a.work-name {
   text-align: left;
   background: transparent;
   font-size: var(--text-small);
-  font-weight: 450;
+  font-weight: 400;
 }
 .modal .service-picker-row .service-choice:hover:not(:active):not(:disabled) {
   background: var(--surface-subtle);
@@ -8411,11 +8411,11 @@ a.work-name {
   padding: 2px 10px 0;
   color: var(--muted);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 400;
 }
 .service-list-heading .service-list-count {
   margin-left: auto;
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 .service-inspector-grid {
@@ -8628,7 +8628,7 @@ a.work-name {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-small);
-  font-weight: 450;
+  font-weight: 400;
 }
 .session-name-skeleton {
   display: inline-block;
@@ -9199,7 +9199,7 @@ html:has(.settings-task-dialog:modal) {
 }
 .product-version {
   font-size: var(--text-section);
-  font-weight: 600;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   text-align: right;
   min-width: 0;
@@ -9354,7 +9354,7 @@ html:has(.settings-task-dialog:modal) {
 #desktop-sidebar-slot [aria-current="page"] {
   background: var(--accent-soft);
   color: var(--selected-ink);
-  font-weight: 600;
+  font-weight: 400;
 }
 #desktop-sidebar-slot a > svg {
   display: inline-block;
@@ -9365,7 +9365,7 @@ html:has(.settings-task-dialog:modal) {
   overflow: hidden;
   padding: 18px 8px 6px;
   text-overflow: ellipsis;
-  font-weight: 600;
+  font-weight: 400;
 }
 #desktop-sidebar-slot .work-sidebar-action {
   display: flex;
@@ -9386,7 +9386,7 @@ html:has(.settings-task-dialog:modal) {
 #desktop-sidebar-slot .work-sidebar-action.active {
   background: var(--accent-soft);
   color: var(--selected-ink);
-  font-weight: 600;
+  font-weight: 400;
 }
 @media (max-width:760px) {
   .desktop-sidebar {
@@ -9496,7 +9496,7 @@ html:has(.settings-task-dialog:modal) {
   flex: 1;
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
 }
 .work-inspector-body {
@@ -9523,7 +9523,7 @@ html:has(.settings-task-dialog:modal) {
   overflow-wrap: anywhere;
 }
 .work-inspector .work-info-name {
-  font-weight: 600;
+  font-weight: 400;
 }
 .work-inspector .work-info-state small {
   display: block;
@@ -9586,7 +9586,7 @@ html:has(.settings-task-dialog:modal) {
 }
 .inspector-disclosure summary {
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 400;
 }
 .inspector-disclosure button {
   max-width: 100%;
@@ -9636,7 +9636,7 @@ html:has(.settings-task-dialog:modal) {
 .request-row-button strong {
   font-size: 14px;
   line-height: 1.4;
-  font-weight: 600;
+  font-weight: 400;
 }
 .request-row-button :is(svg, .status) {
   justify-self: end;
@@ -9693,7 +9693,7 @@ html:has(.settings-task-dialog:modal) {
 }
 .request-executions summary, .request-evidence summary {
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 400;
 }
 .request-executions > summary span {
   margin-inline-start: 6px;
@@ -9808,7 +9808,7 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
   overflow: hidden;
   padding: var(--space-2) var(--space-3) var(--space-1);
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -9842,7 +9842,7 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
 .global-palette .global-palette-option[aria-selected="true"] {
   background: var(--accent-soft);
   color: var(--selected-ink);
-  font-weight: 600;
+  font-weight: 400;
 }
 .global-palette-option[aria-selected="true"] .global-palette-icon, .global-palette-run-key {
   color: var(--accent);
@@ -9879,6 +9879,18 @@ dialog, dialog::backdrop, [data-piwork-modal-overlay], [data-piwork-modal-conten
   .global-palette .global-palette-option {
     min-height: 40px;
   }
+}
+#app :is(strong, b, th):not(.chat-markdown *), .core-settings-page :is(strong, b, th) {
+  font-weight: 400;
+}
+#app :is(.auth-main h1, .core-startup-state h1, .page-heading h1, .work-header h1), #app dialog[aria-modal="true"] > .modal-head h2 {
+  font-weight: 600;
+}
+body[data-core-setup="true"] #app :is(strong, b, th) {
+  font-weight: 400;
+}
+.chat-markdown :is(h1, h2, h3) {
+  font-weight: 600;
 }
 .desktop-dialog-surface {
   padding: 0;
@@ -9941,6 +9953,9 @@ dialog.desktop-dialog-surface::backdrop {
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+#app dialog[aria-modal="false"] > .modal-head .desktop-dialog-title {
+  font-weight: 400;
 }
 .desktop-dialog-close {
   --icon-hit-size: var(--icon-feedback-size);
