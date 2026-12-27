@@ -1,6 +1,5 @@
 /* Work categories live in the page header; only Skills has an object pane. */
 .settings-page {
-  container-type: inline-size;
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -28,28 +27,15 @@
   font-weight: 600;
   line-height: 1.3;
 }
-@media (min-width: 761px) {
-  .desktop-shell.is-expanded .settings-page .settings-heading h1 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-@container (max-width: 720px) {
-  .desktop-shell.is-expanded .settings-page .settings-heading h1 {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip-path: none;
-    white-space: normal;
-  }
+.desktop-shell.is-expanded .settings-page .settings-heading h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .settings-page .settings-heading .settings-tabs {
   flex: 0 0 auto;
@@ -98,10 +84,6 @@
   max-width: 1300px;
   margin-inline: auto;
 }
-.settings-page .settings-content .settings-columns {
-  grid-template-columns: minmax(172px, 208px) minmax(0, 1fr);
-  gap: 26px;
-}
 .settings-objects, .settings-editor, .settings-section {
   min-width: 0;
   padding: 0;
@@ -110,16 +92,9 @@
 }
 .settings-page .settings-objects-heading { flex-wrap: nowrap; }
 .settings-page .settings-objects-heading h2 { flex: none; }
-.settings-page .object-item {
-  min-height: var(--settings-control);
-  justify-content: flex-start;
-}
-.settings-page .object-item .dirty-dot { margin-left: auto; }
-.settings-catalog-tools { grid-column: 1 / -1; }
 .settings-page .settings-skills-empty { min-height: 0; margin-block: 16px; padding: 20px 12px; }
 .settings-page :is(.package-copy, .package-identity) { min-width: 0; }
-.settings-page :is(.object-item, .package-copy, .package-status, .settings-status-facts, .settings-undo) { overflow-wrap: anywhere; }
-.settings-page .object-item.active { color: var(--selected-ink); background: var(--accent-soft); }
+.settings-page :is(.package-copy, .package-status, .settings-status-facts, .settings-undo) { overflow-wrap: anywhere; }
 .settings-page .settings-search { border-color: var(--control-border); background: var(--surface); }
 .settings-page .settings-search:focus-within { outline: 2px solid var(--accent-graphic); outline-offset: 2px; }
 .settings-page .settings-search input { box-shadow: none; outline: none; }
@@ -138,7 +113,6 @@
   padding-inline: 0;
   background: transparent;
 }
-.settings-page .settings-file-toolbar select { flex: 1 1 120px; max-width: 100%; }
 .settings-page .settings-file-state { flex: 0 1 auto; overflow-wrap: anywhere; }
 .settings-page .code-editor { width: 100%; max-width: 100%; background: var(--canvas); color: var(--ink); }
 .settings-page .skill-menu > summary { border-radius: var(--radius); color: var(--ink); }
@@ -147,14 +121,3 @@
 .settings-page :is(.package-copy strong, .package-copy small, .package-copy p) { overflow-wrap: anywhere; }
 .settings-page :is(.package-actions, .settings-operation-link, .settings-status) { flex-wrap: wrap; }
 .settings-page .settings-status-error { color: var(--danger); }
-@container (max-width: 720px) {
-  .settings-page .settings-heading.settings-layout { padding-inline: var(--space-3); }
-  .settings-page .settings-heading .settings-tabs { order: 1; flex: 1 1 100%; }
-  .settings-page .settings-heading .settings-savebar { flex-basis: 160px; }
-  .settings-page .settings-content { padding: var(--space-3) var(--space-3) 24px; }
-  .settings-page .settings-content .settings-columns { grid-template-columns: minmax(0, 1fr); }
-  .settings-page .settings-content .settings-objects { display: none; }
-  .settings-page .settings-content .settings-mobile-objects { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
-  .settings-page .settings-mobile-objects select { flex: 1 1 auto; min-width: 0; max-width: 100%; }
-  .settings-page .package-actions { justify-content: flex-start; }
-}

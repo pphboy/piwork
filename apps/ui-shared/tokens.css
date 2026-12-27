@@ -129,15 +129,7 @@
     --focus: 0 0 0 2px #a8d5bd66;
   }
 }
-@media (max-width: 760px) {
-  :root {
-    --workspace-inset: 12px;
-    --page-inset: 16px;
-    --dialog-inset: 16px;
-    --alert-padding: 12px;
-  }
-}
-@media (max-width: 700px), (pointer: coarse) {
+@media (pointer: coarse) {
   :root { --settings-control: 40px; }
 }
 * {

@@ -73,7 +73,7 @@ test('D22 Skill menu keeps explicit target and Arrow/Home/End/Escape focus owner
   assert.equal(requests.filter(r => r.method === 'PATCH' || r.method === 'DELETE').length, 0);
 });
 
-test('D23 Skill file selector keeps per-file drafts and blocks non-text files', async t => {
+test('D23 Skill file tree keeps per-file drafts and blocks non-text files', async t => {
   const { page, requests } = await fixture(t, r => {
     if (r.path.endsWith('/configuration/editor/read')) {
       const body = JSON.parse(r.body);
@@ -97,8 +97,8 @@ test('D23 Skill file selector keeps per-file drafts and blocks non-text files', 
       };
   });
   await openWorkSettings(page);
-  await expect(page.locator('#settings-file-selector')).toHaveValue('SKILL.md');
-  await expect(page.locator('#settings-file-selector option[value="asset.bin"]')).toBeDisabled();
+  await expect(page.locator('.skill-file-row[aria-current=true]')).toHaveAttribute('data-path', 'SKILL.md');
+  await expect(page.locator('.skill-file-row[data-path="asset.bin"]')).toBeDisabled();
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Review');
   await page.locator('#skill-file-editor').fill('# Changed');
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
@@ -172,7 +172,7 @@ test('D25 failed Skill add keeps every local draft and target', async t => {
 
 for (const [width, height] of [
   [1440, 680],
-  [360, 580],
+  [1280, 580],
 ] as const)
   for (const colorScheme of ['light', 'dark'] as const)
     test(`Settings Add Skill stays centered over a scrolled page at ${width}px in ${colorScheme}`, async t => {
@@ -213,27 +213,28 @@ for (const [width, height] of [
       assert.equal(await scroller.evaluate(el => el.scrollTop), scroll);
     });
 
-test('Settings Package Details changes from a side panel to a full-screen modal', async t => {
+test('Settings Package Details stays anchored to the right on desktop resize', async t => {
   const { page } = await fixture(t, () => undefined);
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="Pi Packages"]').click();
   const launcher = page.locator('[data-action="package-detail"][data-id="pkg"]');
   await launcher.click();
   const dialog = page.locator('#modal');
-  for (const width of [900, 899, 900, 360]) {
+  for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 580 });
-    const narrow = width < 900;
-    await expect(dialog).toHaveAttribute('aria-modal', String(narrow));
-    assert.equal(await dialog.evaluate(el => el.matches(':modal')), narrow);
+    await expect(dialog).toHaveAttribute('aria-modal', 'false');
+    assert.equal(await dialog.evaluate(el => el.matches(':modal')), false);
     const bounds = await dialog.boundingBox();
     assert.ok(bounds && Math.abs(bounds.x + bounds.width - width) < 2);
-    assert.equal(await dialog.evaluate(el => getComputedStyle(el).borderRadius), narrow ? '0px' : '14px 0px 0px 14px');
-    if (narrow) assert.deepEqual(bounds, { x: 0, y: 0, width, height: 580 });
-    else assert.ok(bounds.width < width);
+    assert.equal(await dialog.evaluate(el => getComputedStyle(el).borderRadius), '14px 0px 0px 14px');
+    assert.ok(bounds.width < width);
   }
-  await dialog.locator('[data-action="refresh-package-detail"]').focus();
-  await page.keyboard.press('Tab');
+  const refresh = dialog.locator('[data-action="refresh-package-detail"]');
+  await refresh.focus();
+  await page.keyboard.press('Shift+Tab');
   assert(await dialog.evaluate(el => el.contains(document.activeElement)));
+  await page.keyboard.press('Tab');
+  await expect(refresh).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(launcher).toBeFocused();
@@ -305,7 +306,7 @@ test('D26 the add dialog imports one local Skill directory without a Core catalo
   await expect(page.locator('#modal')).toContainText('code-review · 3 files');
   await page.locator('#modal [data-action="confirm-add-skill"]').click();
   await expect(page.locator('[data-action="settings-skill"][data-skill="code-review"]')).toBeVisible();
-  await expect(page.locator('#settings-file-selector')).toHaveValue('SKILL.md');
+  await expect(page.locator('.skill-file-row[aria-current=true]')).toHaveAttribute('data-path', 'SKILL.md');
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Review');
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
   const upload = requests.find(r => r.path === 'works/work-1/configuration/skills/import')!;
@@ -500,7 +501,7 @@ test('D31 an unknown directory upload stays unconfirmed when the current Skill n
   );
 });
 
-test('D32 Work object search and the narrow selector stay separate from the catalog', async t => {
+test('D32 Work object search and the Skill tree stay separate from the catalog', async t => {
   const desired = { skills: ['saved', 'other'], packages: [{ name: 'pkg', enabled: true }], agentsMd: 'saved agents' };
   const pendingRead = deferred();
   t.after(() => pendingRead.resolve());
@@ -534,10 +535,8 @@ test('D32 Work object search and the narrow selector stay separate from the cata
   await expect(page.locator('[data-skill-objects]')).not.toContainText('No Skills in this Work');
   await page.locator('#settings-skill-search').fill('');
   await expect(page.locator('[data-action="settings-skill"][data-skill="saved"]')).toBeVisible();
-  await page.setViewportSize({ width: 360, height: 720 });
-  await expect(page.locator('#settings-skill-selector')).toBeVisible();
-  await page.locator('#settings-skill-selector').selectOption('other');
-  await expect(page.locator('.settings-editor .section-heading h2')).toHaveText('other');
+  await page.locator('[data-action="settings-skill"][data-skill="other"]').click();
+  await expect(page.locator('.settings-editor .skill-path > span').first()).toHaveText('other');
   await expect(page.locator('[data-file-read=loading]')).toBeVisible();
   await expect(page.locator('.settings-skills-empty')).toHaveCount(0);
   pendingRead.resolve();
@@ -776,13 +775,21 @@ test('Settings shows unsaved plus Core pending even with equal active JSON, inde
     ).length,
     0,
   );
-  await page.locator('#settings-file-selector').selectOption('references/note.txt');
+  const references = page.locator('[data-action="settings-folder"][data-path="references"]');
+  const readCount = () => requests.filter(r => r.path.endsWith('/editor/read')).length;
+  const beforeExpand = readCount();
+  await references.press('Enter');
+  await expect(references).toBeFocused();
+  await expect(references).toHaveAttribute('aria-expanded', 'true');
+  assert.equal(readCount(), beforeExpand);
+  await page.locator('.skill-file-row[data-path="references/note.txt"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('support');
+  await expect(page.locator('.skill-path span')).toHaveText(['saved', 'references', 'note.txt']);
   await button(page, 'apply-config').scrollIntoViewIfNeeded();
   await page.clock.install();
   await page.clock.pauseAt(Date.now());
   await page.locator('#skill-file-editor').fill('support draft');
-  await page.locator('#settings-file-selector').selectOption('SKILL.md');
+  await page.locator('.skill-file-row[data-path="SKILL.md"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
   await expect(page.locator('[data-file-state]')).toHaveAttribute('data-file-state', 'saved');
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'unsaved');
@@ -797,8 +804,13 @@ test('Settings shows unsaved plus Core pending even with equal active JSON, inde
   await expect(apply.locator('..')).toHaveAttribute('data-ui-tip-visible', '');
   await expect(apply).toBeDisabled();
   await expect(page.locator('[data-action="settings-skill"] .dirty-dot')).toHaveCount(1);
-  await page.locator('#settings-file-selector').selectOption('references/note.txt');
+  await page.locator('.skill-file-row[data-path="references/note.txt"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('support draft');
+  await references.press('Space');
+  await expect(references).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#skill-file-editor')).toHaveValue('support draft');
+  await references.press('Enter');
+  await expect(page.locator('.skill-file-row[aria-current=true] .file-dirty')).toBeVisible();
 });
 
 for (const mode of ['matching-bytes', 'different-bytes', 'read-failed'] as const)
@@ -867,7 +879,7 @@ test('withdrawing a rejected file save retires its feedback while preserving unr
 });
 
 for (const locale of ['en', 'zh-CN'])
-  for (const width of [1440, 360])
+  for (const width of [1440, 1280])
     test(`Settings compact states and menu remain stable at ${width}px ${locale}`, async t => {
       const { page } = await fixture(t, r => {
         if (r.path.endsWith('/configuration/editor/read')) return editorReadReply(JSON.parse(r.body), '# Original');
@@ -881,12 +893,9 @@ for (const locale of ['en', 'zh-CN'])
       await expect(page.locator('.configuration-state')).toHaveCount(0);
       await expect(page.locator('.settings-heading h1')).toHaveCount(1);
       await expect(page.locator('.settings-heading [data-action="back-work"]')).toHaveCount(0);
-      if (width === 360) await expect(page.locator('.settings-heading h1')).toBeVisible();
-      else {
-        await expect(page.locator('.settings-heading h1')).toHaveCSS('position', 'absolute');
-        await page.locator('#desktop-sidebar [data-shell-toggle]').click();
-        await expect(page.locator('.settings-heading h1')).toHaveCSS('position', 'static');
-      }
+      await expect(page.locator('.settings-heading h1')).toHaveCSS('position', 'absolute');
+      await page.locator('#desktop-sidebar [data-shell-toggle]').click();
+      await expect(page.locator('.settings-heading h1')).toHaveCSS('position', 'static');
       await expect(page.locator('.settings-savebar')).toHaveCount(1);
       await expect(button(page, 'apply-config')).toHaveCount(0);
       await expect(button(page, 'save-config')).toHaveCount(0);
@@ -907,17 +916,13 @@ for (const locale of ['en', 'zh-CN'])
       await expect(page.locator('#agents-editor')).toBeVisible();
       await skills.click();
       await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
-      if (width === 360) {
-        await expect(page.locator('#settings-skill-selector')).toBeVisible();
-      } else {
-        const search = page.locator('#settings-skill-search');
-        await search.fill('not-an-installed-skill');
-        await expect(page.locator('[data-skill-no-match]')).toBeVisible();
-        await expect(page.locator('.settings-skills-empty')).toHaveCount(0);
-        await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
-        await search.fill('');
-        await expect(page.locator('[data-skill-no-match]')).toHaveCount(0);
-      }
+      const search = page.locator('#settings-skill-search');
+      await search.fill('not-an-installed-skill');
+      await expect(page.locator('[data-skill-no-match]')).toBeVisible();
+      await expect(page.locator('.settings-skills-empty')).toHaveCount(0);
+      await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
+      await search.fill('');
+      await expect(page.locator('[data-skill-no-match]')).toHaveCount(0);
       await page.locator('#skill-file-editor').scrollIntoViewIfNeeded();
       const before = await page.locator('.settings-layout').evaluate(node => (node as HTMLElement).offsetTop);
       await page.locator('#skill-file-editor').fill('# Changed');
@@ -1065,10 +1070,10 @@ test('valid constructor Skill and special file paths remain isolated editable te
   });
   await openWorkSettings(page);
   await expect(page.locator('#skill-file-editor')).toHaveValue('body SKILL.md');
-  await page.locator('#settings-file-selector').selectOption('constructor');
+  await page.locator('.skill-file-row[data-path="constructor"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('body constructor');
   await page.locator('#skill-file-editor').fill('edited constructor');
-  await page.locator('#settings-file-selector').selectOption('__proto__');
+  await page.locator('.skill-file-row[data-path="__proto__"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('body __proto__');
   await page.locator('#skill-file-editor').fill('edited proto');
   await button(page, 'save-config').click();
@@ -1486,7 +1491,7 @@ test('DWUI-011/012 a timed-out configuration read preserves focus, draft and loc
   );
   const screenshots = '/tmp/piwork-feedback-screens';
   await mkdir(screenshots, { recursive: true });
-  for (const width of [1440, 360]) {
+  for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: `${screenshots}/desktop-wait-${width}.png`, fullPage: true });
@@ -1705,7 +1710,6 @@ test('AGENTS.md owns its Markdown draft, preview and keyboard shortcuts', async 
   await expect(preview).toBeHidden();
   await expect(editor).toHaveValue(/中文标题/);
   await field.locator('[data-mark="split"]').click();
-  await page.setViewportSize({ width: 360, height: 640 });
   await expect(preview).toBeVisible();
   assert.ok(await field.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
 });

@@ -249,7 +249,7 @@ async function focusHint(page: Page, target: Locator, expectedSide: HintSide, la
 }
 
 test('compact directory filters and searches real Works without navigating or writing', async t => {
-  for (const width of [1440, 390]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
+  for (const width of [1440, 1280]) for (const locale of ['en', 'zh-CN'] as const) for (const colorScheme of ['light', 'dark'] as const) {
     const { page, requests } = await openWorks(t, { width, locale, colorScheme, works: [
       { id: 'work-known', name: 'First Work', observedState: 'ready', desiredState: 'running' },
       { id: 'work-other', name: 'Second Work', observedState: 'stopped', desiredState: 'stopped' },
@@ -263,7 +263,6 @@ test('compact directory filters and searches real Works without navigating or wr
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Second Work');
     await page.locator('#search').fill('');
-    if (width <= 760 && !await page.locator('.desktop-shell').evaluate(node => node.classList.contains('is-expanded'))) await page.locator('.desktop-shell-open [data-shell-toggle]').click();
     await page.locator('[data-filter="Stopped"]').click();
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Second Work');
@@ -274,7 +273,7 @@ test('compact directory filters and searches real Works without navigating or wr
   }
 });
 
-for (const width of [360, 390]) test(`compact directory row copies the full ID at ${width}px`, async t => {
+for (const width of [1280, 1440]) test(`compact directory row copies the full ID at ${width}px`, async t => {
   const id = 'work-0123456789-very-long-identifier';
   const {page} = await openWorks(t, {width, works:[{id, name:'A long Work name that must not overlap controls', observedState:'ready', desiredState:'running'}]});
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText:async (text:string) => { (window as any).__copied = text; }}}));
@@ -290,7 +289,7 @@ for (const width of [360, 390]) test(`compact directory row copies the full ID a
   console.log(JSON.stringify({scenario:'directory-row',width,box,copy:id}));
 });
 
-for (const [colorScheme, width, locale] of [['light', 1440, 'en'], ['dark', 360, 'zh-CN']] as const) test(`Works icon feedback follows the real hit area (${colorScheme}, ${width})`, async t => {
+for (const [colorScheme, width, locale] of [['light', 1440, 'en'], ['dark', 1280, 'zh-CN']] as const) test(`Works icon feedback follows the real hit area (${colorScheme}, ${width})`, async t => {
   const { page } = await openWorks(t, { colorScheme, width, locale, private: true });
   const toolbar = page.locator('.works-toolbar');
   const refresh = toolbar.locator('[data-action="retry-works"]');
@@ -301,10 +300,18 @@ for (const [colorScheme, width, locale] of [['light', 1440, 'en'], ['dark', 360,
   const background = (target: Locator, layer: string | null = null) => target.evaluate((node, layer) => getComputedStyle(node, layer).backgroundColor, layer);
   const wash = (target: Locator) => background(target, '::before');
   const clear = 'rgba(0, 0, 0, 0)';
-  const hover = colorScheme === 'light' ? 'rgb(242, 244, 243)' : 'rgb(48, 59, 74)';
-  const press = colorScheme === 'light' ? 'rgb(233, 236, 234)' : 'rgb(59, 71, 87)';
+  const [hover, press, muted] = await page.evaluate(() => {
+    const swatch = document.createElement('span');
+    document.body.append(swatch);
+    const colors = ['--control-hover', '--control-active', '--muted'].map(token => {
+      swatch.style.color = `var(${token})`;
+      return getComputedStyle(swatch).color;
+    });
+    swatch.remove();
+    return colors;
+  });
   for (const [index, target] of [refresh, topMore, ...targets].entries()) {
-    const size = [32, 32, width === 360 ? 32 : 40, 40, 36][index];
+    const size = [32, 32, 40, 40, 36][index];
     const sample = await target.evaluate(node => {
       const r = node.getBoundingClientRect(), style = getComputedStyle(node), layer = getComputedStyle(node, '::before');
       const svg = node.querySelector('svg')!, glyph = svg.getBoundingClientRect();
@@ -317,7 +324,7 @@ for (const [colorScheme, width, locale] of [['light', 1440, 'en'], ['dark', 360,
     assert.deepEqual(sample.hit, [size, size]);
     assert.deepEqual(sample.layer, ['32px', '32px', 'none', `${(size! - 32) / 2}px`, `${(size! - 32) / 2}px`]);
     assert.deepEqual(sample.shape, [16, 16, 1.45]);
-    assert.equal(sample.foreground, colorScheme === 'light' ? 'rgb(82, 93, 87)' : 'rgb(184, 196, 211)');
+    assert.equal(sample.foreground, muted);
     assert.equal(sample.edges, true, `icon ${index} receives all four edges`);
     assert.equal(await background(target), clear);
   }
@@ -671,12 +678,12 @@ async function contrastRatio(page: Page, foreground: string, background: string)
   }, { foreground, background });
 }
 
-test('A1 directory retains one full-width table and compact rows at desktop and mobile widths', async t => {
+test('A1 directory retains one full-width table and compact rows at desktop widths', async t => {
   const { page, requests } = await openWorks(t, { works: [
-    { id: 'work-known', name: 'A deliberately long Work name for the narrow directory', observedState: 'ready', desiredState: 'running' },
+    { id: 'work-known', name: 'A deliberately long Work name for the directory', observedState: 'ready', desiredState: 'running' },
     { id: 'work-other', name: 'Second Work', observedState: 'stopped', desiredState: 'stopped' },
   ] });
-  for (const width of [1440, 2200, 390, 360]) {
+  for (const width of [1280, 1440, 2200]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(page.locator('.work-table')).toHaveCount(1);
     await expect(page.locator('button[data-layout]')).toHaveCount(0);
@@ -1028,12 +1035,8 @@ test('directory headings line up with their cells, including rows without a quic
   }];
   const { page } = await openWorks(t, { works, locale: 'zh-CN', width: 1100 });
   await expect(page.locator('.work-row')).toHaveCount(works.length);
-  for (const width of [1100, 1440, 360]) {
+  for (const width of [1100, 1280, 1440]) {
     await page.setViewportSize({ width, height: 720 });
-    if (width === 360) {
-      const search = await page.locator('.works-toolbar .search-box').boundingBox();
-      assert.ok(search && search.x <= 16, 'wrapped search uses the full row below the shell buttons');
-    }
     const layout = await page.locator('.work-table').evaluate(table => {
       const bounds = (node: Element) => {
         const { left, right } = node.getBoundingClientRect();
@@ -1049,7 +1052,7 @@ test('directory headings line up with their cells, including rows without a quic
     for (const cells of layout.rows) {
       assert.equal(cells.length, 4);
       for (const [index, heading] of layout.headings.entries()) {
-        if (width > 760) assert.ok(Math.abs(heading.left - cells[index]!.left) < 1, 'heading ' + index);
+        assert.ok(Math.abs(heading.left - cells[index]!.left) < 1, 'heading ' + index);
         assert.ok(cells[index]!.right <= cells[index + 1]!.left, 'separate cells at ' + width);
       }
     }

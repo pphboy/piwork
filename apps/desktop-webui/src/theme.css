@@ -9,6 +9,7 @@
 @import "./command-palette.css";
 @import "./markdown-field.css";
 @import "./surfaces.css";
+@import "./skill-tree.css";
 @source "./";
 
 /* Interface semantics do not imply emphasis; authored chat content keeps its own formatting. */
@@ -93,15 +94,6 @@ dialog.desktop-dialog-surface::backdrop {
   flex: 0 0 var(--icon-hit-size);
 }
 .desktop-dialog-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 760px) {
-  .desktop-dialog-header {
-    min-height: var(--dialog-target);
-    padding: 0 var(--dialog-inset);
-  }
-  .desktop-dialog-close { --icon-hit-size: var(--dialog-target); }
-  .desktop-dialog-footer :is(.button, .btn) { min-height: var(--dialog-target); }
-}
-
 /* Preflight resets the UA's auto margins, which center native modal dialogs.
    Anchored overlays and drawers provide their own explicit margins. */
 dialog:modal {
@@ -153,10 +145,8 @@ html:has([data-piwork-modal-overlay]) {
   .file-drop-overlay { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
   .file-name svg, .empty > svg, .capability-icon { color: var(--muted); }
   .file-editor { background: var(--surface); color: var(--ink); }
-  .settings-page .object-item, .settings-page .settings-search input,
+  .settings-page .settings-search input,
   .settings-page .settings-file-state[data-file-state="unsaved"] { color: var(--ink); }
-  .settings-page .object-item.active { color: var(--accent); }
-  .settings-page .object-item.add { color: var(--muted); }
   .settings-savebar { background: var(--surface); }
   .settings-heading .settings-savebar { background: transparent; }
 }

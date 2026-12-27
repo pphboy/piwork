@@ -1,3 +1,4 @@
+import { revealSkillPath, skillFiles, skillPath, skillRootLabel, toggleFolder } from '../skill-tree.js';
 import { markdownField } from '../markdown-field.js';
 import { presentDialog, settingsDialog } from '../native-dialog.js';
 import { alertMarkup } from '../ui/index.js';
@@ -225,8 +226,8 @@ let libraryKind: "skills" | "packages" = "skills";
 let libraryQuery = "";
 let libraryFiles: { skill: string; files: SkillFileEntry[] } | null = null;
 let libraryError = "";
-let openFolders = new Set<string>();
-let mobileDetail = false;
+const openFolders = new Set<string>();
+let skillCollapsed = false;
 let discardDialog: HTMLDialogElement | null = null;
 const libraryMenus = new Map<Element, ReturnType<typeof mountCommandMenu>>();
 let transitionDialog: HTMLDialogElement | null = null;
@@ -754,7 +755,7 @@ function navigate(next: string, force = false, fromHistory = false, focusDefault
     libraryFiles = null;
     libraryError = "";
     openFolders.clear();
-    mobileDetail = false;
+    skillCollapsed = false;
     closeLibraryMenu();
     dirty = false;
     feedback = "";
@@ -1139,7 +1140,7 @@ async function readPage(preserve: boolean, ticket: number) {
         libraryQuery = "";
         libraryError = "";
         openFolders.clear();
-        mobileDetail = false;
+        skillCollapsed = false;
         libraryFiles = null;
         skillEditor.leave();
       }
@@ -1163,8 +1164,10 @@ async function readPage(preserve: boolean, ticket: number) {
           const keep = preserve && skillEditor.skill === selected && files.some(file => file.path === skillEditor.path);
           if (!keep) {
             const target = files.some(file => file.path === "SKILL.md") ? "SKILL.md" : files[0]?.path;
-            if (target) await skillEditor.open(selected, target);
-            else skillEditor.leave();
+            if (target) {
+              revealSkillPath(openFolders, target);
+              await skillEditor.open(selected, target);
+            } else skillEditor.leave();
           }
         }
       }
@@ -1710,16 +1713,18 @@ function libraryTabButton(kind: "skills" | "packages") {
 function libraryRow(kind: "skills" | "packages", item: Skill | Package) {
   const selected = item.name === librarySelectedName(kind);
   const isSkill = kind === "skills";
-  const note = !item.enabled ? t('common.disabled') : isDefaultSelection(kind, item.name) ? t('coreSettings.libraryUsed') : "";
+  const open = selected && !skillCollapsed;
+  const label = esc(item.name);
+  const status = !item.enabled ? t('common.disabled') : libraryDefaultStatus(kind, item.name);
   return `<div class="skill-group"><div class="skill-row-wrap">
-    <button type="button" class="navigator-item ${selected ? "selected" : ""} ${item.enabled ? "" : "item-disabled"}" data-action="library-select" data-kind="${kind}" data-name="${esc(item.name)}" ${isSkill ? `aria-expanded="${selected}"` : `aria-pressed="${selected}"`} title="${esc(item.name)}">
-      ${isSkill ? icon("chevron", ICON_SIZE.inline, selected ? "folder-open" : "") : ""}
-      <span class="kind-icon">${icon(isSkill ? "folder" : "box", ICON_SIZE.control)}</span>
-      <span class="item-copy"><strong>${esc(item.name)}</strong></span>
-      <span class="row-note">${note}</span>
+    <button type="button" class="navigator-item skill-root ${item.enabled ? '' : 'item-disabled'}" data-action="library-select"
+      data-kind="${kind}" data-name="${label}" aria-current="${selected}" ${isSkill ? `aria-expanded="${open}"` : `aria-pressed="${selected}"`}
+      title="${label} · ${esc(status)}">
+      ${isSkill ? skillRootLabel(label) : `${icon("box", ICON_SIZE.control)}<span class="skill-name">${label}</span>`}
+      ${!item.enabled ? `<span class="row-note">${status}</span>` : ''}
     </button>
     <span class="catalog-more" data-library-menu data-kind="${kind}" data-name="${esc(item.name)}"></span>
-  </div>${isSkill && selected ? `<ul class="skill-files" aria-label="${t('library.filesAria', { name: esc(item.name) })}">${skillFileRows()}</ul>` : ""}</div>`;
+  </div>${isSkill && open ? `<ul class="skill-files" aria-label="${t('library.filesAria', { name: esc(item.name) })}">${skillFileRows()}</ul>` : ""}</div>`;
 }
 function libraryEmpty(kind: "skills" | "packages") {
   const noun = kind === "skills" ? t('catalog.skill') : t('catalog.package');
@@ -1735,44 +1740,29 @@ function capabilityLibrary(kind: "skills" | "packages") {
   const items = filteredLibraryItems(kind);
   return `<div class="library-toolbar"><div class="library-heading"><h1>${t('workSetup.libraryTab')}</h1><p>${t('library.detail')}</p></div><div class="heading-actions">${Button(icon("refresh", ICON_SIZE.inline) + " " + t('common.refresh'), "refresh")}${Button(icon("plus", ICON_SIZE.inline) + " " + (kind === "skills" ? t('skills.add') : t('packages.install')), kind === "skills" ? "add-skill" : "install-package", "primary")}</div></div>
     ${feedback}
-    <section class="inspector-layout ${mobileDetail ? "mobile-inspecting" : ""}" aria-label="${t('library.aria')}">
-      <div class="navigator">
+    <section class="inspector-layout skill-browser" aria-label="${t('library.aria')}">
+      <div class="navigator skill-navigator">
         <div class="type-tabs" role="tablist" aria-label="${t('library.kinds')}">${libraryTabButton("skills")}${libraryTabButton("packages")}</div>
         <label class="search">${icon("search", ICON_SIZE.inline)}<input class="${fieldClass}" id="catalog-search" type="search" aria-label="${t('library.searchAria')}" placeholder="${t('library.searchPlaceholder', { kind: kind === "skills" ? t('catalog.skill') : t('catalog.package') })}" value="${esc(libraryQuery)}"></label>
-        <div class="navigator-list">${items.length ? items.map(item => libraryRow(kind, item)).join("") : libraryEmpty(kind)}</div>
+        <div class="navigator-list skill-tree">${items.length ? items.map(item => libraryRow(kind, item)).join("") : libraryEmpty(kind)}</div>
         <div class="navigator-footer"><span>${t('library.resultCount', { count: items.length })}</span>${Button(icon("refresh", ICON_SIZE.control), "refresh", "ghost icon-button", `aria-label="${t('library.refreshAria')}" data-ui-tip="${t('library.refreshAria')}"`)}</div>
       </div>
       <div class="inspector-content ${kind === "skills" ? "editor-pane" : ""}">${kind === "skills" ? skillWorkspace(librarySelectedItem("skills") as Skill | null) : packageWorkspace(librarySelectedItem("packages") as Package | null)}</div>
     </section>`;
-}
-type FileNode = { name: string; path: string; folder: boolean; children: Map<string, FileNode> };
-function fileTree(files: SkillFileEntry[]) {
-  const root = new Map<string, FileNode>();
-  for (const file of files) {
-    let nodes = root;
-    let current = "";
-    const parts = file.path.split("/");
-    parts.forEach((name, index) => {
-      current += (current ? "/" : "") + name;
-      if (!nodes.has(name)) nodes.set(name, { name, path: current, folder: index < parts.length - 1, children: new Map() });
-      nodes = nodes.get(name)!.children;
-    });
-  }
-  return root;
-}
-function renderFileNodes(nodes: Map<string, FileNode>, depth = 0): string {
-  const sorted = [...nodes.values()].sort((a, b) => a.name === "SKILL.md" ? -1 : b.name === "SKILL.md" ? 1 : Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name));
-  const level = Math.min(depth, 7);
-  return sorted.map(node => node.folder
-    ? `<li><button type="button" class="skill-folder-row depth-${level}" data-action="library-folder" data-path="${esc(node.path)}" aria-expanded="${openFolders.has(node.path)}">${icon("chevron", ICON_SIZE.inline, openFolders.has(node.path) ? "folder-open" : "")}${icon("folder", ICON_SIZE.control)}<span>${esc(node.name)}</span></button>${openFolders.has(node.path) ? `<ul>${renderFileNodes(node.children, depth + 1)}</ul>` : ""}</li>`
-    : `<li><button type="button" class="skill-file-row depth-${level} ${skillEditor.path === node.path ? "active-file" : ""}" data-action="library-open-file" data-path="${esc(node.path)}" aria-current="${skillEditor.path === node.path ? "true" : "false"}" title="${esc(node.path)}">${icon("file", ICON_SIZE.control)}<span>${esc(node.name)}</span><span class="file-dirty" aria-label="${t('editor.unsaved')}" ${skillEditor.dirty && skillEditor.path === node.path ? "" : "hidden"}>•</span></button></li>`).join("");
 }
 function skillFileRows() {
   const skill = librarySelectedItem("skills") as Skill | null;
   if (!skill) return "";
   if (libraryError) return `<li class="skill-file-note text-danger">${esc(libraryError)}</li>`;
   if (!libraryFiles || libraryFiles.skill !== skill.name) return `<li class="skill-file-note">${t('editor.readingFiles')}</li>`;
-  return libraryFiles.files.length ? renderFileNodes(fileTree(libraryFiles.files)) : `<li class="skill-file-note">${t('library.noFiles')}</li>`;
+  return libraryFiles.files.length ? skillFiles(libraryFiles.files, {
+    scope: 'library',
+    active: skillEditor.path,
+    folders: openFolders,
+    dirty: path => skillEditor.dirty && skillEditor.path === path,
+    unsaved: t('editor.unsaved'),
+    escape: esc,
+  }) : `<li class="skill-file-note">${t('library.noFiles')}</li>`;
 }
 function fileTypeLabel(filePath: string) {
   const extension = filePath.split(".").pop()?.toLowerCase() || "";
@@ -1798,10 +1788,10 @@ function skillWorkspace(skill: Skill | null) {
   const ready = skillEditor.status === "ready";
   const pathLabel = skillEditor.skill === skill.name ? skillEditor.path : "SKILL.md";
   const editable = ready && !skillEditor.unknown;
-  return `<button type="button" class="mobile-detail-back" data-action="back-to-list">${icon("left", ICON_SIZE.inline)}${t('library.backToFiles')}</button>
-    <div class="file-heading"><h2 id="detail-title"><span class="file-owner">${esc(skill.name)}</span>${icon("chevron", ICON_SIZE.inline)}<span class="file-path">${esc(pathLabel)}</span></h2><div class="inspector-actions">${Button(t('editor.save'), "save-file", "primary", `${editable && skillEditor.dirty ? "" : "disabled"}`)}</div></div>
-    <div class="settings-library-default">
-      <span>${libraryDefaultStatus('skills', skill.name)}</span>${libraryDefaultShortcut('skills', skill)}
+  return `<div class="file-heading skill-heading">
+      <h2 class="skill-path" id="detail-title" title="${esc(skill.name + '/' + pathLabel)}">${skillPath(skill.name, pathLabel, esc)}</h2>
+      <div class="settings-library-default">${libraryDefaultStatus('skills', skill.name)}${libraryDefaultShortcut('skills', skill)}</div>
+      <div class="inspector-actions">${Button(t('editor.save'), "save-file", "primary", `${editable && skillEditor.dirty ? "" : "disabled"}`)}</div>
     </div>
     ${skillEditor.unknown ? OwnedFeedback(t(skillEditor.verified ? 'editor.verifyDifferent' : 'editor.unknown'), 'warning',
       skillEditor.verified ? Button(t('editor.reload'), 'reload-skill-file') : Button(t('editor.verify'), 'verify-skill-file'))
@@ -1812,8 +1802,7 @@ function skillWorkspace(skill: Skill | null) {
 function packageWorkspace(item: Package | null) {
   if (!item) return `<div class="detail-empty">${icon("box", ICON_SIZE.display)}<p>${t('library.selectItem', { kind: t('catalog.package') })}</p></div>`;
   const resources = item.resources ?? 0;
-  return `<button type="button" class="mobile-detail-back" data-action="back-to-list">${icon("left", ICON_SIZE.inline)}${t('module.packages')}</button>
-    <div class="inspector-heading"><div><h2 id="detail-title">${esc(item.name)}</h2><p>${t('packages.piPackage')}</p></div></div>
+  return `<div class="inspector-heading"><div><h2 id="detail-title">${esc(item.name)}</h2><p>${t('packages.piPackage')}</p></div></div>
     <dl class="inspector-properties"><dt>${t('field.status')}</dt><dd>${StatusLabel(item.enabled ? t('common.enabled') : t('common.disabled'), item.enabled ? "success" : "neutral")}</dd><dt>${t('term.defaultWork')}</dt><dd>${libraryDefaultStatus("packages", item.name)}</dd><dt>${t('field.version')}</dt><dd>${esc(item.version || t('packages.notDeclared'))}</dd><dt>${t('field.sourceKind')}</dt><dd>${esc(sourceLabel(item.sourceKind))}</dd><dt>${t('field.resolvedSource')}</dt><dd class="source-address">${esc(item.resolvedSource)}</dd><dt>${t('field.resources')}</dt><dd>${resources}</dd><dt>${t('field.updated')}</dt><dd>${date(item.updatedAt)}</dd></dl>
     <div class="settings-library-default">${libraryDefaultShortcut('packages', item)}</div>
     <p class="inspector-footnote">${t('library.packageFootnote')}</p>`;
@@ -1952,7 +1941,6 @@ async function refreshSkillFiles(skill: string) {
 async function openSkillFile(filePath: string) {
   const skill = librarySelectedItem("skills") as Skill | null;
   if (!skill) return;
-  mobileDetail = true;
   await skillEditor.open(skill.name, filePath);
   renderPage();
 }
@@ -2351,6 +2339,7 @@ function catalogActionDialog(
             skillEditor.reset();
             libraryFiles = null;
             openFolders.clear();
+            skillCollapsed = false;
           }
         }
         renderPage();
@@ -2524,9 +2513,13 @@ async function submitSkill() {
         libraryFiles = null;
         libraryError = "";
         openFolders.clear();
+        skillCollapsed = false;
         libraryFiles = { skill: s.name, files: await awaitCurrent(adapter.skillFiles(s.name)) };
         const first = libraryFiles.files.find(file => file.path === 'SKILL.md') ?? libraryFiles.files[0];
-        if (first) await skillEditor.open(s.name, first.path);
+        if (first) {
+          revealSkillPath(openFolders, first.path);
+          await skillEditor.open(s.name, first.path);
+        }
       }
     }, () => t('upload.skillConfirmed', { name: s.name }));
   } catch (e) {
@@ -3336,23 +3329,19 @@ async function handleConsoleAction(button: HTMLButtonElement) {
   } else if (action === "library-select" && kind) {
     if (kind === libraryKind && name === librarySelectedName(kind)) {
       if (kind === "skills") {
-        mobileDetail = false;
+        skillCollapsed = !skillCollapsed;
         renderPage();
+        scope.querySelector<HTMLElement>('[data-action="library-select"][aria-current=true]')?.focus();
       }
     } else requestSkillLeave(() => navigate(`/${kind}/${encodeURIComponent(name)}`));
   } else if (action === "library-folder") {
     const filePath = button.dataset.path || "";
-    if (openFolders.has(filePath)) openFolders.delete(filePath);
-    else openFolders.add(filePath);
+    toggleFolder(openFolders, filePath);
     renderPage();
     scope.querySelector<HTMLElement>(`[data-action="library-folder"][data-path="${CSS.escape(filePath)}"]`)?.focus();
   } else if (action === "library-open-file") {
     const filePath = button.dataset.path || "";
-    if (filePath === skillEditor.path) {
-      mobileDetail = true;
-      renderPage();
-    }
-    else requestSkillLeave(() => void openSkillFile(filePath));
+    if (filePath !== skillEditor.path) requestSkillLeave(() => void openSkillFile(filePath));
   } else if (action === "save-file") {
     await saveCurrentFile();
   } else if (action === "reload-skill-file") {
@@ -3361,9 +3350,6 @@ async function handleConsoleAction(button: HTMLButtonElement) {
     await verifyCurrentFile();
   } else if (action === "library-retry-file") {
     await reloadCurrentFile();
-  } else if (action === "back-to-list") {
-    mobileDetail = false;
-    renderPage();
   } else if (action === "library-info" && kind) {
     libraryInfoDialog(kind, name);
   } else if (action === "library-update" && kind) {

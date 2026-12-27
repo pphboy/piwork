@@ -1,3 +1,4 @@
+import { revealSkillPath, skillFiles, skillPath, skillRootLabel, toggleFolder } from './skill-tree.js';
 import { markdownField } from './markdown-field.js';
 import { alertMarkup } from './ui/index.js';
 import { checkboxClass, cn, fieldClass, mountAccountMenu, mountCommandMenu, mountCommandPalette, mountStopConfirmation, registerUiTips, repositionUiTip, provideDialogIcons } from './ui/index.js';
@@ -2579,8 +2580,6 @@ async function exitWorkspaceFocus() {
     return true;
 }
 function nonmodalDialog() {
-    if (view.modal === 'package-detail')
-        return innerWidth >= 900;
     return overlayRole(view.modal) !== 'modal';
 }
 const requestBody = () => root.querySelector('#request-inspector .work-inspector-body');
@@ -3426,6 +3425,16 @@ function coreSkillCandidates(c) {
     const installed = new Set(c.skills);
     return adapter.getCoreSkills().filter(entry => !installed.has(entry.id));
 }
+const skillDirectories = new WeakMap();
+function skillDirectory(config) {
+    const name = settingsSkillName(config);
+    const existing = skillDirectories.get(config);
+    if (existing?.name === name)
+        return existing;
+    const directory = { name, collapsed: false, folders: new Set() };
+    skillDirectories.set(config, directory);
+    return directory;
+}
 function skillsSettings(w, c) {
     const writeBlocked = settingsWriteRecords(w.id).some(item => item.pending || item.blocked);
     const addButton = (style, control, label = t('settings.add')) => btn(`${icon('plus', ICON.inline)} ${esc(label)}`, 'open-add-skill', style, `data-control="${control}" aria-label="${esc(t('settings.addSkill'))}" ${writeBlocked || view.addSkillSubmitting ? 'disabled' : ''}`);
@@ -3443,29 +3452,57 @@ function skillsSettings(w, c) {
     const text = settingsLoadedText(c, skillName, path);
     const query = view.skillSearch.trim().toLowerCase();
     const visibleSkills = c.skills.filter(name => !query || name.toLowerCase().includes(query));
-    const objects = visibleSkills.map(name => btn(`${icon('note', ICON.inline)}<span>${esc(name)}</span>${settingsSkillDirty(settingsDraft(c), name) ? `<span class="dirty-dot" aria-label="${esc(t('settings.unsavedChanges'))}"></span>` : ''}`, 'settings-skill', `object-item ${name === skillName ? 'active' : ''}`, `data-skill="${esc(name)}" data-skill-name="${esc(name)}" ${name === skillName ? 'aria-current="true"' : ''}`)).join('');
+    const directory = skillDirectory(c);
+    const draft = settingsDraft(c);
+    const objects = visibleSkills.map(name => {
+        const current = name === skillName;
+        const expanded = current && !directory.collapsed;
+        const label = esc(name);
+        const dirty = settingsSkillDirty(draft, name)
+            ? `<span class="dirty-dot" aria-label="${esc(t('settings.unsavedChanges'))}"></span>` : '';
+        const files = expanded ? skillFiles(info.map(item => ({
+            path: item.path,
+            disabledReason: item.editable ? undefined : t(`settings.fileNotEditableShort.${item.reason ?? 'binary'}`),
+        })), {
+            scope: 'settings',
+            active: path,
+            folders: directory.folders,
+            dirty: filePath => settingsFileDirty(draft, name, filePath),
+            unsaved: t('settings.unsavedChanges'),
+            escape: esc,
+        }) : '';
+        return `<div class="skill-group">
+      <button type="button" class="object-item skill-root" data-action="settings-skill" data-skill="${label}" data-skill-name="${label}"
+        title="${label}" aria-current="${current}" aria-expanded="${expanded}">${skillRootLabel(label)}${dirty}</button>
+      ${files ? `<ul class="skill-files" aria-label="${label} · ${esc(t('settings.file'))}">${files}</ul>` : ''}
+    </div>`;
+    }).join('');
     const noMatch = `<p class="muted settings-no-match" data-skill-no-match role="status">${t('settings.skillSearchNoMatch')}</p>`;
     const menuLabel = esc(t('settings.skillActions'));
     const menu = `<details class="skill-menu" data-menu-work="${esc(w.id)}" data-menu-skill="${esc(skillName)}" data-menu-epoch="${adapter.identityEpoch}"><summary id="settings-skill-actions" class="button icon-button quiet" aria-label="${menuLabel}" data-ui-tip="${menuLabel}" aria-haspopup="menu" aria-expanded="false">${icon('more', ICON.control)}</summary><div class="menu-list" role="menu" aria-label="${menuLabel}"><div class="settings-menu-target"><strong>${esc(skillName)}</strong><span>${esc(w.name)}</span></div>${btn(t('common.details'), 'skill-detail', 'menu-item', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}${btn(t('settings.removeFromWork'), 'remove-skill', 'menu-item danger', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}</div></details>`;
     const fileState = file && text !== undefined ? settingsFileState(w, settingsFileDirty(settingsDraft(c), skillName, path), patch => !!patch.skillFiles?.some(target => target.skillName === skillName && target.path === path)) : '';
-    const fileSelector = `<div class="settings-file-toolbar"><label for="settings-file-selector" class="sr-only">${t('settings.file')}</label>${icon('file', ICON.inline)}<select id="settings-file-selector" class="${fieldClass}" data-action="settings-file" ${info.length ? '' : 'disabled'}>${info.map(item => `<option value="${esc(item.path)}" ${item.path === path ? 'selected' : ''} ${item.editable ? '' : 'disabled'}>${esc(item.path)}${item.editable ? '' : ` · ${t(`settings.fileNotEditableShort.${item.reason ?? 'binary'}`)}`}</option>`).join('')}</select>${fileState}</div>`;
     const read = settingsSkillReads.get(c);
     const currentRead = read?.skill === skillName && (!read.path || read.path === path) ? read : undefined;
     const fileMessage = file && !file.editable ? t(`settings.fileNotEditableShort.${file.reason ?? 'binary'}`) : currentRead?.error ? currentRead.error : currentRead ? t('actions.readingSettings') : t('settings.fileNotRead');
     const editor = file && text !== undefined ? `<div class="settings-editor-field field" id="settings-file-${encodeURIComponent(JSON.stringify([w.id, skillName, path]))}"><label class="sr-only" for="skill-file-editor">${esc(path)}</label>${markdownField('skill-file-editor', `<textarea id="skill-file-editor" class="${cn(fieldClass, 'code-editor')}" rows="16" spellcheck="false">${textareaContent(text)}</textarea>`, text, /\.md$/i.test(path))}</div>` : `<div class="settings-file-empty" data-file-read="${file && !file.editable ? 'read-only' : currentRead?.error ? 'error' : currentRead ? 'loading' : 'unread'}"><p class="muted" role="status">${esc(fileMessage)}</p>${(!file || file.editable) && (!currentRead || currentRead.error) ? btn(t('settings.readFile'), 'settings-file', 'quiet small', `data-path="${esc(path)}"`) : ''}</div>`;
-    return `<div class="settings-columns">
-    <section class="settings-objects">
+    return `<div class="settings-columns skill-browser">
+    <section class="settings-objects skill-navigator">
       <div class="section-heading settings-objects-heading"><h2>${t('settings.skillsTitle')}</h2>${addButton('primary small', 'skill-list-add', t('settings.addSkill'))}</div>
       <label class="search settings-search">${icon('search', ICON.inline)}<input id="settings-skill-search" class="${fieldClass}" value="${esc(view.skillSearch)}" placeholder="${esc(t('settings.skillSearchPlaceholder'))}" aria-label="${esc(t('settings.skillSearchPlaceholder'))}"></label>
-      <div class="object-list" data-skill-objects>${objects || noMatch}</div>
+      <div class="object-list skill-tree" data-skill-objects>${objects || noMatch}</div>
+      <div class="settings-catalog-tools">${catalogButton()}</div>
     </section>
     <section class="settings-editor">
-      <div class="settings-mobile-objects"><label for="settings-skill-selector" class="sr-only">${t('settings.chooseSkill')}</label><select id="settings-skill-selector" class="${fieldClass}" data-action="settings-skill">${c.skills.map(name => `<option value="${esc(name)}" ${name === skillName ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>${addButton('small', 'skill-mobile-add')}</div>
-      <div class="section-heading settings-skill-heading"><div><h2>${esc(skillName)}</h2><p>${w.config.skills.includes(skillName) ? skillState(w, skillName, 'loaded') : t('settings.savedNotApplied')}</p></div>${menu}</div>
-      ${fileSelector}${editor}
+      <div class="section-heading settings-skill-heading skill-heading">
+        <h2 class="skill-path" title="${esc([skillName, path].filter(Boolean).join('/'))}">${skillPath(skillName, path, esc)}</h2>
+        <span class="skill-load-state">${w.config.skills.includes(skillName) ? skillState(w, skillName, 'loaded') : t('settings.savedNotApplied')}</span>
+        ${menu}
+      </div>
+      ${editor}
+      ${fileState ? `<div class="skill-save-state">${fileState}</div>` : ''}
     </section>
-    <div class="settings-catalog-tools">${catalogButton()}${catalogFeedback('skills')}${undoMarkup}</div>
-  </div>`;
+  </div>
+  ${catalogFeedback('skills')}${undoMarkup}`;
 }
 function packagesSettings(w, c) {
     const packageRead = w.resourceErrors?.packages ? feedback(t('package.observationUnavailable', { error: esc(w.resourceErrors.packages) }), 'warning') : '';
@@ -4011,7 +4048,7 @@ function modalMarkup() {
     }
     const submissionError = view.modal === 'chat-submission' ? target?.sessions.find(s => s.id === view.data.sessionId)?.messages.find(m => m.submission?.key === view.data.submissionKey)?.submission?.error : undefined;
     // Anchored menus/popovers and edge drawers keep their own presentation.
-    const centeredDialog = role === 'modal' && !nonmodalDialog() && view.modal !== 'package-detail';
+    const centeredDialog = role === 'modal';
     const compact = (name) => centeredDialog || role === 'drawer' && ['header', 'title', 'close', 'footer'].includes(name) ? ` desktop-dialog-${name}` : '';
     const serviceFromPicker = view.modal === 'service-details' && view.data.fromPicker === 'true';
     return `<dialog id="modal" ${['delete-work', 'file-delete', 'dirty-settings', 'dirty-file', 'upload-overwrite'].includes(view.modal) ? 'role="alertdialog"' : ''} aria-modal="${!nonmodalDialog()}" aria-labelledby="modal-title" class="modal${compact('surface')}${compact('layout')} ${role === 'popover' ? 'anchored-overlay selection-popover' : role === 'drawer' ? 'inspector-drawer' : ''} ${view.modal === 'import' || view.modal === 'delete-work' ? 'operation-confirmation' : view.modal === 'add-skill' || view.modal === 'package-detail' ? 'settings-task-dialog' : ''} ${view.modal === 'new-folder' || view.modal === 'file-transfer' && view.data.transfer === 'rename' ? 'modal-name' : ''} ${view.modal === "new-work" ? "modal-create" : ""} ${view.modal === 'chat-response-settings' ? 'chat-response-settings' : ''} ${view.modal === 'sessions' ? 'session-picker' : ''} ${view.modal === 'service-picker' ? 'compact-service-picker' : view.modal === 'service-details' ? 'compact-service-details' : view.modal === 'connection' ? 'compact-info-pop' : ''} ${serviceFromPicker ? 'service-inspector-split' : ''} ${['chat-submission', 'chat-history-status'].includes(view.modal) ? 'chat-submission-popover' : ''} ${["import", "manage-services", "service-details"].includes(view.modal) ? "wide" : ""}"><div class="modal-head${compact('header')}">${serviceFromPicker ? btn(`${icon('arrow', ICON.control)}<span class="sr-only">${t('service.backToServices')}</span>`, 'back-service-list', 'quiet service-detail-back', `aria-label="${esc(t('service.backToServices'))}" data-ui-tip="${esc(t('service.backToServices'))}"`) : ''}<h2 id="modal-title" class="${compact('title').trim()}" ${view.modal === 'service-details' ? 'tabindex="-1"' : ''}>${title}</h2>${view.modal === "sessions" ? btn(`${icon("plus", ICON.inline)} ${t('sessions.newCompact')}`, "new-session", "session-new-compact", `aria-label="${esc(t('chat.newSession'))}"`) : ""}${btn(icon("close", ICON.control), "close-modal", `icon-button quiet${compact('close')}`, `aria-label="${t('modal.closeDialog')}" data-ui-tip="${t('modal.closeDialog')}" ${view.modal === 'add-skill' && view.addSkillSubmitting ? 'disabled' : ''}`)}</div><div class="modal-body${compact('body')}">${view.modalError && view.modalError !== submissionError && view.modal !== "new-work" && !(view.modal === 'sessions' && view.modalError === target?.resourceErrors?.agent) ? feedback(esc(view.modalError), "warning") : ""}${body}${["file-transfer", "file-delete", "new-folder", "upload-overwrite"].includes(view.modal) ? fileModalResults() : ""}<div class="modal-action-status" data-action-status-slot>${view.modal === "new-work" && view.modalError ? feedback(esc(view.modalError), "warning") : ""}</div></div>${footer ? `<div class="modal-footer${compact('footer')}">${footer}</div>` : ""}</dialog>`;
@@ -4390,6 +4427,9 @@ async function readSettingsSkill(w, skillName, requestedPath) {
     if (view.settingsSkill !== skillName || !config.skills.includes(skillName))
         return;
     const path = requestedPath ?? settingsFilePath(config, skillName);
+    const directory = skillDirectory(config);
+    directory.collapsed = false;
+    revealSkillPath(directory.folders, path);
     if (view.settingsSkill === skillName)
         view.settingsFile = path;
     const file = settingsListedFiles(config, skillName)?.find(item => item.path === path);
@@ -6487,8 +6527,23 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
             view.settingsTab = el.dataset.tab;
             render();
             break;
+        case "settings-folder":
+            if (view.config) {
+                const path = el.dataset.path;
+                toggleFolder(skillDirectory(view.config).folders, path);
+                render();
+                root.querySelector(`[data-action="settings-folder"][data-path="${CSS.escape(path)}"]`)?.focus();
+            }
+            break;
         case "settings-skill":
-            if (currentWork) {
+            if (currentWork && view.config) {
+                const directory = skillDirectory(view.config);
+                if (directory.name === el.dataset.skill && settingsListedFiles(view.config, directory.name)) {
+                    directory.collapsed = !directory.collapsed;
+                    render();
+                    root.querySelector('[data-action="settings-skill"][aria-current="true"]')?.focus();
+                    break;
+                }
                 settingsSectionChoice++;
                 await stay(loadSettingsSkill(currentWork, el.dataset.skill));
             }
@@ -7994,16 +8049,6 @@ root.addEventListener("change", (e) => {
         render();
     }
     const w = current();
-    if (input.id === 'settings-file-selector' && w && view.config) {
-        input.dataset.path = value;
-        void dispatchAction(input, () => loadSettingsSkill(w, settingsSkillName(view.config), value), actionIntent(input, 'settings-file')).catch(() => undefined);
-        return;
-    }
-    if (input.id === 'settings-skill-selector' && w && view.config) {
-        input.dataset.skill = value;
-        void dispatchAction(input, () => loadSettingsSkill(w, value), actionIntent(input, 'settings-skill')).catch(() => undefined);
-        return;
-    }
     if (input.dataset.addSkill) {
         const name = input.dataset.addSkill;
         view.addSkillSelected = checked ? [...new Set([...view.addSkillSelected, name])] : view.addSkillSelected.filter(item => item !== name);

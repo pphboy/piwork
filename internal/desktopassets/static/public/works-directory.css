@@ -1,6 +1,5 @@
 /* A1 Works directory: full-width launcher and compact, always-operable rows. */
 #app .works-page {
-  container: directory / inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -171,52 +170,6 @@
   margin: 12px var(--workspace-inset);
   font-size: var(--text-small);
 }
-@container directory (max-width: 540px) {
-  #app .works-page .works-toolbar {
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: var(--space-2) var(--space-3);
-  }
-  #app .works-page .works-toolbar .actions { margin-left: auto; }
-  #app .works-page .works-band-tools {
-    order: 3;
-    flex: 1 1 100%;
-    margin: 0;
-  }
-  #app .desktop-shell:not(.is-expanded) .works-page .works-toolbar {
-    padding-inline-start: var(--space-3);
-  }
-  #app .desktop-shell:not(.is-expanded) .works-page .directory-heading {
-    margin-inline-start: 68px;
-  }
-  #app .works-page .search-box { max-width: none; }
-  #app .works-recent { padding: 14px 12px 8px; }
-  #app .works-page .work-table-head { display: none; }
-  #app .works-page .work-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 17%) minmax(32px, 72px) var(--row-actions);
-    gap: 8px;
-    padding: 0 8px;
-  }
-  #app .works-page .work-name { gap: 6px; }
-  #app .works-page .work-status { white-space: nowrap; }
-  #app .works-page .work-row-id { gap: 0; }
-  #app .works-page .work-row-id button { --icon-hit-size: var(--icon-feedback-size); }
-  #app .works-page .works-footer { margin-inline: 12px; }
-}
-
-@container directory (max-width: 480px) {
-  #app .works-page .work-row-id { font-size: var(--text-compact); }
-  #app .works-page .work-status > .status {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  #app .works-page .works-initial {
-    width: 28px;
-    height: 28px;
-  }
-}
-
 /* Existing connection diagnostics retain their original presentation. */
 #app .works-connection-check { --icon-hit-size: var(--icon-feedback-size); }
 /* This is a non-command popover; it has no menu semantics. */

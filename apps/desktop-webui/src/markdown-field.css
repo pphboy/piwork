@@ -1,5 +1,4 @@
 .md-field {
-  container: markdown / inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -149,19 +148,6 @@
 }
 .md-field[data-document=file-editor] #file-editor { resize: none; }
 #app .md-render.chat-markdown :is(strong,b) { font-weight: var(--weight-heading); }
-@container markdown (max-width: 590px) {
-  .md-field[data-display=split] .md-panes {
-    flex-direction: column;
-    height: 440px;
-  }
-  .md-field[data-display=split] .md-source { min-height: 0; }
-  .md-field[data-display=split] .md-render {
-    min-height: 0;
-    border: 0;
-    border-top: 1px solid var(--border);
-  }
-  .md-field[data-document=create-agents] .md-panes { max-height: 45dvh; }
-}
 @media (pointer: coarse) {
   #app .md-bar button {
     width: var(--icon-target);

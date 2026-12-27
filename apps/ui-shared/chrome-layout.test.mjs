@@ -22,7 +22,7 @@ test('A1 shell, Work toolbar and directory own compact geometry', () => {
   assert.match(a1, /\.work-header:has\(> \.work-tabs\)\s*\{\s*height:\s*48px;\s*min-height:\s*48px;/);
   assert.match(directory, /\.work-row\s*\{\s*min-height:\s*44px;\s*border-bottom:\s*1px solid var\(--border\);/);
   assert.match(directory, /\.work-row-id code\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*font-family:\s*ui-monospace/);
-  assert.match(directory, /\.work-row\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(directory, /:is\(\.work-table-head, \.work-row\)\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)[^;]+var\(--row-actions\);/);
 });
 
 test('Work navigation uses shared control-size glyphs with flexible icon slot', () => {

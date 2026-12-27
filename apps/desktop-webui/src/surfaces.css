@@ -43,7 +43,3 @@
 #app .pw-alert-message > details { margin-top: var(--space-2); }
 #app .pw-alert-message > details > summary { cursor: pointer; }
 #app .pw-alert-message :is(p, small) { color: inherit; }
-@media (max-width: 700px) {
-  .desktop-dialog-footer { gap: var(--space-2); }
-  .desktop-dialog-footer > :is(button, a) { min-height: var(--icon-target); }
-}
