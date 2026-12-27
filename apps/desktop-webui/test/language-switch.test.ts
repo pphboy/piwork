@@ -630,7 +630,7 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
     // Escape returns to a live control, and neither draft nor iframe is replaced.
     await page.locator('[data-action=work-menu]').click();
     await page.locator('[role=menu] [data-action=stop-work]').click();
-    const stopDialog = page.getByRole('dialog', { name: /Stop.*Alpha Work/i });
+    const stopDialog = page.getByRole('alertdialog', { name: /Stop.*Alpha Work/i });
     await expect(stopDialog).toBeVisible();
     await expect(stopDialog.locator('[data-action=close-modal]')).toBeFocused();
     await expect(stopDialog).toHaveAttribute('aria-modal', 'true');

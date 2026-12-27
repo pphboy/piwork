@@ -227,7 +227,7 @@ test('Settings Package Details changes from a side panel to a full-screen modal'
     assert.equal(await dialog.evaluate(el => el.matches(':modal')), narrow);
     const bounds = await dialog.boundingBox();
     assert.ok(bounds && Math.abs(bounds.x + bounds.width - width) < 2);
-    assert.equal(await dialog.evaluate(el => getComputedStyle(el).borderRadius), narrow ? '0px' : '12px 0px 0px 12px');
+    assert.equal(await dialog.evaluate(el => getComputedStyle(el).borderRadius), narrow ? '0px' : '14px 0px 0px 14px');
     if (narrow) assert.deepEqual(bounds, { x: 0, y: 0, width, height: 580 });
     else assert.ok(bounds.width < width);
   }
@@ -1681,4 +1681,31 @@ test('D14 configuration confirms before failed refresh and preserves newer edits
   readback.resolve();
   await expect(page.locator('.settings-page-feedback .feedback').filter({ hasText: 'readback offline' })).toContainText('Settings saved');
   assert.equal(requests.filter(r => r.method === 'PATCH' && r.path === 'works/work-1/configuration/editor').length, 1);
+});
+
+test('AGENTS.md owns its Markdown draft, preview and keyboard shortcuts', async t => {
+  const { page } = await fixture(t, () => undefined);
+  await openWorkSettings(page);
+  await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  const field = page.locator('[data-document="agents-editor"]');
+  const editor = field.locator('#agents-editor');
+  const preview = field.locator('.md-render');
+  await editor.fill('PiWork');
+  await editor.selectText();
+  await editor.press('Control+b');
+  await expect(editor).toHaveValue('**PiWork**');
+  await expect(preview.locator('strong')).toHaveText('PiWork');
+  await editor.fill('# 中文标题\n\n- Check\n\n<img src="x" onerror="alert(1)">');
+  await expect(preview.locator('h1')).toHaveText('中文标题');
+  await expect(preview.locator('li')).toHaveText('Check');
+  await expect(preview.locator('img,script')).toHaveCount(0);
+  await field.locator('[data-mark="preview"]').click();
+  await expect(editor).toBeHidden();
+  await field.locator('[data-mark="edit"]').click();
+  await expect(preview).toBeHidden();
+  await expect(editor).toHaveValue(/中文标题/);
+  await field.locator('[data-mark="split"]').click();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await expect(preview).toBeVisible();
+  assert.ok(await field.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
 });

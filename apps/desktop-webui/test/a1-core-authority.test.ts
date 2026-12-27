@@ -127,7 +127,7 @@ for (const mode of ['cli', 'hosted-user', 'hosted-admin'] as const) {
       const nav = page.locator('#desktop-sidebar-slot');
       const workbench = nav.locator('[data-settings-return]');
       const brand = page.locator('.desktop-sidebar-head').getByRole('link', { name: 'Piwork — Back to Works' });
-      const discard = page.getByRole('dialog').filter({ has: page.locator('[data-discard-choice="discard"]') });
+      const discard = page.getByRole('alertdialog').filter({ has: page.locator('[data-discard-choice="discard"]') });
       const save = page.locator('[data-action="save-defaults"]');
       const editor = page.locator('#agentsMd');
       const writeRequests = () => requests.filter(request => /^(POST|PUT|PATCH|DELETE) /.test(request));

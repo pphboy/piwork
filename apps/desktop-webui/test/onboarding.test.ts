@@ -140,7 +140,7 @@ test('hosted Workbench, Settings and Quick Setup share the computed Dialog frame
     const confirmation=page.locator('#choose-dialog:modal');
     const setupFrame=await centeredFrame(confirmation);
     const label=`${viewport.width}x${viewport.height} ${colorScheme}`;
-    assert.equal(frame.radius,'12px',label);
+    assert.equal(frame.radius,'14px',label);
     assert.deepEqual(setupFrame,frame,`${label} Quick Setup / Workbench`);
     const body=confirmation.locator('.desktop-dialog-body');
     const title=confirmation.getByRole('heading');
@@ -404,6 +404,7 @@ test('Core Settings projects one reachable failure in place, retries with GET an
    await expect(notice).toBeVisible();
    await expect(notice).toHaveCount(1);
    await expect(notice).toHaveAttribute('role','status');
+   await expect(notice.locator('.pw-alert-message [data-owned-message]')).toHaveText(message);
    await expect(settings.getByText(message,{exact:false})).toHaveCount(1);
    await expect(notice.getByRole('button',{name:'Retry',exact:true})).toHaveCount(1);
    await expect(settings.locator('.notice-host .notice')).toHaveCount(0);
@@ -748,6 +749,9 @@ test('hosted Workbench link keeps draft decisions, modified navigation and a sep
   const popupPromise=context.waitForEvent('page');
   await link.click({modifiers:['Control']});
   const popup=await popupPromise;
+  // A new tab is reported before the hosted document has committed.
+  await popup.bringToFront();
+  await popup.waitForURL(server.origin + '/#/works', { waitUntil: 'domcontentloaded' });
   await popup.locator('.topbar [data-action=account]').click();
   await expect(popup.getByRole('menuitem',{name:'Settings',exact:true})).toBeVisible();
   await popup.close();
@@ -755,7 +759,7 @@ test('hosted Workbench link keeps draft decisions, modified navigation and a sep
   await expect(page.locator('#leave-dialog')).not.toBeVisible();
   await link.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toContainText('Unsaved model configuration');
+  await expect(page.getByRole('alertdialog')).toContainText('Unsaved model configuration');
   await page.getByRole('button',{name:'Keep editing',exact:true}).click();
   await expect(page.getByLabel('API Key',{exact:true})).toHaveValue('synthetic-model-key');
   await link.click();
@@ -765,7 +769,7 @@ test('hosted Workbench link keeps draft decisions, modified navigation and a sep
   await page.goto(server.origin+'/#/core/setup');
   await fillModel(page,'save-before-workbench');
   await link.click();
-  await page.getByRole('dialog').getByRole('button',{name:'Save and continue',exact:true}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'Save and continue',exact:true}).click();
   await expect(workMenu).toBeVisible();
   assert.deepEqual({posts,puts},{posts:1,puts:1});
   await page.goto(server.origin+'/#/core/setup?step=prepare');

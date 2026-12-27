@@ -185,7 +185,10 @@ test('Agent requests replace the Chat rail, yield to a Work menu, and return to 
   await expect(rail.locator('.request-result')).toBeVisible();
   await workMenu.click();
   await page.locator('[role=menu] [data-action="stop-work"]').click();
-  const confirmation = page.getByRole('dialog').filter({ has: page.locator('[data-action="confirm-stop"]') });
+  const confirmation = page.getByRole('alertdialog').filter({ has: page.locator('[data-action="confirm-stop"]') });
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation.locator('[data-action="close-modal"]')).toBeFocused();
+  await page.mouse.click(2, 2);
   await expect(confirmation).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(confirmation).toHaveCount(0);

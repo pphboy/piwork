@@ -32,7 +32,10 @@ test('Add Model keyboard protection and explicit request boundary on narrow scre
       session, preferences: { coreUrl: null }, status: { health: { available: true }, readiness: { available: true, value: { state: 'READY', ready: true } }, service: { available: true }, files: { available: true } },
       works: { works: [] }, 'known-operations': { operations: [] },
       'core/session': { authenticated: true, user: { id: 'owner', account: 'owner' }, csrfToken: 'fixture' }, 'core/availability': { reachable: true },
-      'core/admin/models': { models: [] }, 'core/admin/runtime': { runtime: {} },
+      'core/admin/models': { models: [
+        { id: 'a', modelRef: 'first', api: 'openai-responses', name: 'Alpha', model: 'alpha-demo', enabled: true, credentialAvailable: true },
+        { id: 'b', modelRef: 'second', api: 'anthropic-messages', name: 'Beta', model: 'beta-demo', enabled: false, credentialAvailable: false },
+      ] }, 'core/admin/runtime': { runtime: {} },
       'core/admin/model-tests': { success: true, category: 'ok', testMessage: 'Reply OK', replyText: 'OK', replyTruncated: false, checkedAt: '2026-01-01T00:00:00Z', durationMs: 1 },
     };
     await route.fulfill({ json: payload[path] ?? {} });
@@ -40,15 +43,33 @@ test('Add Model keyboard protection and explicit request boundary on narrow scre
   await page.goto(`http://127.0.0.1:${address.port}/#/core/models`);
   const open = page.locator('[data-model-action="open-add"]');
   await expect(open).toBeVisible();
-  await open.focus(); await page.keyboard.press('Enter');
+  const search = page.locator('[data-model-filter]');
+  const reads = requests.filter(request => request === 'GET core/admin/models').length;
+  await search.fill('ALPHA');
+  await expect(page.locator('.model-catalog .catalog-row:visible')).toHaveCount(1);
+  await expect(page.locator('.model-catalog .catalog-row:visible')).toContainText('Alpha');
+  await search.fill('unlisted-model');
+  await expect(page.locator('[data-model-no-results]')).toBeVisible();
+  await search.fill('');
+  await expect(page.locator('.model-catalog .catalog-row:visible')).toHaveCount(2);
+  assert.equal(requests.filter(request => request === 'GET core/admin/models').length, reads);
+  await open.focus();
+  await page.keyboard.press('Enter');
   const dialog = page.locator('[data-model-add-dialog]');
   await expect(dialog).toBeVisible();
   await expect(page.locator('dialog[open]')).toHaveCount(1);
   await dialog.locator('button[type="submit"]').click();
   await expect(dialog.locator('#model-id')).toBeFocused();
+  const footer = dialog.locator('.desktop-dialog-footer');
+  await expect(footer).toBeInViewport({ ratio: 1 });
+  await expect(dialog.locator('.desktop-dialog-body')).toHaveCSS('overflow-y', 'auto');
   const writes = () => requests.filter(r => /^(POST|PATCH|PUT|DELETE) /.test(r));
   assert.deepEqual(writes(), []);
+  await dialog.locator('[data-model-action="test"]').click();
+  await expect(dialog.locator('.pw-alert[role=alert] .pw-alert-message')).toBeVisible();
+  await expect(dialog.locator('#model-id')).toHaveAttribute('aria-invalid', 'true');
   await dialog.locator('#model-id').fill('synthetic-model');
+  await expect(dialog.locator('.pw-alert[role=alert]')).toHaveCount(0);
   await dialog.locator('#model-base-url').fill('https://example.com/v1');
   await dialog.locator('#model-key').fill('synthetic-key');
   await dialog.locator('#model-name').fill('Synthetic');
@@ -57,6 +78,7 @@ test('Add Model keyboard protection and explicit request boundary on narrow scre
   await dialog.locator('[data-model-action="test"]').click();
   await expect.poll(() => writes()).toEqual(['POST core/admin/model-tests']);
   await expect(page.locator('[data-model-test-reply]')).toHaveText('OK');
+  await expect(footer).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Escape');
   const confirmation = page.locator('dialog[open]').filter({ has: page.locator('[data-discard-choice]') });
   await expect(confirmation).toBeVisible();

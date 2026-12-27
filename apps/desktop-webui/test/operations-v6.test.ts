@@ -33,7 +33,7 @@ test('Stop confirmation keeps target and actions reachable at short height witho
     };
     (window as any).openStop();
   });
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('Original Work');
   await expect(dialog.locator('.desktop-dialog-header')).toHaveCount(1);
   await expect(dialog.getByRole('button')).toHaveCount(2);
@@ -43,7 +43,7 @@ test('Stop confirmation keeps target and actions reachable at short height witho
     const header = el.querySelector('.desktop-dialog-header');
     return { radius: style.borderRadius, shadow: style.boxShadow, header: header?.getBoundingClientRect().height ?? 0 };
   });
-  assert.equal(stopFrame.radius, '12px');
+  assert.equal(stopFrame.radius, '14px');
   assert.notEqual(stopFrame.shadow, 'none');
   assert.equal(stopFrame.header, 44);
   assert.equal(await dialog.locator('.desktop-dialog-body').evaluate(el => el.scrollHeight > el.clientHeight), true);
@@ -98,10 +98,17 @@ test('native centered dialog shares the Stop frame, backdrop, 44px header and sc
       footerBottom: footer.getBoundingClientRect().bottom, overflow: document.documentElement.scrollWidth > innerWidth,
       backdrop: getComputedStyle(dialog, '::backdrop').backgroundColor };
   });
+  const title = page.locator('#probe-title');
+  const longTitle = await title.innerText();
+  await title.evaluate(element => { element.textContent = 'New Work'; });
   const wide = await measure();
-  assert.equal(wide.radius, '12px');
+  assert.equal(wide.radius, '14px');
   assert.notEqual(wide.shadow, 'none');
   assert.equal(wide.header, 44);
+  await title.evaluate((element, copy) => { element.textContent = copy; }, longTitle);
+  const wrapped = await measure();
+  assert.ok(wrapped.header > wide.header, 'long titles wrap instead of clipping at 44px');
+  assert.ok(await title.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
   const token = await page.evaluate(() => {
     const probe = document.createElement('div');
     probe.style.boxShadow = 'var(--dialog-shadow)';

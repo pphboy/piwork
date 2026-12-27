@@ -128,7 +128,7 @@ test('global commands: keyboard and visible trigger search and dispatch the admi
   await page.keyboard.press('Control+k');
   await search.fill('Services');
   await page.getByRole('option', { name: 'Services', exact: true }).click();
-  const guard = page.getByRole('dialog', { name: 'Save your file changes?' });
+  const guard = page.getByRole('alertdialog', { name: 'Save your file changes?' });
   await expect(guard).toBeVisible();
   await guard.getByRole('button', { name: 'Keep editing' }).click();
   await expect(editor).toHaveValue('unsaved note');

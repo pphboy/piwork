@@ -79,7 +79,7 @@ test('confirmed model save with failed catalog read is distinct from unknown cre
   assert.equal(manager.draft.key, '');
   assert.equal(manager.addOpen, false);
   assert.equal(manager.markup().match(/Saved\. Current data could not be refreshed/g)?.length, 1);
-  assert.match(manager.markup(), /class="owned-feedback warning"/);
+  assert.match(manager.markup(), /class="pw-alert owned-feedback warning"/);
   port.readModels = async () => ({ models: [{id:'other', name:'Fixture', model:'fixture'}] });
   await manager.load('/models');
   await manager.action('read');

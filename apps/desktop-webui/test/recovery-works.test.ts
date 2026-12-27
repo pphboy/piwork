@@ -319,7 +319,7 @@ test('production Stop dialog keeps pointer drags and releases background on canc
     await button(page, 'stop-work').click();
   };
   await open();
-  const dialog = page.getByRole('dialog', { name: /Stop.*Recovery Work/i });
+  const dialog = page.getByRole('alertdialog', { name: /Stop.*Recovery Work/i });
   await expect(dialog).toBeVisible();
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await page.mouse.click(2, 2);

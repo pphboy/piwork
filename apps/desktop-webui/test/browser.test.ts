@@ -385,7 +385,7 @@ test("browser Work lifecycle keeps stopped failures out of Retry and preserves D
     await page.getByRole('button',{name:'Work options'}).click();
     await page.locator('[role=menu] [data-action=export]').click();
     assert.equal(exportCalls, 0, 'running Work export submitted implicitly');
-    const stopDialog = page.locator('#modal[role=dialog]');
+    const stopDialog = page.locator('#modal[role=alertdialog]');
     await expect(stopDialog).toBeVisible();
     await expect(stopDialog.locator('[data-action=confirm-stop]')).toHaveAttribute('data-id', workId);
     await page.mouse.click(2, 2);

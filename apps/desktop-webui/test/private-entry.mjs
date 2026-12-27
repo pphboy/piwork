@@ -481,7 +481,7 @@ try {
   const resume = settings.locator('#dialog-submit[data-resume-submission=true]');
   await resume.waitFor();
   await page.keyboard.press('Escape');
-  const discardPackageDraft = settings.getByRole('dialog', {name: 'Discard unsaved changes?', exact: true});
+  const discardPackageDraft = settings.getByRole('alertdialog', {name: 'Discard unsaved changes?', exact: true});
   await discardPackageDraft.getByRole('button', {name: 'Discard changes', exact: true}).click();
   await settings.locator('#dialog-form').waitFor({state: 'hidden'});
   await settingsNav.locator('[data-settings-return]').click();

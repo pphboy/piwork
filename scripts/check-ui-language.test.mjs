@@ -330,3 +330,47 @@ test('Desktop 页面继承共享字阶、颜色、反馈与边距，布局和 Ma
   }
   assert.deepEqual(scanStylePatterns(css, { file: 'apps/ui-shared/tokens.css' }), []);
 });
+
+test('Desktop 提示、模态层和危险确认必须通过共享入口', () => {
+  const file = 'apps/desktop-webui/src/feature.ts';
+  for (const value of [
+    "window.confirm('delete')", 'alert(message)', 'globalThis.prompt(label)', 'node.showModal()',
+    '<section role="alert">', "<div class='owned-feedback warning'>", '<dialog class="custom">',
+    'node.setAttribute("role", "alert")', '<div className="pw-alert">',
+  ]) assert.equal(scanMarkupPatterns(value, { file }).length, 1, value);
+  for (const value of [
+    'actions.confirm(record, message)', 'alertMarkup(tone, message)', 'presentDialog(node)',
+    '<dialog class="desktop-dialog-surface" role="alertdialog">', '<dialog class="anchored-overlay">',
+    'const text = "confirm(message)"; // alert(message)',
+  ]) assert.deepEqual(scanMarkupPatterns(value, { file }), [], value);
+  assert.deepEqual(scanMarkupPatterns('node.showModal()', { file: 'apps/desktop-webui/src/native-dialog.ts' }), []);
+});
+
+test('设计面板的变量只允许共享表定义', () => {
+  const file = 'apps/desktop-webui/src/feature.css';
+  for (const key of ['dialog-radius', 'dialog-inset', 'alert-padding', 'editor-size', 'page-inset', 'weight-heading']) {
+    assert.equal(scanStylePatterns('.local { --' + key + ': 17px; }', { file }).length, 1, key);
+    assert.deepEqual(scanStylePatterns('.local { padding: var(--' + key + '); }', { file }), []);
+  }
+});
+
+test('面板标准档和共享组件的外观一致', () => {
+  const css = readFileSync(new URL('../apps/ui-shared/tokens.css', import.meta.url), 'utf8');
+  const normal = css.split('@media')[0];
+  const preset = {
+    'text-body': '14px', 'text-title': '18px', 'text-small': '13px', 'weight-heading': '600',
+    'page-inset': '36px', 'space-3': '12px', 'control-height': '34px', 'control-radius': '7px',
+    'dialog-width': '460px', 'dialog-radius': '14px', 'dialog-inset': '24px',
+    'dialog-scrim': '34%', 'dialog-shadow-strength': '14%',
+    'alert-padding': '14px', 'alert-radius': '9px', 'alert-fill': '7%', 'alert-border': '19%',
+    'editor-size': '13px', 'editor-line': '24px',
+  };
+  for (const [key, value] of Object.entries(preset)) {
+    assert.equal(normal.split('--' + key + ':')[1]?.split(';')[0].trim(), value, key);
+  }
+  const file = 'apps/desktop-webui/public/feature.css';
+  for (const role of ['desktop-dialog-surface', 'desktop-dialog-backdrop', 'pw-alert']) {
+    assert.equal(scanStylePatterns('.local .' + role + ' { border-radius: 18px; }', { file }).length, 1);
+    assert.deepEqual(scanStylePatterns('.local .' + role + ' { margin: var(--space-2); }', { file }), []);
+  }
+});

@@ -766,6 +766,11 @@ export function scanStylePatterns(source, options = {}) {
       const stateful = /:(?:disabled|active|hover|focus-visible)|\[aria-(?:disabled|selected|pressed|busy)=/.test(selector);
       const overridesRole = sharedState.test(selector) && names.some(name =>
         appearance.test(name) || (stateful && (name === 'font-size' || name === 'border')));
+      if (desktopStyle && !file.endsWith('/src/theme.css') &&
+          /\.(?:desktop-dialog-(?:surface|backdrop)|pw-alert)(?![\w-])$/.test(selector) &&
+          names.some(key => appearance.test(key) || key === 'border')) {
+        findings.push({ file, line, text: selector, message: '共享 Alert 和 Dialog 的外观只能由共享层定义' });
+      }
       if ((pageStyle && overridesRole) || roleOverride) {
         findings.push({ file, line, text: selector, message: '页面重设了共享控件外观，请使用共享角色或修改对应令牌' });
       } else if (literal) {
@@ -792,6 +797,29 @@ export function scanMarkupPatterns(source, options = {}) {
   for (const match of source.matchAll(/\bhref\s*=\s*["']\/admin(?:[/?#][^"']*)?["']/g)) {
     findings.push({ file, line: lineAt(source, match.index), text: match[0], message: '旧管理页面地址已退出，请使用当前设置链接' });
   }
+  if (file.startsWith('apps/desktop-webui/')) {
+    // Restrict application calls only. ActionState.confirm(record, ...) is a domain method.
+    const tokens = scanSourceTokens(source);
+    for (const [index, token] of tokens.entries()) {
+      if (token.kind !== 'word' || tokens[index + 1]?.value !== '(') continue;
+      if (token.value === 'showModal' && file !== 'apps/desktop-webui/src/native-dialog.ts') {
+        push(token.start, token.value, '模态框统一从 native-dialog.ts 或共享 React Dialog 打开');
+      }
+      if (!['alert', 'confirm', 'prompt'].includes(token.value)) continue;
+      const member = tokens[index - 1]?.value === '.';
+      if (member && !['window', 'globalThis', 'self'].includes(tokens[index - 2]?.value)) continue;
+      if (!member && tokens[index + 3]?.value === ':') continue;
+      push(token.start, token.value, '浏览器通知与确认框已退出，请使用共享 Alert 或 AlertDialog');
+    }
+    for (const match of source.matchAll(/\brole\s*=\s*["']alert["']|\bsetAttribute\s*\(\s*['"]role['"]\s*,\s*['"]alert['"]/g)) {
+      push(match.index, match[0], '提示统一由 alertMarkup 渲染并分配读屏角色');
+    }
+    for (const match of source.matchAll(/<dialog\b[^>]*>/g)) {
+      if (!/\b(?:desktop-dialog-surface|anchored-overlay|language-picker)\b/.test(match[0])) {
+        push(match.index, '<dialog>', '模态框使用共享 desktop-dialog-surface，锚定菜单保留自己的布局');
+      }
+    }
+  }
   const attributePattern = /\b(class|className|id)\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g;
   for (const match of source.matchAll(attributePattern)) {
     const value = quotedValue(match);
@@ -801,6 +829,9 @@ export function scanMarkupPatterns(source, options = {}) {
       push(match.index, text, TOAST_MESSAGE);
     }
     if (classes.includes('notice-host')) push(match.index, text, NOTICE_HOST_MESSAGE);
+    if (file.startsWith('apps/desktop-webui/') && classes.some(name => ['feedback', 'owned-feedback', 'pw-alert', 'field-error'].includes(name))) {
+      push(match.index, text, '请使用 alertMarkup 构造提示，避免复制提示结构');
+    }
   }
   const classListPattern = /\.classList\.(?:add|toggle|replace)\s*\(([^)]*)\)/g;
   for (const match of source.matchAll(classListPattern)) {
