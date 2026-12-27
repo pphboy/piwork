@@ -709,7 +709,32 @@ function stripCssComments(source) {
 // Compound role names, custom hit areas and layout rules remain reviewable.
 const sharedState = /(?:^|[\s>+~])(?:(?:button|a)?\.(?:button|btn|ui-button)|(?:input|select|textarea)?\.ui-field|\.field\s+(?:input|select|textarea)|:is\(\s*\.(?:btn|button)\s*,\s*\.(?:button|btn)\s*\))(?:\.(?:primary|secondary|danger|ghost|quiet))?(?::(?:disabled|active|hover|focus-visible)|:not\(:disabled\)|\[aria-(?:disabled|selected|pressed|busy)=["']?true["']?\])*$/;
 const appearance = /^(?:background(?:-color)?|color|border-(?:color|radius)|outline(?:-color)?|opacity|box-shadow)$/;
-const sharedToken = /^--(?:accent(?:-hover|-ink|-soft)?|button-primary(?:-hover)?|control-(?:hover|active|disabled|border|radius)|text-(?:body|small|section|title))$/;
+// Derive the protected names from the palette so new roles are covered automatically.
+let sharedTokens;
+function isSharedToken(name) {
+  if (!name.startsWith('--')) return false;
+  if (!sharedTokens) {
+    const sheet = readFileSync(join(root, 'apps/ui-shared/tokens.css'), 'utf8');
+    sharedTokens = new Set(['--button-primary', '--button-primary-hover']);
+    for (const match of stripCssComments(sheet).matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:/g)) {
+      sharedTokens.add(match[1]);
+    }
+  }
+  return sharedTokens.has(name);
+}
+
+// Keep relative Markdown sizes, layout dimensions, masks and icon geometry independent.
+function literalAppearance(body) {
+  return body.split(';').some(declaration => {
+    const match = /^\s*([\w-]+)\s*:\s*([\s\S]*)$/.exec(declaration);
+    if (!match) return false;
+    const [, property, value] = match;
+    if (/^font(?:-size)?$/i.test(property)) return /(?:^|[\s,(])\d*\.?\d+px\b/i.test(value.split('/')[0]);
+    if (!/^(?:color|background(?:-color)?|border(?:-[\w-]+)?|outline(?:-color)?|box-shadow|fill|stroke|--[\w-]+)$/i.test(property)) return false;
+    const paint = value.replace(/url\([^)]*\)/gi, '');
+    return /#[\da-f]{3,4}\b|#[\da-f]{6}(?:[\da-f]{2})?\b|\b(?:rgb|hsl)a?\(|^(?:white|black)\b/i.test(paint);
+  });
+}
 
 /** 扫描一段 CSS：已退出的浮动反馈选择器与分对话框遮罩外观覆盖。 */
 export function scanStylePatterns(source, options = {}) {
@@ -726,6 +751,9 @@ export function scanStylePatterns(source, options = {}) {
     const selectors = splitSelectorList(selectorText);
     const names = declarationNames(body);
     const pageStyle = file.startsWith('apps/desktop-webui/public/');
+    const desktopStyle = pageStyle || file.startsWith('apps/desktop-webui/src/');
+    const roleOverride = desktopStyle && names.some(isSharedToken);
+    const literal = desktopStyle && literalAppearance(body);
     const instantOnly = names.length > 0 && names.every((name) => INSTANT_OPEN_PROPERTY.test(name));
     for (const selector of selectors) {
       if (/(?:^|[\s>+~,(])\.toast(?![\w-])/.test(selector)) {
@@ -738,8 +766,10 @@ export function scanStylePatterns(source, options = {}) {
       const stateful = /:(?:disabled|active|hover|focus-visible)|\[aria-(?:disabled|selected|pressed|busy)=/.test(selector);
       const overridesRole = sharedState.test(selector) && names.some(name =>
         appearance.test(name) || (stateful && (name === 'font-size' || name === 'border')));
-      if (pageStyle && (overridesRole || names.some(name => sharedToken.test(name)))) {
+      if ((pageStyle && overridesRole) || roleOverride) {
         findings.push({ file, line, text: selector, message: '页面重设了共享控件外观，请使用共享角色或修改对应令牌' });
+      } else if (literal) {
+        findings.push({ file, line, text: selector, message: '页面字号与颜色请使用 ui-shared/tokens.css 已有角色' });
       }
       if (!selector.includes('::backdrop')) continue;
       if (selector === BACKDROP_SHARED_SELECTOR || BACKDROP_EDGE_SELECTORS.includes(selector)) continue;

@@ -310,3 +310,23 @@ test('业务页不能覆盖基础按钮状态，保留布局和专属热区', ()
   const links = '<a href="/admin/skills"></a><a href="/#/core/skills"></a><a href="/_desktop/api/core/admin/skills"></a>';
   assert.deepEqual(scanMarkupPatterns(links).map(f => f.text), ['href="/admin/skills"']);
 });
+
+test('Desktop 页面继承共享字阶、颜色、反馈与边距，布局和 Markdown 比例仍由页面决定', () => {
+  const css = [
+    '.header { --workspace-inset: 23px; }',
+    '.warning { --feedback-padding: 1px; }',
+    '.label { font-size: 9px; }',
+    '.title { font: 600 17px/1.5 sans-serif; }',
+    '.hint { color: #778899; }',
+    '.menu { box-shadow: 0 2px 4px rgb(0 0 0 / 10%); }',
+    '.code { font: var(--text-body)/23px var(--mono); }',
+    '.chat-markdown h3 { font-size: 1.1em; }',
+    '.dialog { padding: var(--dialog-inset); color: var(--ink); }',
+    '.icon { background: url("/icons.svg#abc"); width: 16px; }',
+    '/* .unused { color: #fff; } */',
+  ].join('\n');
+  for (const file of ['apps/desktop-webui/public/style.css', 'apps/desktop-webui/src/command-palette.css']) {
+    assert.deepEqual(scanStylePatterns(css, { file }).map(f => f.line), [1, 2, 3, 4, 5, 6]);
+  }
+  assert.deepEqual(scanStylePatterns(css, { file: 'apps/ui-shared/tokens.css' }), []);
+});
