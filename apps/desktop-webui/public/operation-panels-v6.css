@@ -24,7 +24,6 @@
 }
 .task-inspector .work-inspector-body > p { margin: 0 0 10px; }
 .task-inspector .work-inspector-footer { padding-block: 8px; }
-.task-inspector :is(.task-inspector-error, .export-error) { color: var(--danger); }
 .task-inspector .export-privacy { color: var(--muted); }
 .task-inspector .export-summary, .task-inspector .log-export-result { font-weight: 600; }
 .task-inspector .export-details dl { grid-template-columns: minmax(70px, max-content) minmax(0, 1fr); }

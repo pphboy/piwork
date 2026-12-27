@@ -1,0 +1,49 @@
+/* Surface hierarchy shared by hosted and native desktop routes. */
+.desktop-confirmation {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1003;
+  width: min(var(--dialog-width), calc(100vw - 32px));
+}
+.desktop-confirmation .desktop-dialog-body p { margin-bottom: var(--space-2); }
+.desktop-confirmation .desktop-dialog-body > :last-child { margin-bottom: 0; }
+#desktop-sidebar-slot a[data-settings-return] {
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+#desktop-sidebar-slot a[data-nav] {
+  margin-bottom: 2px;
+  border-radius: var(--control-radius);
+}
+#desktop-sidebar-slot a[data-nav] svg { color: var(--muted); }
+#desktop-sidebar-slot a[aria-current=page] svg { color: var(--accent); }
+#app .desktop-canvas :is(.page-heading, .work-header) h1 { letter-spacing: -.02em; }
+#app .agent-panel .composer {
+  background: var(--surface);
+  border-color: var(--control-border);
+  border-radius: var(--dialog-radius);
+  box-shadow: var(--control-shadow);
+}
+#app .agent-panel .composer:focus-within {
+  border-color: var(--accent-graphic);
+  box-shadow: var(--focus);
+}
+#app .agent-panel .message.user {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+#app .agent-panel .message .chat-markdown { line-height: 1.72; }
+#app .file-editor { font: var(--editor-size)/var(--editor-line) var(--mono); }
+#app .pw-alert .feedback-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+#app .pw-alert-message > details { margin-top: var(--space-2); }
+#app .pw-alert-message > details > summary { cursor: pointer; }
+#app .pw-alert-message :is(p, small) { color: inherit; }
+@media (max-width: 700px) {
+  .desktop-dialog-footer { gap: var(--space-2); }
+  .desktop-dialog-footer > :is(button, a) { min-height: var(--icon-target); }
+}

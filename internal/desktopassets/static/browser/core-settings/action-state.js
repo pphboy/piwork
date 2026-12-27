@@ -1,3 +1,4 @@
+import { alertMarkup } from '../ui/index.js';
 import { requiresOwnedRecovery } from './feedback-policy.js';
 import { pendingDots } from './pending.js';
 import { t } from './locale.js';
@@ -217,7 +218,7 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
         const node = [...root.querySelectorAll('[data-console-action-status]')].find(node => node.dataset.consoleActionStatus === record.key) || document.createElement('div');
         node.dataset.consoleActionStatus = record.key;
         retained.add(node);
-        node.className = `owned-feedback ${record.error || record.refresh === 'failed' ? 'warning' : 'info'} action-status`;
+        node.className = 'action-status';
         node.setAttribute('role', 'status');
         node.setAttribute('aria-live', 'polite');
         node.setAttribute('aria-busy', String(record.pending || record.refresh === 'refreshing'));
@@ -235,8 +236,10 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
             visible.phase = intentFor(anchor)?.label ?? record.phase;
         const pending = record.pending || record.refresh === 'refreshing';
         const message = actions.message(visible) + (actions.slow(record) ? ` · ${t('action.waitingHint')}` : '');
-        if (node.dataset.pending !== String(pending)) {
-            node.innerHTML = `${pending ? pendingDots() : ''}<span data-action-message></span>`;
+        const tone = record.error || record.refresh === 'failed' ? 'warning' : 'info';
+        if (node.dataset.pending !== String(pending) || node.dataset.tone !== tone) {
+            node.dataset.tone = tone;
+            node.innerHTML = alertMarkup(tone, '<span data-action-message></span>', { classes: 'owned-feedback', icon: pending ? pendingDots() : '' });
             node.dataset.pending = String(pending);
         }
         const text = node.querySelector('[data-action-message]');
@@ -247,7 +250,8 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
             button.className = 'btn secondary';
             button.type = 'button';
             button.addEventListener('click', () => record.recover?.());
-            node.append(button);
+            const container = node.querySelector('.pw-alert-message') ?? node;
+            container.append(button);
         }
         const recovery = node.querySelector('button');
         if (recovery) {

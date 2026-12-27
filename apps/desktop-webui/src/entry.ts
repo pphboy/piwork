@@ -1,3 +1,4 @@
+import { installMarkdownFields } from './markdown-field.js';
 import { settingsLocation } from './settings-navigation.js';
 
 function inSetup() {
@@ -5,6 +6,7 @@ function inSetup() {
     && document.querySelector('meta[name="piwork-mode"]')?.getAttribute('content') === 'hosted';
 }
 
+installMarkdownFields(document);
 const setup = inSetup();
 if (setup) {
   document.body.dataset.coreSetup = 'true';

@@ -94,15 +94,19 @@
 .settings-page .settings-status-facts { gap: 4px 8px; }
 .settings-page .settings-content {
   min-width: 0;
-  padding: var(--workspace-inset) var(--workspace-inset) 32px;
+  padding: 28px var(--page-inset) 32px;
+  max-width: 1300px;
+  margin-inline: auto;
 }
-.settings-page .settings-content .settings-columns { grid-template-columns: minmax(178px, 225px) minmax(0, 1fr); gap: 16px; }
+.settings-page .settings-content .settings-columns {
+  grid-template-columns: minmax(172px, 208px) minmax(0, 1fr);
+  gap: 26px;
+}
 .settings-objects, .settings-editor, .settings-section {
   min-width: 0;
-  padding: var(--workspace-inset);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 .settings-page .settings-objects-heading { flex-wrap: nowrap; }
 .settings-page .settings-objects-heading h2 { flex: none; }
@@ -120,6 +124,20 @@
 .settings-page .settings-search:focus-within { outline: 2px solid var(--accent-graphic); outline-offset: 2px; }
 .settings-page .settings-search input { box-shadow: none; outline: none; }
 .settings-page .settings-file-toolbar { flex-wrap: wrap; }
+.settings-page .settings-agents .section-heading h2 {
+  font: var(--weight-heading) var(--text-display)/1.25 var(--font);
+  letter-spacing: -.025em;
+}
+.settings-page .settings-agents .section-heading p { margin-top: 7px; }
+.settings-page .settings-agents .settings-file-toolbar {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+.settings-page .settings-agents .details-box {
+  border: 0;
+  padding-inline: 0;
+  background: transparent;
+}
 .settings-page .settings-file-toolbar select { flex: 1 1 120px; max-width: 100%; }
 .settings-page .settings-file-state { flex: 0 1 auto; overflow-wrap: anywhere; }
 .settings-page .code-editor { width: 100%; max-width: 100%; background: var(--canvas); color: var(--ink); }

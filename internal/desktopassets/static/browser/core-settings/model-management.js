@@ -1,7 +1,10 @@
+import { presentDialog } from '../native-dialog.js';
+import { alertMarkup } from '../ui/index.js';
 import { pendingDots } from './pending.js';
 import { ConsoleError } from './adapter.js';
 import { modelPort } from './model-port.js';
-import { esc, PageHeader, Section, Feedback, NavLink, StatusLabel, OwnedFeedback } from './components.js';
+import { ICON_SIZE } from './feedback-primitives.js';
+import { icon, esc, PageHeader, Section, Feedback, NavLink, StatusLabel, OwnedFeedback } from './components.js';
 import { blankModel, modelDraftIssue, modelFields, modelField, modelPlaceholder, modelProtocolHelp, readModelDraft, validateModelControl, modelTestSummary, modelTestDetails, validModelTest } from './model-form.js';
 import { t, LocalizedMessage, messageText } from './locale.js';
 const blank = blankModel;
@@ -53,6 +56,21 @@ export class ModelManagement {
         this.openSavedModel = openSavedModel;
         this.root.addEventListener('input', e => {
             const el = e.target;
+            if (el.matches('[data-model-filter]')) {
+                const query = el.value.trim().toLowerCase();
+                const rows = this.root.querySelectorAll('.model-catalog .catalog-row');
+                let matches = 0;
+                for (const row of rows) {
+                    const identity = row.querySelector('.model-identity')?.textContent || '';
+                    row.hidden = !identity.toLowerCase().includes(query);
+                    if (!row.hidden)
+                        matches++;
+                }
+                const empty = this.root.querySelector('[data-model-no-results]');
+                if (empty)
+                    empty.hidden = matches > 0;
+                return;
+            }
             if (!el.closest('[data-model-form]'))
                 return;
             this.capture();
@@ -183,7 +201,7 @@ export class ModelManagement {
         const addDialog = this.root.querySelector('[data-model-add-dialog]');
         if (addDialog && !addDialog.open) {
             addDialog.addEventListener('cancel', event => { event.preventDefault(); void this.action('cancel-add'); });
-            addDialog.showModal();
+            presentDialog(addDialog);
             if (this.focusAdd) {
                 addDialog.querySelector('#model-id')?.focus();
                 this.focusAdd = false;
@@ -199,7 +217,9 @@ export class ModelManagement {
                 input.setAttribute('aria-invalid', 'true');
                 input.setAttribute('aria-errormessage', 'model-field-error');
                 this.root.querySelector('#model-field-error')?.remove();
-                input.insertAdjacentHTML('afterend', `<p id="model-field-error" role="alert" class="field-error">${esc(messageText(this.fieldError.message))}</p>`);
+                input.insertAdjacentHTML('afterend', alertMarkup('error', esc(messageText(this.fieldError.message)), {
+                    id: 'model-field-error', classes: 'field-error field-alert',
+                }));
             }
         }
     }
@@ -245,11 +265,20 @@ export class ModelManagement {
         return `<span class="button-pending-content${pending ? ' is-pending' : ''}"><span>${esc(idle)}</span>${pending ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`;
     }
     busy(action) { return `aria-busy="${this.pendingAction === action}"`; }
-    form(m) {
-        const d = this.draft;
-        return `<form data-model-form="model" class="form-grid">
- ${modelFields(d, !!m)}
- <div class="form-actions">${!m ? `<button class="btn secondary" type="button" data-model-action="cancel-add" ${this.saving ? 'disabled' : ''}>${t('common.cancel')}</button>` : ''}<button class="btn primary" type="submit" ${this.saving || this.reading || this.uncertain ? 'disabled' : ''} ${this.busy('save')}>${this.pendingText('save', m ? t('models.save') : t('models.add'))}</button><button class="btn secondary" type="button" data-model-action="test" ${this.testing || this.uncertain ? 'disabled' : ''} aria-busy="${this.testing}"><span class="button-pending-content${this.testing ? ' is-pending' : ''}"><span>${t('setup.model.test')}</span><span class="button-pending-indicator">${this.testing ? pendingDots() : ''}</span></span></button></div><p class="help">${t('setup.model.testHelp')}</p></form>`;
+    form(m, introduction = '') {
+        const fields = `${modelFields(this.draft, !!m)}<p class="help">${t('setup.model.testHelp')}</p>`;
+        const content = m ? fields : `
+     <div class="desktop-dialog-body">
+       ${introduction}
+       <div class="form-grid">${fields}</div>
+       <div id="model-test-result">${this.testMarkup()}</div>
+     </div>`;
+        return `<form data-model-form="model" class="${m ? 'form-grid' : 'desktop-dialog-layout'}">
+ ${content}
+ <div class="${m ? 'form-actions' : 'desktop-dialog-footer'}">
+    <button class="btn secondary" type="button" data-model-action="test" ${this.testing || this.uncertain ? 'disabled' : ''} aria-busy="${this.testing}"><span class="button-pending-content${this.testing ? ' is-pending' : ''}"><span>${t('setup.model.test')}</span><span class="button-pending-indicator">${this.testing ? pendingDots() : ''}</span></span></button>
+    ${!m ? `<button class="btn secondary" type="button" data-model-action="cancel-add" ${this.saving ? 'disabled' : ''}>${t('common.cancel')}</button>` : ''}<button class="btn primary" type="submit" ${this.saving || this.reading || this.uncertain ? 'disabled' : ''} ${this.busy('save')}>${this.pendingText('save', m ? t('models.save') : t('models.add'))}</button>
+ </div></form>`;
     }
     markUncertain(value, confirmedId, confirmed = !!confirmedId) {
         this.uncertain = value;
@@ -265,10 +294,33 @@ export class ModelManagement {
         const message = this.readError && this.note ? t('models.readAfterWriteFailed', { result: messageText(this.note), detail: messageText(this.readError) }) : messageText(this.readError || this.note);
         const unknown = this.uncertain && !this.uncertainWrites.get(this.path)?.confirmed;
         const note = message && !this.fieldError ? OwnedFeedback(message, unknown ? 'unknown' : this.noteError || this.readError ? 'warning' : 'success') : '';
-        let body = PageHeader(t('coreSettings.models'), t('models.pageDescription'), `<button class="btn secondary" data-model-action="read" ${this.reading || this.saving ? 'disabled' : ''} ${this.busy('read')}>${this.pendingText('read', t('models.read'))}</button>${NavLink(t('models.configureRuntime'), '/runtime', 'btn secondary')}`, this.path !== '/models' ? NavLink(t('models.all'), '/models') : '');
+        const add = `<button class="btn primary" type="button" data-model-action="open-add">${icon('plus', ICON_SIZE.inline)} ${t('models.add')}</button>`;
+        const refresh = `<button class="btn secondary" data-model-action="read" ${this.reading || this.saving ? 'disabled' : ''} ${this.busy('read')}>${icon('refresh', ICON_SIZE.inline)} ${this.pendingText('read', t('models.read'))}</button>`;
+        const listing = this.path === '/models';
+        let body = PageHeader(t('coreSettings.models'), t('models.pageDescription'), listing ? add : refresh + NavLink(t('models.configureRuntime'), '/runtime', 'btn secondary'), listing ? '' : NavLink(t('models.all'), '/models'));
         body += `<div id="model-pending-note" role="status">${this.pendingAction && Date.now() - this.pendingStarted >= 10000 ? t('models.pendingNote', { target: this.pendingAction === 'read' ? t('models.pendingRead') : t('models.pendingWrite'), seconds: Math.floor((Date.now() - this.pendingStarted) / 1000) }) : ''}</div><div id="model-note">${!this.addOpen ? note : ''}</div>`;
-        if (this.path === '/models')
-            return body + Section(t('models.sectionModels'), t('models.sectionModelsDescription'), `<div class="section-body"><button class="btn primary" type="button" data-model-action="open-add">${t('models.add')}</button>${this.models.length ? this.models.map(m => `<div class="catalog-row"><div><a href="/models/${part(m.id)}" data-nav><strong>${esc(m.name)}</strong></a><p>${esc(m.api === 'openai-responses' ? 'OpenAI Responses' : 'Anthropic Messages')} · <code>${esc(m.model)}</code> · <small>${esc(m.id.slice(-8))}</small></p><p>${m.credentialAvailable ? t('models.keyAvailable') : t('models.keyUnavailable')}</p></div><div class="settings-model-badges">${StatusLabel(m.enabled ? t('models.enabled') : t('models.disabled'), m.enabled ? 'success' : 'neutral')}${defaultBadge(m)}</div></div>`).join('') : `<p>${t('models.empty')}</p>`}</div>`) + (this.addOpen ? `<dialog data-model-add-dialog class="settings-child-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="model-add-title"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="model-add-title">${t('models.addSection')}</h2></header><div class="desktop-dialog-body"><p>${t('models.addDescription')}</p>${note}${this.uncertain ? `<button class="btn secondary" type="button" data-model-action="read" ${this.reading || this.saving ? 'disabled' : ''} ${this.busy('read')}>${this.pendingText('read', t('models.read'))}</button><ul>${this.models.map(model => `<li>${esc(model.name)} · <code>${esc(model.id)}</code> · <code>${esc(model.model)}</code></li>`).join('')}</ul>` : ''}${this.form()}<div id="model-test-result">${this.testMarkup()}</div></div></dialog>` : '');
+        const selected = this.models.find(model => model.modelRef === defaultRef);
+        const runtime = `<div class="model-default">
+   <div><h2>${t('coreSettings.defaultModel')}</h2><p>${esc(selected?.name || defaultRef || t('runtime.notConfigured'))}</p></div>
+   ${NavLink(t('models.configureRuntime') + icon('chevron', ICON_SIZE.inline), '/runtime', 'btn secondary')}
+ </div>`;
+        if (listing)
+            return body + Section(t('models.sectionModels') + ' · ' + this.models.length, '', `<div class="section-body">${this.models.length ? this.models.map(model => `
+     <div class="catalog-row">
+       <span class="model-glyph" aria-hidden="true">${esc(Array.from((model.name || '').trim() || model.model || '')[0]?.toUpperCase() || '·')}</span>
+       <div class="model-identity">
+         <a href="/models/${part(model.id)}" data-nav><strong>${esc(model.name)}</strong></a>${defaultBadge(model)}
+         <p>${esc(model.api === 'openai-responses' ? 'OpenAI Responses' : 'Anthropic Messages')} · <code>${esc(model.model)}</code> · <small>${esc(model.id.slice(-8))}</small></p>
+       </div>
+       <div class="settings-model-badges">
+         <span class="model-credential">${icon('key', ICON_SIZE.inline)} ${model.credentialAvailable ? t('models.keyAvailable') : t('models.keyUnavailable')}</span>
+         ${StatusLabel(model.enabled ? t('models.enabled') : t('models.disabled'), model.enabled ? 'success' : 'neutral')}
+       </div>
+       ${icon('chevron', ICON_SIZE.inline)}
+     </div>`).join('') : `<p>${t('models.empty')}</p>`}<p data-model-no-results hidden>${t('models.noResults')}</p></div>
+   <p class="help">${t('models.sectionModelsDescription')}</p>`, `${this.models.length ? `<label class="model-filter">${icon('search', ICON_SIZE.inline)}<input data-model-filter type="search" placeholder="${esc(t('models.search'))}" aria-label="${esc(t('models.search'))}"></label>` : ''}${refresh}`, 'model-catalog') + runtime + (this.addOpen ? `<dialog data-model-add-dialog class="settings-child-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="model-add-title"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="model-add-title">${t('models.addSection')}</h2>
+   <button type="button" data-model-action="cancel-add" class="btn desktop-dialog-close" aria-label="${esc(t('common.close'))}" ${this.saving ? 'disabled' : ''}>${icon('close', ICON_SIZE.control)}</button>
+ </header>${this.form(undefined, `<p>${t('models.addDescription')}</p>${note}${this.uncertain ? `<button class="btn secondary" type="button" data-model-action="read" ${this.reading || this.saving ? 'disabled' : ''} ${this.busy('read')}>${this.pendingText('read', t('models.read'))}</button><ul>${this.models.map(model => `<li>${esc(model.name)} · <code>${esc(model.id)}</code> · <code>${esc(model.model)}</code></li>`).join('')}</ul>` : ''}`)}</dialog>` : '');
         if (!m)
             return body + Feedback(t('models.unavailable'), 'warning');
         return body + Section(m.name, m.api === 'openai-responses' ? 'OpenAI Responses' : 'Anthropic Messages', `<div class="section-body"><p class="settings-model-badges">${StatusLabel(m.enabled ? t('models.enabled') : t('models.disabled'), m.enabled ? 'success' : 'neutral')}${defaultBadge(m)}</p>${this.form(m)}<div id="model-test-result">${this.testMarkup()}</div><div class="form-actions"><button class="btn secondary" data-model-action="${m.enabled ? 'disable' : 'enable'}" data-id="${esc(m.id)}" ${this.saving || this.reading || this.uncertain ? 'disabled' : ''} ${this.busy(m.enabled ? 'disable' : 'enable')}>${this.pendingText(m.enabled ? 'disable' : 'enable', m.enabled ? t('models.disableModel') : t('models.enableModel'))}</button><button class="btn danger" data-model-action="delete" data-id="${esc(m.id)}" ${this.saving || this.reading || this.uncertain ? 'disabled' : ''} ${this.busy('delete')}>${this.pendingText('delete', t('models.deleteModel'))}</button><button class="btn secondary" data-action="choose-default-model" data-model-ref="${esc(m.modelRef)}" ${defaultActionDisabled || !defaultRef || m.modelRef === defaultRef || !m.enabled || !m.credentialAvailable || this.saving || this.reading || this.uncertain ? 'disabled' : ''}>${t('coreSettings.setDefaultModel')}</button></div><p class="help">${t('models.helpExisting')}</p></div>`);

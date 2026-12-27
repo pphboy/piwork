@@ -830,14 +830,9 @@ pre,
   width: 100%;
   color: var(--muted);
 }
-.work-notice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 5px 27px;
-  font-size: var(--text-compact);
-  background: var(--warning-soft);
-  color: var(--warning);
+.work-notice.pw-alert {
+  margin: var(--space-2) var(--workspace-inset);
+  padding: var(--space-2) var(--alert-padding);
 }
 .work-notice + .work-layout {
   height: calc(100dvh - 195px);
@@ -1411,13 +1406,13 @@ pre,
   padding: 9px;
   flex-wrap: wrap;
 }
-.composer-wrap .feedback > .button {
+.composer-wrap .feedback-actions > .button {
   margin-left: 24px;
 }
 .modal {
   padding: 0;
   border: 1px solid var(--border);
-  width: min(520px, calc(100vw - 32px));
+  width: min(var(--dialog-width), calc(100vw - 32px));
   max-height: calc(100dvh - 48px);
   background: var(--surface);
   color: var(--ink);
@@ -1437,7 +1432,7 @@ pre,
   flex-direction: column;
 }
 .work-read-alert {
-  width: min(520px, calc(100vw - 32px));
+  width: min(var(--dialog-width), calc(100vw - 32px));
 }
 .work-read-alert-icon { display: flex; flex: none; color: var(--warning); }
 .work-read-alert .desktop-dialog-body > p {
@@ -3485,22 +3480,20 @@ a.work-name {
   left: 16px;
   right: 16px;
   top: 12px;
-  background: var(--accent-soft);
-  color: var(--ink);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--feedback-padding);
+  margin: 0;
+  box-shadow: var(--floating-shadow);
+}
+.core-recovery-banner .pw-alert-message, .service-log-notice.has-error .pw-alert-message {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  box-shadow: var(--floating-shadow);
 }
-.core-recovery-banner > span {
+.core-recovery-banner .pw-alert-message > span:first-child {
   flex: 1;
   font-size: var(--text-body);
 }
 @media(prefers-reduced-motion: reduce) { .core-startup-wait .core-starting-spinner, .core-startup-blocks i { animation: none; } .core-startup-blocks i:nth-child(2) { transform: translate(19px,0); } .core-startup-blocks i:nth-child(3) { transform: translate(19px,19px); } .core-startup-blocks i:nth-child(4) { transform: translate(0,19px); } }
-@media(max-width: 650px) { .core-startup-page { margin-top: 54px; } .core-recovery-banner { flex-wrap: wrap; } .core-recovery-banner > span { flex-basis: 100%; } .core-startup-state h1 { font-size: var(--text-display); } }
+@media(max-width: 650px) { .core-startup-page { margin-top: 54px; } .core-recovery-banner .pw-alert-message { flex-wrap: wrap; } .core-recovery-banner .pw-alert-message > span:first-child { flex-basis: 100%; } .core-startup-state h1 { font-size: var(--text-display); } }
 
 .message-submission {
   display: flex;
@@ -3712,19 +3705,6 @@ a.work-name {
 }
 
 /* Persistent owner context is not an inserted Alert card. Safety text remains readable. */
-.feedback.owner-recovery {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  margin: 8px 0;
-  color: var(--ink);
-}
-.feedback.owner-recovery.warning { color: var(--warning); }
-.feedback.owner-recovery.error {
-  color: var(--danger);
-}
-
 /* Compact editor presentation; submission/admission controls retain their owners. */
 .agent-panel .composer-wrap {
   padding: 0 var(--workspace-inset) 12px;
@@ -4200,9 +4180,8 @@ a.work-name {
   line-height: 1.35;
 }
 .service-log-notice.has-error {
-  color: var(--warning);
-  background: var(--warning-soft);
-  border: 1px solid var(--border);
+  margin-top: 0;
+  color: var(--ink);
 }
 .service-log-notice.is-empty {
   padding: 0;
@@ -4643,48 +4622,6 @@ html:has(.settings-task-dialog:modal) {
 
 .core-settings-page .settings-pending .btn {
   margin-left: 8px;
-}
-.core-settings-page .core-setting-rows {
-  border-top: 1px solid var(--border);
-}
-.core-settings-page .core-setting-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  min-height: 64px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-.core-settings-page .core-setting-row > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.core-settings-page .core-setting-row h2 {
-  margin: 0 0 3px;
-  font-size: var(--text-section);
-}
-.core-settings-page .core-setting-row p {
-  margin: 0;
-}
-.core-settings-page .core-setting-editor {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-.core-settings-page .core-setting-editor > .btn {
-  justify-self: start;
-}
-.core-settings-page .settings-runtime-details {
-  margin-top: 16px;
-}
-.core-settings-page .settings-runtime-details > summary {
-  width: fit-content;
-  margin-bottom: 10px;
-  color: var(--muted);
-  cursor: pointer;
-}
-.core-settings-page .settings-runtime-details > .summary-list {
-  margin-bottom: 12px;
 }
 .core-settings-page .settings-default-commit strong {
   overflow-wrap: anywhere;

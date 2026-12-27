@@ -1,3 +1,4 @@
+import { presentDialog } from './native-dialog.js';
 /** Presentation only: action admission, object identity and write locks stay in their owners. */
 const taskInspectors = ['operations', 'operation', 'export-recovery', 'export', 'log-export'] as const;
 export type TaskInspectorName = typeof taskInspectors[number];
@@ -48,5 +49,5 @@ export function syncDialogPresentation(dialog: HTMLDialogElement, nonmodal: bool
   if (dialog.open && dialog.matches(':modal') === nonmodal) dialog.close();
   if (dialog.open) return;
   if (nonmodal) dialog.show();
-  else dialog.showModal();
+  else presentDialog(dialog);
 }

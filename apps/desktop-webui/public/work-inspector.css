@@ -67,7 +67,7 @@
   margin: 0;
   padding-block: 4px;
   overflow-wrap: anywhere;
-  font-size: var(--text-section);
+  font-size: var(--text-body);
   font-weight: 400;
   color: var(--ink);
 }

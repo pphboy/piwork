@@ -1,3 +1,4 @@
+import { presentDialog } from './native-dialog.js';
 /** Presentation only: action admission, object identity and write locks stay in their owners. */
 const taskInspectors = ['operations', 'operation', 'export-recovery', 'export', 'log-export'];
 export function isTaskInspector(name) {
@@ -59,6 +60,6 @@ export function syncDialogPresentation(dialog, nonmodal) {
     if (nonmodal)
         dialog.show();
     else
-        dialog.showModal();
+        presentDialog(dialog);
 }
 //# sourceMappingURL=overlay-role.js.map

@@ -1,3 +1,5 @@
+import { presentDialog } from '../native-dialog.js';
+import { alertMarkup } from '../ui/index.js';
 import { buttonVariants, cn, fieldClass } from '../ui/index.js';
 import { createQuickSetupPort, SetupRequestError as RequestError } from './quick-setup-port.js';
 import { preparationComponents, preparationIsReady } from './setup-readiness.js';
@@ -116,7 +118,7 @@ export function mountQuickSetup(root, options) {
             content = `<p class="setup-description">${t('setup.preparation.description')}</p><div id="preparation-answer" class="preparation-state" aria-live="polite" aria-atomic="true"></div><div id="preparation-failures"></div><details class="disclosure" id="preparation-details"><summary>${t('setup.preparation.details')}</summary><ul id="preparation-components" class="preparation-list" aria-label="${esc(t('setup.preparation.componentsAria'))}"></ul></details><div class="form-actions"><a class="btn secondary" id="workbench-exit" role="link" tabindex="0" aria-disabled="true" aria-describedby="preparation-exit-help">${t('setup.preparation.openWorkbench')}${icon('arrow', ICON_SIZE.inline)}</a>${button(icon('refresh', ICON_SIZE.inline) + ' ' + t('setup.preparation.readState'), 'refresh')}</div><p id="preparation-exit-help" class="help"></p>${diagnostics()}`;
         if (stage === 'error')
             content = `<p>${t('onboarding.error.body')}</p>${button(t('setup.preparation.readState'), 'refresh', true)}`;
-        root.innerHTML = `${steps()}<div class="setup-heading"><h2 id="setup-title" ${stage === 'loading' ? 'class="sr-only"' : ''}>${title}</h2></div><div id="setup-notice"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}<dialog id="test-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="test-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="test-title">${t('setup.dialog.testTitle')}</h2><button class="btn desktop-dialog-close" type="button" data-action="close-test" aria-label="${esc(t('setup.dialog.closeTestAria'))}" data-ui-tip="${esc(t('setup.dialog.closeTestAria'))}">${icon('close')}</button></div><div class="desktop-dialog-body"><p>${t('setup.dialog.testDescription')}</p><div id="test-body"></div></div></dialog><dialog id="leave-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="leave-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="leave-title">${t('setup.dialog.leaveTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.dialog.leaveBody')}</p></div><div class="desktop-dialog-footer">${button(t('setup.dialog.keepEditing'), 'keep-editing')}${button(t('setup.dialog.discard'), 'discard-draft')}${button(t('setup.model.saveContinue'), 'save-leave', true)}</div></dialog><dialog id="choose-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="choose-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="choose-title">${t('setup.dialog.chooseTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.discardConfirm')}</p></div><div class="desktop-dialog-footer"><button type="button" class="btn secondary" data-action="cancel-choose" autofocus>${t('setup.dialog.keepEditing')}</button><button type="button" class="btn danger" data-action="confirm-choose">${t('setup.dialog.discardChoose')}</button></div></dialog>`;
+        root.innerHTML = `${steps()}<div class="setup-heading"><h2 id="setup-title" ${stage === 'loading' ? 'class="sr-only"' : ''}>${title}</h2></div><div id="setup-notice"></div><div id="setup-status" class="setup-status" aria-live="polite"></div>${content}<dialog id="test-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="test-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="test-title">${t('setup.dialog.testTitle')}</h2><button class="btn desktop-dialog-close" type="button" data-action="close-test" aria-label="${esc(t('setup.dialog.closeTestAria'))}" data-ui-tip="${esc(t('setup.dialog.closeTestAria'))}">${icon('close')}</button></div><div class="desktop-dialog-body"><p>${t('setup.dialog.testDescription')}</p><div id="test-body"></div></div></dialog><dialog role="alertdialog" id="leave-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="leave-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="leave-title">${t('setup.dialog.leaveTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.dialog.leaveBody')}</p></div><div class="desktop-dialog-footer">${button(t('setup.dialog.keepEditing'), 'keep-editing')}${button(t('setup.dialog.discard'), 'discard-draft')}${button(t('setup.model.saveContinue'), 'save-leave', true)}</div></dialog><dialog role="alertdialog" id="choose-dialog" class="setup-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="choose-title"><div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="choose-title">${t('setup.dialog.chooseTitle')}</h2></div><div class="desktop-dialog-body"><p>${t('setup.discardConfirm')}</p></div><div class="desktop-dialog-footer"><button type="button" class="btn secondary" data-action="cancel-choose" autofocus>${t('setup.dialog.keepEditing')}</button><button type="button" class="btn danger" data-action="confirm-choose">${t('setup.dialog.discardChoose')}</button></div></dialog>`;
         updateNotice();
         updatePreparation();
         updateLocks();
@@ -324,7 +326,9 @@ export function mountQuickSetup(root, options) {
             clearTimeout(preparationTimer);
         }
         const slow = preparationSince && Date.now() - preparationSince >= 10000 ? ' ' + t('setup.preparation.slow') : '';
-        const markup = `<div class="owned-feedback ${presentation.tone}" role="status">${presentation.busy ? pendingDots() : icon(presentation.symbol, ICON_SIZE.display)}<div><strong>${esc(presentation.summary)}</strong><p>${esc(presentation.description + slow)}</p></div></div>`;
+        const markup = alertMarkup(presentation.tone, `<strong>${esc(presentation.summary)}</strong><p>${esc(presentation.description + slow)}</p>`, {
+            classes: 'owned-feedback', icon: presentation.busy ? pendingDots() : icon(presentation.symbol, ICON_SIZE.display),
+        });
         if (answer.innerHTML !== markup)
             answer.innerHTML = markup;
         root.querySelector('#setup-title').textContent = presentation.title;
@@ -351,7 +355,7 @@ export function mountQuickSetup(root, options) {
         if (failures) {
             const markup = preparationNames.filter(name => ['failed', 'unconfigured'].includes(snapshot.preparation?.components?.[name]?.state)).map(name => {
                 const value = snapshot.preparation.components[name];
-                return `<div class="owned-feedback warning"><div><strong>${esc(t('setup.failure.needsAttention', { name: preparationLabel(name) }))}</strong><p>${esc(preparationRecovery(value))}</p><button class="btn secondary small" type="button" data-action="show-component" data-component-target="${name}">${t('setup.failure.viewDetails', { name: esc(preparationLabel(name)) })}</button></div></div>`;
+                return alertMarkup('warning', `<strong>${esc(t('setup.failure.needsAttention', { name: preparationLabel(name) }))}</strong><p>${esc(preparationRecovery(value))}</p><button class="btn secondary small" type="button" data-action="show-component" data-component-target="${name}">${t('setup.failure.viewDetails', { name: esc(preparationLabel(name)) })}</button>`, { classes: 'owned-feedback' });
             }).join('');
             if (failures.innerHTML !== markup)
                 failures.innerHTML = markup;
@@ -716,7 +720,7 @@ export function mountQuickSetup(root, options) {
         if (!testResult)
             return;
         updateTest();
-        root.querySelector('#test-dialog')?.showModal();
+        presentDialog(root.querySelector('#test-dialog'));
     }
     async function testModel() {
         if (testing || writing || reading || modelUnknown || runtimeUnknown || !validateModel())
@@ -847,7 +851,7 @@ export function mountQuickSetup(root, options) {
             capture();
             if (action === 'choose-model' && mode === 'add' && dirty()) {
                 chooseIntent = { ...context(), account: options.identity?.(), revision, leaveGeneration };
-                root.querySelector('#choose-dialog')?.showModal();
+                presentDialog(root.querySelector('#choose-dialog'));
                 return;
             }
             switchModelMode(action === 'add-model' ? 'add' : 'choose');
@@ -944,12 +948,12 @@ export function mountQuickSetup(root, options) {
         }
         if (testOpen) {
             updateTest();
-            root.querySelector('#test-dialog')?.showModal();
+            presentDialog(root.querySelector('#test-dialog'));
         }
         if (leaveOpen && leaveAction)
-            root.querySelector('#leave-dialog')?.showModal();
+            presentDialog(root.querySelector('#leave-dialog'));
         if (chooseOpen && chooseIntent && validChooseIntent(chooseIntent))
-            root.querySelector('#choose-dialog')?.showModal();
+            presentDialog(root.querySelector('#choose-dialog'));
         else if (chooseOpen)
             chooseIntent = null;
     }
@@ -1008,7 +1012,7 @@ export function mountQuickSetup(root, options) {
                 return;
             }
             leaveAction = leave;
-            root.querySelector('#leave-dialog')?.showModal();
+            presentDialog(root.querySelector('#leave-dialog'));
         }
     };
 }

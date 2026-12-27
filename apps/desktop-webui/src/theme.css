@@ -7,6 +7,8 @@
 @import "../public/work-inspector.css";
 @import "./desktop-controls.css";
 @import "./command-palette.css";
+@import "./markdown-field.css";
+@import "./surfaces.css";
 @source "./";
 
 /* Interface semantics do not imply emphasis; authored chat content keeps its own formatting. */
@@ -27,13 +29,17 @@ body[data-core-setup="true"] #app :is(strong, b, th) { font-weight: 400; }
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--dialog-shadow);
+  overflow-wrap: anywhere;
 }
 dialog.desktop-dialog-surface::backdrop {
   background: var(--dialog-backdrop);
-  backdrop-filter: none;
+  backdrop-filter: blur(2px);
 }
 /* Layout-only share for the Radix overlay; Edge sheets keep their own mask. */
-.desktop-dialog-backdrop { background: var(--dialog-backdrop); }
+.desktop-dialog-backdrop {
+  background: var(--dialog-backdrop);
+  backdrop-filter: blur(2px);
+}
 /* Do not override the native closed dialog display state. */
 .desktop-dialog-layout:not(dialog), dialog.desktop-dialog-layout[open] {
   display: flex;
@@ -42,11 +48,12 @@ dialog.desktop-dialog-surface::backdrop {
   overflow: hidden;
 }
 .desktop-dialog-body {
+  position: relative;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
-  padding: var(--dialog-inset);
+  padding: 14px var(--dialog-inset) var(--dialog-inset);
 }
 .desktop-dialog-footer {
   display: flex;
@@ -54,19 +61,19 @@ dialog.desktop-dialog-surface::backdrop {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  padding: 10px var(--dialog-inset);
+  padding: 15px var(--dialog-inset);
   border-top: 1px solid var(--border);
   background: var(--surface-subtle);
 }
-.desktop-dialog-footer :is(.button, .btn) { min-height: 34px; }
+.desktop-dialog-footer :is(.button, .btn) { min-height: var(--control-height); }
 .desktop-dialog-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   min-height: var(--dialog-target);
-  padding: 4px var(--dialog-inset);
-  border-bottom: 1px solid var(--border);
+  padding: 10px var(--dialog-inset) 0;
+  border-bottom: 0;
   flex: none;
 }
 .desktop-dialog-title {
@@ -75,8 +82,8 @@ dialog.desktop-dialog-surface::backdrop {
   gap: 8px;
   min-width: 0;
   margin: 0;
-  font-size: var(--text-heading);
-  font-weight: 600;
+  font-size: var(--text-title);
+  font-weight: var(--weight-heading);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -140,7 +147,6 @@ html:has([data-piwork-modal-overlay]) {
   .composer-options .response-settings-trigger { color: var(--muted); }
   .composer-expand-hint { border-color: var(--border); }
   .avatar { background: var(--surface-subtle); color: var(--muted); }
-  .core-recovery-banner { background: var(--accent-soft); color: var(--ink); border-color: var(--border); }
 
   /* Work objects and file previews. */
   .modal-footer { background: var(--surface-subtle); }

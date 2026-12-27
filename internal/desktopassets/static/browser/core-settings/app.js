@@ -1,3 +1,6 @@
+import { markdownField } from '../markdown-field.js';
+import { presentDialog, settingsDialog } from '../native-dialog.js';
+import { alertMarkup } from '../ui/index.js';
 import { settingsHref, settingsLocation } from '../settings-navigation.js';
 import { mountCommandMenu, fieldClass, checkboxClass, registerUiTips } from '../ui/index.js';
 import { PageReadState } from './page-read-state.js';
@@ -312,7 +315,7 @@ function shell(body) {
     const content = `<main id="${surface ? 'core-settings-main' : 'main'}" class="main task-main" tabindex="-1"><div id="page-read-status" class="page-read-status" aria-live="polite"></div><div id="core-availability-slot"></div>${actionRefreshFeedback()}${body}</main>`;
     if (navigationHost && surface) {
         const template = document.createElement('template');
-        template.innerHTML = `<a href="/#/works" data-settings-return>${t('shell.workbench')}</a>` + navigation;
+        template.innerHTML = `<a href="/#/works" data-settings-return>${icon("left", ICON_SIZE.control)}${t('shell.workbench')}</a>` + navigation;
         template.content.querySelectorAll('a[data-nav]').forEach(link => { link.href = publicPath(link.getAttribute('href')); });
         if (navigationHost.innerHTML !== template.innerHTML)
             navigationHost.replaceChildren(template.content);
@@ -828,9 +831,7 @@ function confirmModelAction(action, name) {
     if (modelConfirmation)
         return Promise.resolve(false);
     const origin = document.activeElement;
-    const element = document.createElement('dialog');
-    element.className = 'settings-child-dialog desktop-dialog-surface desktop-dialog-layout';
-    element.setAttribute('aria-labelledby', 'model-confirm-title');
+    const element = settingsDialog('model-confirm-title', 'alertdialog');
     const label = t(action === 'delete' ? 'models.deleteModel' : action === 'disable' ? 'models.disableModel' : 'models.enableModel');
     element.innerHTML = `<header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="model-confirm-title">${esc(label)}</h2></header><div class="desktop-dialog-body"><p>${esc(t(`models.confirm.${action}`, { name }))}</p></div><footer class="desktop-dialog-footer"><button type="button" class="btn secondary" data-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn ${action === 'enable' ? 'primary' : 'danger'}" data-choice="confirm">${esc(label)}</button></footer>`;
     scope.append(element);
@@ -860,7 +861,7 @@ function confirmModelAction(action, name) {
             }
         });
         trapDialogFocus(element);
-        element.showModal();
+        presentDialog(element);
         placeBootStyleWarning(element);
         element.querySelector('[data-choice="cancel"]')?.focus();
     });
@@ -869,10 +870,8 @@ function confirmDiscard(action, detail = t('discard.detail')) {
     if (discardDialog || transitionDialog)
         return;
     const origin = document.activeElement;
-    const confirm = document.createElement("dialog");
+    const confirm = settingsDialog('discard-title', 'alertdialog');
     discardDialog = confirm;
-    confirm.className = 'settings-child-dialog desktop-dialog-surface desktop-dialog-layout';
-    confirm.setAttribute("aria-labelledby", "discard-title");
     confirm.innerHTML = `<div class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="discard-title">${t('discard.title')}</h2></div><div class="dialog-body desktop-dialog-body"><p>${esc(detail)}</p><p class="muted">${t('discard.note')}</p></div><div class="dialog-footer desktop-dialog-footer"><button type="button" class="btn secondary" data-discard-choice="cancel">${t('common.cancel')}</button><button type="button" class="btn danger" data-discard-choice="discard">${t('discard.discard')}</button></div>`;
     scope.append(confirm);
     const cancel = () => {
@@ -897,7 +896,7 @@ function confirmDiscard(action, detail = t('discard.detail')) {
         }
     });
     trapDialogFocus(confirm);
-    confirm.showModal();
+    presentDialog(confirm);
     placeBootStyleWarning(confirm);
     confirm.querySelector("button")?.focus();
 }
@@ -1482,12 +1481,12 @@ function runtimePage() {
   </details>`;
     return `<div class="settings-runtime-primary">${heading}${feedback}${defaultModelRecovery()}<div class="core-setting-rows">
     <div class="core-setting-row">
-      <div><h2>${t('coreSettings.defaultModel')}</h2><p data-setting-default-model>${esc(modelName)}</p></div>
+      ${icon('box', ICON_SIZE.control)}<div><h2>${t('coreSettings.defaultModel')}</h2><p data-setting-default-model>${esc(modelName)}</p></div>
       ${Button(t('coreSettings.changeDefaultModel'), 'edit-default-model', 'secondary', runtimeEditing || defaultModelBusy() || !modelRef || readbackRequired ? 'disabled' : '')}
     </div>
     ${runtimeEditing === 'default' ? `<div class="core-setting-editor">${runtimeModelForm()}</div>` : ''}
     <div class="core-setting-row">
-      <div><h2>${t('runtime.readiness')}</h2><p>${esc(state)}</p>
+      ${icon('server', ICON_SIZE.control)}<div><h2>${t('runtime.readiness')}</h2><p>${esc(state)}</p>
         ${healthReason ? `<p class="muted">${esc(healthReason)}</p>` : ''}
         <small class="muted">${health ? t('runtime.lastChecked', { time: date(health.checkedAt) }) : t('runtime.notChecked')}</small>
       </div>${Button(t('coreSettings.checkReadiness'), 'verify-runtime', 'secondary')}
@@ -1525,7 +1524,7 @@ function defaultsEditor(section, d) {
         ? Field("skill-picker", t('defaults.orderedSkills'), defaultsSelection("skills", d), t('defaults.orderedSkillsHelp'))
         : section === "packages"
             ? Field("package-picker", t('module.packages'), defaultsSelection("packages", d), t('defaults.packagesHelp'))
-            : Field("agentsMd", "AGENTS.md", `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea><div class="count-row"><span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span><label class="btn small" for="agents-file">${icon("upload", ICON_SIZE.inline)} ${t('defaults.importFile')}</label><input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`, t('defaults.agentsHelp'));
+            : Field("agentsMd", "AGENTS.md", `${markdownField('agentsMd', `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea>`, d.agentsMd)}<div class="count-row"><span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span><label class="btn small" for="agents-file">${icon("upload", ICON_SIZE.inline)} ${t('defaults.importFile')}</label><input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`, t('defaults.agentsHelp'));
     let targetNotice = '';
     if (defaultTarget?.kind === section) {
         const { kind, name } = defaultTarget;
@@ -1538,7 +1537,7 @@ function defaultsEditor(section, d) {
     return `<section class="core-setting-editor form-grid" id="default-editor-${section}" data-default-picker="${section}">
     ${targetNotice}
     ${content}
-    ${section === 'packages' ? '<p class="field-error" role="status" data-package-limit></p>' : ''}
+    ${section === 'packages' ? '<div data-package-limit></div>' : ''}
     ${section === 'skills' || section === 'packages'
         ? Button(t('coreSettings.openLibrary'), 'open-capability-library', 'ghost', `data-kind="${section}" ${readbackRequired ? 'disabled' : ''}`) : ''}
   </section>`;
@@ -1553,7 +1552,7 @@ function referenceContext() {
         return "";
     const selected = defaults[referenceReturn.kind].includes(referenceReturn.name);
     const verb = referenceReturn.action === "enable" ? t('reference.verbEnable') : referenceReturn.action === "disable" ? t('reference.verbDisable') : t('reference.verbRemove');
-    return `<div class="journey-notice"><span>${icon(selected ? "warning" : "check", ICON_SIZE.inline)}</span><div><strong>${selected ? t('reference.resolve') : t('reference.removed')}</strong><p>${selected ? t('reference.stillSelected', { name: esc(referenceReturn.name), action: referenceReturn.action === "remove" ? t('reference.actionRemoving') : t('reference.actionDisabling') }) : t('reference.notChanged', { action: verb })}</p></div>${selected ? Button(referenceReturn.kind === "skills" ? t('reference.editSkills') : t('reference.editPackages'), "edit-defaults", "secondary", `data-section="${referenceReturn.kind}"`) : NavLink(referenceReturn.kind === "skills" ? t('reference.returnSkill') : t('reference.returnPackage'), "/" + referenceReturn.kind + "/" + encodeURIComponent(referenceReturn.name), "btn primary")}</div>`;
+    return alertMarkup(selected ? 'warning' : 'success', `<div><strong>${selected ? t('reference.resolve') : t('reference.removed')}</strong><p>${selected ? t('reference.stillSelected', { name: esc(referenceReturn.name), action: referenceReturn.action === "remove" ? t('reference.actionRemoving') : t('reference.actionDisabling') }) : t('reference.notChanged', { action: verb })}</p></div>${selected ? Button(referenceReturn.kind === "skills" ? t('reference.editSkills') : t('reference.editPackages'), "edit-defaults", "secondary", `data-section="${referenceReturn.kind}"`) : NavLink(referenceReturn.kind === "skills" ? t('reference.returnSkill') : t('reference.returnPackage'), "/" + referenceReturn.kind + "/" + encodeURIComponent(referenceReturn.name), "btn primary")}`, { classes: 'journey-notice', icon: icon(selected ? "warning" : "check", ICON_SIZE.inline) });
 }
 function defaultChangeSummary() {
     if (!defaultDraft || !defaults)
@@ -1592,13 +1591,13 @@ function defaultsPage() {
     return heading + feedback + referenceContext() + defaultConflictNotice() +
         `<div class="core-setting-rows">
       <div class="core-setting-row">
-        <div><h2>${t('coreSettings.defaultModel')}</h2><p data-setting-default-model>${esc(model?.name || defaultRef || t('runtime.notConfigured'))}</p></div>
+        ${icon('box', ICON_SIZE.control)}<div><h2>${t('coreSettings.defaultModel')}</h2><p data-setting-default-model>${esc(model?.name || defaultRef || t('runtime.notConfigured'))}</p></div>
         ${NavLink(t('coreSettings.openRuntime'), '/runtime', 'btn secondary')}
       </div>
       ${rows.map(({ section, label, value }) => {
             const expanded = defaultEditSection === section;
             return `<div class="core-setting-row" data-testid="default-summary-${section}">
-          <div><h2>${esc(label)}</h2><p data-default-summary="${section}" ${section === 'agentsMd' ? 'class="instruction-preview"' : ''}>${esc(value)}</p></div>
+          ${icon({ skills: 'book', packages: 'grid', agentsMd: 'file' }[section], ICON_SIZE.control)}<div><h2>${esc(label)}</h2><p data-default-summary="${section}" ${section === 'agentsMd' ? 'class="instruction-preview"' : ''}>${esc(value)}</p></div>
           ${Button(t('defaults.editTarget', { target: section === 'agentsMd' ? t('defaults.editInstructionsTarget') : label }), 'edit-defaults', 'secondary', `data-section="${section}" aria-controls="default-editor-${section}" aria-expanded="${expanded}"`)}
         </div>
         ${expanded ? defaultsEditor(section, d) : `<div id="default-editor-${section}" hidden></div>`}`;
@@ -1614,7 +1613,7 @@ function defaultsPage() {
 }
 function defaultConflictNotice() {
     return defaultConflicts.length
-        ? `<div class="journey-notice"><span>${icon("warning", ICON_SIZE.inline)}</span><div><strong>${t('conflicts.editedTitle')}</strong><p>${t('conflicts.fields', { fields: defaultConflicts.map((k) => (k === "agentsMd" ? "AGENTS.md" : k === "skills" ? t('conflicts.fieldSkills') : t('conflicts.fieldPackages'))).join(", ") })}</p></div>${Button(t('conflicts.reviewFields'), "review-default-conflicts", "primary")}</div>`
+        ? alertMarkup('warning', `<div><strong>${t('conflicts.editedTitle')}</strong><p>${t('conflicts.fields', { fields: defaultConflicts.map((k) => (k === "agentsMd" ? "AGENTS.md" : k === "skills" ? t('conflicts.fieldSkills') : t('conflicts.fieldPackages'))).join(", ") })}</p></div>${Button(t('conflicts.reviewFields'), "review-default-conflicts", "primary")}`, { classes: 'journey-notice', icon: icon("warning", ICON_SIZE.inline) })
         : "";
 }
 function reviewDefaultConflicts() {
@@ -1629,7 +1628,7 @@ function reviewDefaultConflicts() {
 }
 function setupJourneyBanner() {
     return setupJourney
-        ? `<div class="journey-notice settings-library-journey"><span>${icon("settings", ICON_SIZE.inline)}</span><div><strong>${t('journey.title')}</strong><p>${t('journey.detail')}</p>${Button(setupJourney.section === "skills" ? t('journey.returnSkills') : t('journey.returnPackages'), "return-to-setup", "secondary")}</div></div>`
+        ? alertMarkup('info', `<div><strong>${t('journey.title')}</strong><p>${t('journey.detail')}</p>${Button(setupJourney.section === "skills" ? t('journey.returnSkills') : t('journey.returnPackages'), "return-to-setup", "secondary")}</div>`, { classes: 'journey-notice settings-library-journey', icon: icon("settings", ICON_SIZE.inline) })
         : "";
 }
 function openCapabilityLibrary(kind) {
@@ -1799,7 +1798,7 @@ function skillWorkspace(skill) {
     </div>
     ${skillEditor.unknown ? OwnedFeedback(t(skillEditor.verified ? 'editor.verifyDifferent' : 'editor.unknown'), 'warning', skillEditor.verified ? Button(t('editor.reload'), 'reload-skill-file') : Button(t('editor.verify'), 'verify-skill-file'))
         : ready && skillEditor.error ? OwnedFeedback(skillEditor.error, 'error', Button(t('editor.reload'), 'reload-skill-file')) : ''}
-    ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", ICON_SIZE.display)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", ICON_SIZE.display)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${esc(skillEditor.draft)}</textarea></div>` : `<div class="detail-empty">${icon("file", ICON_SIZE.display)}<p>${t('library.selectFile')}</p></div>`}
+    ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", ICON_SIZE.display)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", ICON_SIZE.display)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `${markdownField('file-editor', `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${esc(skillEditor.draft)}</textarea></div>`, skillEditor.draft, /\.md$/i.test(skillEditor.path))}` : `<div class="detail-empty">${icon("file", ICON_SIZE.display)}<p>${t('library.selectFile')}</p></div>`}
     <div class="editor-footer"><span>${skillEditor.status === "not-text" ? t('editor.binary') : fileTypeLabel(pathLabel)}${ready ? `<span class="editor-encoding">UTF-8</span>` : ""}</span><span><span id="editor-save-state" role="status" class="${skillEditor.dirty ? "dirty" : ""}">${editorStatusLabel()}</span>${ready ? `<span id="editor-cursor">${t('editor.cursor', { line: 1, column: 1 })}</span>` : ""}</span></div>`;
 }
 function packageWorkspace(item) {
@@ -1873,9 +1872,8 @@ function requestSkillLeave(next, discardDefaultDraft = false) {
         return;
     pendingTransition = { next, discardDefaultDraft };
     const unknown = skillEditor.unknown;
-    const dialogElement = document.createElement("dialog");
-    dialogElement.className = "unsaved-dialog settings-child-dialog desktop-dialog-surface desktop-dialog-layout";
-    dialogElement.setAttribute("aria-labelledby", "unsaved-title");
+    const dialogElement = settingsDialog('unsaved-title', 'alertdialog');
+    dialogElement.classList.add('unsaved-dialog');
     dialogElement.innerHTML = `<div class="desktop-dialog-header">
     <h2 class="desktop-dialog-title" id="unsaved-title">${t('editor.unsavedTitle')}</h2>
   </div><div class="dialog-body desktop-dialog-body">
@@ -1894,7 +1892,7 @@ function requestSkillLeave(next, discardDefaultDraft = false) {
         event.preventDefault();
         cancelTransition();
     });
-    dialogElement.showModal();
+    presentDialog(dialogElement);
     placeBootStyleWarning(dialogElement);
     dialogElement.querySelector('[data-action="cancel-transition"]')?.focus();
 }
@@ -2058,7 +2056,9 @@ let copyOutcome;
 function copyControl(id, footer = false) {
     const current = copyOutcome?.id === id && copyOutcome.footer === footer && copyOutcome.identity === adapter.identityEpoch && copyOutcome.view === loadId ? copyOutcome : undefined;
     const button = footer ? Button(t('operation.copyId'), 'copy', 'secondary', `data-value="${esc(id)}" data-copy-footer`) : Copy(id);
-    return `<div class="operation-copy">${current?.phase === 'success' ? `<span class="copy-confirmed" aria-hidden="true">${icon('check', ICON_SIZE.inline)}</span>` : ''}${button}<span role="status" class="${current?.phase === 'failed' ? 'field-error' : 'sr-only'}">${current?.phase === 'success' ? t('common.copied') : current?.phase === 'failed' ? t('common.clipboardUnavailable') : ''}</span></div>`;
+    return `<div class="operation-copy">${current?.phase === 'success' ? `<span class="copy-confirmed" aria-hidden="true">${icon('check', ICON_SIZE.inline)}</span>` : ''}${button}${current?.phase === 'failed'
+        ? alertMarkup('error', esc(t('common.clipboardUnavailable')), { classes: 'field-alert' })
+        : `<span role="status" class="sr-only">${current?.phase === 'success' ? t('common.copied') : ''}</span>`}</div>`;
 }
 async function copyOperationId(button) {
     const valid = currentView(), id = button.dataset.value || '', footer = button.hasAttribute('data-copy-footer');
@@ -2126,9 +2126,7 @@ function openDialog(title, description, body, submitLabel, action, kind = "prima
     dialogAction = readOnly ? null : action;
     if (!preserveDraft)
         dialogDirty = false;
-    dialog = document.createElement("dialog");
-    dialog.className = 'settings-child-dialog desktop-dialog-surface';
-    dialog.setAttribute("aria-labelledby", "dialog-title");
+    dialog = settingsDialog('dialog-title', kind === 'danger' ? 'alertdialog' : 'dialog', true);
     const wrapper = readOnly ? 'div' : 'form';
     const close = readOnly ? Button(icon('close', ICON_SIZE.control), 'close-dialog', 'desktop-dialog-close', `aria-label="${esc(t('dialog.closeAria'))}" data-ui-tip="${esc(t('dialog.closeAria'))}"`) : '';
     const footer = readOnly ? '' : `<footer class="desktop-dialog-footer">${Button(t('common.cancel'), 'close-dialog', 'secondary')}<button type="submit" class="btn ${kind}" id="dialog-submit">${esc(submitLabel)}</button></footer>`;
@@ -2139,7 +2137,7 @@ function openDialog(title, description, body, submitLabel, action, kind = "prima
         cancelDialog();
     });
     trapDialogFocus(dialog);
-    dialog.showModal();
+    presentDialog(dialog);
     placeBootStyleWarning(dialog);
     renderConsoleActions();
     const focus = kind === "danger" || readOnly
@@ -2211,7 +2209,7 @@ function dialogFeedback(message, tone = "error", buttons = "", cause) {
             actions.fail(record, cause ?? new Error(message));
     const el = scope.querySelector("#dialog-feedback");
     if (el) {
-        el.innerHTML = `<div class="owned-feedback ${tone}" role="alert"><span>${esc(message)}</span>${buttons ? `<div class="feedback-actions">${buttons}</div>` : ''}</div>`;
+        el.innerHTML = alertMarkup(tone, esc(message) + (buttons ? `<div class="feedback-actions">${buttons}</div>` : ''), { classes: 'owned-feedback', urgent: true });
         el.scrollIntoView({ block: "nearest" });
     }
 }
@@ -2269,7 +2267,7 @@ function setFieldError(id, message) {
         input.focus();
     }
     if (error) {
-        error.textContent = message;
+        error.innerHTML = alertMarkup('error', esc(message), { classes: 'field-alert' });
         error.hidden = false;
     }
 }
@@ -3193,7 +3191,7 @@ scope.addEventListener("change", async (event) => {
             el.checked = false;
             const limit = el.closest('[data-default-picker]')?.querySelector('[data-package-limit]');
             if (limit)
-                limit.textContent = t('defaults.packageLimit');
+                limit.innerHTML = alertMarkup('warning', esc(t('defaults.packageLimit')), { classes: 'field-alert' });
             return;
         }
         defaultDraft.packages = el.checked
@@ -3747,7 +3745,7 @@ function syncAvailability() {
         slot.firstElementChild.id = 'console-availability-notice';
         return;
     }
-    const text = node.querySelector('span'), retry = node.querySelector('button');
+    const text = node.querySelector('[data-owned-message]'), retry = node.querySelector('button');
     if (text.textContent !== message)
         text.textContent = message;
     if (retry.textContent !== label)

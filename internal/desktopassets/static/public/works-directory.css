@@ -276,14 +276,14 @@
   margin: 2px 0;
   font-size: var(--text-small);
 }
-.works-connection-popover .modal-body :is(.works-connection-note, .works-connection-error) {
+.works-connection-popover .modal-body .works-connection-note {
   margin: 0 0 7px;
   padding: var(--feedback-padding);
   border-radius: var(--radius);
   background: var(--surface-subtle);
   color: var(--muted);
 }
-.works-connection-popover .modal-body .works-connection-error { background: var(--warning-soft); color: var(--warning); }
+
 .works-connection-time {
   flex: 1 1 120px;
   font-size: var(--text-small);

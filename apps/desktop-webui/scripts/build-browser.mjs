@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs';
 import { build } from 'esbuild';
+import { alertTemplate } from './alert-template.mjs';
 
 // Existing domain modules remain native ESM. The UI barrel is bundled as one
 // local module so React and Radix are resolved at build time, not by browsers.
@@ -18,6 +19,6 @@ await build({
   supported: { 'template-literal': false },
   jsx: 'automatic',
   minify: true,
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { __PIWORK_ALERT__: JSON.stringify(alertTemplate()), 'process.env.NODE_ENV': '"production"' },
   legalComments: 'inline',
 });

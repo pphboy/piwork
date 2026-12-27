@@ -1,0 +1,170 @@
+.md-field {
+  container: markdown / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  color: var(--ink);
+}
+.md-field:focus-within {
+  border-color: var(--accent-graphic);
+  box-shadow: var(--focus);
+}
+.md-bar, .md-tools, .md-mode {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+.md-field .md-bar {
+  min-height: 44px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  gap: var(--space-2);
+}
+.md-tools {
+  margin-right: auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-shrink: 1;
+}
+.md-mode {
+  padding: 2px;
+  border-radius: var(--control-radius);
+  background: var(--control-hover);
+}
+#app .md-bar button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  color: var(--muted);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+#app .md-bar button:hover {
+  background: var(--control-hover);
+  color: var(--ink);
+}
+#app .md-bar button:focus-visible { outline-offset: -2px; }
+#app .md-bar button[aria-pressed=true] {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: var(--control-shadow);
+}
+.md-tools button[data-mark="bold"] { stroke-width: 2; }
+.md-tools [data-mark="code"] { margin-inline-start: 8px; }
+.md-panes {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+.md-source, .md-render {
+  min-width: 0;
+  flex: 1 1 0;
+}
+#app .md-source > textarea:not([hidden]) {
+  display: block;
+  padding: 18px 20px;
+  width: 100%;
+  min-height: 100%;
+  height: 100%;
+  max-height: none;
+  font: var(--editor-size)/var(--editor-line) var(--mono);
+  color: var(--ink);
+  background: var(--surface);
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  white-space: pre-wrap;
+  overflow: auto;
+  tab-size: 2;
+}
+.md-source:has(> textarea:focus-visible) { box-shadow: inset 0 0 0 2px var(--accent-graphic); }
+.md-panes .md-source > textarea:focus-visible {
+  outline: 2px solid var(--accent-graphic);
+  outline-offset: -2px;
+}
+.md-field .md-panes {
+  height: clamp(260px, 51dvh, 700px);
+  flex: none;
+}
+.md-field[data-document=create-agents] .md-panes { height: 175px; }
+.md-field[data-document=agentsMd] .md-panes { height: clamp(230px, 37dvh, 480px); }
+.md-field .md-render {
+  overflow: auto;
+  padding: 18px 22px 28px;
+  font: var(--text-body)/1.8 var(--font);
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.md-render > :first-child { margin-top: 0; }
+.md-render h1 { font-size: var(--text-display); }
+.md-render h2 { font-size: var(--text-title); }
+.md-render h3 { font-size: var(--text-section); }
+.md-render ul { list-style: disc; }
+.md-render ol { list-style: decimal; }
+.md-render :is(ol,ul) { padding-inline-start: 1.5em; }
+.md-render li::marker { color: var(--accent); }
+.md-render p { color: var(--ink); }
+.md-render :not(pre) > code {
+  background: var(--accent-soft);
+  color: var(--selected-ink);
+  padding: 1px 4px;
+  border-radius: var(--radius-small);
+}
+.md-field[data-display=split] .md-render { border-left: 1px solid var(--border); }
+.md-field[data-display=edit] .md-render, .md-field[data-display=preview] :is(.md-source, .md-tools) { display: none; }
+.md-mode { margin-left: auto; }
+.md-status {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 7px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: var(--text-compact);
+  font-variant-numeric: tabular-nums;
+}
+.md-source > .code-editor:not(textarea) { height: 100%; }
+.md-field[data-document=file-editor] {
+  flex: 1;
+  min-height: 190px;
+  border: 0;
+  border-radius: 0;
+}
+.md-field[data-document=file-editor] .md-panes {
+  height: auto;
+  flex: 1;
+}
+.md-field[data-document=file-editor] #file-editor { resize: none; }
+#app .md-render.chat-markdown :is(strong,b) { font-weight: var(--weight-heading); }
+@container markdown (max-width: 590px) {
+  .md-field[data-display=split] .md-panes {
+    flex-direction: column;
+    height: 440px;
+  }
+  .md-field[data-display=split] .md-source { min-height: 0; }
+  .md-field[data-display=split] .md-render {
+    min-height: 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+  .md-field[data-document=create-agents] .md-panes { max-height: 45dvh; }
+}
+@media (pointer: coarse) {
+  #app .md-bar button {
+    width: var(--icon-target);
+    height: var(--icon-target);
+  }
+}

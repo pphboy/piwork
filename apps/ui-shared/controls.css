@@ -206,37 +206,47 @@
   font-size: var(--text-small);
   font-weight: 400;
 }
-.feedback {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  background: var(--accent-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--feedback-padding);
-  font-size: var(--text-small);
-  line-height: 1.6;
-  margin: var(--space-2) 0;
+/* Library Alert has the same anatomy in the workbench and Core Settings. */
+.pw-alert {
+  --alert-tone: var(--info);
   color: var(--ink);
+  min-width: 0;
+  padding: var(--alert-padding);
+  margin: var(--space-3) 0;
+  border: 1px solid color-mix(in srgb, var(--alert-tone) var(--alert-border), var(--surface));
+  border-radius: var(--alert-radius);
+  background: color-mix(in srgb, var(--alert-tone) var(--alert-fill), var(--surface));
+  font-size: var(--text-small);
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
-.feedback :is(p, small, strong) { color: inherit; }
-.feedback > svg { flex: none; margin-top: 2px; }
-.feedback > div { flex: 1; min-width: 0; }
-.feedback.warning {
-  background: var(--warning-soft);
-  border-color: var(--border);
-  color: var(--warning);
+.pw-alert.success { --alert-tone: var(--positive); }
+.pw-alert:is(.warning,.unknown) { --alert-tone: var(--warning); }
+.pw-alert:is(.error,.danger) { --alert-tone: var(--danger); }
+.pw-alert-inner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
 }
-.feedback.success {
-  background: var(--positive-soft);
-  border-color: var(--border);
-  color: var(--positive);
+.pw-alert-icon {
+  color: var(--alert-tone);
+  margin-top: 2px;
+  flex: none;
 }
-.feedback.error {
-  background: var(--danger-soft);
-  border-color: var(--border);
-  color: var(--danger);
+.pw-alert-icon:empty { display: none; }
+.pw-alert-body {
+  min-width: 0;
+  flex: 1;
+}
+.pw-alert-message > :last-child { margin-bottom: 0; }
+.pw-alert:is(.field-alert,.field-error) {
+  padding: 6px 0 0;
+  margin: 0;
+  color: var(--alert-tone);
+  border: 0;
+  background: none;
 }
 .feedback-actions {
   margin-top: var(--space-2);
