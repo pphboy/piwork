@@ -748,6 +748,9 @@ for (const source of ['Services', 'Files', 'Chat'] as const) test(`Final 13.3 Se
   if (source === 'Files') await expect(page.locator('.breadcrumbs')).toContainText('tree');
   await openWorkSettings(page);
   await page.locator('[data-tab="AGENTS.md"]').click();
+  // Exercise refresh and both navigation decisions before the idle write.
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   const draft = `Unsaved settings from ${source}`;
   await page.locator('#agents-editor').fill(draft);
   const reads = requests.filter(r => r.path.endsWith('/configuration') && r.method === 'GET').length;

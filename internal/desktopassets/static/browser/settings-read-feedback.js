@@ -4,7 +4,7 @@ export class SettingsSaveReadback {
     bind(record, facts) {
         if (record.kind !== 'configuration' || !['save-config', 'dirty-config-save'].includes(record.action || '') || !record.result || record.pending || record.blocked || record.resultTone === 'unknown' || record.error || !facts.workId || record.work !== facts.workId)
             return;
-        this.bindings.set(record, { identity: facts.identity, workId: facts.workId, receipt: facts.checkedAt });
+        this.bindings.set(record, { identity: facts.identity, workId: facts.workId, receipt: facts.readRevision });
     }
     recovered(record, facts, current) {
         const binding = this.bindings.get(record);
@@ -13,10 +13,10 @@ export class SettingsSaveReadback {
         if (!eligible)
             return false;
         if (!binding.failed) {
-            binding.receipt = facts.checkedAt;
+            binding.receipt = facts.readRevision;
             binding.failed = true;
         }
-        return !facts.reading && !facts.error && !!facts.checkedAt && facts.checkedAt !== binding.receipt;
+        return !facts.reading && !facts.error && facts.readRevision !== undefined && facts.readRevision > (binding.receipt ?? 0);
     }
 }
 /** A retained pendingApply value is not current admission after its GET failed. */

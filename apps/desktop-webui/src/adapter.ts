@@ -1445,6 +1445,7 @@ export class DesktopAdapter {
   // Deduplicate within the current saved state only. A write invalidates
   // older reads so its refresh cannot join a GET started before the write.
   private configurationLoads = new WeakMap<Work, Promise<Configuration>>();
+  private configurationReadRevision = 0;
   async loadConfiguration(id: string): Promise<Configuration> {
     const work = this.getWork(id)!;
     const pending = this.configurationLoads.get(work);
@@ -1466,6 +1467,7 @@ export class DesktopAdapter {
         loaded: value.runtime?.state === 'ready',
         modelVisible: false,
       };
+      work.configurationReadRevision = ++this.configurationReadRevision;
       (work.resourceChecked ??= {}).configuration = new Date().toISOString();
       delete work.resourceErrors?.configuration;
       return work.config;

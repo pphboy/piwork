@@ -1034,7 +1034,7 @@ function syncFeedbackRecovery() {
       if (settingsSaveReadback.recovered(record, {
         identity: feedbackIdentity(), workId: original?.id,
         reading: !!original?.resourceLoading?.configuration, error: original?.resourceErrors?.configuration,
-        checkedAt: original?.resourceChecked?.configuration,
+        readRevision: original?.configurationReadRevision,
       }, actions.current(record))) return true;
       return !!owner && importReadbackRecovered(owner, adapter.getOperation(owner.operationId), record, {
         identity: feedbackIdentity(), currentRecord: actions.current(record),
@@ -4133,7 +4133,7 @@ async function saveConfig(record?: ActionRecord, target?: SettingsAutoSaveTarget
   if (record) {
     record.successFeedback = 'owner';
     actions.confirm(record, new LocalizedMessage('save.settingsSaved'));
-    settingsSaveReadback.bind(record, { identity: feedbackIdentity(), workId: w.id, checkedAt: w.resourceChecked?.configuration });
+    settingsSaveReadback.bind(record, { identity: feedbackIdentity(), workId: w.id, readRevision: w.configurationReadRevision });
     void actions.refresh(record, () => adapter.loadConfiguration(w.id));
   }
   if (key !== location.hash) throw new ViewChanged();
