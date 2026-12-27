@@ -159,7 +159,14 @@ createRoot(document.getElementById('root')).render(<App/>);
     console.log(JSON.stringify({scheme, fields: styles}));
   }
   await page.emulateMedia({colorScheme: 'light'});
-  const presentation = locator => locator.evaluate(el => { const s = getComputedStyle(el); return [s.backgroundColor, s.color, s.borderColor, s.height]; });
+  // Compare settled colors. Native and React controls can be sampled on
+  // different frames while the theme or pointer state is changing.
+  const presentation = locator => locator.evaluate(async el => {
+    const transitions = el.getAnimations().filter(animation => animation instanceof CSSTransition);
+    await Promise.all(transitions.map(animation => animation.finished));
+    const style = getComputedStyle(el);
+    return [style.backgroundColor, style.color, style.borderColor, style.height];
+  });
   assert.deepEqual(await presentation(page.getByTestId('variant-primary')), await presentation(page.getByTestId('native-primary')));
   assert.notEqual((await presentation(page.getByTestId('variant-primary')))[0], (await presentation(page.getByTestId('variant-ghost')))[0]);
   assert.notEqual((await presentation(page.getByTestId('variant-destructive')))[0], (await presentation(page.getByTestId('variant-primary')))[0]);
