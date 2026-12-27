@@ -17,6 +17,8 @@
 
 后续UI开发遵循[UI组件规范采用说明](openspec/specs/desktop-ui-language/ui-component-adoption.md)与[Piwork UI Component Specification v1.0原文](openspec/specs/desktop-ui-language/ui-component-spec-v1.0.md)。它是组件选型与基本行为依据，不要求过度设计、全量重写或把无障碍合规作为独立扩项；具体修改与未测事实仍归所属OpenSpec change。
 
+与 PiDone 对齐的共性调整从 `apps/ui-shared/tokens.css`、`form-controls.css`、`controls.css` 和 Desktop 的 `src/theme.css` 入手。页面只处理内容和布局，复用字号、颜色、边距与反馈角色，同时保留 Piwork 自有配色、紧凑控件尺寸和业务状态。新增提示先明确归属对象与失效条件，沿用原位反馈、字段错误或所属面板的恢复区。改动后运行 `node scripts/check-ui-language.mjs` 和对应浏览器测试，重建嵌入资源。跨产品同步时按角色核对，避免把另一产品的业务交互带入本仓库。
+
 ## 每次变更的维护入口
 
 已授权的代码、配置、协议/生成物、文档或界面变更均使用 [.agents/skills/piwork-code-maintenance/SKILL.md](.agents/skills/piwork-code-maintenance/SKILL.md)，按影响渐进定位 owner、来源、消费者与检查；不默认读取全仓或扩大授权范围。
