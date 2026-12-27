@@ -75,11 +75,15 @@
   position: fixed; z-index: 20; width: max-content; max-width: min(280px, calc(100vw - 16px));
   padding: 6px 9px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 2px 8px #0002;
-  font-size: 12px; line-height: 1.4; text-align: left; white-space: normal; overflow-wrap: anywhere;
+  box-shadow: var(--floating-shadow);
+  font-size: var(--text-small);
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 .action-orphan-status {
@@ -134,7 +138,7 @@
 }
 .startup-message {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-section);
   line-height: 21px;
   font-weight: 400;
 }
@@ -155,7 +159,7 @@
 .startup-recovery p {
   margin: 0 0 16px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-body);
   line-height: 1.6;
 }
 .startup-actions, [data-boot-recovery-form] {
@@ -190,24 +194,33 @@
   animation: none;
 }
 .pending-status { display:inline-flex; align-items:center; gap:6px; max-width:100%; }
-.pending-wait-message { color:var(--muted); font-size:11px; }
+.pending-wait-message {
+  color: var(--muted);
+  font-size: var(--text-compact);
+}
 .action-status > .pending-dots { order:-1; margin-top:2px; }
 
-.field-error { margin: 6px 0 0; color: var(--danger); font-size: 12px; font-weight: 400; }
+.field-error {
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
 .feedback {
   display: flex;
   gap: 10px;
   align-items: flex-start;
   background: var(--accent-soft);
   border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 12px 14px;
-  font-size: 12px;
+  border-radius: var(--radius);
+  padding: var(--feedback-padding);
+  font-size: var(--text-small);
   line-height: 1.6;
-  margin: 12px 0;
+  margin: var(--space-2) 0;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+.feedback :is(p, small, strong) { color: inherit; }
 .feedback > svg { flex: none; margin-top: 2px; }
 .feedback > div { flex: 1; min-width: 0; }
 .feedback.warning {
@@ -225,32 +238,62 @@
   border-color: var(--border);
   color: var(--danger);
 }
-.feedback-actions { margin-top: 9px; display: flex; gap: 8px; flex-wrap: wrap; }
+.feedback-actions {
+  margin-top: var(--space-2);
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
 
 /* The same command rows are used by Desktop and administrator account menus. */
-.command-dropdown .dropdown-title { padding:12px 14px 6px;font-size:12px;font-weight:400;color:var(--muted);overflow-wrap:anywhere; }
+.command-dropdown .dropdown-title {
+  padding: 12px 14px 6px;
+  font-size: var(--text-small);
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .command-dropdown .modal-body { padding:4px 6px 6px; }
 .command-dropdown .menu-list { display:flex;flex-direction:column;gap:2px;margin:0;min-width:0; }
 .command-dropdown .menu-list :is(.button,.btn) { border:0;min-height:40px;width:100%;padding:12px;gap:8px;font-weight:400;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere; }
-.command-dropdown .account-context { display:flex;flex-direction:column;padding:0 8px 10px;margin:4px 8px 8px;font-size:11px;line-height:1.6;color:var(--muted); }
+.command-dropdown .account-context {
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 10px;
+  margin: 4px 8px 8px;
+  font-size: var(--text-compact);
+  line-height: 1.6;
+  color: var(--muted);
+}
 .command-dropdown .account-context span { overflow-wrap:anywhere; }
 
 /* A single language entry opens the shared, anchored value selector. */
 .language-trigger { gap:8px; }
-.language-current { margin-left:auto; color:var(--muted); font-size:12px; }
+.language-current {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
 .language-picker {
   position:fixed; inset:auto; margin:0; padding:4px;
   width:232px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px);
   overflow: auto;
   z-index: var(--layer-transient-menu);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background:var(--surface); color:var(--ink); font:13px/1.4 var(--font); box-shadow:none;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: var(--text-body)/1.4 var(--font);
+  box-shadow: none;
 }
 .language-picker::backdrop { background:transparent; }
 .language-picker-option {
   display:flex; align-items:center; justify-content:space-between; gap:12px;
-  width:100%; min-height:40px; padding:8px 10px; border:0; border-radius:5px;
+  width: 100%;
+  min-height: 40px;
+  padding: var(--feedback-padding);
+  border: 0;
+  border-radius: var(--control-radius);
   background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
 }
 .language-picker-option:hover:not(:active) { background:var(--control-hover); }
@@ -266,11 +309,11 @@
 /* Compact roles are opt-in: ordinary forms, confirmations and progress keep their original geometry. The feature still owns admission and content. */ .modal.anchored-overlay.compact-menu {
   width: min(216px, calc(100vw - 16px));
   border-radius: var(--radius);
-  box-shadow: 0 8px 24px #17345014;
+  box-shadow: var(--floating-shadow);
 }
 :is(.modal, .admin-account-dropdown).compact-menu .dropdown-title {
   padding: 8px 12px 4px;
-  font-size: 11px;
+  font-size: var(--text-compact);
   font-weight: 400;
   line-height: 1.5;
   white-space: nowrap;
@@ -289,9 +332,9 @@
   min-height: 34px;
   padding: 6px 8px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 400;
   line-height: 1.45;
   white-space: normal;
@@ -311,12 +354,12 @@
 }
 .language-picker.submenu-language-picker {
   width: 212px;
-  box-shadow: 0 8px 24px #17345018;
+  box-shadow: var(--floating-shadow);
 }
 .submenu-language-picker .language-picker-option {
   min-height: 34px;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.45;
 }
 .language-trigger[aria-expanded="true"] {

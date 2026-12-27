@@ -1,9 +1,21 @@
 :root {
   color-scheme: light;
+  /* Shared scale for navigation, settings, panels and dialogs. */
+  --text-compact: 11px;
   --text-small: 12px;
   --text-body: 13px;
   --text-section: 14px;
   --text-title: 15px;
+  --text-heading: 17px;
+  --text-display: 20px;
+  --workspace-header: 50px;
+  --workspace-inset: 16px;
+  --dialog-inset: var(--workspace-inset);
+  --feedback-padding: 8px 10px;
+  --settings-control: 36px;
+  --field-inset: 10px;
+  --radius-small: 4px;
+  --composer-action-radius: 8px;
   --weight-control: 400;
   --weight-heading: 600;
   --space-1: 4px;
@@ -52,16 +64,24 @@
   --danger-ink: #fff;
   --danger-soft: #fceff0;
   --danger-soft-active: #f8dfe1;
-  --radius: 6px;
+  --radius: 7px;
   --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --mono: SFMono-Regular, Consolas, "Liberation Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", monospace;
   --focus: 0 0 0 2px #5b827133;
-  --dialog-shadow: 0 20px 52px #101c3933;
+  --log-bg: #172b3a;
+  --log-ink: #d6e1e9;
+  --floating-shadow: 0 6px 24px rgb(38 48 71 / 12%);
+  --dialog-shadow: 0 12px 36px rgb(38 48 71 / 16%);
+  --rail-shadow: -8px 0 32px rgb(23 52 80 / 10%);
+  --sidebar-mask: rgb(0 0 0 / 33%);
   --dialog-backdrop: #182b4555;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
+    --floating-shadow: 0 6px 24px rgb(0 0 0 / 32%);
+    --dialog-shadow: 0 12px 36px rgb(0 0 0 / 38%);
+    --rail-shadow: -8px 0 32px rgb(0 0 0 / 28%);
     --canvas: #161b23;
     --surface: #1e2530;
     --surface-subtle: #282f3a;
@@ -92,6 +112,12 @@
     --danger-soft-active: #5f3c41;
     --focus: 0 0 0 2px #a8d5bd66;
   }
+}
+@media (max-width: 760px) {
+  :root { --workspace-inset: 12px; }
+}
+@media (max-width: 700px), (pointer: coarse) {
+  :root { --settings-control: 40px; }
 }
 * {
   box-sizing: border-box;

@@ -1,7 +1,20 @@
 .desktop-shell { display:flex; width:100%; height:100dvh; min-height:0; overflow:hidden; background:var(--canvas); }
-.desktop-sidebar { width:0; flex:none; overflow:hidden; background:var(--surface-subtle); }
+.desktop-sidebar {
+  width: 0;
+  flex: none;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--surface-subtle);
+}
 .desktop-shell.is-expanded .desktop-sidebar { width:232px; border-right:1px solid var(--border); }
-.desktop-sidebar-head { height:50px; display:flex; align-items:center; justify-content:space-between; padding:0 12px 0 18px; white-space:nowrap; }
+.desktop-sidebar-head {
+  height: var(--workspace-header);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 var(--workspace-inset);
+  white-space: nowrap;
+}
 .desktop-sidebar-brand {
   display:flex;
   flex:none;
@@ -10,12 +23,12 @@
   height:38px;
   margin-inline-end:auto;
   padding-inline:4px;
-  border-radius:6px;
+  border-radius:var(--radius);
   color:var(--ink);
   text-decoration:none;
 }
 .desktop-sidebar-brand img { flex:none; }
-.desktop-sidebar-brand strong { font-size:16px; }
+.desktop-sidebar-brand strong { font-size:var(--text-heading); }
 .desktop-sidebar-brand:hover { background:var(--control-hover); }
 .desktop-sidebar-brand:focus-visible {
   outline:2px solid var(--accent);
@@ -29,22 +42,64 @@
   flex:none;
 }
 .desktop-shell :is([data-shell-toggle], [data-global-commands]):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-#desktop-sidebar-slot { padding:8px 12px; white-space:nowrap; }
-#desktop-sidebar-slot a { display:block; padding:8px; color:var(--ink); border-radius:6px; }
+#desktop-sidebar-slot {
+  padding: var(--space-2) var(--space-3);
+  white-space: nowrap;
+}
+#desktop-sidebar-slot a {
+  display: block;
+  padding: 8px;
+  color: var(--ink);
+  border-radius: var(--radius);
+}
 #desktop-sidebar-slot a:hover { background:var(--control-hover); }
 .desktop-canvas { position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:auto; }
-.desktop-shell-open { display:flex; position:absolute; inset:3px auto auto 4px; z-index:8; background:var(--surface); border-radius:6px; }
+.desktop-shell-open {
+  display: flex;
+  position: absolute;
+  inset: 3px auto auto 4px;
+  z-index: 8;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
 .desktop-shell.is-expanded .desktop-shell-open { display:none; }
 #app .desktop-shell:not(.is-expanded) .desktop-canvas > :is(.topbar, .work-header),
-#app .desktop-shell:not(.is-expanded) .works-page .works-toolbar { padding-inline-start:80px; }
-.desktop-shell:not(.is-expanded) #core-settings-main { padding-block-start:50px; }
+#app .desktop-shell:not(.is-expanded) .works-toolbar { padding-inline-start:80px; }
+.desktop-shell:not(.is-expanded) #core-settings-main { padding-block-start:var(--workspace-header); }
 #desktop-sidebar-slot [aria-current="page"] { background:var(--accent-soft); color:var(--selected-ink); font-weight:400; }
 #desktop-sidebar-slot a > svg { display:inline-block; margin-inline-end:8px; vertical-align:middle; }
 .work-sidebar-name { overflow:hidden; padding:18px 8px 6px; text-overflow:ellipsis; font-weight:400; }
-#desktop-sidebar-slot .work-sidebar-action { display:flex; justify-content:flex-start; align-items:center; gap:8px; width:100%; text-align:left; padding:8px; border-color:transparent; border-radius:6px; background:transparent; color:var(--ink); }
+#desktop-sidebar-slot .work-sidebar-action {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+  border-color: transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+}
 #desktop-sidebar-slot .work-sidebar-action:hover { background:var(--control-hover); }
 #desktop-sidebar-slot .work-sidebar-action.active { background:var(--accent-soft); color:var(--selected-ink); font-weight:400; }
 @media (max-width:760px) {
   .desktop-sidebar { position:absolute; inset:0 auto 0 0; z-index:20; height:100dvh; }
-  .desktop-shell.is-expanded .desktop-sidebar { box-shadow:0 0 0 100vmax #0005; }
+  .desktop-shell.is-expanded .desktop-sidebar { box-shadow:0 0 0 100vmax var(--sidebar-mask); }
+}
+
+#desktop-sidebar-slot :is(a, .work-sidebar-action, .works-filter) {
+  min-height: var(--settings-control);
+  padding-inline: var(--field-inset);
+  border-radius: var(--radius);
+}
+#desktop-sidebar-slot :is(a, .work-sidebar-action, .works-filter):focus-visible {
+  outline: 2px solid var(--accent-graphic);
+  outline-offset: -2px;
+}
+@media (min-width: 761px) {
+  .desktop-shell-open:has(~ .works-page, ~ .directory-with-inspector) {
+    top: calc((var(--workspace-header) - 38px) / 2);
+  }
 }

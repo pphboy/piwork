@@ -1019,3 +1019,39 @@ for (const variant of menuVariants) test(`Works More menu omits the Core address
   assert.equal(await page.locator('.work-row [data-work-command="row"]').count(), 2, 'row menus remain mounted');
   assert.equal(await page.locator('.work-row .works-more-trigger').count(), 0);
 });
+
+test('directory headings line up with their cells, including rows without a quick action', async t => {
+  const works = [...defaultWorks, {
+    id: 'work-long-identifier-012345678901234567890123456789',
+    name: '工作区 / Very long directory entry '.repeat(4),
+    observedState: 'starting', desiredState: 'running',
+  }];
+  const { page } = await openWorks(t, { works, locale: 'zh-CN', width: 1100 });
+  await expect(page.locator('.work-row')).toHaveCount(works.length);
+  for (const width of [1100, 1440, 360]) {
+    await page.setViewportSize({ width, height: 720 });
+    if (width === 360) {
+      const search = await page.locator('.works-toolbar .search-box').boundingBox();
+      assert.ok(search && search.x <= 16, 'wrapped search uses the full row below the shell buttons');
+    }
+    const layout = await page.locator('.work-table').evaluate(table => {
+      const bounds = (node: Element) => {
+        const { left, right } = node.getBoundingClientRect();
+        return { left, right };
+      };
+      const headings = Array.from(table.querySelectorAll('.work-table-head > span:not(.sr-only)'), bounds);
+      const rows = Array.from(table.querySelectorAll('.work-row'), row =>
+        Array.from(row.querySelectorAll(':scope > :is(.work-name, .work-status, .work-row-id, .work-row-actions)'), bounds));
+      return { headings, rows, width: table.clientWidth, content: table.scrollWidth };
+    });
+    assert.ok(layout.content <= layout.width, 'no horizontal table overflow at ' + width);
+    assert.equal(layout.headings.length, 3);
+    for (const cells of layout.rows) {
+      assert.equal(cells.length, 4);
+      for (const [index, heading] of layout.headings.entries()) {
+        if (width > 760) assert.ok(Math.abs(heading.left - cells[index]!.left) < 1, 'heading ' + index);
+        assert.ok(cells[index]!.right <= cells[index + 1]!.left, 'separate cells at ' + width);
+      }
+    }
+  }
+});
