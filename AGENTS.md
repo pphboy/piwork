@@ -19,6 +19,14 @@
 
 与 PiDone 对齐的共性调整从 `apps/ui-shared/tokens.css`、`form-controls.css`、`controls.css` 和 Desktop 的 `src/theme.css` 入手。页面只处理内容和布局，复用字号、颜色、边距与反馈角色，同时保留 Piwork 自有配色、紧凑控件尺寸和业务状态。新增提示先明确归属对象与失效条件，沿用原位反馈、字段错误或所属面板的恢复区。改动后运行 `node scripts/check-ui-language.mjs` 和对应浏览器测试，重建嵌入资源。跨产品同步时按角色核对，避免把另一产品的业务交互带入本仓库。
 
+### Desktop 设计变量与组件约束
+
+- 唯一数值来源是 `apps/ui-shared/tokens.css` 的 PiWork 标准档。页面通过语义变量消费两套主题。新增角色先在共享层定义。正式调整标准档时同步更新 `scripts/check-ui-language.test.mjs` 的基准和对应浏览器断言。设置正文使用 `--page-inset`，工作区工具栏使用 `--workspace-inset`。
+- 字段、对象和页面提示从 `src/ui/index.ts` 引用 `alertMarkup`。其结构由构建脚本使用 Mantine Alert 生成。用户输入、异常和远端数据先转义，重试操作放在原对象内。普通状态和进度保留原位。禁止浏览器 alert、confirm、prompt，禁止复制提示结构或重新创建浮动通知。
+- React 使用共享 Dialog 或 AlertDialog。需浏览器顶层支持的原生表单从 `src/native-dialog.ts` 打开。头部、滚动正文、尾栏、遮罩及焦点样式由 `src/theme.css` 提供。危险确认默认聚焦取消，关闭后恢复触发点，点击遮罩不得执行操作。菜单、抽屉和普通弹窗按各自语义使用。
+- AGENTS.md 和 Skill 的 Markdown 文件复用 `src/markdown-field.ts`。保持原输入控件和保存条件，预览复用安全渲染器，禁止直接注入原始文件内容。
+- 合并前执行 `node scripts/check-ui-language.mjs`、`node --test scripts/check-ui-language.test.mjs`、`npm run build -w @piwork/desktop-webui`、`make check-generated-ui` 和受影响的单测及浏览器用例。检查明暗主题、窄屏、键盘焦点、失败恢复与长文滚动。生成文件只由构建更新。
+
 ## 每次变更的维护入口
 
 已授权的代码、配置、协议/生成物、文档或界面变更均使用 [.agents/skills/piwork-code-maintenance/SKILL.md](.agents/skills/piwork-code-maintenance/SKILL.md)，按影响渐进定位 owner、来源、消费者与检查；不默认读取全仓或扩大授权范围。
