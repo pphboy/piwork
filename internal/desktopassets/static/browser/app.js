@@ -1,5 +1,5 @@
-import { revealSkillPath, skillFiles, skillPath, skillRootLabel, toggleFolder } from './skill-tree.js';
-import { markdownField } from './markdown-field.js';
+import { focusSkillControl, revealSkillPath, skillFiles, skillPath, skillRootLabel, toggleFolder } from './skill-tree.js';
+import { editorSaveMode, markdownField } from './markdown-field.js';
 import { alertMarkup } from './ui/index.js';
 import { checkboxClass, cn, fieldClass, mountAccountMenu, mountCommandMenu, mountCommandPalette, mountStopConfirmation, registerUiTips, repositionUiTip, provideDialogIcons } from './ui/index.js';
 import { createRecentWorks, projectWorks } from './works-directory.js';
@@ -54,34 +54,18 @@ import { adapter, DesktopError, describeError, fileVersion, logExportDownloadabl
 import { filesDeepLink, filesRouteTarget, isFilesRoute } from "./file-reference.js";
 import { t, stateText, onLocaleChange, chooseLocale, languageChoices, applyDocumentTitle, LocalizedMessage, formatTime, formatDateTime, formatNumber, formatBytes, formatPercent } from './locale.js';
 const root = document.querySelector("#app");
-const narrowShell = matchMedia('(max-width: 760px)');
-let desktopSidebarExpanded = true;
-let shellExpanded = !narrowShell.matches;
-function setShellExpanded(expanded, restoreFocus = true) {
+let shellExpanded = true;
+function setShellExpanded(expanded) {
     shellExpanded = expanded;
-    if (!narrowShell.matches)
-        desktopSidebarExpanded = expanded;
     const shell = root.querySelector('#desktop-shell');
     shell?.classList.toggle('is-expanded', expanded);
     shell?.querySelector('#desktop-sidebar')?.toggleAttribute('inert', !expanded);
     shell?.querySelectorAll('[data-shell-toggle]').forEach(button => button.setAttribute('aria-expanded', String(expanded)));
-    if (restoreFocus)
-        shell?.querySelector(expanded ? '.desktop-shell-toggle' : '.desktop-shell-open [data-shell-toggle]')?.focus({ preventScroll: true });
+    shell?.querySelector(expanded ? '.desktop-shell-toggle' : '.desktop-shell-open [data-shell-toggle]')?.focus({ preventScroll: true });
 }
-narrowShell.addEventListener('change', () => {
-    const wasInNavigation = !!document.activeElement?.closest('#desktop-sidebar, .desktop-shell-open');
-    setShellExpanded(!narrowShell.matches && desktopSidebarExpanded, wasInNavigation);
-});
 root.addEventListener('click', event => {
     if (event.target.closest('[data-shell-toggle]'))
         setShellExpanded(!shellExpanded);
-});
-root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && shellExpanded && narrowShell.matches && event.target.closest('#desktop-sidebar')) {
-        event.preventDefault();
-        event.stopPropagation();
-        setShellExpanded(false);
-    }
 });
 // The palette only projects controls already admitted by the current page. Selection
 // resolves the control again so stale identity, route, disabled state or write locks
@@ -808,7 +792,7 @@ function actionIntent(el, action = el.dataset.action || '') {
     const key = `${kind}:${w?.id || 'local'}:${resource}:${action}`;
     const chatAction = ['new-session', 'send-message', 'retry-chat-submission', 'cancel-run', 'resume-run', 'check-session-model', 'save-model', 'retry-conversation', 'load-earlier-history', 'reload-history'].includes(action);
     const anchor = `${el.closest('#task-inspector') ? '#task-inspector ' : el.closest('#modal') ? '#modal ' : ''}${focusKey(el)}`;
-    return { key, kind, work: w?.id, resource, action, label, target: action === 'create-work' ? view.createName || t('target.newWork') : chatAction ? w?.name || t('target.chat') : `${w?.name || adapter.state.core.address || (adapter.hosted ? t('target.server') : t('target.localCli'))}${resource && resource !== w?.id ? ` · ${resource}` : ''}`,
+    return { key, kind, work: w?.id, resource, action, label, target: action === 'create-work' ? view.createName || t('target.newWork') : chatAction ? w?.name || t('target.chat') : `${w?.name || adapter.state.core.address || (adapter.hosted ? t('target.server') : t('target.localCli'))}${resource && resource !== w?.id ? ` · ${resource === 'configuration' ? t('settings.title') : resource}` : ''}`,
         anchor, owner: el, view: location.hash, origin: view.file || view.path, sourceContext: `${view.tab}:${view.session}:${view.modal}` };
 }
 async function dispatchAction(el, perform, intent = actionIntent(el)) {
@@ -833,6 +817,9 @@ async function dispatchAction(el, perform, intent = actionIntent(el)) {
     }
     const requestEntry = action === 'pi-requests' && el.dataset.menuScope === 'agent' ? '#agent-command-mount [data-action="agent-menu"]' : undefined;
     const navigationFocus = ['tab-Services', 'tab-Files', 'settings'].includes(action) && document.activeElement === el, focusEpoch = adapter.identityEpoch;
+    const saveFocus = document.activeElement === el && el.closest('.settings-savebar') ? view.settingsTab : undefined;
+    const skillFocus = document.activeElement === el && el.closest('[data-skill-objects]') && view.config
+        ? { draft: view.config, name: el.dataset.skill || settingsSkillName(view.config), selector: focusKey(el) } : null;
     const execute = perform ?? ((record) => handleAction(action, target, record, requestEntry, el));
     if (!intent) {
         await execute();
@@ -883,6 +870,18 @@ async function dispatchAction(el, perform, intent = actionIntent(el)) {
                 .find(candidate => !candidate.disabled && !candidate.closest('[inert]') && candidate.getClientRects().length > 0);
             if (button && (active === document.body || active === root))
                 button.focus({ preventScroll: true });
+        }
+        if (saveFocus && saveFocus === view.settingsTab && focusEpoch === adapter.identityEpoch &&
+            current()?.id === record.work && record.view === location.hash && actions.current(record) && !view.modal &&
+            (document.activeElement === document.body || document.activeElement === root)) {
+            const control = root.querySelector(`.settings-savebar [data-action="${action}"]:enabled`)
+                ?? root.querySelector('.settings-savebar [data-action="refresh-config"]:enabled');
+            control?.focus({ preventScroll: true });
+        }
+        if (skillFocus && view.config === skillFocus.draft && focusEpoch === adapter.identityEpoch &&
+            current()?.id === record.work && record.view === location.hash && actions.current(record) && !view.modal &&
+            settingsSkillName(view.config) === skillFocus.name && (document.activeElement === document.body || document.activeElement === root)) {
+            focusSkillControl(root, `[data-skill-objects] ${skillFocus.selector}[aria-current=true]`);
         }
     }
 }
@@ -1856,10 +1855,7 @@ function openTaskInspector(name, data, launcher) {
     if (name === 'operation' && data.id)
         adapter.resumeImportOperation(data.id);
     fileActionsContext = '';
-    if (narrowShell.matches && shellExpanded)
-        setShellExpanded(false, false);
-    else
-        render();
+    render();
     const opened = taskInspection;
     focusVisible('#task-inspector-title');
     if (sourceMenu)
@@ -3287,19 +3283,21 @@ function settingsFrame(w, status, actionsMarkup, body, { ready = true, checkingS
     <header class="settings-heading settings-layout">
       <h1 class="settings-title">${t('settings.title')}</h1>
       <div class="settings-tabs" role="tablist" aria-label="${esc(t('settings.title'))}">${tabs}</div>
-      <div class="settings-savebar">${status}${actionsMarkup}${btn(icon('refresh', ICON.control), 'refresh-config', 'icon-button quiet', `aria-label="${refreshLabel}" data-ui-tip="${refreshLabel}"`)}</div>
+      <div class="settings-savebar">${status}${actionsMarkup}${checkingSave
+        ? btn(`${icon('refresh', ICON.inline)} ${refreshLabel}`, 'refresh-config', 'small secondary')
+        : btn(icon('refresh', ICON.control), 'refresh-config', 'icon-button quiet', `aria-label="${refreshLabel}" data-ui-tip="${refreshLabel}"`)}</div>
     </header>
     <div id="settings-panel" role="tabpanel" aria-labelledby="${activeTab.id}" class="settings-content">${serviceNotice(w)}<div class="object-action-status" data-config-feedback></div>${body}</div>
   </main>`;
 }
-function settingsFileState(w, dirty, matches) {
+function settingsFileState(w, mode, dirty, matches) {
     const writes = settingsWriteRecords(w.id).filter(item => {
         const patch = settingsSaveEvidence.get(item)?.patch;
         return !!patch && matches(patch);
     });
     const state = writes.some(item => item.blocked) ? 'unknown' : writes.some(item => item.pending) ? 'saving' : dirty ? 'unsaved' : 'saved';
     const label = state === 'unknown' ? 'settings.saveNotConfirmed' : state === 'saving' ? 'actions.savingSettings' : state === 'unsaved' ? 'settings.unsavedChanges' : 'settings.fileSaved';
-    return `<span class="settings-file-state" data-file-state="${state}">${t(label)}</span>`;
+    return `<span class="settings-file-state" data-file-state="${state}">${editorSaveMode(mode)} · <span role="status">${t(label)}</span></span>`;
 }
 function settingsPage(w) {
     const configurationError = w.resourceErrors?.configuration;
@@ -3347,7 +3345,7 @@ function settingsPage(w) {
     const readingInStatus = !!w.resourceLoading?.configuration && !refreshing;
     const readLabel = t('actions.readingSettings');
     const readStatus = readingInStatus ? pendingStatus(readLabel) : `<span class="pending-status invisible" aria-hidden="true"><span class="pending-slot"></span><span>${esc(readLabel)}</span></span>`;
-    const statusMarkup = `<div id="settings-status" class="settings-status ${status.steady ? 'configuration-compact' : 'configuration-state'}" data-save-state="${status.save}" data-application-state="${status.application}"><div class="settings-status-facts" role="status">${status.steady ? icon('check', ICON.inline) : ''}<span>${esc(saveLabel)}</span><span>${esc(applicationLabel)}</span>${applyError ? `<span class="settings-status-error">${t('settings.applyFailed')}</span>` : ''}</div>${readStatus}${originalApply}</div>`;
+    const statusMarkup = `<div id="settings-status" class="settings-status ${status.steady ? 'configuration-compact' : 'configuration-state'}" data-save-state="${status.save}" data-application-state="${status.application}"><div class="settings-status-facts" role="status">${status.steady ? icon('check', ICON.inline) : ''}<span>${esc(saveLabel)}</span>${status.application === 'applied' && status.save !== 'saved' ? '' : `<span>${esc(applicationLabel)}</span>`}${applyError ? `<span class="settings-status-error">${t('settings.applyFailed')}</span>` : ''}</div>${readStatus}${originalApply}</div>`;
     const tasks = settingsTaskRows(applyOperations.filter(item => item.id !== applyOperation?.id), retiredApply);
     const confirmedSave = configurationError && writes.some(record => record.result && !record.blocked && record.refresh === 'failed' && String(record.refreshErrorMessage?.() || record.refreshError) === String(configurationError));
     const warning = configurationError ? feedback(`${confirmedSave ? `${esc(t('save.settingsSaved'))} · ` : ''}${esc(configurationError)} ${t('settings.configPreserved')}`, 'warning') : '';
@@ -3356,10 +3354,11 @@ function settingsPage(w) {
     return settingsFrame(w, statusMarkup, draftActions + applyAction, `${warning || unsavedRecord || tasks ? `<div class="settings-page-feedback">${warning}${unsavedRecord}${tasks}</div>` : ''}${content}`, { checkingSave: saveUnknown });
 }
 function agentsSettings(w, c) {
+    const mode = importedAgentsDrafts.has(c) ? 'manual' : 'auto';
+    const state = settingsFileState(w, mode, c.agents !== w.config.agents, patch => patch.agentsMd !== undefined);
     return `<section class="settings-section settings-agents">
     <div class="section-heading"><div><h2>${t('settings.tabAgents')}</h2><p>${t('settings.agentsBody')}</p></div>${btn(`${icon('upload', ICON.inline)} ${t('settings.importFile')}`, 'import-agents', 'secondary')}</div>
-    <div class="settings-file-toolbar"><span>${t('settings.agentsTitle')}</span>${settingsFileState(w, c.agents !== w.config.agents, patch => patch.agentsMd !== undefined)}</div>
-    <div class="settings-editor-field field"><label class="sr-only" for="agents-editor">${t('settings.tabAgents')}</label>${markdownField('agents-editor', `<textarea id="agents-editor" class="${cn(fieldClass, 'code-editor')}" rows="16" spellcheck="false">${textareaContent(c.agents)}</textarea>`, c.agents)}</div>
+    <div class="settings-editor-field field"><label class="sr-only" for="agents-editor">${t('settings.tabAgents')}</label>${markdownField('agents-editor', `<textarea id="agents-editor" class="${cn(fieldClass, 'code-editor')}" rows="16" spellcheck="false">${textareaContent(c.agents)}</textarea>`, c.agents, true, state)}</div>
     <details class="details-box"><summary>${t('settings.currentActiveContent')}</summary><pre>${esc(w.config.active?.agentsMd ?? t('settings.noActiveConfig'))}</pre></details>
   </section>`;
 }
@@ -3480,7 +3479,7 @@ function skillsSettings(w, c) {
     const noMatch = `<p class="muted settings-no-match" data-skill-no-match role="status">${t('settings.skillSearchNoMatch')}</p>`;
     const menuLabel = esc(t('settings.skillActions'));
     const menu = `<details class="skill-menu" data-menu-work="${esc(w.id)}" data-menu-skill="${esc(skillName)}" data-menu-epoch="${adapter.identityEpoch}"><summary id="settings-skill-actions" class="button icon-button quiet" aria-label="${menuLabel}" data-ui-tip="${menuLabel}" aria-haspopup="menu" aria-expanded="false">${icon('more', ICON.control)}</summary><div class="menu-list" role="menu" aria-label="${menuLabel}"><div class="settings-menu-target"><strong>${esc(skillName)}</strong><span>${esc(w.name)}</span></div>${btn(t('common.details'), 'skill-detail', 'menu-item', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}${btn(t('settings.removeFromWork'), 'remove-skill', 'menu-item danger', `role="menuitem" tabindex="-1" data-id="${esc(skillName)}"`)}</div></details>`;
-    const fileState = file && text !== undefined ? settingsFileState(w, settingsFileDirty(settingsDraft(c), skillName, path), patch => !!patch.skillFiles?.some(target => target.skillName === skillName && target.path === path)) : '';
+    const fileState = file && text !== undefined ? settingsFileState(w, 'auto', settingsFileDirty(settingsDraft(c), skillName, path), patch => !!patch.skillFiles?.some(target => target.skillName === skillName && target.path === path)) : '';
     const read = settingsSkillReads.get(c);
     const currentRead = read?.skill === skillName && (!read.path || read.path === path) ? read : undefined;
     const fileMessage = file && !file.editable ? t(`settings.fileNotEditableShort.${file.reason ?? 'binary'}`) : currentRead?.error ? currentRead.error : currentRead ? t('actions.readingSettings') : t('settings.fileNotRead');
@@ -3499,7 +3498,7 @@ function skillsSettings(w, c) {
         ${menu}
       </div>
       ${editor}
-      ${fileState ? `<div class="skill-save-state">${fileState}</div>` : ''}
+      ${fileState ? `<div class="skill-save-state"><span>${/\.md$/i.test(path) ? 'Markdown · ' : ''}UTF-8</span>${fileState}</div>` : ''}
     </section>
   </div>
   ${catalogFeedback('skills')}${undoMarkup}`;
@@ -3507,7 +3506,26 @@ function skillsSettings(w, c) {
 function packagesSettings(w, c) {
     const packageRead = w.resourceErrors?.packages ? feedback(t('package.observationUnavailable', { error: esc(w.resourceErrors.packages) }), 'warning') : '';
     const refreshPackages = btn(`<span class="button-pending-content${w.resourceLoading?.packages ? ' is-pending' : ''}"><span>${esc(t('settings.refreshPackageStatus'))}</span>${w.resourceLoading?.packages ? `<span class="button-pending-indicator">${pendingDots()}</span>` : ''}</span>`, 'refresh-packages', 'quiet small', w.resourceLoading?.packages ? 'disabled aria-busy="true"' : '');
-    return `<section class="settings-section settings-packages"><div class="section-heading"><div><h2>${t('settings.packagesTitle')}</h2><p>${t('settings.packagesBody')}</p></div><div class="settings-object-actions">${refreshPackages}${btn(`${icon("plus", ICON.inline)} ${t('settings.installPackage')}`, "install-package", "primary small")}</div></div>${packageRead}${settingsTaskRows(adapter.state.operations.filter(op => op.workId === w.id && operationKind(op.checkedKind || op.kind).startsWith('package:')))}<div class="capability-list package-list">${c.packages.length ? c.packages.map((p) => `<article class="capability package-capability"><div class="capability-check package-identity"><span class="capability-icon">${icon("grid", ICON.display)}</span><span class="package-copy"><strong>${esc(p.name)}</strong><small>${esc(p.source)}</small></span></div>${btn(t('common.details'), "package-detail", "quiet small package-details", `data-id="${esc(p.name)}"`)}<div class="package-status">${badge(p.enabled ? 'Enabled' : 'Disabled')}<span>${packageStatus(w, p.name)}</span></div><div class="package-actions">${btn(p.enabled ? t('settings.disable') : t('settings.enable'), "toggle-package", "quiet small", `data-id="${esc(p.name)}"`)}${btn(t('settings.updateSource'), "update-package", "quiet small", `data-id="${esc(p.name)}"`)}${btn(t('settings.remove'), "remove-package", "small danger", `data-id="${esc(p.name)}"`)}</div></article>`).join("") : empty("grid", t('settings.noPackagesTitle'), t('settings.noPackagesBody'))}${catalogFeedback("packages")}<div class="catalog-heading"><h3>${t('settings.availableFromCore')}</h3><div class="catalog-actions">${catalogButton()}</div></div>${adapter
+    return `<section class="settings-section settings-packages"><div class="section-heading"><div><h2>${t('settings.packagesTitle')}</h2><p>${t('settings.packagesBody')}</p></div><div class="settings-object-actions">${refreshPackages}${btn(`${icon("plus", ICON.inline)} ${t('settings.installPackage')}`, "install-package", "primary small")}</div></div>${packageRead}${settingsTaskRows(adapter.state.operations.filter(op => op.workId === w.id && operationKind(op.checkedKind || op.kind).startsWith('package:')))}<div class="capability-list package-list">${c.packages.length ? c.packages.map(p => {
+        const id = `data-id="${esc(p.name)}"`;
+        const label = `${t('common.details')} · ${esc(p.name)}`;
+        const source = p.source && p.source !== 'Saved Work copy' ? `${esc(p.source)} · ` : ''; // i18n-exempt: stored placeholder, already described by the selection status
+        return `<article class="capability package-capability">
+      <button type="button" class="package-identity" data-action="package-detail" ${id} aria-label="${label}" aria-haspopup="dialog">
+        <span class="capability-icon">${icon("grid", ICON.display)}</span>
+        <span class="package-copy">
+          <span class="package-title"><strong>${esc(p.name)}</strong>${badge(p.enabled ? 'Enabled' : 'Disabled')}</span>
+          <span class="package-status">${source}${esc(packageStatus(w, p.name))}</span>
+        </span>
+        <span class="package-details">${t('common.details')}</span>
+      </button>
+      <div class="package-actions">
+        ${btn(p.enabled ? t('settings.disable') : t('settings.enable'), 'toggle-package', 'quiet small', id)}
+        ${btn(t('settings.updateSource'), 'update-package', 'quiet small', id)}
+        ${btn(t('settings.remove'), 'remove-package', 'small danger', id)}
+      </div>
+    </article>`;
+    }).join('') : empty("grid", t('settings.noPackagesTitle'), t('settings.noPackagesBody'))}${catalogFeedback("packages")}<div class="catalog-heading"><h3>${t('settings.availableFromCore')}</h3><div class="catalog-actions">${catalogButton()}</div></div>${adapter
         .getPackages()
         .filter(p => !c.packages.some(installed => installed.name === p.name))
         .map((p) => `<div class="catalog-row package-catalog-row"><span class="capability-icon">${icon("grid", ICON.display)}</span><div class="package-copy"><strong>${esc(p.name)}</strong>${p.description || p.version ? `<p>${[p.description, p.version].filter(Boolean).map(value => esc(value)).join(' · ')}</p>` : ''}</div>${btn(t('settings.installPackage'), "install-core-package", "small", `data-id="${esc(p.name)}" data-work-id="${esc(w.id)}" ${adapter.catalog.packages.error || !adapter.catalog.packages.confirmed ? "disabled" : ""}`)}</div>`)
@@ -4516,6 +4534,8 @@ async function checkUnknownSettings(w) {
                         view.config.skills.push(name);
                 }
             applySettingsDraft(view.config, confirmSettingsPatch(settingsDraft(view.config), evidence.patch));
+            if (evidence.patch.agentsMd === view.config.agents)
+                importedAgentsDrafts.delete(view.config);
             rebaseSettingsConfiguration(w);
         }
         original.successFeedback = 'owner';
@@ -4542,8 +4562,19 @@ async function saveConfig(record, target) {
     const key = location.hash, epoch = adapter.identityEpoch;
     if (record)
         settingsSaveEvidence.set(record, { workId: w.id, epoch, patch: structuredClone(patch) });
-    await adapter.saveWorkSettings(w.id, patch);
-    if (epoch !== adapter.identityEpoch || current()?.id !== w.id || view.configWorkId !== w.id || !view.config)
+    const owner = view.config;
+    // Explicit Save includes the queued edits. On failure, later edits to the
+    // same fields also remain local until the user chooses to retry.
+    if (!target)
+        cancelSubmittedAutoSaves(owner, patch);
+    try {
+        await adapter.saveWorkSettings(w.id, patch);
+    }
+    catch (error) {
+        cancelSubmittedAutoSaves(owner, patch);
+        throw error;
+    }
+    if (epoch !== adapter.identityEpoch || current()?.id !== w.id || view.configWorkId !== w.id || view.config !== owner)
         throw new ViewChanged();
     const draft = confirmSettingsPatch(settingsDraft(view.config), patch);
     applySettingsDraft(view.config, draft);
@@ -4565,9 +4596,23 @@ async function saveConfig(record, target) {
 const autoSettingsQueue = new Map();
 let autoSettingsTimer;
 let autoSettingsRunning = false;
+function cancelSubmittedAutoSaves(draft, patch) {
+    for (const [key, item] of autoSettingsQueue) {
+        if (item.draft !== draft)
+            continue;
+        const target = item.target;
+        if (target.kind === 'agents' && patch.agentsMd !== undefined ||
+            target.kind === 'package' && patch.packageFlags?.some(flag => flag.name === target.name) ||
+            target.kind === 'skill-file' && patch.skillFiles?.some(file => file.skillName === target.skillName && file.path === target.path)) {
+            autoSettingsQueue.delete(key);
+        }
+    }
+}
 function scheduleSettingsAutoSave(target) {
     const w = current(), draft = view.config;
     if (!w || !draft || target.kind === 'agents' && importedAgentsDrafts.has(draft))
+        return;
+    if (settingsWriteRecords(w.id).some(record => record.blocked))
         return;
     autoSettingsQueue.set(JSON.stringify([w.id, target]), { target, work: w.id, epoch: adapter.identityEpoch, draft });
     clearTimeout(autoSettingsTimer);
@@ -4607,8 +4652,7 @@ async function drainSettingsAutoSave() {
         await dispatchAction(status, async (record) => { await saveConfig(record, item.target); }, intent);
     }
     catch {
-        // Input during the failed request remains a draft; do not replay it.
-        autoSettingsQueue.delete(key);
+        // The action owns the failure and saveConfig already retired this target.
     }
     finally {
         autoSettingsRunning = false;
@@ -4737,8 +4781,6 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
             const key = el.dataset.filter;
             if (route()[0] === 'works' && (key === 'all' || Object.hasOwn(projectWorks(adapter.state.works).counts, key))) {
                 view.worksFilter = key;
-                if (shellExpanded && narrowShell.matches)
-                    setShellExpanded(false);
                 render();
             }
             break;
@@ -6541,7 +6583,6 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
                 if (directory.name === el.dataset.skill && settingsListedFiles(view.config, directory.name)) {
                     directory.collapsed = !directory.collapsed;
                     render();
-                    root.querySelector('[data-action="settings-skill"][aria-current="true"]')?.focus();
                     break;
                 }
                 settingsSectionChoice++;
@@ -6637,14 +6678,17 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
                 view.config.skills = view.config.skills.filter((name) => name !== lastRemovedSkill);
                 view.configDirty = settingsDraftDirty(settingsDraft(view.config), settingsFacts(currentWork?.config ?? view.config));
                 render();
+                focusSkillControl(root, '[data-action="undo-remove-skill"]');
             }
             break;
         case "undo-remove-skill":
             if (view.config && currentWork && lastRemovedWorkId === currentWork.id && currentWork.config.skills.includes(lastRemovedSkill) && !settingsRemovalSaving(currentWork.id, lastRemovedSkill) && !view.config.skills.includes(lastRemovedSkill)) {
                 view.config.skills.push(lastRemovedSkill);
                 view.configDirty = settingsDraftDirty(settingsDraft(view.config), settingsFacts(currentWork?.config ?? view.config));
+                const restored = lastRemovedSkill;
                 lastRemovedSkill = "";
                 render();
+                focusSkillControl(root, `[data-action="settings-skill"][data-skill="${CSS.escape(restored)}"]`);
             }
             break;
         case "save-config":
@@ -6707,10 +6751,13 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
                 if (!view.configDirty) {
                     view.config = settingsConfiguration(currentWork.config);
                     view.configWorkId = currentWork.id;
-                    view.settingsSkill = view.config.skills?.[0] ?? "";
-                    view.settingsFile = "";
-                    if (view.settingsSkill)
-                        await stay(loadSettingsSkill(currentWork, view.settingsSkill));
+                    const selected = settingsSkillName(view.config);
+                    if (selected)
+                        await stay(loadSettingsSkill(currentWork, selected));
+                    else {
+                        view.settingsSkill = "";
+                        view.settingsFile = "";
+                    }
                 }
                 else
                     rebaseSettingsConfiguration(currentWork);
@@ -7508,9 +7555,6 @@ function render() {
         (document.activeElement === document.body || document.activeElement === root || document.activeElement === active);
     if (dialog && view.modal === 'chat-response-settings' && (overlayOpening || settingsFocusLost))
         focusChatSettings();
-    if (activeKey === '[data-action="focus-chat"]' && innerWidth < 900 && view.layout === 'service-chat' && !dialog) {
-        root.querySelector('.agent-header [data-action="exit-service-focus"]')?.focus({ preventScroll: true });
-    }
     if (dialog && view.modal === 'import')
         focusImportNameOnce();
     const next = root.querySelector("#messages");
@@ -8482,13 +8526,6 @@ root.addEventListener("keydown", (e) => {
             root.querySelector('[data-action="toggle-workspace-chat"]')?.focus({ preventScroll: true });
             return;
         }
-        if (view.layout === 'service-chat' && innerWidth < 900) {
-            e.preventDefault();
-            view.layout = 'service-only';
-            render();
-            restoreLayoutFocus();
-            return;
-        }
         if (view.layout !== 'workspace') {
             e.preventDefault();
             void exitWorkspaceFocus();
@@ -8564,8 +8601,6 @@ function handleRouteNavigation() {
     }
     if (lastRoute === location.hash)
         return;
-    if (narrowShell.matches && shellExpanded)
-        setShellExpanded(false, !!document.activeElement?.closest('#desktop-sidebar'));
     sessionReplacement = undefined;
     lastRoute = location.hash;
     view.modal = "";

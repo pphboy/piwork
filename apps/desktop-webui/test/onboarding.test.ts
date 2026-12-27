@@ -102,7 +102,7 @@ async function centeredFrame(dialog: Locator) {
 test('hosted Workbench, Settings and Quick Setup share the computed Dialog frame and short-screen geometry',async()=>{
  const server=await start(),browser=await chromium.launch(browserOptions);
  try {
-  for(const viewport of [{width:1440,height:900},{width:360,height:320}]) {
+  for(const viewport of [{width:1440,height:900},{width:1280,height:600}]) {
    const page=await browser.newPage({viewport});
    const writes:string[]=[];
    page.on('request',request=>{if(request.url().startsWith(server.origin+'/')&&request.method()!=='GET')writes.push(request.method());});
@@ -118,12 +118,8 @@ test('hosted Workbench, Settings and Quick Setup share the computed Dialog frame
     const workbench=page.locator('#modal:modal');
     const frame=await centeredFrame(workbench);
     const header=workbench.locator('.modal-head');
-    if(viewport.width===1440) assert.equal((await header.boundingBox())?.height,44);
-    const x=header.getByRole('button',{name:'Close dialog',exact:true});
-    if(viewport.width===360) {
-     const rect=await x.boundingBox();
-     assert.ok(rect&&rect.width>=44&&rect.height>=44);
-    }
+    assert.equal((await header.boundingBox())?.height,44);
+    await expect(header.getByRole('button',{name:'Close dialog',exact:true})).toBeVisible();
     assert.equal(await workbench.evaluate(el=>el.getAnimations({subtree:false}).length),0);
     await page.keyboard.press('Escape');
     await expect(workbench).toHaveCount(0);
@@ -265,7 +261,8 @@ test('hosted management opens Settings from the Works menu with the keyboard',as
   await page.keyboard.press('Enter');
   await expect.poll(()=>new URL(page.url()).hash).toBe('#/core/runtime');
   await expect(page.locator('#core-settings-slot').getByRole('heading',{name:'Configure runtime',exact:true,level:1})).toHaveCSS('font-weight', '600');
-  await expect(page.locator('#core-settings-slot .section-heading h2').first()).toHaveCSS('font-weight', '400');
+  const headingWeight = await page.locator('#core-settings-slot').evaluate(el => getComputedStyle(el).getPropertyValue('--weight-heading').trim());
+  await expect(page.locator('#core-settings-slot .section-heading h2').first()).toHaveCSS('font-weight', headingWeight);
   await expect(page.locator('#core-settings-slot .field label').first()).toHaveCSS('font-weight', '400');
   await expect(page.locator('#core-settings-slot .field select').first()).toHaveCSS('font-weight', '400');
   await page.locator('#desktop-sidebar-slot a[href="/#/core/models"]').first().click();
@@ -284,7 +281,7 @@ test('hosted management opens Settings from the Works menu with the keyboard',as
 test('hosted Settings model confirmations keep their original target and cancel safely',async()=>{
  const server=await start(),browser=await chromium.launch(browserOptions);
  try {
-  for(const viewport of [{width:1440,height:900},{width:360,height:320}]) {
+  for(const viewport of [{width:1440,height:900},{width:1280,height:600}]) {
    const page=await browser.newPage({viewport});
    let writes=0, unknown=false, reads=0, enableSuccess=false;
    const model={id:'fixture-model',modelRef:'fixture-ref',name:'Synthetic model',model:'fixture',api:'openai-responses',baseUrl:'https://example.invalid',enabled:true,credentialAvailable:true};
@@ -306,9 +303,7 @@ test('hosted Settings model confirmations keep their original target and cancel 
    await page.locator('[data-action=account]').click();
    await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
    const settings=page.locator('#core-settings-slot');
-   if (viewport.width < 900) await page.locator('#desktop-canvas [data-shell-toggle]').click();
    await page.locator('#desktop-sidebar-slot a[href="/#/core/models"]').first().click();
-   if (viewport.width < 900) await page.locator('#desktop-sidebar [data-shell-toggle]').click();
    await settings.locator('a[href="/#/core/models/fixture-model"]').click();
    const trigger=settings.locator('[data-model-action=delete]');
    await trigger.click();
@@ -382,7 +377,7 @@ test('hosted Settings model confirmations keep their original target and cancel 
 test('Core Settings projects one reachable failure in place, retries with GET and clears only on confirmation',async()=>{
  const server=await start(),browser=await chromium.launch(browserOptions);
  try {
-  for(const viewport of [{width:1440,height:900},{width:360,height:320}]) {
+  for(const viewport of [{width:1440,height:900},{width:1280,height:600}]) {
    const page=await browser.newPage({viewport});
    await page.clock.install();
    let availability:'down'|'up'='down',reads=0;
@@ -437,7 +432,7 @@ test('Core Settings projects one reachable failure in place, retries with GET an
    await expect(notice).toHaveCount(0);
    await expect(settings.getByText(message,{exact:false})).toHaveCount(0);
    await expect(settings.locator('.notice-host .notice')).toHaveCount(0);
-   const focusTarget = viewport.width < 900 ? settings.locator('main') : page.locator('#desktop-sidebar-slot a[aria-current]');
+   const focusTarget = page.locator('#desktop-sidebar-slot a[aria-current]');
    await expect(focusTarget).toBeFocused();
    assert.deepEqual([...new Set(methods)],['GET']);
    assert.deepEqual(missing,[]);
@@ -452,7 +447,7 @@ test('Core Settings routes concurrent availability and runtime transport failure
  const browser = await chromium.launch(browserOptions);
  try {
   for (const runtimeFirst of [true, false]) {
-   const page = await browser.newPage({ viewport: runtimeFirst ? { width: 360, height: 320 } : { width: 1440, height: 900 } });
+   const page = await browser.newPage({ viewport: runtimeFirst ? { width: 1280, height: 600 } : { width: 1440, height: 900 } });
    await page.clock.install();
    await page.clock.pauseAt(new Date(Date.now() + 100));
    let reachable = false;
@@ -494,7 +489,7 @@ test('Core Settings routes concurrent availability and runtime transport failure
     await page.keyboard.press('Enter');
     await expect(notice).toHaveCount(0);
     await expect(settings.getByRole('heading', { name: 'Configure runtime', exact: true, level: 1 })).toBeVisible();
-    const focusTarget = runtimeFirst ? settings.locator('main') : page.locator('#desktop-sidebar-slot a[aria-current]');
+    const focusTarget = page.locator('#desktop-sidebar-slot a[aria-current]');
     await expect(focusTarget).toBeFocused();
     assert.deepEqual(reads, ['GET', 'GET', 'GET']);
    } finally {
@@ -623,8 +618,8 @@ test('Core Settings keeps independent read errors and unknown writes while stale
 test('hosted Library command menu opens one native child dialog and selects once',async()=>{
  const server=await start(),browser=await chromium.launch(browserOptions);
  try {
-  for(const viewport of [{width:1440,height:900},{width:360,height:420}]) {
-  const page=await browser.newPage({viewport, colorScheme:viewport.width===360?'dark':'light'});
+  for (const colorScheme of ['light', 'dark'] as const) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme });
   let skillReads=0;
   await page.addInitScript(() => {
     const show = HTMLDialogElement.prototype.showModal;
@@ -640,11 +635,7 @@ test('hosted Library command menu opens one native child dialog and selects once
   await page.locator('[data-action=account]').click();
   await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
   const settings = page.locator('#core-settings-slot');
-  if (viewport.width < 760) await page.locator('.desktop-shell-open [data-shell-toggle]').click();
   await page.locator('#desktop-sidebar-slot a[href="/#/core/skills"]').click();
-  if (viewport.width < 760 && await page.locator('#desktop-sidebar').evaluate(sidebar => !sidebar.hasAttribute('inert'))) {
-    await page.locator('#desktop-sidebar [data-shell-toggle]').click();
-  }
   await expect(page).toHaveURL(/#\/core\/skills$/);
   await expect.poll(() => skillReads).toBeGreaterThan(0);
   const trigger=settings.locator('[data-action=catalog-more][data-name=example]');
@@ -664,13 +655,18 @@ test('hosted Library command menu opens one native child dialog and selects once
   await expect(dialog.locator('.desktop-dialog-footer')).toHaveCount(0);
   await expect(dialog.locator('[data-action="close-dialog"]')).toHaveCount(1);
   await expect(settings.locator('.notice-host')).toHaveCount(0);
-  if(viewport.width===360){
-    const hit=await dialog.locator('[data-action="close-dialog"]').boundingBox();
-    assert.ok(hit&&hit.width>=44&&hit.height>=44);
-    assert.equal(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
-  }
+  assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), true);
   await expect(page.locator('html')).toHaveAttribute('data-library-dialog-count','1');
   await expect.poll(() => page.evaluate(() => document.querySelector('#dialog-title')?.closest('dialog')?.contains(document.activeElement))).toBe(true);
+  await dialog.locator('[data-action="close-dialog"]').click();
+  await expect(trigger).toBeFocused();
+  for (const action of ['library-update', 'library-toggle', 'library-remove']) {
+    await trigger.press('Enter');
+    await menu.locator(`[data-action="${action}"]`).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+  }
   await page.close();
   }
  }finally{await browser.close();await server.stop();}
@@ -751,7 +747,8 @@ test('hosted Workbench link keeps draft decisions, modified navigation and a sep
   const popup=await popupPromise;
   // A new tab is reported before the hosted document has committed.
   await popup.bringToFront();
-  await popup.waitForURL(server.origin + '/#/works', { waitUntil: 'domcontentloaded' });
+  await expect(popup.locator('.topbar [data-action=account]')).toBeVisible();
+  assert.equal(await popup.evaluate(() => location.href), server.origin + '/#/works');
   await popup.locator('.topbar [data-action=account]').click();
   await expect(popup.getByRole('menuitem',{name:'Settings',exact:true})).toBeVisible();
   await popup.close();
@@ -787,7 +784,7 @@ test('Quick setup keeps Workbench next to its menu at both desktop widths',async
   const trigger=page.locator('#account-trigger');
   const link=page.locator('.workbench-link');
   const menu=page.getByRole('menu');
-  for(const width of [1440,360]){
+  for(const width of [1440,1280]){
     await page.setViewportSize({width,height:1000});
     await expect(trigger.locator('svg')).toBeVisible();
     assert.deepEqual(await trigger.evaluate(el => {
@@ -804,7 +801,7 @@ test('Quick setup keeps Workbench next to its menu at both desktop widths',async
     await expect(menu.getByRole('menuitem',{name:'About Piwork',exact:true})).toBeVisible();
     await expect(menu.getByRole('menuitem',{name:'Sign out',exact:true})).toHaveCount(0);
     if (width === 1440) {
-      await page.setViewportSize({width: 360, height: 1000});
+      await page.setViewportSize({width: 1280, height: 1000});
       await expect(menu).toBeHidden();
     } else {
       await page.keyboard.press('Escape');
@@ -822,7 +819,7 @@ test('Quick setup keeps Workbench next to its menu at both desktop widths',async
 test('hosted quick setup keeps draft on cancel and switches only after confirmation', async () => {
   const server=await start(), browser=await chromium.launch(browserOptions);
   try {
-    const page=await browser.newPage({viewport:{width:360,height:320}});
+    const page=await browser.newPage({viewport:{width:1280,height:600}});
     await page.route('**/admin/models', route => route.fulfill({json:{models:[{id:'saved',modelRef:'model-saved',model:'saved',name:'Saved fixture',enabled:true,credentialAvailable:true}]}}));
     await page.goto(server.origin+'/#/core/setup');
     await expect(page.getByRole('heading', {name:'Set up your Core runtime'})).toHaveCSS('font-weight', '600');

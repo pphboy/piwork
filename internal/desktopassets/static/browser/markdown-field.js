@@ -19,9 +19,12 @@ const metrics = (value) => t('md.lines', {
     count: value.split('\n').length,
     bytes: new TextEncoder().encode(value).length,
 });
+export function editorSaveMode(mode) {
+    return `<span data-save-mode="${mode}">${t(mode === 'auto' ? 'md.autoSave' : 'md.manualSave')}</span>`;
+}
 /** Keep the authoritative textarea, including its input, import and IME handlers.
  * Only the view preference survives unmount. Never persist draft text here. */
-export function markdownField(id, original, value, enabled = true) {
+export function markdownField(id, original, value, enabled = true, fileState = '') {
     if (!enabled)
         return original;
     const mode = modes.get(id) ?? (id === 'create-agents' ? 'edit' : 'split');
@@ -34,7 +37,7 @@ export function markdownField(id, original, value, enabled = true) {
     <div class="md-bar" role="group" aria-label="${t('md.tools')}"><div class="md-tools">${buttons.slice(0, -3).join('')}</div><div class="md-mode">${buttons.slice(-3).join('')}</div></div>
     <div class="md-panes"><div class="md-source">${original}</div>
     <div class="md-render chat-markdown" tabindex="0" role="region" aria-label="${t('md.preview')}">${mode === 'edit' ? '' : renderChatMarkdown(value)}</div></div>
-    ${id === 'agents-editor' ? `<div class="md-status"><span>Markdown</span><span data-md-metrics>${metrics(value)}</span></div>` : ''}
+    ${fileState ? `<div class="md-status"><span>Markdown · <span data-md-metrics>${metrics(value)}</span></span>${fileState}</div>` : ''}
   </div>`;
 }
 export function markdownChange(source, start, end, format) {

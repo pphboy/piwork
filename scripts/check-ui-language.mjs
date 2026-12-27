@@ -741,6 +741,14 @@ export function scanStylePatterns(source, options = {}) {
   const file = options.file || '<style>';
   const cleaned = stripCssComments(source);
   const findings = [];
+  if (file.startsWith('apps/desktop-webui/')) {
+    for (const match of cleaned.matchAll(/@media\b[^{]*?\(\s*max-width\s*:\s*(\d+)px\s*\)/gi)) {
+      if (Number(match[1]) <= 960) findings.push({
+        file, line: lineAt(cleaned, match.index), text: match[0],
+        message: 'Desktop 只维护桌面布局。面板内部请按实际可用空间排版。',
+      });
+    }
+  }
   const rulePattern = /([^{}]+)\{([^{}]*)\}/g;
   for (const match of cleaned.matchAll(rulePattern)) {
     const selectorText = match[1];

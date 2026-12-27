@@ -23,6 +23,7 @@ export class ModelManagement{
  private addOpen=false;
  private addDirty=false;
  private focusAdd=false;
+ private filter: { identity: number; value: string } | undefined;
  private revision=0;
  private view=0;
  private loading=0;
@@ -45,16 +46,8 @@ export class ModelManagement{
  this.root.addEventListener('input',e=>{
    const el=e.target as HTMLElement;
    if (el.matches('[data-model-filter]')) {
-     const query = (el as HTMLInputElement).value.trim().toLowerCase();
-     const rows = this.root.querySelectorAll<HTMLElement>('.model-catalog .catalog-row');
-     let matches = 0;
-     for (const row of rows) {
-       const identity = row.querySelector('.model-identity')?.textContent || '';
-       row.hidden = !identity.toLowerCase().includes(query);
-       if (!row.hidden) matches++;
-     }
-     const empty = this.root.querySelector<HTMLElement>('[data-model-no-results]');
-     if (empty) empty.hidden = matches > 0;
+     this.filter = { identity: this.port.identityEpoch, value: (el as HTMLInputElement).value };
+     this.applyFilter();
      return;
    }
    if(!el.closest('[data-model-form]'))return;
@@ -105,6 +98,7 @@ export class ModelManagement{
    this.testDialog=null;
  }
  reset(){this.uncertainWrites.clear();
+ this.filter=undefined;
  this.leave();
  clearInterval(this.pendingTimer);
  this.pendingTimer=undefined;
@@ -165,7 +159,23 @@ export class ModelManagement{
    if(form)this.draft=readModelDraft(form);
  }
  private validateLength(el:HTMLElement){validateModelControl(el);}
+ private applyFilter() {
+   const input = this.root.querySelector<HTMLInputElement>('[data-model-filter]');
+   if (!input) return;
+   const value = this.filter?.identity === this.port.identityEpoch ? this.filter.value : '';
+   if (input.value !== value) input.value = value;
+   const query = value.trim().toLowerCase();
+   let matches = 0;
+   for (const row of this.root.querySelectorAll<HTMLElement>('.model-catalog .catalog-row')) {
+     const identity = row.querySelector('.model-identity')?.textContent || '';
+     row.hidden = !identity.toLowerCase().includes(query);
+     if (!row.hidden) matches++;
+   }
+   const empty = this.root.querySelector<HTMLElement>('[data-model-no-results]');
+   if (empty) empty.hidden = matches > 0;
+ }
  afterRender(){
+   this.applyFilter();
    const addDialog=this.root.querySelector<HTMLDialogElement>('[data-model-add-dialog]');
    if(addDialog&&!addDialog.open){
      addDialog.addEventListener('cancel',event=>{event.preventDefault(); void this.action('cancel-add');});
@@ -261,7 +271,7 @@ export class ModelManagement{
  const selected = this.models.find(model => model.modelRef === defaultRef);
  const runtime = `<div class="model-default">
    <div><h2>${t('coreSettings.defaultModel')}</h2><p>${esc(selected?.name || defaultRef || t('runtime.notConfigured'))}</p></div>
-   ${NavLink(t('models.configureRuntime') + icon('chevron', ICON_SIZE.inline), '/runtime', 'btn secondary')}
+   ${NavLink(t('models.configureRuntime') + icon('chevron', ICON_SIZE.inline), '/runtime', 'btn secondary setting-row-action')}
  </div>`;
  if(listing)return body+Section(
    t('models.sectionModels') + ' · ' + this.models.length, '',
@@ -279,7 +289,7 @@ export class ModelManagement{
        ${icon('chevron', ICON_SIZE.inline)}
      </div>`).join('') : `<p>${t('models.empty')}</p>`}<p data-model-no-results hidden>${t('models.noResults')}</p></div>
    <p class="help">${t('models.sectionModelsDescription')}</p>`,
-   `${this.models.length ? `<label class="model-filter">${icon('search', ICON_SIZE.inline)}<input data-model-filter type="search" placeholder="${esc(t('models.search'))}" aria-label="${esc(t('models.search'))}"></label>` : ''}${refresh}`,
+   `${this.models.length ? `<label class="model-filter">${icon('search', ICON_SIZE.inline)}<input data-model-filter type="search" autocomplete="off" placeholder="${esc(t('models.search'))}" aria-label="${esc(t('models.search'))}"></label>` : ''}${refresh}`,
    'model-catalog',
  ) + runtime +(this.addOpen?`<dialog data-model-add-dialog class="settings-child-dialog desktop-dialog-surface desktop-dialog-layout" aria-labelledby="model-add-title"><header class="desktop-dialog-header"><h2 class="desktop-dialog-title" id="model-add-title">${t('models.addSection')}</h2>
    <button type="button" data-model-action="cancel-add" class="btn desktop-dialog-close" aria-label="${esc(t('common.close'))}" ${this.saving?'disabled':''}>${icon('close', ICON_SIZE.control)}</button>
@@ -381,6 +391,7 @@ export class ModelManagement{
  if(action==='read'){
    if(this.reading||this.saving)return;
    const path=this.path,epoch=this.port.identityEpoch,view=this.view;
+   const restoreRefresh = typeof document !== 'undefined' && document.activeElement?.matches('[data-model-action="read"]');
    this.capture();
    this.reading=true;
    this.beginPending('read');
@@ -405,6 +416,9 @@ export class ModelManagement{
        this.endPending();
        this.render();
        if(this.addOpen)this.root.querySelector<HTMLElement>('[data-model-add-dialog] [data-model-action="read"]')?.focus();
+       else if (restoreRefresh && document.activeElement === document.body) {
+         this.root.querySelector<HTMLButtonElement>('[data-model-action="read"]:enabled')?.focus({ preventScroll: true });
+       }
      }
    }
    return;

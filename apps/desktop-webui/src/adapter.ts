@@ -8,7 +8,7 @@ import { resultText, upsertTool } from './chat-projection.js';
 import { HistoryProjection } from './history-projection.js';
 import { LiveMessageSources, type LiveTextUpdate } from './live-message-sources.js';
 import type { Work, Operation, Snapshot, Configuration, WorkspaceFile, FilePreview, RunStatus, RunModel, Session, Run, Service, ServiceDiagnostic, TemporaryCleanup } from './models.js';
-import { settingsPatchBudgetProblem, type SettingsPatch } from './settings-draft.js';
+import { settingsPatchBudgetProblem, settingsPatchMatchesDesired, type SettingsPatch } from './settings-draft.js';
 import { parseEntries, mutationResults } from './files.js';
 import { detectImageMime, imageDimensions, imageWithinLimits, FILE_IMAGE_MAX_BYTES, type ImageMime } from './image-content.js';
 import { lifecycleAction, projectWork, terminalOperation, workState } from './lifecycle.js';
@@ -1442,11 +1442,49 @@ export class DesktopAdapter {
       throw error;
     } finally { if (current()) { work.resourceLoading!.services = false; this.emit(); } }
   }
-  async loadConfiguration(id: string) {
-    const work = this.getWork(id)!; (work.resourceLoading ??= {}).configuration = true; this.emit(); try { const value = await this.request(`works/${part(id)}/configuration`); const raw = value.desired;
-    work.config = { ...work.config, skills: raw.skills ?? [], packages: (raw.packages ?? []).map((p: Data) => ({ name: p.name, enabled: p.enabled, source: 'Saved Work copy' })), agents: raw.agentsMd ?? '', files: work.config.files ?? {}, baselines: work.config.baselines ?? {}, fileInfo: work.config.fileInfo ?? {}, pendingApply: value.pendingApply, runtime: value.runtime, active: value.active, loaded: value.runtime?.state === 'ready', modelVisible: false }; // i18n-exempt: Pi Package source 协议值，不是显示文案
-    (work.resourceChecked ??= {}).configuration = new Date().toISOString(); if (work.resourceErrors) delete work.resourceErrors.configuration; this.emit(); return work.config;
-  } catch (error) { (work.resourceErrors ??= {}).configuration = errorText(error); throw error; } finally { work.resourceLoading.configuration = false; this.emit(); }}
+  // Deduplicate within the current saved state only. A write invalidates
+  // older reads so its refresh cannot join a GET started before the write.
+  private configurationLoads = new WeakMap<Work, Promise<Configuration>>();
+  async loadConfiguration(id: string): Promise<Configuration> {
+    const work = this.getWork(id)!;
+    const pending = this.configurationLoads.get(work);
+    if (pending) return pending;
+    const load: Promise<Configuration> = this.requestOnce(`works/${part(id)}/configuration`).then(value => {
+      if (this.configurationLoads.get(work) !== load) return work.config;
+      const raw = value.desired;
+      work.config = {
+        ...work.config,
+        skills: raw.skills ?? [],
+        packages: (raw.packages ?? []).map((p: Data) => ({ name: p.name, enabled: p.enabled, source: 'Saved Work copy' })), // i18n-exempt: Pi Package source 协议值，不是显示文案
+        agents: raw.agentsMd ?? '',
+        files: work.config.files ?? {},
+        baselines: work.config.baselines ?? {},
+        fileInfo: work.config.fileInfo ?? {},
+        pendingApply: value.pendingApply,
+        runtime: value.runtime,
+        active: value.active,
+        loaded: value.runtime?.state === 'ready',
+        modelVisible: false,
+      };
+      (work.resourceChecked ??= {}).configuration = new Date().toISOString();
+      delete work.resourceErrors?.configuration;
+      return work.config;
+    }).catch(error => {
+      if (this.configurationLoads.get(work) !== load) return work.config;
+      (work.resourceErrors ??= {}).configuration = errorText(error);
+      throw error;
+    }).finally(() => {
+      if (this.configurationLoads.get(work) === load) {
+        this.configurationLoads.delete(work);
+        work.resourceLoading!.configuration = false;
+        this.emit();
+      }
+    });
+    this.configurationLoads.set(work, load);
+    (work.resourceLoading ??= {}).configuration = true;
+    this.emit();
+    return load;
+  }
   async loadPackages(id: string) { const work = this.getWork(id)!; (work.resourceLoading ??= {}).packages = true; this.emit(); try { const value = await this.request(`works/${part(id)}/packages`); if (!Array.isArray(value.packages)) throw failure('INVALID_RESPONSE','d.error.packageListingIncomplete'); (work.resourceChecked ??= {}).packages = new Date().toISOString(); work.packageEntries = value.packages; delete work.resourceErrors?.packages; } catch (error) { (work.resourceErrors ??= {}).packages = errorText(error); throw error; } finally { work.resourceLoading.packages = false; this.emit(); }}
   requestPage(id: string,serviceName='') { return this.requests.get(`${id}:${serviceName}`); }
   async loadRequestPresence(id: string, serviceName: string, explicit=false) {
@@ -3146,13 +3184,19 @@ export class DesktopAdapter {
       work.config.baselines[file.skillName] = { ...work.config.baselines[file.skillName], [file.path]: file.text };
     }
   }
-  private acceptWorkSettingsState(id: string, value: Data) {
-    const desired = value.desired;
-    if (!desired || !Array.isArray(desired.skills) || !Array.isArray(desired.packages) || typeof desired.agentsMd !== 'string' || typeof value.pendingApply !== 'boolean' || value.workId !== undefined && value.workId !== id) {
+  private acceptWorkSettingsState(id: string, value: Data, submitted?: SettingsPatch) {
+    const desired = value?.desired;
+    if (!desired || !Array.isArray(desired.skills) || desired.skills.some((name: unknown) => typeof name !== 'string' || !name) ||
+        !Array.isArray(desired.packages) || desired.packages.some((item: Data) => typeof item?.name !== 'string' || !item.name || typeof item.enabled !== 'boolean') ||
+        typeof desired.agentsMd !== 'string' || typeof value.pendingApply !== 'boolean' || value.workId !== undefined && value.workId !== id) {
       throw failure('INVALID_RESPONSE', 'd.error.settingsResponseIncomplete');
     }
+    // A successful HTTP status with an older snapshot is not a receipt.
+    // Reject before publishing the snapshot or advancing any file baseline.
+    if (submitted && !settingsPatchMatchesDesired(submitted, desired)) throw failure('INVALID_RESPONSE', 'settings.savedStateDifferent');
     const work = this.getWork(id);
     if (!work) throw failure('NOT_FOUND', 'd.error.originalWorkUnavailable');
+    if (this.configurationLoads.delete(work)) work.resourceLoading!.configuration = false;
     work.config = { ...work.config,
       skills: [...desired.skills],
       packages: desired.packages.map((item: Data) => ({ name: item.name, enabled: item.enabled, source: work.config.packages.find((entry) => entry.name === item.name)?.source ?? 'Saved Work copy' })), // i18n-exempt: Pi Package source 协议值
@@ -3163,7 +3207,7 @@ export class DesktopAdapter {
   }
   async readWorkSettings(id: string, files: { skillName: string; path: string }[]) {
     const value: Data = await this.request(`works/${part(id)}/configuration/editor/read`, 'POST', { files });
-    if (!Array.isArray(value.files) || value.files.some((file: Data) => typeof file.skillName !== 'string' || typeof file.path !== 'string' || typeof file.text !== 'string')) throw failure('INVALID_RESPONSE', 'd.error.settingsResponseIncomplete');
+    if (!Array.isArray(value.files) || value.files.some((file: Data) => typeof file?.skillName !== 'string' || typeof file.path !== 'string' || typeof file.text !== 'string')) throw failure('INVALID_RESPONSE', 'd.error.settingsResponseIncomplete');
     this.acceptWorkSettingsState(id, value);
     this.rememberWorkSkillTexts(id, value.files);
     this.emit();
@@ -3173,7 +3217,7 @@ export class DesktopAdapter {
     const problem = settingsPatchBudgetProblem(patch);
     if (problem) throw failure('INVALID_REQUEST', `d.error.settingsBudget.${problem}`);
     const value: Data = await this.request(`works/${part(id)}/configuration/editor`, 'PATCH', patch) ?? {};
-    this.acceptWorkSettingsState(id, value);
+    this.acceptWorkSettingsState(id, value, patch);
     this.rememberWorkSkillTexts(id, patch.skillFiles ?? []);
     this.emit();
     return value;
@@ -3201,7 +3245,7 @@ export class DesktopAdapter {
       });
       const value = await response.json().catch(() => ({}));
       if (!response.ok) throw failure(typeof value.code === 'string' && value.code ? value.code : 'SKILL_UPLOAD_FAILED', 'd.error.skillUploadFailed', undefined, response.status, undefined, typeof value.message === 'string' && value.message ? value.message : undefined);
-      this.acceptWorkSettingsState(id, value);
+      this.acceptWorkSettingsState(id, value, { addSkills: [directory.name] });
       this.emit();
       return value;
     } finally {

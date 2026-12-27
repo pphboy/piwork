@@ -98,22 +98,24 @@
 .settings-page .settings-search { border-color: var(--control-border); background: var(--surface); }
 .settings-page .settings-search:focus-within { outline: 2px solid var(--accent-graphic); outline-offset: 2px; }
 .settings-page .settings-search input { box-shadow: none; outline: none; }
-.settings-page .settings-file-toolbar { flex-wrap: wrap; }
-.settings-page .settings-agents .section-heading h2 {
+.settings-page :is(.settings-agents, .settings-packages) .section-heading h2 {
   font: var(--weight-heading) var(--text-display)/1.25 var(--font);
   letter-spacing: -.025em;
 }
-.settings-page .settings-agents .section-heading p { margin-top: 7px; }
-.settings-page .settings-agents .settings-file-toolbar {
-  color: var(--muted);
-  font-size: var(--text-small);
-}
+.settings-page :is(.settings-agents, .settings-packages) .section-heading p { margin-top: 7px; }
 .settings-page .settings-agents .details-box {
   border: 0;
   padding-inline: 0;
   background: transparent;
 }
 .settings-page .settings-file-state { flex: 0 1 auto; overflow-wrap: anywhere; }
+.settings-page .settings-file-state[data-file-state="unknown"] { color: var(--warning); }
+.settings-page .skill-save-state {
+  gap: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-compact);
+  font-variant-numeric: tabular-nums;
+}
 .settings-page .code-editor { width: 100%; max-width: 100%; background: var(--canvas); color: var(--ink); }
 .settings-page .skill-menu > summary { border-radius: var(--radius); color: var(--ink); }
 .settings-page :is(.capability, .catalog-row, .details-box) { border-color: var(--border); }

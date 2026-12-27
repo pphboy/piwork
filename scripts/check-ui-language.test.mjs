@@ -331,6 +331,18 @@ test('Desktop 页面继承共享字阶、颜色、反馈与边距，布局和 Ma
   assert.deepEqual(scanStylePatterns(css, { file: 'apps/ui-shared/tokens.css' }), []);
 });
 
+test('Desktop 移除窄屏分支，保留桌面尺寸、主题与面板查询', () => {
+  const css = [
+    '@media(max-width:760px) { .sheet { inset: 0; } }',
+    '@media (max-width: 960px) { .app { display: none; } }',
+    '@media (max-width: 1160px) { .page { gap: 8px; } }',
+    '@media (prefers-reduced-motion: reduce) { .page { animation: none; } }',
+    '@container (max-width: 550px) { .sidebar { flex-wrap: wrap; } }',
+  ].join('\n');
+  assert.deepEqual(scanStylePatterns(css, { file: 'apps/desktop-webui/public/style.css' }).map(f => f.line), [1, 2]);
+  assert.deepEqual(scanStylePatterns(css, { file: 'apps/ui-shared/controls.css' }), []);
+});
+
 test('Desktop 提示、模态层和危险确认必须通过共享入口', () => {
   const file = 'apps/desktop-webui/src/feature.ts';
   for (const value of [

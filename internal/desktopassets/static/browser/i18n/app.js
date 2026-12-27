@@ -1,6 +1,8 @@
 // Desktop app.ts product strings (rendering, state labels, dialogs).
 export const appStrings = {
   en: {
+    'md.autoSave': 'Autosave',
+    'md.manualSave': 'Manual save',
     'md.heading': 'Heading',
     'md.bold': 'Bold',
     'md.italic': 'Italic',
@@ -776,8 +778,7 @@ export const appStrings = {
     'settings.tabSkills': 'Skills',
     'settings.tabPackages': 'Pi Packages',
     'settings.tabAgents': 'AGENTS.md',
-    'settings.agentsTitle': 'Instructions for your Agent',
-    'settings.agentsBody': 'AGENTS.md is included with this Work’s capability configuration.',
+    'settings.agentsBody': 'Apply saved changes to update the instructions for this Work.',
     'settings.importFile': 'Import file',
     'settings.previousActive': 'Previous active configuration',
     'settings.savedConfiguration': 'Saved configuration',
@@ -1593,6 +1594,8 @@ export const appStrings = {
     'filesBrowser.copyWebdavUrl': 'Copy default WebDAV URL',
   },
   'zh-CN': {
+    'md.autoSave': '自动保存',
+    'md.manualSave': '手动保存',
     'md.heading': '标题',
     'md.bold': '加粗',
     'md.italic': '斜体',
@@ -2368,8 +2371,7 @@ export const appStrings = {
     'settings.tabSkills': 'Skills',
     'settings.tabPackages': 'Pi Packages',
     'settings.tabAgents': 'AGENTS.md',
-    'settings.agentsTitle': 'Agent 指令',
-    'settings.agentsBody': '此 Work 的指令。编辑后保存，再应用更改。',
+    'settings.agentsBody': '保存后，点击「应用更改」让新指令在此 Work 中生效。',
     'settings.importFile': '导入文件',
     'settings.previousActive': '上一个生效配置',
     'settings.savedConfiguration': '已保存的配置',

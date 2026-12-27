@@ -1,13 +1,19 @@
-/** Only the original submitted scope is evidence for its unknown result.
- * A matching name array alone cannot confirm a Skill text write. */
+/** PATCH returns the desired settings, without file bytes. Only check the
+ * submitted fields so concurrent changes elsewhere can still be observed. */
+export function settingsPatchMatchesDesired(patch, desired) {
+    if (patch.addSkills?.some(name => !desired.skills.includes(name)))
+        return false;
+    if (patch.removeSkills?.some(name => desired.skills.includes(name)))
+        return false;
+    if (patch.skillFiles?.some(file => !desired.skills.includes(file.skillName)))
+        return false;
+    if (patch.agentsMd !== undefined && patch.agentsMd !== desired.agentsMd)
+        return false;
+    return !patch.packageFlags?.some(flag => desired.packages.find(item => item.name === flag.name)?.enabled !== flag.enabled);
+}
+/** An unknown write additionally needs the original file bytes on recheck. */
 export function settingsPatchMatchesRead(patch, read) {
-    if (patch.addSkills?.some(name => !read.desired.skills.includes(name)))
-        return false;
-    if (patch.removeSkills?.some(name => read.desired.skills.includes(name)))
-        return false;
-    if (patch.agentsMd !== undefined && patch.agentsMd !== read.desired.agentsMd)
-        return false;
-    if (patch.packageFlags?.some(flag => read.desired.packages.find(item => item.name === flag.name)?.enabled !== flag.enabled))
+    if (!settingsPatchMatchesDesired(patch, read.desired))
         return false;
     return !(patch.skillFiles ?? []).some(file => !read.files.some(saved => saved.skillName === file.skillName && saved.path === file.path && saved.text === file.text));
 }

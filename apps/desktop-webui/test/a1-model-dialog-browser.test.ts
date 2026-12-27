@@ -149,3 +149,153 @@ test('Skill explorer keeps levels aligned, preserves the selected draft and guar
   await expect(current).toHaveAttribute('aria-current', 'true');
   assert.deepEqual(fileRequests(), before);
 });
+
+test('Model filter survives dialog cancellation, refresh and detail navigation', async t => {
+  const { page, requests, url } = await coreFixture(t);
+  await page.goto(`${url}/models`);
+  const filter = page.locator('[data-model-filter]');
+  const open = page.locator('[data-model-action="open-add"]');
+  const dialog = page.locator('[data-model-add-dialog]');
+  const visible = page.locator('.model-catalog .catalog-row:visible');
+  const query = '  ALPHA  ';
+  const expectFiltered = async () => {
+    await expect(filter).toHaveValue(query);
+    await expect(visible).toHaveCount(1);
+    await expect(visible).toContainText('Alpha');
+    await expect(page.locator('[data-model-no-results]')).toBeHidden();
+  };
+  await filter.fill(query);
+  await open.click();
+  await dialog.locator('.desktop-dialog-footer [data-model-action="cancel-add"]').click();
+  await expect(open).toBeFocused();
+  await expectFiltered();
+  await open.click();
+  await dialog.locator('#model-id').fill('draft');
+  await dialog.locator('.desktop-dialog-close').click();
+  await expect(page.locator('[data-discard-choice="cancel"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog.locator('#model-id')).toHaveValue('draft');
+  await dialog.locator('.desktop-dialog-close').click();
+  await page.locator('[data-discard-choice="discard"]').click();
+  await expect(open).toBeFocused();
+  await expectFiltered();
+  const read = page.locator('[data-model-action="read"]');
+  await filter.fill('no-match');
+  await read.click();
+  await expect(read).toBeEnabled();
+  await expect(read).toBeFocused();
+  await expect(page.locator('[data-model-no-results]')).toBeVisible();
+  await expect(visible).toHaveCount(0);
+  await filter.fill(query);
+  await visible.click({ position: { x: 12, y: 12 } });
+  await expect(page).toHaveURL(`${url}/models/a`);
+  const remove = page.locator('[data-model-action="delete"]');
+  await remove.click();
+  await expect(page.locator('[data-choice="cancel"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(remove).toBeFocused();
+  await page.locator('.breadcrumb a[data-nav]').click();
+  await expectFiltered();
+  await filter.fill('');
+  await expect(visible).toHaveCount(2);
+  assert.deepEqual(requests.filter(r => /^(POST|PATCH|PUT|DELETE) /.test(r)), []);
+});
+
+test('Runtime rows preserve explicit model save, cancellation and readiness checks', async t => {
+  const extra = {
+    'core/admin/runtime': {
+      configured: true, agentImage: 'example', modelRef: 'first',
+      model: { provider: 'openai-responses', id: 'alpha-demo', credentialAvailable: true },
+    },
+    'core/admin/runtime-defaults': { agentImage: 'example' },
+    'core/admin/default-work': { configuration: { modelRef: 'first' } },
+    'core/admin/skills': { skills: [] },
+    'core/admin/packages': { packages: [] },
+    'core/admin/models': { models: [
+      { id: 'a', modelRef: 'first', api: 'openai-responses', name: 'Alpha', model: 'alpha-demo', enabled: true, credentialAvailable: true },
+      { id: 'b', modelRef: 'second', api: 'anthropic-messages', name: 'Beta', model: 'beta-demo', enabled: true, credentialAvailable: true },
+    ] },
+    'core/admin/status': { ready: true },
+    'core/health': { healthy: true },
+  };
+  const { page, requests, url } = await coreFixture(t, extra);
+  const writes = () => requests.filter(r => /^(POST|PATCH|PUT|DELETE) /.test(r));
+  const checks = () => requests.filter(r => r === 'GET core/admin/status').length;
+  const edge = { position: { x: 12, y: 12 } };
+  await page.goto(`${url}/models`);
+  await page.locator('.model-default').click(edge);
+  const trigger = page.locator('[data-action="edit-default-model"]');
+  const row = page.locator('.core-setting-row').filter({ has: trigger });
+  const select = page.locator('#modelRef');
+  const submit = page.locator('#runtime-form button[type="submit"]');
+  const cancel = page.locator('[data-action="cancel-runtime-edit"]');
+  await expect(trigger).toBeEnabled();
+  await row.click(edge);
+  await expect(select).toBeFocused();
+  await expect(trigger).toBeDisabled();
+  await expect(submit).toBeDisabled();
+  await cancel.click();
+  await expect(trigger).toBeFocused();
+  await trigger.press('Enter');
+  await select.selectOption('second');
+  await expect(submit).toBeEnabled();
+  await row.click(edge);
+  await expect(select).toHaveValue('second');
+  await cancel.click();
+  await page.locator('[data-discard-choice="cancel"]').click();
+  await expect(select).toHaveValue('second');
+  await cancel.click();
+  await page.locator('[data-discard-choice="discard"]').click();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator('[data-setting-default-model]')).toHaveText('Alpha');
+  const before = checks();
+  await page.locator('.core-setting-row:has([data-action="verify-runtime"])').click(edge);
+  await expect.poll(checks).toBe(before + 1);
+  await row.click(edge);
+  await expect(select).toHaveValue('first');
+  await select.selectOption('second');
+  assert.deepEqual(writes(), []);
+  extra['core/admin/default-work'].configuration.modelRef = 'second';
+  const patch = page.waitForRequest(request => request.method() === 'PATCH');
+  await submit.click();
+  assert.deepEqual((await patch).postDataJSON(), { modelRef: 'second' });
+  await expect(page.locator('[data-setting-default-model]')).toHaveText('Beta');
+  await expect(select).toHaveCount(0);
+  await expect(trigger).toBeEnabled();
+  await page.locator('a[data-nav][href$="/defaults"]').click();
+  const defaults = page.locator('.core-setting-rows:has([data-action="edit-defaults"])');
+  await defaults.locator('.core-setting-row:has([data-setting-default-model])').click(edge);
+  await expect(trigger).toBeEnabled();
+  await expect(page.locator('[data-setting-default-model]')).toHaveText('Beta');
+  assert.deepEqual(writes(), ['PATCH core/admin/default-work']);
+});
+
+test('Model status and removal only write on explicit confirmation', async t => {
+  const model = {
+    id: 'a', modelRef: 'first', api: 'openai-responses', name: 'Alpha', model: 'alpha-demo',
+    enabled: true, credentialAvailable: true,
+  };
+  const models = [model];
+  const { page, requests, url } = await coreFixture(t, { 'core/admin/models': { models } });
+  const writes = () => requests.filter(r => /^(POST|PATCH|PUT|DELETE) /.test(r));
+  await page.goto(`${url}/models/a`);
+  const expected: string[] = [];
+  for (const action of ['disable', 'enable', 'delete']) {
+    const trigger = page.locator(`[data-model-action="${action}"]`);
+    const prompt = page.getByRole('alertdialog');
+    await trigger.click();
+    await expect(prompt.locator('[data-choice="cancel"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(trigger).toBeFocused();
+    assert.deepEqual(writes(), expected);
+    await trigger.press('Enter');
+    await expect(prompt).toContainText('Alpha');
+    if (action === 'delete') models.pop();
+    else model.enabled = action === 'enable';
+    expected.push(action === 'delete' ? 'DELETE core/admin/models/a' : `POST core/admin/models/a/${action}`);
+    await prompt.locator('[data-choice="confirm"]').click();
+    await expect(trigger).toHaveCount(0);
+    await expect(prompt).toHaveCount(0);
+    assert.deepEqual(writes(), expected);
+  }
+});

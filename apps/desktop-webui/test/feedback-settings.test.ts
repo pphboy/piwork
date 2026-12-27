@@ -1,14 +1,21 @@
 import { requiresNavigation, openWorkSettings, backToWorks } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { fixture, addSkillFromCatalog, button, deferred, api, editorReadReply } from './feedback-fixture.js';
 import { mkdir } from 'node:fs/promises';
+
+// Exercise the gap between typing and the idle save independent of browser speed.
+async function pauseSettingsAutoSave(page: Page) {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+}
 
 test('D20 adding a Skill saves only the new name and preserves other drafts', async t => {
   const { page, requests } = await fixture(t, () => undefined);
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('keep this draft');
   await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
   await addSkillFromCatalog(page, 'new');
@@ -21,6 +28,13 @@ test('D20 adding a Skill saves only the new name and preserves other drafts', as
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await expect(page.locator('#agents-editor')).toHaveValue('keep this draft');
   await expect(page.locator('[data-action="save-config"]')).toBeVisible();
+  await page.clock.fastForward(1000);
+  await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
+  await expect(page.locator('#agents-editor')).toHaveValue('keep this draft');
+  assert.deepEqual(requests.filter(r => r.method === 'PATCH').map(r => JSON.parse(r.body)), [
+    { addSkills: ['new'] }, { agentsMd: 'keep this draft' },
+  ]);
+  assert.equal(requests.filter(r => r.path.endsWith('/configuration/apply')).length, 0);
 });
 
 test('D21 removing a Skill is a local draft with undo and no namespace deletion', async t => {
@@ -100,6 +114,7 @@ test('D23 Skill file tree keeps per-file drafts and blocks non-text files', asyn
   await expect(page.locator('.skill-file-row[aria-current=true]')).toHaveAttribute('data-path', 'SKILL.md');
   await expect(page.locator('.skill-file-row[data-path="asset.bin"]')).toBeDisabled();
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Review');
+  await pauseSettingsAutoSave(page);
   await page.locator('#skill-file-editor').fill('# Changed');
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
@@ -131,6 +146,7 @@ test('D24 adding a Skill shows one local wait and keeps the background draft', a
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('draft before add');
   await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
   await addSkillFromCatalog(page, 'new');
@@ -142,6 +158,7 @@ test('D24 adding a Skill shows one local wait and keeps the background draft', a
   await expect(dialog.locator('[data-action=choose-skill-directory]')).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
+  await page.clock.fastForward(1000);
   release();
   await expect
     .poll(() => requests.filter(r => r.path === 'works/work-1/configuration/editor' && r.method === 'PATCH').length)
@@ -151,6 +168,17 @@ test('D24 adding a Skill shows one local wait and keeps the background draft', a
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await expect(page.locator('#agents-editor')).toHaveValue('draft before add');
   assert.deepEqual(JSON.parse(requests.find(r => r.path === 'works/work-1/configuration/editor')!.body), { addSkills: ['new'] });
+  // The second PATCH deliberately receives the pre-edit snapshot.
+  await page.clock.fastForward(1000);
+  await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'unknown');
+  await expect(page.locator('#agents-editor')).toHaveValue('draft before add');
+  await expect(button(page, 'save-config')).toBeDisabled();
+  await expect(button(page, 'apply-config')).toBeDisabled();
+  await page.clock.fastForward(1500);
+  assert.deepEqual(requests.filter(r => r.method === 'PATCH').map(r => JSON.parse(r.body)), [
+    { addSkills: ['new'] }, { agentsMd: 'draft before add' },
+  ]);
+  assert.equal(requests.filter(r => r.path.endsWith('/configuration/apply')).length, 0);
 });
 
 test('D25 failed Skill add keeps every local draft and target', async t => {
@@ -160,6 +188,7 @@ test('D25 failed Skill add keeps every local draft and target', async t => {
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('keep on failure');
   await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
   await addSkillFromCatalog(page, 'new');
@@ -218,7 +247,7 @@ test('Settings Package Details stays anchored to the right on desktop resize', a
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="Pi Packages"]').click();
   const launcher = page.locator('[data-action="package-detail"][data-id="pkg"]');
-  await launcher.click();
+  await launcher.locator('strong').click();
   const dialog = page.locator('#modal');
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 580 });
@@ -237,6 +266,10 @@ test('Settings Package Details stays anchored to the right on desktop resize', a
   await expect(refresh).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await expect(launcher).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(launcher).toBeFocused();
 });
 
@@ -423,6 +456,7 @@ test('D30 a directory upload waits in place and keeps other drafts', async t => 
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('keep during upload');
   await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
   await page.locator('[data-action="open-add-skill"]').first().click();
@@ -467,6 +501,7 @@ test('D31 an unknown directory upload stays unconfirmed when the current Skill n
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('keep my draft');
   await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
   await page.locator('[data-action="open-add-skill"]').first().click();
@@ -745,6 +780,7 @@ test('package metadata read recovery preserves the saved selection and unsaved c
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('Retained original unsaved draft');
   await page.locator('[data-action="settings-section"][data-tab="Pi Packages"]').click();
   await expect(page.locator('.package-list')).toContainText('pkg');
@@ -757,7 +793,7 @@ test('package metadata read recovery preserves the saved selection and unsaved c
   await expect(page.locator('.settings-page .feedback').filter({ hasText: 'Original package metadata unavailable' })).toHaveCount(0);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   await expect(page.locator('#agents-editor')).toHaveValue('Retained original unsaved draft');
-  assert.equal(requests.filter(r => r.method === 'PUT').length, 0);
+  assert.equal(requests.filter(r => r.method === 'PUT' || r.method === 'PATCH').length, 0);
 });
 
 test('Settings shows unsaved plus Core pending even with equal active JSON, independently of current file', async t => {
@@ -786,8 +822,7 @@ test('Settings shows unsaved plus Core pending even with equal active JSON, inde
   await expect(page.locator('#skill-file-editor')).toHaveValue('support');
   await expect(page.locator('.skill-path span')).toHaveText(['saved', 'references', 'note.txt']);
   await button(page, 'apply-config').scrollIntoViewIfNeeded();
-  await page.clock.install();
-  await page.clock.pauseAt(Date.now());
+  await pauseSettingsAutoSave(page);
   await page.locator('#skill-file-editor').fill('support draft');
   await page.locator('.skill-file-row[data-path="SKILL.md"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
@@ -833,6 +868,7 @@ for (const mode of ['matching-bytes', 'different-bytes', 'read-failed'] as const
     });
     await openWorkSettings(page);
     await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
+    await pauseSettingsAutoSave(page);
     await page.locator('#skill-file-editor').fill('# Submitted');
     await button(page, 'save-config').click();
     await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'unknown');
@@ -856,6 +892,76 @@ for (const mode of ['matching-bytes', 'different-bytes', 'read-failed'] as const
     assert.equal(requests.filter(r => r.path.endsWith('/configuration/editor') && r.method === 'PATCH').length, 1);
   });
 
+test('a rejected manual save cancels its queued auto-save and waits for an explicit retry', async t => {
+  const gate = deferred();
+  t.after(() => gate.resolve());
+  let reject = true;
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path.endsWith('/configuration/editor') && r.method === 'PATCH' && reject) {
+      reject = false;
+      await gate.promise;
+      return { status: 400, json: { code: 'INVALID_REQUEST', message: 'Rejected instructions' } };
+    }
+  });
+  await openWorkSettings(page);
+  await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
+  const editor = page.locator('#agents-editor');
+  const status = page.locator('.settings-status');
+  await editor.fill('manual edit');
+  await button(page, 'save-config').click();
+  await expect(status).toHaveAttribute('data-save-state', 'saving');
+  await editor.fill('newer edit');
+  gate.resolve();
+  await expect(status).toHaveAttribute('data-save-state', 'unsaved');
+  await expect(button(page, 'save-config')).toBeEnabled();
+  await page.clock.fastForward(1500);
+  await expect(editor).toHaveValue('newer edit');
+  assert.equal(requests.filter(r => r.method === 'PATCH').length, 1);
+  await button(page, 'save-config').click();
+  await expect(status).toHaveAttribute('data-save-state', 'saved');
+  assert.deepEqual(requests.filter(r => r.method === 'PATCH').map(r => JSON.parse(r.body)), [
+    { agentsMd: 'manual edit' }, { agentsMd: 'newer edit' },
+  ]);
+  assert.equal(requests.filter(r => r.path.endsWith('/configuration/apply')).length, 0);
+});
+
+test('a malformed receipt leaves the old baseline intact and a matching recheck keeps later edits', async t => {
+  const desired = { skills: ['saved'], packages: [{ name: 'pkg', enabled: true }], agentsMd: 'submitted' };
+  let submitted = false;
+  const { page, requests } = await fixture(t, r => {
+    if (r.path.endsWith('/configuration/editor') && r.method === 'PATCH') {
+      submitted = true;
+      return { json: { desired: { ...desired, packages: [null] }, pendingApply: true } };
+    }
+    if (submitted && r.path.endsWith('/configuration/editor/read')) {
+      return { json: { desired, pendingApply: true, files: [], skillFiles: [] } };
+    }
+  });
+  await openWorkSettings(page);
+  await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
+  const editor = page.locator('#agents-editor');
+  const status = page.locator('.settings-status');
+  await editor.fill('submitted');
+  await page.clock.fastForward(1000);
+  await expect(status).toHaveAttribute('data-save-state', 'unknown');
+  await expect(editor).toHaveValue('submitted');
+  assert.equal(await api(page, "return adapter.getWork('work-1').config.agents"), 'saved agents');
+  await editor.fill('later draft');
+  await button(page, 'refresh-config').click();
+  await expect(status).toHaveAttribute('data-save-state', 'unsaved');
+  await page.clock.fastForward(1500);
+  await expect(editor).toHaveValue('later draft');
+  await expect(button(page, 'save-config')).toBeEnabled();
+  await expect(button(page, 'apply-config')).toBeDisabled();
+  assert.equal(requests.filter(r => r.method === 'PATCH').length, 1);
+  assert.equal(requests.filter(r => r.path.endsWith('/configuration/apply')).length, 0);
+  await button(page, 'discard-config').click();
+  await expect(editor).toHaveValue('submitted');
+  await expect(button(page, 'apply-config')).toBeEnabled();
+});
+
 test('withdrawing a rejected file save retires its feedback while preserving unrelated drafts', async t => {
   const { page } = await fixture(t, r => {
     if (r.path.endsWith('/configuration/editor/read')) return editorReadReply(JSON.parse(r.body), '# Original');
@@ -864,6 +970,7 @@ test('withdrawing a rejected file save retires its feedback while preserving unr
   });
   await openWorkSettings(page);
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
+  await pauseSettingsAutoSave(page);
   await page.locator('#skill-file-editor').fill('# Rejected');
   await button(page, 'save-config').click();
   await expect(page.locator('.settings-page')).toContainText('Rejected file edit');
@@ -925,6 +1032,7 @@ for (const locale of ['en', 'zh-CN'])
       await expect(page.locator('[data-skill-no-match]')).toHaveCount(0);
       await page.locator('#skill-file-editor').scrollIntoViewIfNeeded();
       const before = await page.locator('.settings-layout').evaluate(node => (node as HTMLElement).offsetTop);
+      await pauseSettingsAutoSave(page);
       await page.locator('#skill-file-editor').fill('# Changed');
       const after = await page.locator('.settings-layout').evaluate(node => (node as HTMLElement).offsetTop);
       assert.equal(after, before, 'status change moved settings content');
@@ -958,6 +1066,7 @@ test('unknown Skill add checks only its original name and retains the AGENTS dra
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('keep after unknown add');
   await page.locator('[data-action="settings-section"][data-tab="Skills"]').click();
   await addSkillFromCatalog(page, 'new');
@@ -1035,6 +1144,7 @@ test('saving removal retires Undo and detached file dirtiness after the atomic s
   });
   await openWorkSettings(page);
   await expect(page.locator('#skill-file-editor')).toHaveValue('# Original');
+  await pauseSettingsAutoSave(page);
   await page.locator('#skill-file-editor').fill('# Detached draft');
   await page.locator('.skill-menu > summary').click();
   await page.locator('[data-action="remove-skill"]').click();
@@ -1072,6 +1182,7 @@ test('valid constructor Skill and special file paths remain isolated editable te
   await expect(page.locator('#skill-file-editor')).toHaveValue('body SKILL.md');
   await page.locator('.skill-file-row[data-path="constructor"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('body constructor');
+  await pauseSettingsAutoSave(page);
   await page.locator('#skill-file-editor').fill('edited constructor');
   await page.locator('.skill-file-row[data-path="__proto__"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('body __proto__');
@@ -1172,9 +1283,7 @@ test('delayed Skill selection retires the previous editor before any further inp
   });
   await openWorkSettings(page);
   await expect(page.locator('#skill-file-editor')).toHaveValue('body saved');
-  // Exercise navigation before the idle save, independent of browser speed.
-  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await pauseSettingsAutoSave(page);
   await page.locator('#skill-file-editor').fill('keep saved draft');
   const state = await page.locator('[data-action="settings-skill"][data-skill="other"]').evaluate(node => {
     (node as HTMLElement).focus();
@@ -1195,6 +1304,49 @@ test('delayed Skill selection retires the previous editor before any further inp
   await page.locator('[data-action="settings-skill"][data-skill="saved"]').click();
   await expect(page.locator('#skill-file-editor')).toHaveValue('keep saved draft');
   assert.equal(requests.filter(r => r.method === 'PATCH').length, 0);
+});
+
+test('a late configuration GET cannot replace a newer confirmed draft or own its refresh', async t => {
+  const gate = deferred();
+  t.after(() => gate.resolve());
+  let hold = false;
+  let waiting = false;
+  let saved = 'initial';
+  const { page, requests } = await fixture(t, async r => {
+    if (r.path.endsWith('/configuration/editor') && r.method === 'PATCH') {
+      saved = JSON.parse(r.body).agentsMd;
+      return { json: { desired: { skills: [], packages: [], agentsMd: saved }, pendingApply: true } };
+    }
+    if (r.path.endsWith('/configuration')) {
+      const desired = { skills: [], packages: [], agentsMd: saved };
+      if (hold) {
+        hold = false;
+        waiting = true;
+        await gate.promise;
+      }
+      return { json: { desired, pendingApply: desired.agentsMd !== 'initial' } };
+    }
+  });
+  await openWorkSettings(page);
+  await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
+  hold = true;
+  await api(page, "window.olderConfiguration = adapter.loadConfiguration('work-1'); return true");
+  await expect.poll(() => waiting).toBe(true);
+  const reads = () => requests.filter(r => r.path.endsWith('/configuration')).length;
+  const before = reads();
+  const editor = page.locator('#agents-editor');
+  await editor.fill('saved later');
+  await button(page, 'save-config').click();
+  await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
+  await expect.poll(reads).toBe(before + 1);
+  gate.resolve();
+  await api(page, 'await window.olderConfiguration');
+  await editor.fill('discard this');
+  await button(page, 'discard-config').click();
+  await expect(editor).toHaveValue('saved later');
+  await expect(button(page, 'apply-config')).toBeEnabled();
+  assert.equal(requests.filter(r => r.method === 'PATCH').length, 1);
 });
 
 test('a late file read cannot replace the confirmed saved cache used by Discard', async t => {
@@ -1223,6 +1375,7 @@ test('a late file read cannot replace the confirmed saved cache used by Discard'
     "window.settingsLateRead = adapter.readWorkSkillTexts('work-1', [{skillName:'saved',path:'SKILL.md'}]); return true",
   );
   await expect.poll(() => reads).toBe(2);
+  await pauseSettingsAutoSave(page);
   await page.locator('#skill-file-editor').fill('# Confirmed new');
   await button(page, 'save-config').click();
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
@@ -1300,6 +1453,7 @@ test('refreshing a dirty Settings form preserves external untouched fields on Sa
   });
   await openWorkSettings(page);
   await expect(page.locator('#skill-file-editor')).toHaveValue('# original');
+  await pauseSettingsAutoSave(page);
   await page.locator('#skill-file-editor').fill('# local edit');
   current = { ...current, agentsMd: 'external instructions', packages: [{ name: 'pkg', enabled: false }] };
   const refreshed = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/configuration'));
@@ -1332,6 +1486,7 @@ test('keyboard Settings entry preserves editor focus during delayed loading in t
   await expect.poll(() => reading).toBe(true);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').focus();
   await page.keyboard.press('Enter');
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('keyboard draft');
   gate.resolve();
   await expect(page.locator('#agents-editor')).toBeFocused();
@@ -1356,8 +1511,7 @@ test('Core package catalog opens the existing explicit install flow and preserve
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
   // Exercise navigation before the idle save, independent of browser speed.
-  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('keep this local draft');
   await page.locator('[data-action="settings-section"][data-tab="Pi Packages"]').click();
   await expect(page.locator('[data-action="install-core-package"][data-id="pkg"]')).toHaveCount(0);
@@ -1407,6 +1561,7 @@ test('FS52-E-save fresh configuration GET retires only the confirmed Save readba
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('saved new instructions');
   await button(page, 'save-config').click();
   const warning = page.locator('.settings-page .feedback').filter({ hasText: 'FS52 original configuration read unavailable' });
@@ -1475,7 +1630,11 @@ test('DWUI-011/012 a timed-out configuration read preserves focus, draft and loc
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
-  await page.locator('#agents-editor').fill('draft retained while checking');
+  // Keep the real read deadline running with a draft that requires Save.
+  const chooser = page.waitForEvent('filechooser');
+  await button(page, 'import-agents').click();
+  await (await chooser).setFiles({ name: 'AGENTS.md', mimeType: 'text/markdown', buffer: Buffer.from('draft retained while checking') });
+  await expect(page.locator('#agents-editor')).toHaveValue('draft retained while checking');
   await page.locator('#agents-editor').evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(3, 9));
   armed = true;
   await button(page, 'refresh-config').click();
@@ -1504,7 +1663,7 @@ test('DWUI-011/012 a timed-out configuration read preserves focus, draft and loc
   await button(page, 'refresh-config').click();
   await expect(page.locator('.settings-page')).not.toContainText('The read timed out');
   await expect(page.locator('#agents-editor')).toHaveValue('draft retained while checking');
-  assert.equal(requests.filter(r => r.method === 'PUT').length, 0);
+  assert.equal(requests.filter(r => r.method === 'PUT' || r.method === 'PATCH').length, 0);
 });
 
 test('DWUI-016 accepted Stop also prevents Apply while saved settings and editor remain available', async t => {
@@ -1531,6 +1690,7 @@ test('DWUI-016 accepted Stop also prevents Apply while saved settings and editor
   await api(page, "await adapter.lifecycle('work-1', 'stop')");
   await expect(button(page, 'apply-config')).toBeDisabled();
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('settings preserved after accepted Stop');
   await expect(button(page, 'save-config').last()).toBeEnabled();
   assert.equal(requests.filter(r => r.path.endsWith('/configuration/apply') && r.method === 'POST').length, 0);
@@ -1576,6 +1736,7 @@ test('DWUI-OPREC-001 Apply and Package recovery stay in Settings and preserve a 
   await page.locator('[data-action="settings-section"][data-tab="Pi Packages"]').click();
   await expect(page.locator('.settings-task[data-operation-id="original-package"]')).toContainText('Package preparation failed');
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('Keep my newer draft');
   applyState = 'succeeded';
   configFails = true;
@@ -1642,6 +1803,7 @@ test('Packages exposes supported per-package edits without the obsolete selectio
   for (const action of ['clear-packages', 'select-package', 'unselect-package'])
     await expect(page.locator(`[data-action="${action}"]`)).toHaveCount(0);
   await expect(page.locator('.package-capability')).toHaveCount(1);
+  await pauseSettingsAutoSave(page);
   await page.locator('[data-action="toggle-package"][data-id="pkg"]').click();
   await button(page, 'save-config').click();
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
@@ -1673,6 +1835,7 @@ test('D14 configuration confirms before failed refresh and preserves newer edits
   });
   await openWorkSettings(page);
   await page.locator('[data-action="settings-section"][data-tab="AGENTS.md"]').click();
+  await pauseSettingsAutoSave(page);
   await page.locator('#agents-editor').fill('submitted');
   await button(page, 'save-config').click();
   await expect(button(page, 'save-config').locator('[role="status"]')).toContainText('Saving settings');

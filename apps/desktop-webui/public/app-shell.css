@@ -103,11 +103,6 @@
   color:var(--selected-ink);
   font-weight:var(--weight-heading);
 }
-@media (max-width:760px) {
-  .desktop-sidebar { position:absolute; inset:0 auto 0 0; z-index:20; height:100dvh; }
-  .desktop-shell.is-expanded .desktop-sidebar { box-shadow:0 0 0 100vmax var(--sidebar-mask); }
-}
-
 #desktop-sidebar-slot :is(a, .work-sidebar-action, .works-filter) {
   min-height: var(--settings-control);
   padding-inline: var(--field-inset);
@@ -117,8 +112,6 @@
   outline: 2px solid var(--accent-graphic);
   outline-offset: -2px;
 }
-@media (min-width: 761px) {
-  .desktop-shell-open:has(~ .works-page, ~ .directory-with-inspector) {
-    top: calc((var(--workspace-header) - 38px) / 2);
-  }
+.desktop-shell-open:has(~ .works-page, ~ .directory-with-inspector) {
+  top: calc((var(--workspace-header) - 38px) / 2);
 }

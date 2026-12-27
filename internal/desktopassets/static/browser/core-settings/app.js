@@ -1,5 +1,5 @@
-import { revealSkillPath, skillFiles, skillPath, skillRootLabel, toggleFolder } from '../skill-tree.js';
-import { markdownField } from '../markdown-field.js';
+import { focusSkillControl, revealSkillPath, skillFiles, skillPath, skillRootLabel, toggleFolder } from '../skill-tree.js';
+import { editorSaveMode, markdownField } from '../markdown-field.js';
 import { presentDialog, settingsDialog } from '../native-dialog.js';
 import { alertMarkup } from '../ui/index.js';
 import { settingsHref, settingsLocation } from '../settings-navigation.js';
@@ -296,7 +296,6 @@ function shell(body) {
     const preserve = shellView === view;
     // Same-view reads must preserve both the open surface and its trigger's state.
     const accountOpen = preserve && app.querySelector('#account-dropdown')?.hidden === false;
-    const navigationOpen = preserve && !!app.querySelector('.nav')?.classList.contains('open');
     if (!preserve)
         closeAccountMenu();
     const nav = [
@@ -325,8 +324,7 @@ function shell(body) {
         ? content
         : `<header class="topbar task-shell"><div class="topbar-inner">
     <a class="brand" href="/#/works" data-workbench aria-label="${t('shell.desktopBrand')}"><img class="brand-logo" src="/desktop/piwork-logo.svg" alt="" width="40" height="40"><span class="brand-divider"></span><span class="brand-sub">Desktop</span></a>
-    <nav class="nav${navigationOpen ? ' open' : ''}" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
-    <button class="btn ghost mobile-menu" data-action="menu" aria-label="${t('shell.openNavigation')}" aria-expanded="${navigationOpen}">${t('shell.coreSettings')} ${icon('down', ICON_SIZE.inline)}</button>
+    <nav class="nav" aria-label="${t('shell.coreSettings')}">${navigation}</nav>
     ${menu}
   </div></header>
   ${content}`;
@@ -1446,8 +1444,8 @@ function runtimeModelForm() {
     ${modelCatalogError ? (modelCatalogSharesConnection && connectionOwnsReadFailure() ? '' : OwnedFeedback(t('runtime.modelListFailed', { error: modelCatalogError }), 'warning'))
         : !modelManagement.models.length ? OwnedFeedback(t('runtime.noModels'), 'info') : ''}
     <div class="form-actions">
-      <button type="submit" class="btn primary" ${formDisabled ? 'disabled' : ''}>${saving ? t('common.saving') : label}</button>
       ${runtime ? Button(t('runtime.cancelEditing'), 'cancel-runtime-edit', 'secondary', saving ? 'disabled' : '') : ''}
+      <button type="submit" class="btn primary" ${formDisabled ? 'disabled' : ''}>${saving ? t('common.saving') : label}</button>
     </div>
   </form>`;
 }
@@ -1485,14 +1483,15 @@ function runtimePage() {
     return `<div class="settings-runtime-primary">${heading}${feedback}${defaultModelRecovery()}<div class="core-setting-rows">
     <div class="core-setting-row">
       ${icon('box', ICON_SIZE.control)}<div><h2>${t('coreSettings.defaultModel')}</h2><p data-setting-default-model>${esc(modelName)}</p></div>
-      ${Button(t('coreSettings.changeDefaultModel'), 'edit-default-model', 'secondary', runtimeEditing || defaultModelBusy() || !modelRef || readbackRequired ? 'disabled' : '')}
+      ${Button(t('coreSettings.changeDefaultModel'), 'edit-default-model', 'secondary setting-row-action', `aria-controls="runtime-model-editor" aria-expanded="${runtimeEditing === 'default'}" ` +
+        (runtimeEditing || defaultModelBusy() || !modelRef || readbackRequired ? 'disabled' : ''))}
     </div>
-    ${runtimeEditing === 'default' ? `<div class="core-setting-editor">${runtimeModelForm()}</div>` : ''}
+    ${runtimeEditing === 'default' ? `<div class="core-setting-editor" id="runtime-model-editor">${runtimeModelForm()}</div>` : '<div id="runtime-model-editor" hidden></div>'}
     <div class="core-setting-row">
       ${icon('server', ICON_SIZE.control)}<div><h2>${t('runtime.readiness')}</h2><p>${esc(state)}</p>
         ${healthReason ? `<p class="muted">${esc(healthReason)}</p>` : ''}
         <small class="muted">${health ? t('runtime.lastChecked', { time: date(health.checkedAt) }) : t('runtime.notChecked')}</small>
-      </div>${Button(t('coreSettings.checkReadiness'), 'verify-runtime', 'secondary')}
+      </div>${Button(t('coreSettings.checkReadiness'), 'verify-runtime', 'secondary setting-row-action')}
     </div>
   </div></div>` + details;
 }
@@ -1527,7 +1526,7 @@ function defaultsEditor(section, d) {
         ? Field("skill-picker", t('defaults.orderedSkills'), defaultsSelection("skills", d), t('defaults.orderedSkillsHelp'))
         : section === "packages"
             ? Field("package-picker", t('module.packages'), defaultsSelection("packages", d), t('defaults.packagesHelp'))
-            : Field("agentsMd", "AGENTS.md", `${markdownField('agentsMd', `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea>`, d.agentsMd)}<div class="count-row"><span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span><label class="btn small" for="agents-file">${icon("upload", ICON_SIZE.inline)} ${t('defaults.importFile')}</label><input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`, t('defaults.agentsHelp'));
+            : Field("agentsMd", "AGENTS.md", `${markdownField('agentsMd', `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea>`, d.agentsMd)}<div class="count-row">${editorSaveMode(defaultAgentsImported ? 'manual' : 'auto')}<span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span>${Button(`${icon("upload", ICON_SIZE.inline)} ${t('defaults.importFile')}`, 'import-default-agents', 'secondary small', saving || readbackRequired ? 'disabled' : '')}<input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`, t('defaults.agentsHelp'));
     let targetNotice = '';
     if (defaultTarget?.kind === section) {
         const { kind, name } = defaultTarget;
@@ -1595,13 +1594,13 @@ function defaultsPage() {
         `<div class="core-setting-rows">
       <div class="core-setting-row">
         ${icon('box', ICON_SIZE.control)}<div><h2>${t('coreSettings.defaultModel')}</h2><p data-setting-default-model>${esc(model?.name || defaultRef || t('runtime.notConfigured'))}</p></div>
-        ${NavLink(t('coreSettings.openRuntime'), '/runtime', 'btn secondary')}
+        ${NavLink(t('coreSettings.openRuntime'), '/runtime', 'btn secondary setting-row-action')}
       </div>
       ${rows.map(({ section, label, value }) => {
             const expanded = defaultEditSection === section;
             return `<div class="core-setting-row" data-testid="default-summary-${section}">
           ${icon({ skills: 'book', packages: 'grid', agentsMd: 'file' }[section], ICON_SIZE.control)}<div><h2>${esc(label)}</h2><p data-default-summary="${section}" ${section === 'agentsMd' ? 'class="instruction-preview"' : ''}>${esc(value)}</p></div>
-          ${Button(t('defaults.editTarget', { target: section === 'agentsMd' ? t('defaults.editInstructionsTarget') : label }), 'edit-defaults', 'secondary', `data-section="${section}" aria-controls="default-editor-${section}" aria-expanded="${expanded}"`)}
+          ${Button(t('defaults.editTarget', { target: section === 'agentsMd' ? t('defaults.editInstructionsTarget') : label }), 'edit-defaults', 'secondary setting-row-action', `data-section="${section}" aria-controls="default-editor-${section}" aria-expanded="${expanded}"`)}
         </div>
         ${expanded ? defaultsEditor(section, d) : `<div id="default-editor-${section}" hidden></div>`}`;
         }).join('')}
@@ -1700,7 +1699,7 @@ function libraryRow(kind, item) {
     const open = selected && !skillCollapsed;
     const label = esc(item.name);
     const status = !item.enabled ? t('common.disabled') : libraryDefaultStatus(kind, item.name);
-    return `<div class="skill-group"><div class="skill-row-wrap">
+    return `<div class="skill-group" id="library-${kind}-${encodeURIComponent(item.name)}"><div class="skill-row-wrap">
     <button type="button" class="navigator-item skill-root ${item.enabled ? '' : 'item-disabled'}" data-action="library-select"
       data-kind="${kind}" data-name="${label}" aria-current="${selected}" ${isSkill ? `aria-expanded="${open}"` : `aria-pressed="${selected}"`}
       title="${label} · ${esc(status)}">
@@ -1724,7 +1723,7 @@ function capabilityLibrary(kind) {
     const items = filteredLibraryItems(kind);
     return `<div class="library-toolbar"><div class="library-heading"><h1>${t('workSetup.libraryTab')}</h1><p>${t('library.detail')}</p></div><div class="heading-actions">${Button(icon("refresh", ICON_SIZE.inline) + " " + t('common.refresh'), "refresh")}${Button(icon("plus", ICON_SIZE.inline) + " " + (kind === "skills" ? t('skills.add') : t('packages.install')), kind === "skills" ? "add-skill" : "install-package", "primary")}</div></div>
     ${feedback}
-    <section class="inspector-layout skill-browser" aria-label="${t('library.aria')}">
+    <section id="library-browser" class="inspector-layout skill-browser" aria-label="${t('library.aria')}">
       <div class="navigator skill-navigator">
         <div class="type-tabs" role="tablist" aria-label="${t('library.kinds')}">${libraryTabButton("skills")}${libraryTabButton("packages")}</div>
         <label class="search">${icon("search", ICON_SIZE.inline)}<input class="${fieldClass}" id="catalog-search" type="search" aria-label="${t('library.searchAria')}" placeholder="${t('library.searchPlaceholder', { kind: kind === "skills" ? t('catalog.skill') : t('catalog.package') })}" value="${esc(libraryQuery)}"></label>
@@ -1789,7 +1788,7 @@ function skillWorkspace(skill) {
     ${skillEditor.unknown ? OwnedFeedback(t(skillEditor.verified ? 'editor.verifyDifferent' : 'editor.unknown'), 'warning', skillEditor.verified ? Button(t('editor.reload'), 'reload-skill-file') : Button(t('editor.verify'), 'verify-skill-file'))
         : ready && skillEditor.error ? OwnedFeedback(skillEditor.error, 'error', Button(t('editor.reload'), 'reload-skill-file')) : ''}
     ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", ICON_SIZE.display)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", ICON_SIZE.display)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `${markdownField('file-editor', `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${esc(skillEditor.draft)}</textarea></div>`, skillEditor.draft, /\.md$/i.test(skillEditor.path))}` : `<div class="detail-empty">${icon("file", ICON_SIZE.display)}<p>${t('library.selectFile')}</p></div>`}
-    <div class="editor-footer"><span>${skillEditor.status === "not-text" ? t('editor.binary') : fileTypeLabel(pathLabel)}${ready ? `<span class="editor-encoding">UTF-8</span>` : ""}</span><span><span id="editor-save-state" role="status" class="${skillEditor.dirty ? "dirty" : ""}">${editorStatusLabel()}</span>${ready ? `<span id="editor-cursor">${t('editor.cursor', { line: 1, column: 1 })}</span>` : ""}</span></div>`;
+    <div class="editor-footer"><span>${skillEditor.status === "not-text" ? t('editor.binary') : fileTypeLabel(pathLabel)}${ready ? `<span class="editor-encoding">UTF-8</span>` : ""}</span><span>${ready ? editorSaveMode('manual') : ''}<span id="editor-save-state" role="status" class="${skillEditor.dirty ? "dirty" : ""}">${editorStatusLabel()}</span>${ready ? `<span id="editor-cursor">${t('editor.cursor', { line: 1, column: 1 })}</span>` : ""}</span></div>`;
 }
 function packageWorkspace(item) {
     if (!item)
@@ -1848,9 +1847,26 @@ function renderLibraryMenus() {
                 { action: 'library-toggle', label: `${item.enabled ? t('catalog.disable') : t('catalog.enable')} ${noun}`, icon: '' },
                 { action: 'library-remove', label: `${t('catalog.remove')} ${noun}`, icon: '', danger: true },
             ],
-            onAction: element => { void handleConsoleAction(element); },
+            onAction: element => {
+                const trigger = host.querySelector('[data-action="catalog-more"]');
+                if (trigger && app.contains(host))
+                    void handleConsoleAction(element, trigger);
+            },
         });
     }
+}
+function restoreLibraryFocus(read, selector) {
+    const valid = currentView();
+    void read.then(() => {
+        if (valid() && activeSettings() && !transitionDialog && !dialog && document.activeElement === document.body) {
+            focusSkillControl(scope, selector);
+        }
+    });
+}
+function navigateLibrary(next, selector) {
+    navigate(next);
+    if (pageRead?.path === next)
+        restoreLibraryFocus(pageRead.promise, selector);
 }
 function requestSkillLeave(next, discardDefaultDraft = false) {
     if (!skillEditor.dirty && !skillEditor.unknown) {
@@ -1879,11 +1895,18 @@ function requestSkillLeave(next, discardDefaultDraft = false) {
     transitionDialog = dialogElement;
     dialogElement.addEventListener("cancel", event => {
         event.preventDefault();
-        cancelTransition();
+        resumeSkillEditing();
     });
     presentDialog(dialogElement);
     placeBootStyleWarning(dialogElement);
     dialogElement.querySelector('[data-action="cancel-transition"]')?.focus();
+}
+function resumeSkillEditing() {
+    if (!transitionDialog)
+        return;
+    cancelTransition();
+    const preview = scope.querySelector('[data-document="file-editor"][data-display="preview"]');
+    focusSkillControl(scope, preview ? '[data-document="file-editor"] .md-render' : '#file-editor');
 }
 function cancelTransition() {
     transitionDialog?.close();
@@ -1949,12 +1972,29 @@ async function refreshSkillFiles(skill) {
         libraryError = err(error);
     }
 }
+async function readFirstSkillFile(skill) {
+    const files = await awaitCurrent(adapter.skillFiles(skill));
+    if (skill !== librarySelectedName('skills') || skillEditor.skill)
+        return;
+    libraryFiles = { skill, files };
+    const first = files.find(file => file.path === 'SKILL.md') ?? files[0];
+    if (!first)
+        return;
+    revealSkillPath(openFolders, first.path);
+    await skillEditor.open(skill, first.path);
+}
 async function openSkillFile(filePath) {
     const skill = librarySelectedItem("skills");
     if (!skill)
         return;
-    await skillEditor.open(skill.name, filePath);
+    const valid = currentView(false);
+    const read = skillEditor.open(skill.name, filePath);
+    // Retire the old textarea before input can be associated with the next path.
     renderPage();
+    focusSkillControl(scope, `[data-action="library-open-file"][data-path="${CSS.escape(filePath)}"]`);
+    await read;
+    if (valid() && skillEditor.skill === skill.name && skillEditor.path === filePath)
+        renderPage();
 }
 async function saveCurrentFile() {
     const submitted = skillEditor.draft;
@@ -2106,6 +2146,8 @@ function openDialog(title, description, body, submitLabel, action, kind = "prima
     dialogOriginQuery = origin?.dataset.action
         ? `[data-action="${origin.dataset.action}"]${origin.dataset.id ? `[data-id="${origin.dataset.id}"]` : origin.dataset.name ? `[data-name="${CSS.escape(origin.dataset.name)}"]` : ""}`
         : origin?.dataset.modelAction ? `[data-model-action="${origin.dataset.modelAction}"]` : "";
+    if (origin?.dataset.action === 'catalog-more')
+        dialogOriginQuery += `[data-kind="${origin.dataset.kind}"]`;
     registerDialogRecovery = null;
     currentModalTitleText = typeof title === 'function' ? title : () => title;
     currentModalTitle = currentModalTitleText();
@@ -2176,7 +2218,9 @@ function closeDialog(force = false) {
         packageIntent = null;
         intentLocked = false;
         packageSourceDraft = "";
-        if (origin?.isConnected)
+        if (origin?.dataset.action === 'catalog-more')
+            focusSkillControl(scope, query);
+        else if (origin?.isConnected)
             origin.focus();
         else if (query)
             scope.querySelector(query)?.focus();
@@ -2284,6 +2328,7 @@ function catalogActionDialog(kind, name, action, recovery) {
             if (referenceReturn?.name === name && referenceReturn.kind === kind)
                 referenceReturn = null;
             dialogBusy(false);
+            const trigger = dialogOrigin?.dataset.action === 'catalog-more' ? dialogOriginQuery : '';
             closeDialog(true);
             const outcome = action === "remove"
                 ? t('catalog.outcomeRemoved')
@@ -2292,22 +2337,30 @@ function catalogActionDialog(kind, name, action, recovery) {
                     : t('catalog.outcomeEnabled');
             const message = t('catalog.outcome', { name, outcome });
             const record = confirmedMutation(message);
-            if (action === "remove" && name === librarySelectedName(kind)) {
+            const removedSelection = action === "remove" && name === librarySelectedName(kind);
+            if (removedSelection) {
                 setSettingsRoute('/' + kind);
                 if (kind === "skills") {
                     skillEditor.reset();
                     libraryFiles = null;
+                    libraryError = '';
                     openFolders.clear();
                     skillCollapsed = false;
                 }
             }
             renderPage();
-            void refreshConfirmed(record, async () => {
-                if (kind === 'skills')
+            const refreshed = refreshConfirmed(record, async () => {
+                if (kind === 'skills') {
                     skills = await awaitCurrent(adapter.skills());
+                    const next = librarySelectedName(kind);
+                    if (removedSelection && next && next !== name && !skillEditor.skill)
+                        await readFirstSkillFile(next);
+                }
                 else
                     packages = await awaitCurrent(adapter.packages());
             }, () => t('catalog.outcome', { name, outcome: t(action === 'remove' ? 'catalog.outcomeRemoved' : action === 'disable' ? 'catalog.outcomeDisabled' : 'catalog.outcomeEnabled') }));
+            if (trigger)
+                restoreLibraryFocus(refreshed, action === 'remove' ? '[data-action="library-select"][aria-current=true]' : trigger);
         }
         catch (e) {
             if (e instanceof ConsoleViewChanged)
@@ -2436,6 +2489,7 @@ async function submitSkill() {
                         : UploadProgress(t('upload.uploading'), sent, total);
         }));
         dialogBusy(false);
+        const trigger = dialogOrigin?.dataset.action === 'catalog-more' ? dialogOriginQuery : '';
         closeDialog(true);
         upload = null;
         dialogDirty = false;
@@ -2444,7 +2498,7 @@ async function submitSkill() {
         const record = confirmedMutation(confirmed);
         setSettingsRoute('/skills/' + encodeURIComponent(s.name));
         renderPage();
-        void refreshConfirmed(record, async () => {
+        const refreshed = refreshConfirmed(record, async () => {
             skills = await awaitCurrent(adapter.skills());
             defaults = await awaitCurrent(adapter.defaults());
             if (path === "/skills/" + encodeURIComponent(s.name)) {
@@ -2453,14 +2507,11 @@ async function submitSkill() {
                 libraryError = "";
                 openFolders.clear();
                 skillCollapsed = false;
-                libraryFiles = { skill: s.name, files: await awaitCurrent(adapter.skillFiles(s.name)) };
-                const first = libraryFiles.files.find(file => file.path === 'SKILL.md') ?? libraryFiles.files[0];
-                if (first) {
-                    revealSkillPath(openFolders, first.path);
-                    await skillEditor.open(s.name, first.path);
-                }
+                await readFirstSkillFile(s.name);
             }
         }, () => t('upload.skillConfirmed', { name: s.name }));
+        if (trigger)
+            restoreLibraryFocus(refreshed, trigger);
     }
     catch (e) {
         if (e instanceof ConsoleViewChanged)
@@ -3320,13 +3371,24 @@ scope.addEventListener("click", async (event) => {
     else
         await handleConsoleAction(button);
 });
-async function handleConsoleAction(button) {
+async function handleConsoleAction(button, libraryTrigger) {
     const action = button.dataset.action;
     const name = button.dataset.name || "";
     const kind = button.dataset.kind;
-    if (action === "library-kind" && kind) {
+    // The menu item disappears on selection. Remember the row's trigger only
+    // when opening the actual dialog, after any pending draft decision.
+    const libraryDialog = (open) => {
+        if (libraryTrigger)
+            dialogOrigin = libraryTrigger;
+        open();
+    };
+    if (action === 'import-default-agents') {
+        if (!settingsWritePending() && !readbackRequired)
+            scope.querySelector('#agents-file')?.click();
+    }
+    else if (action === "library-kind" && kind) {
         if (kind !== libraryKind)
-            requestSkillLeave(() => navigate("/" + kind));
+            requestSkillLeave(() => navigateLibrary("/" + kind, '[data-action="library-kind"][aria-selected=true]'));
     }
     else if (action === "library-select" && kind) {
         if (kind === libraryKind && name === librarySelectedName(kind)) {
@@ -3337,7 +3399,7 @@ async function handleConsoleAction(button) {
             }
         }
         else
-            requestSkillLeave(() => navigate(`/${kind}/${encodeURIComponent(name)}`));
+            requestSkillLeave(() => navigateLibrary(`/${kind}/${encodeURIComponent(name)}`, '[data-action="library-select"][aria-current=true]'));
     }
     else if (action === "library-folder") {
         const filePath = button.dataset.path || "";
@@ -3363,10 +3425,10 @@ async function handleConsoleAction(button) {
         await reloadCurrentFile();
     }
     else if (action === "library-info" && kind) {
-        libraryInfoDialog(kind, name);
+        libraryDialog(() => libraryInfoDialog(kind, name));
     }
     else if (action === "library-update" && kind) {
-        const update = () => uploadChooser(kind === "skills" ? "skill" : "package", name);
+        const update = () => libraryDialog(() => uploadChooser(kind === "skills" ? "skill" : "package", name));
         if (kind === "skills" && name === skillEditor.skill)
             requestSkillLeave(update);
         else
@@ -3375,10 +3437,10 @@ async function handleConsoleAction(button) {
     else if (action === "library-toggle" && kind) {
         const item = libraryItems(kind).find(entry => entry.name === name);
         if (item)
-            catalogActionDialog(kind, name, item.enabled ? "disable" : "enable");
+            libraryDialog(() => catalogActionDialog(kind, name, item.enabled ? "disable" : "enable"));
     }
     else if (action === "library-remove" && kind) {
-        const remove = () => catalogActionDialog(kind, name, "remove");
+        const remove = () => libraryDialog(() => catalogActionDialog(kind, name, "remove"));
         if (kind === "skills" && name === skillEditor.skill)
             requestSkillLeave(remove);
         else
@@ -3390,7 +3452,7 @@ async function handleConsoleAction(button) {
         scope.querySelector("#catalog-search")?.focus();
     }
     else if (action === "cancel-transition") {
-        cancelTransition();
+        resumeSkillEditing();
     }
     else if (action === "discard-transition") {
         void finishTransition(false);
@@ -3446,6 +3508,7 @@ async function handleConsoleAction(button) {
     }
     else if (action === "cancel-runtime-edit") {
         const cancel = () => {
+            const trigger = runtimeEditing === 'full' ? 'edit-runtime' : 'edit-default-model';
             dirty = false;
             runtimeEditing = null;
             runtimeDraft = runtime
@@ -3458,6 +3521,7 @@ async function handleConsoleAction(button) {
                 }
                 : { agentImage: "", provider: "", modelId: "", baseUrl: "", modelRef: "" };
             renderPage();
+            scope.querySelector(`[data-action="${trigger}"]`)?.focus();
         };
         if (dirty)
             confirmDiscard(cancel);
@@ -3474,8 +3538,8 @@ async function handleConsoleAction(button) {
         defaultTarget = null;
         defaultEditSection = defaultEditSection === section ? null : section;
         renderPage();
-        if (defaultEditSection)
-            scope.querySelector(`#default-editor-${section} input, #default-editor-${section} textarea`)?.focus();
+        const editor = defaultEditSection && scope.querySelector(`#default-editor-${section} :is(input[type="checkbox"], textarea):enabled`);
+        (editor || scope.querySelector(`[data-action="edit-defaults"][data-section="${section}"]`))?.focus();
     }
     else if (action === "save-defaults") {
         clearTimeout(defaultAutoTimer);
@@ -3486,11 +3550,6 @@ async function handleConsoleAction(button) {
             await saveDefaults();
         if (valid())
             armDefaultSave();
-    }
-    else if (action === "menu") {
-        const nav = scope.querySelector(".nav");
-        nav?.classList.toggle("open");
-        button.setAttribute("aria-expanded", String(nav?.classList.contains("open")));
     }
     else if (action === "language") {
         const fromAccount = !!button.closest('#account-dropdown');

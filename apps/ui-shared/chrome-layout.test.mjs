@@ -19,7 +19,7 @@ test('A1 shell, Work toolbar and directory own compact geometry', () => {
   assert.match(shell, /\.desktop-canvas\s*\{[^}]*flex:\s*1;[^}]*min-width:\s*0;/);
   const a1 = desktop.slice(desktop.indexOf('/* One Work toolbar:'));
   assert.match(a1, /\.work-header:has\(> \.work-tabs\)\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*nowrap;[^}]*height:\s*44px;[^}]*overflow-x:\s*auto;/);
-  assert.match(a1, /\.work-header:has\(> \.work-tabs\)\s*\{\s*height:\s*48px;\s*min-height:\s*48px;/);
+  assert.doesNotMatch(a1, /\.work-header:has\(> \.work-tabs\)\s*\{\s*height:\s*48px;\s*min-height:\s*48px;/);
   assert.match(directory, /\.work-row\s*\{\s*min-height:\s*44px;\s*border-bottom:\s*1px solid var\(--border\);/);
   assert.match(directory, /\.work-row-id code\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*font-family:\s*ui-monospace/);
   assert.match(directory, /:is\(\.work-table-head, \.work-row\)\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)[^;]+var\(--row-actions\);/);

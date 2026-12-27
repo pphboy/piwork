@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { expect } from '@playwright/test';
-import { openWorkSettings, setNarrowViewport } from './work-navigation.js';
+import { openWorkSettings } from './work-navigation.js';
 import { fixture, button, brainCandidate, mtime1, type Reply, api } from './recovery-fixture.js';
 
-for (const width of [1440, 360])
+for (const width of [1440, 1280])
   test(`Brain package details open the original Apply and Request and recover focus at ${width}px`, t => brainOriginals(t, width));
 
 async function brainOriginals(t: TestContext, width: number) {
@@ -65,8 +65,7 @@ async function brainOriginals(t: TestContext, width: number) {
         },
       };
   });
-  if (width === 360) await setNarrowViewport(page, width, 620);
-  else await page.setViewportSize({ width, height: 620 });
+  await page.setViewportSize({ width, height: 620 });
   await openWorkSettings(page);
   const packagesTab = page.locator('#settings-tab-packages');
   await packagesTab.click();
@@ -102,8 +101,7 @@ async function brainOriginals(t: TestContext, width: number) {
   const task = page.locator('#task-inspector');
   await expect(task).toBeVisible();
   await expect(modal).toHaveCount(0);
-  if (width === 360) await expect(page.locator('.settings-page')).toBeHidden();
-  else await expect(page.locator('.settings-page')).toBeVisible();
+  await expect(page.locator('.settings-page')).toBeVisible();
   const outcome = task.locator('.phase-track');
   await expect(outcome).toHaveText(/^Current phase:\s*failed$/i);
   await expect(task).toContainText(apply.error.message);
@@ -115,7 +113,7 @@ async function brainOriginals(t: TestContext, width: number) {
   await expect.poll(applyReads).toEqual(['GET', 'GET']);
   await expect(outcome).toHaveText(/^Current phase:\s*failed$/i);
   await expect(task.locator('[data-action="pause-operation"], [data-action="resume-operation"]')).toHaveCount(0);
-  if (width === 360) await page.keyboard.press('Escape');
+  if (width === 1280) await page.keyboard.press('Escape');
   else await task.locator('[data-action="close-task-inspector"]').click();
   await expect(task).toHaveCount(0);
   await expect(originalApply).toBeFocused();
@@ -233,6 +231,8 @@ for (const scenario of ['dirty-discard', 'read-error-retry'])
     await openWorkSettings(page);
     if (scenario === 'dirty-discard') {
       await page.locator('[data-tab="AGENTS.md"]').click();
+      await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+      await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
       await page.locator('#agents-editor').fill('keep until I discard');
     }
     await page.locator('[data-tab="Pi Packages"]').click();

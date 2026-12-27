@@ -35,6 +35,18 @@ export function toggleFolder(folders: Set<string>, path: string) {
   else folders.add(path);
 }
 
+// A filter, a collapsed folder or a deletion can remove the original row.
+// Never send focus to a hidden editor, a disabled file or another surface.
+export function focusSkillControl(scope: ParentNode, selector: string) {
+  for (const query of [selector, '.skill-tree .skill-root[aria-current=true]', '.skill-navigator input', '[data-control=skill-list-add]']) {
+    const target = scope.querySelector<HTMLElement>(query);
+    if (!target || target.matches(':disabled, [aria-disabled=true]') || target.closest('[inert]') || !target.getClientRects().length) continue;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return;
+  }
+}
+
 function compare(a: Branch, b: Branch) {
   if (a.name === 'SKILL.md') return -1;
   if (b.name === 'SKILL.md') return 1;
