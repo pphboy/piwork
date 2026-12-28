@@ -113,12 +113,12 @@ test('Skill explorer keeps levels aligned, preserves the selected draft and guar
     'core/admin/packages': { packages: [] },
     'core/admin/default-work': { configuration: { skills: ['review'], packages: [], agentsMd: '' } },
     'core/admin/skills/review/files': { files: files.map(path => ({ path, size: 8 })) },
-    'core/admin/skills/review/file': { path: 'SKILL.md', version: '1', content: '# Review' },
+    'core/admin/skills/review/file': { path: 'SKILL.md', version: '1', content: '\n# Review' },
   });
   await page.goto(`${url}/skills`);
   const tree = page.locator('.skill-tree');
   const editor = page.locator('#file-editor');
-  await expect(editor).toHaveValue('# Review');
+  await expect(editor).toHaveValue('\n# Review');
   const fileRequests = () => requests.filter(request => request.includes('/review/file'));
   const before = fileRequests();
   await expect(tree.locator('.skill-files > li > button .skill-name')).toHaveText(['SKILL.md', 'references', 'notes.txt']);
@@ -126,7 +126,7 @@ test('Skill explorer keeps levels aligned, preserves the selected draft and guar
   const current = tree.locator('[data-path="SKILL.md"]');
   const column = (row: typeof folder) => row.locator('.skill-name').evaluate(el => el.getBoundingClientRect().left);
   assert.equal(await column(folder), await column(current));
-  await editor.fill('# Draft');
+  await editor.fill('\n# Draft');
   await folder.press('Enter');
   await expect(folder).toBeFocused();
   const nested = tree.locator('[data-path="references/local"]');
@@ -145,7 +145,7 @@ test('Skill explorer keeps levels aligned, preserves the selected draft and guar
   await leaf.click();
   await expect(page.locator('.unsaved-dialog')).toBeVisible();
   await page.locator('[data-action="cancel-transition"]').click();
-  await expect(editor).toHaveValue('# Draft');
+  await expect(editor).toHaveValue('\n# Draft');
   await expect(current).toHaveAttribute('aria-current', 'true');
   assert.deepEqual(fileRequests(), before);
 });

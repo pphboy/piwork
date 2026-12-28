@@ -1531,7 +1531,7 @@ function defaultsEditor(section: DefaultSection, d: Defaults) {
         : Field(
               "agentsMd",
               "AGENTS.md",
-              `${markdownField('agentsMd', `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${esc(d.agentsMd)}</textarea>`, d.agentsMd)}<div class="count-row">${editorSaveMode(defaultAgentsImported ? 'manual' : 'auto')}<span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span>${Button(`${icon("upload", ICON_SIZE.inline)} ${t('defaults.importFile')}`, 'import-default-agents', 'secondary small', saving || readbackRequired ? 'disabled' : '')}<input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`,
+              `${markdownField('agentsMd', `<textarea class="editor ${fieldClass}" id="agentsMd" name="agentsMd" spellcheck="false">${textareaContent(d.agentsMd)}</textarea>`, d.agentsMd)}<div class="count-row">${editorSaveMode(defaultAgentsImported ? 'manual' : 'auto')}<span id="agents-count">${t('defaults.agentsBytes', { count: formatNumber(new TextEncoder().encode(d.agentsMd).length) })}</span>${Button(`${icon("upload", ICON_SIZE.inline)} ${t('defaults.importFile')}`, 'import-default-agents', 'secondary small', saving || readbackRequired ? 'disabled' : '')}<input type="file" id="agents-file" accept=".md,.txt,text/plain,text/markdown" hidden data-layout="layout-role-0"></div>`,
               t('defaults.agentsHelp'),
             );
   let targetNotice = '';
@@ -1586,6 +1586,9 @@ function defaultChangeSummary() {
   return parts.join(' / ');
 }
 
+// HTML consumes the first LF in a textarea. Keep the document's own
+// leading line breaks through import, reconciliation and folder changes.
+const textareaContent = (text: string) => '\n' + esc(text);
 function defaultsPage() {
   const heading = PageHeader(t('coreSettings.defaults'), t('defaults.usedForNewWork'),
     Button(`${icon('refresh', ICON_SIZE.inline)} ${t('common.refresh')}`, 'refresh'));
@@ -1795,7 +1798,7 @@ function skillWorkspace(skill: Skill | null) {
     ${skillEditor.unknown ? OwnedFeedback(t(skillEditor.verified ? 'editor.verifyDifferent' : 'editor.unknown'), 'warning',
       skillEditor.verified ? Button(t('editor.reload'), 'reload-skill-file') : Button(t('editor.verify'), 'verify-skill-file'))
       : ready && skillEditor.error ? OwnedFeedback(skillEditor.error, 'error', Button(t('editor.reload'), 'reload-skill-file')) : ''}
-    ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", ICON_SIZE.display)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", ICON_SIZE.display)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `${markdownField('file-editor', `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${esc(skillEditor.draft)}</textarea></div>`, skillEditor.draft, /\.md$/i.test(skillEditor.path))}` : `<div class="detail-empty">${icon("file", ICON_SIZE.display)}<p>${t('library.selectFile')}</p></div>`}
+    ${skillEditor.status === "loading" ? `<div class="editor-placeholder" role="status">${t('editor.reading')}</div>` : skillEditor.status === "not-text" ? `<div class="editor-placeholder">${icon("file", ICON_SIZE.display)}<h3>${t('editor.notTextTitle')}</h3><p>${t('editor.notTextDetail')}</p>${Button(t('editor.updateFolder'), "library-update", "secondary", `data-kind="skills" data-name="${esc(skill.name)}"`)}</div>` : skillEditor.status === "error" ? `<div class="editor-placeholder">${icon("warning", ICON_SIZE.display)}<h3>${t('editor.readFailed')}</h3><p>${esc(skillEditor.error)}</p>${Button(t('common.retry'), "library-retry-file", "secondary")}</div>` : skillEditor.status === "ready" ? `${markdownField('file-editor', `<div class="code-editor"><pre id="line-numbers" class="line-numbers" aria-hidden="true">${lineNumbers(skillEditor.draft)}</pre><textarea id="file-editor" aria-label="${t('editor.contentAria')}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off">${textareaContent(skillEditor.draft)}</textarea></div>`, skillEditor.draft, /\.md$/i.test(skillEditor.path))}` : `<div class="detail-empty">${icon("file", ICON_SIZE.display)}<p>${t('library.selectFile')}</p></div>`}
     <div class="editor-footer"><span>${skillEditor.status === "not-text" ? t('editor.binary') : fileTypeLabel(pathLabel)}${ready ? `<span class="editor-encoding">UTF-8</span>` : ""}</span><span>${ready ? editorSaveMode('manual') : ''}<span id="editor-save-state" role="status" class="${skillEditor.dirty ? "dirty" : ""}">${editorStatusLabel()}</span>${ready ? `<span id="editor-cursor">${t('editor.cursor', { line: 1, column: 1 })}</span>` : ""}</span></div>`;
 }
 function packageWorkspace(item: Package | null) {
