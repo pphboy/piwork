@@ -745,12 +745,19 @@ test('hosted Workbench link keeps draft decisions, modified navigation and a sep
   const popupPromise=context.waitForEvent('page');
   await link.click({modifiers:['Control']});
   const popup=await popupPromise;
-  // A new tab is reported before the hosted document has committed.
+  // In headless Chromium the popup's initial navigation may still be
+  // reported as pending after the document is interactive. Read the live
+  // document and use a real pointer hit, without reloading the Workbench.
   await popup.bringToFront();
-  await expect(popup.locator('.topbar [data-action=account]')).toBeVisible();
+  const account = popup.locator('.topbar [data-action=account]');
+  await expect.poll(() => account.isVisible()).toBe(true);
   assert.equal(await popup.evaluate(() => location.href), server.origin + '/#/works');
-  await popup.locator('.topbar [data-action=account]').click();
-  await expect(popup.getByRole('menuitem',{name:'Settings',exact:true})).toBeVisible();
+  const point = await popup.evaluate(() => {
+    const box = document.querySelector('.topbar [data-action=account]')!.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  await popup.mouse.click(point.x, point.y);
+  await expect.poll(() => popup.getByRole('menuitem',{name:'Settings',exact:true}).isVisible()).toBe(true);
   await popup.close();
   await expect(page.getByLabel('Model ID',{exact:true})).toHaveValue('draft-workbench');
   await expect(page.locator('#leave-dialog')).not.toBeVisible();
