@@ -1173,7 +1173,7 @@ function navigate(hash) {
         openModal("dirty-file");
         return;
     }
-    if (view.configDirty) {
+    if (settingsNeedGuard()) {
         pendingNav = go;
         openModal("dirty-settings");
         return;
@@ -4182,7 +4182,7 @@ async function guard(next) {
         pendingNav = next;
         openModal("dirty-file");
     }
-    else if (view.configDirty) {
+    else if (settingsNeedGuard()) {
         pendingNav = next;
         openModal("dirty-settings");
     }
@@ -4502,6 +4502,11 @@ function settingsFailureWithdrawn(record) {
 }
 function settingsWriteRecords(workId) {
     return [...actions.records.values()].filter(item => item.work === workId && ['save-config', 'dirty-config-save', 'confirm-add-skill'].includes(item.action ?? ''));
+}
+// Undo can match the old baseline while a different value is still being
+// written. Keep the owning draft until the write settles and it is rebased.
+function settingsNeedGuard() {
+    return view.configDirty || !!view.config && settingsWriteRecords(view.configWorkId).some(record => record.pending && record.action !== 'confirm-add-skill' && settingsSaveEvidence.get(record)?.epoch === adapter.identityEpoch);
 }
 function settingsRemovalSaving(workId, name) {
     return settingsWriteRecords(workId).some(record => (record.pending || record.blocked) && settingsSaveEvidence.get(record)?.patch.removeSkills?.includes(name));
@@ -6087,7 +6092,7 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
                     controlFeedback.set(owner, new LocalizedMessage('action.invalidFileRef'), 'warning');
                     break;
                 }
-                sourceGuardReturn = (dirty() || view.configDirty) && view.modal ? { epoch: adapter.identityEpoch, route: location.hash, modal: view.modal, data: { ...view.data }, focus: focusKey(el) } : undefined;
+                sourceGuardReturn = (dirty() || settingsNeedGuard()) && view.modal ? { epoch: adapter.identityEpoch, route: location.hash, modal: view.modal, data: { ...view.data }, focus: focusKey(el) } : undefined;
                 const section = el.closest('[data-request-section]')?.dataset.requestSection;
                 const sourceScope = section ? `#request-inspector [data-request-section="${CSS.escape(section)}"]` : '#request-inspector';
                 const linkFocus = el.matches('a.chat-file-link') ? `${sourceScope} a.chat-file-link[data-path="${CSS.escape(path)}"]` : focusKey(el);
@@ -6748,7 +6753,7 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
                 if (await stay(checkUnknownSettings(currentWork)))
                     break;
                 await stay(adapter.loadConfiguration(currentWork.id));
-                if (!view.configDirty) {
+                if (!settingsNeedGuard()) {
                     view.config = settingsConfiguration(currentWork.config);
                     view.configWorkId = currentWork.id;
                     const selected = settingsSkillName(view.config);
@@ -6831,7 +6836,7 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
         case "confirm-remove-package":
             if (currentWork) {
                 accept(await stay(adapter.removePackage(currentWork.id, view.data.id)));
-                if (!view.configDirty)
+                if (!settingsNeedGuard())
                     view.config = null;
                 closeModal();
             }
@@ -6849,7 +6854,7 @@ async function handleAction(action, el, record, requestEntry, owner = el) {
                     throw Error(t('package.chooseSourceError'));
                 const name = view.data.updateTarget || (view.installType === 'Core' ? selectedCorePackage() : view.installSource);
                 accept(await stay(adapter.installPackage(currentWork.id, name, `${view.installType}: ${view.installType === "Core" ? "current Core copy" : view.installSource}`, packageFiles, view.data.updateTarget)));
-                if (!view.configDirty)
+                if (!settingsNeedGuard())
                     view.config = null;
                 closeModal();
             }
@@ -8585,7 +8590,7 @@ function handleRouteNavigation() {
         fileSourceReturn = undefined;
     const intent = workReadNavigation;
     workReadNavigation = undefined;
-    if ((dirty() || view.configDirty) && location.hash !== lastRoute) {
+    if ((dirty() || settingsNeedGuard()) && location.hash !== lastRoute) {
         const destination = location.hash;
         history.replaceState(null, "", lastRoute || "#/works");
         guard(() => {
@@ -8613,7 +8618,7 @@ window.addEventListener("hashchange", () => languagePicker.close());
 window.addEventListener("hashchange", handleRouteNavigation);
 window.addEventListener("pagehide", () => { adapter.cancelInitialization(); actions.clear(); adapter.stopDownloadObservers(); adapter.stopRunObservers(); adapter.abandonInspectionOnUnload(); adapter.stopFileReads(); });
 window.addEventListener("beforeunload", (e) => {
-    if (dirty() || view.configDirty || hasUnsentDrafts({ texts: Object.values(view.drafts), imageGroups: imageDrafts.groups(), pending: pendingImageSubmissions.values() })) {
+    if (dirty() || settingsNeedGuard() || hasUnsentDrafts({ texts: Object.values(view.drafts), imageGroups: imageDrafts.groups(), pending: pendingImageSubmissions.values() })) {
         e.preventDefault();
         e.returnValue = "";
     }

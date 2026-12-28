@@ -1452,12 +1452,14 @@ export class DesktopAdapter {
     if (pending) return pending;
     const load: Promise<Configuration> = this.requestOnce(`works/${part(id)}/configuration`).then(value => {
       if (this.configurationLoads.get(work) !== load) return work.config;
-      const raw = value.desired;
+      // Validate before replacing the last confirmed snapshot or advancing
+      // its read revision. A failed refresh must not authorize Apply.
+      const raw = this.settingsDesired(id, value, 'configuration');
       work.config = {
         ...work.config,
-        skills: raw.skills ?? [],
-        packages: (raw.packages ?? []).map((p: Data) => ({ name: p.name, enabled: p.enabled, source: 'Saved Work copy' })), // i18n-exempt: Pi Package source 协议值，不是显示文案
-        agents: raw.agentsMd ?? '',
+        skills: [...raw.skills],
+        packages: raw.packages.map((p: Data) => ({ name: p.name, enabled: p.enabled, source: 'Saved Work copy' })), // i18n-exempt: Pi Package source 协议值，不是显示文案
+        agents: raw.agentsMd,
         files: work.config.files ?? {},
         baselines: work.config.baselines ?? {},
         fileInfo: work.config.fileInfo ?? {},
@@ -3186,13 +3188,18 @@ export class DesktopAdapter {
       work.config.baselines[file.skillName] = { ...work.config.baselines[file.skillName], [file.path]: file.text };
     }
   }
-  private acceptWorkSettingsState(id: string, value: Data, submitted?: SettingsPatch) {
+  private settingsDesired(id: string, value: Data, source: 'configuration' | 'editor') {
     const desired = value?.desired;
     if (!desired || !Array.isArray(desired.skills) || desired.skills.some((name: unknown) => typeof name !== 'string' || !name) ||
         !Array.isArray(desired.packages) || desired.packages.some((item: Data) => typeof item?.name !== 'string' || !item.name || typeof item.enabled !== 'boolean') ||
-        typeof desired.agentsMd !== 'string' || typeof value.pendingApply !== 'boolean' || value.workId !== undefined && value.workId !== id) {
+        typeof desired.agentsMd !== 'string' || value.workId !== undefined && value.workId !== id ||
+        (source === 'editor' || value.pendingApply !== undefined) && typeof value.pendingApply !== 'boolean') {
       throw failure('INVALID_RESPONSE', 'd.error.settingsResponseIncomplete');
     }
+    return desired;
+  }
+  private acceptWorkSettingsState(id: string, value: Data, submitted?: SettingsPatch) {
+    const desired = this.settingsDesired(id, value, 'editor');
     // A successful HTTP status with an older snapshot is not a receipt.
     // Reject before publishing the snapshot or advancing any file baseline.
     if (submitted && !settingsPatchMatchesDesired(submitted, desired)) throw failure('INVALID_RESPONSE', 'settings.savedStateDifferent');

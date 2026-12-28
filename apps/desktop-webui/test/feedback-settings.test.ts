@@ -1876,3 +1876,61 @@ test('AGENTS.md owns its Markdown draft, preview and keyboard shortcuts', async 
   await expect(preview).toBeVisible();
   assert.ok(await field.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
 });
+
+test('undo during a pending save guards navigation and saves the final AGENTS.md', async t => {
+  const held = deferred();
+  t.after(() => held.resolve());
+  const { page, requests } = await fixture(t, async r => {
+    if (r.method === 'PATCH') await held.promise;
+  });
+  const writes = () => requests.filter(r => r.method === 'PATCH').map(r => JSON.parse(r.body));
+  await openWorkSettings(page);
+  await page.locator('[data-tab="AGENTS.md"]').click();
+  const editor = page.locator('#agents-editor');
+  await editor.fill('temporary');
+  await expect.poll(writes).toEqual([{ agentsMd: 'temporary' }]);
+  await editor.fill('saved agents');
+  await button(page, 'back-works').first().click();
+  await expect(button(page, 'dirty-config-save')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveValue('saved agents');
+  held.resolve();
+  await expect.poll(writes).toEqual([{ agentsMd: 'temporary' }, { agentsMd: 'saved agents' }]);
+  await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
+  await backToWorks(page);
+  await expect(page.locator('.works-page')).toBeVisible();
+  assert.equal(await api(page, "return adapter.getWork('work-1').config.agents"), 'saved agents');
+});
+
+for (const problem of ['wrong Work', 'incomplete fields', 'invalid package']) {
+  test('configuration readback rejects ' + problem + ' before publishing or enabling Apply', async t => {
+    let saved = false, broken = true;
+    const desired = { skills: ['saved'], packages: [{ name: 'pkg', enabled: true }], agentsMd: 'confirmed text' };
+    const { page, requests } = await fixture(t, r => {
+      if (r.method === 'PATCH') saved = true;
+      if (!saved || r.path !== 'works/work-1/configuration') return;
+      if (!broken) return { json: { workId: 'work-1', desired, pendingApply: true } };
+      const bad = problem === 'incomplete fields' ? {} : problem === 'invalid package'
+        ? { ...desired, packages: [{ name: 'pkg', enabled: 'true' }] } : { ...desired, agentsMd: 'foreign text' };
+      return { json: { workId: problem === 'wrong Work' ? 'work-2' : 'work-1', desired: bad, pendingApply: true } };
+    });
+    await openWorkSettings(page);
+    await page.locator('[data-tab="AGENTS.md"]').click();
+    const editor = page.locator('#agents-editor');
+    const revision = () => api(page, "return adapter.getWork('work-1').configurationReadRevision");
+    const before = await revision();
+    await editor.fill(desired.agentsMd);
+    await expect.poll(() => api(page, "return !!adapter.getWork('work-1').resourceErrors?.configuration")).toBe(true);
+    await expect(button(page, 'apply-config')).toHaveCount(0);
+    assert.equal(await revision(), before);
+    assert.equal(await api(page, "return adapter.getWork('work-1').config.agents"), desired.agentsMd);
+    await expect(editor).toHaveValue(desired.agentsMd);
+    broken = false;
+    await button(page, 'refresh-config').click();
+    await expect(button(page, 'apply-config')).toBeEnabled();
+    assert.ok((await revision()) > before);
+    await expect(editor).toHaveValue(desired.agentsMd);
+    assert.equal(requests.filter(r => r.method === 'PATCH').length, 1);
+    assert.equal(requests.filter(r => r.path.endsWith('/configuration/apply')).length, 0);
+  });
+}
