@@ -47,21 +47,31 @@ jobs:
         run: |
           npm ci
           npm run build -w @piwork/contracts
-      - name: Check UI contracts and embedded assets
+      - name: Install Chromium
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          node --input-type=module -e "import {chromium} from '@playwright/test'; console.log('PIWORK_TEST_BROWSER_BIN='+chromium.executablePath())" >> "$GITHUB_ENV"
+      - name: Check UI contracts and shared components
+        timeout-minutes: 4
         run: |
           git diff --check "$PR_BASE_SHA"...HEAD
           node scripts/check-source-style.mjs --base "$PR_BASE_SHA"
           node scripts/check-ui-language.mjs
           node scripts/check-webui-boundaries.mjs
-          node --test scripts/check-{ui-language,webui-boundaries,source-style}.test.mjs apps/ui-shared/*.test.mjs
+          node --test --test-reporter=tap --test-timeout=60000 scripts/check-{ui-language,webui-boundaries,source-style}.test.mjs apps/ui-shared/*.test.mjs
+      - name: Rebuild embedded assets and run desktop unit tests
+        timeout-minutes: 6
+        run: |
           make check-generated-ui
           npm run test:unit -w @piwork/desktop-webui
-          make build-go
-      - name: Install Chromium
-        run: |
-          npx --no-install playwright install --with-deps chromium
-          node --input-type=module -e "import {chromium} from '@playwright/test'; console.log('PIWORK_TEST_BROWSER_BIN='+chromium.executablePath())" >> "$GITHUB_ENV"
-      - name: Run desktop settings and navigation
-        run: npm run test:browser -w @piwork/desktop-webui -- settings navigation
+      - name: Build native CLI and Core
+        id: build
+        timeout-minutes: 10
+        run: make build-go
       - name: Check the native CLI in Chromium
+        timeout-minutes: 5
         run: npm run test:browser -w @piwork/desktop-webui -- browser
+      - name: Run desktop settings and navigation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 18
+        run: npm run test:browser -w @piwork/desktop-webui -- settings navigation
