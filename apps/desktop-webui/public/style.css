@@ -2110,7 +2110,10 @@ dd > .button {
 .agent-title small { max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-weight:normal; }
 .agent-header > div { flex-shrink:0; }
 .focus-unavailable { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px; border-bottom:1px solid var(--border); }
-.fullscreen-error { flex-basis:100%; color:var(--muted); overflow-wrap:anywhere; }
+.fullscreen-error {
+  flex: none;
+  overflow-wrap: anywhere;
+}
 .service-focused .main-panel { overflow:hidden; }
 .service-focused .real-service-frame { flex:1; min-height:0; }
 .focus-run-status { max-width:150px; overflow-wrap:anywhere; color:var(--muted); }

@@ -4799,8 +4799,7 @@ dd > .button {
   border-bottom: 1px solid var(--border);
 }
 .fullscreen-error {
-  flex-basis: 100%;
-  color: var(--muted);
+  flex: none;
   overflow-wrap: anywhere;
 }
 .service-focused .main-panel {
