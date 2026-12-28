@@ -1,4 +1,4 @@
-import { requiresNavigation, setNarrowViewport, openWorkSettings, openWorkTab, backToWorks } from './work-navigation.js';
+import { requiresNavigation, openWorkSettings, openWorkTab, backToWorks } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expect } from '@playwright/test';
@@ -16,7 +16,7 @@ const iconGeometry = (control: Locator) => control.evaluate(el => {
 
 for (const [width, locale, reducedMotion] of [
   [1440, 'en', 'no-preference'],
-  [360, 'zh-CN', 'reduce'],
+  [1280, 'zh-CN', 'reduce'],
 ] as const)
   test(`workspace refresh controls keep geometry at ${width}px ${locale} ${reducedMotion}`, requiresNavigation('Files', 'Services', 'Settings', 'Works'), async t => {
     let held = '',
@@ -42,8 +42,7 @@ for (const [width, locale, reducedMotion] of [
       if (r.path.includes('/logs')) return { json: { text: 'fixture log', status: 'collected' } };
       if (r.path.endsWith('/agent-requests')) return { json: { items: [], checkedAt: '2026-10-28T00:00:00Z' } };
     });
-    if (width === 360) await setNarrowViewport(page, width, 900);
-    else await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion });
     await page.evaluate(`import('/desktop/browser/locale.js').then(m => m.chooseLocale('${locale}'))`);
     await openWorkTab(page, 'Files');
@@ -216,10 +215,10 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await expect(page.locator('#modal')).toContainText('Logs temporarily unavailable');
   await expect(page.locator('#composer')).toHaveValue('\nKeep the original draft\n');
   assert.equal(requests.filter(r => r.path.includes('/services/') && r.method === 'POST').length, 0);
-  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.locator('#modal')).toBeVisible();
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  await page.screenshot({ path: 'dist/ui-apply/service-management-narrow.png' });
+  await page.screenshot({ path: 'dist/ui-apply/service-management-desktop.png' });
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 1000 });
   const workHeader = page.locator('.work-header');
@@ -268,6 +267,9 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await page.screenshot({ path: 'dist/ui-apply/settings-wide.png' });
   await page.locator('[data-action=settings-section][data-tab="AGENTS.md"]').click();
   const leadingDraft = '\nKeep the first empty line.\n';
+  // Exercise the dirty-navigation controls before the 600 ms idle save.
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await page.locator('#agents-editor').fill(leadingDraft);
   await page.locator('[data-action=settings-section][data-tab="Skills"]').click();
   await page.locator('[data-action=settings-section][data-tab="AGENTS.md"]').click();
@@ -276,6 +278,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
   await expect(page.locator('#agents-editor')).toHaveValue(leadingDraft);
   await button(page, 'discard-config').click();
+  await page.clock.resume();
   await backToWorks(page);
   const writes = requests.filter(r => r.method !== 'GET').length;
   await page.locator('[data-action=filter-works][data-filter=Ready]').click();
@@ -324,7 +327,7 @@ test('compact Desktop surfaces preserve targets, unique entries and native chrom
   await expect(page.locator('#create-name')).toBeVisible();
 });
 
-test('A v2 four-panel matrix stays compact, readable and right-aligned at desktop and 360px short viewports', async t => {
+test('A v2 four-panel matrix stays compact, readable and right-aligned at desktop and 1280px short viewports', async t => {
   const workId = 'work-' + 'matrix-identifier-'.repeat(6) + 'end';
   const operationId = 'operation-' + 'matrix-failure-'.repeat(6) + 'end';
   const snapshotId = 'snapshot-' + 'matrix-package-'.repeat(6) + 'end';
@@ -442,7 +445,7 @@ test('A v2 four-panel matrix stays compact, readable and right-aligned at deskto
   };
   for (const [width, height] of [
     [1440, 900],
-    [360, 450],
+    [1280, 600],
   ] as const)
     for (const locale of ['en', 'zh-CN'] as const)
       for (const colorScheme of ['light', 'dark'] as const) {

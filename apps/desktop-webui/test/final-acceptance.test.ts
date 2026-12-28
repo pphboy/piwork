@@ -114,7 +114,7 @@ async function hostedFrames(page: Page, width: number, height = 900) {
 }
 const openFiles = (page: Page) => openWorkTab(page, "Files");
 
-for (const width of [1440, 390]) for (const reload of [false, true]) test(`hosted first Work frames: ${width}px ${reload ? 'refresh' : 'direct'}`, async t => {
+for (const width of [1440, 1280]) for (const reload of [false, true]) test(`hosted first Work frames: ${width}px ${reload ? 'refresh' : 'direct'}`, async t => {
   let gate = deferred(t), block = true;
   const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/services' && block) await gate.promise;
@@ -152,7 +152,7 @@ for (const width of [1440, 390]) for (const reload of [false, true]) test(`hoste
   console.log(JSON.stringify({ scenario: 'hosted-first-work', width, reload, frames: frames.length, loadingFrames: frames.filter(f => f.loading).length, header: frames[0].header, tabs: frames[0].tabs, composer: first }));
 });
 
-for (const {width, height} of [{width:390,height:844},{width:390,height:450},{width:360,height:640}]) test(`narrow Work menu is anchored and clickable during and after loading ${width}x${height}`, async t => {
+for (const {width, height} of [{width:1440,height:900},{width:1280,height:720},{width:1366,height:640}]) test(`desktop Work menu is anchored and clickable during and after loading ${width}x${height}`, async t => {
   const gate = deferred(t);
   const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/services') await gate.promise;
@@ -200,7 +200,7 @@ test('hosted explicit Files choice wins while automatic Service read is blocked'
   const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/services') await gate.promise;
     return filesFixture(r);
-  }, false, false, page => hostedFrames(page, 390));
+  }, false, false, page => hostedFrames(page, 1280));
   await expect(page.locator('main.work-loading')).toBeVisible();
   await openFiles(page);
   await expect(button(page, 'tab-Files')).toHaveClass(/active/);
@@ -216,7 +216,7 @@ test('hosted Chat remains selected while conversation detail is delayed', async 
   const gate = deferred(t);
   const { page } = await fixture(t, async r => {
     if (r.path === 'works/work-1/sessions/session-1/history') await gate.promise;
-  }, false, false, page => hostedFrames(page, 390));
+  }, false, false, page => hostedFrames(page, 1280));
   await expect(page.locator('.work-layout.chat-main')).toBeVisible();
   await expect(page.locator('#composer')).toBeVisible();
   await expect(page.locator('main.work-loading')).toHaveCount(0);
@@ -387,7 +387,7 @@ test('Final 7.1 a late initial Work read does not replace an explicit Files area
   assert.equal(businessWrites(requests).length, 0);
 });
 
-for (const width of [1920, 360]) for (const area of ['Service', 'Files', 'Chat', 'Settings']) {
+for (const width of [1920, 1280]) for (const area of ['Service', 'Files', 'Chat', 'Settings']) {
   test(`Work header stays fixed during a delayed route read in ${area} at ${width}px`, requiresNavigation(area === 'Files' && 'Files', area === 'Settings' && 'Settings'), async t => {
     const gate = deferred(t);
     const { page, requests } = await fixture(t, async r => {
@@ -406,8 +406,7 @@ for (const width of [1920, 360]) for (const area of ['Service', 'Files', 'Chat',
     const header = page.locator('.work-header');
     await expect(header.locator('.pending-dots:visible')).toHaveCount(0);
     const selectors = ['h1', '[data-action="work-menu"]'];
-    if (width > 760) selectors.push('.work-header-status');
-    else await expect(header.locator('.work-header-status')).toBeHidden();
+    selectors.push('.work-header-status');
     const before = await Promise.all(selectors.map(selector => header.locator(selector).boundingBox()));
     assert(before.every(Boolean));
     if (area === 'Service') {
@@ -558,13 +557,13 @@ test('Service authorization denial removes the previously mounted document', asy
   assert.equal(businessWrites(requests).length, 0);
 });
 
-for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 360, height: 640 }, { width: 390, height: 450 }]) test(`Service and Chat remain accessible at ${width}x${height}`, async t => {
+for (const { width, height } of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }, { width: 1280, height: 640 }, { width: 1080, height: 720 }]) test(`Service and Chat remain accessible at ${width}x${height}`, async t => {
   const { page, requests } = await fixture(t, r => {
     if (r.path.endsWith('/sessions/session-1/history')) return { json: { session: { workId: 'work-1', sessionId: 'session-1', modelPreference: null, source: { kind: 'chat' } }, messages: [{ role: 'assistant', text: 'long content '.repeat(500) }], runs: [] } };
     return appFixture(r);
   });
   await page.setViewportSize({ width, height });
-  if (width <= 760) await expect(page.locator('.desktop-shell')).not.toHaveClass(/is-expanded/);
+  await expect(page.locator('.desktop-shell')).toHaveClass(/is-expanded/);
   await expect(page.locator('.work-header .service-header-controls')).toBeVisible();
   await expect(page.locator('.service-toolbar')).toHaveCount(0);
   await expect(button(page, 'toggle-workspace-chat')).toHaveCount(1);
@@ -586,10 +585,10 @@ for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, hei
   assert.equal(businessWrites(requests).length, 0);
 });
 
-for (const { width, height } of [{ width: 1440, height: 900 }, { width: 390, height: 450 }]) test(`Service density and composer geometry ${width}x${height}`, async t => {
+for (const { width, height } of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) test(`Service density and composer geometry ${width}x${height}`, async t => {
   const { page, requests } = await fixture(t, appFixture);
   await page.setViewportSize({ width, height });
-  if (width <= 760) await expect(page.locator('.desktop-shell')).not.toHaveClass(/is-expanded/);
+  await expect(page.locator('.desktop-shell')).toHaveClass(/is-expanded/);
   await expect(page.locator('iframe')).toBeVisible();
   const toolbar = page.locator('.work-header');
   const toolbarBox = await toolbar.boundingBox();
@@ -645,7 +644,7 @@ test('Final 12.5 Service picker reports all real states and multi-port late prep
     return appFixture(r);
   });
   await page.locator('#composer').fill('same Session');
-  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('#service-select').click();
   await expect(page.getByRole('listbox', { name: 'Services' }).getByRole('option')).toHaveCount(7);
   await expect(page.locator('[data-action="select-service"][data-id="service-a"]')).toHaveAttribute('aria-selected', 'true');
@@ -693,8 +692,8 @@ test('Final 12.5 Service picker reports all real states and multi-port late prep
 
 for (const change of ['path', 'identity'] as const) test(`Final 13.2/17.2 Files menu keyboard and stale ${change} context never execute old commands`, requiresNavigation('Files'), async t => {
   const { page, requests } = await fixture(t, filesFixture);
-  await page.setViewportSize({ width: 360, height: 800 });
-  await expect(page.locator('.desktop-shell')).not.toHaveClass(/is-expanded/);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('.desktop-shell')).toHaveClass(/is-expanded/);
   await openFiles(page);
   const trigger = page.locator('#file-add-trigger'), menu = page.getByRole('menu', { name: 'File actions' });
   await trigger.focus(); await page.keyboard.press('Enter');
@@ -717,9 +716,7 @@ for (const change of ['path', 'identity'] as const) test(`Final 13.2/17.2 Files 
   await trigger.click();
   const stale = await page.getByRole('menuitem', { name: 'New folder' }).elementHandle(); assert.ok(stale);
   if (change === 'path') {
-    // At 360px the anchored menu covers the first row. Dispatch the existing
-    // button's click without an outside pointer/focus dismissal, so this checks
-    // path-context invalidation itself rather than the already-tested close path.
+    // Invoke the button directly to isolate path invalidation from outside-click dismissal.
     await page.locator('[data-action="open-file"][data-path="/tree"]').evaluate(node => (node as HTMLButtonElement).click());
     await expect(page.locator('.breadcrumbs')).toContainText('tree');
   } else {

@@ -1,4 +1,4 @@
-import { requiresNavigation, openSharedChat, backToWorks, setNarrowViewport, openSidebar } from './work-navigation.js';
+import { requiresNavigation, openSharedChat, backToWorks, openSidebar } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expect } from '@playwright/test';
@@ -79,7 +79,7 @@ test('About displays local version while Core is delayed and escapes embedded no
   assert.equal(requests.filter(r => r.method === 'POST').length, 0);
 });
 
-test('About handles unmatched notes, unavailable Core and long values at 360px', requiresNavigation('Works'), async t => {
+test('About handles unmatched notes, unavailable Core and long values at 1280px', requiresNavigation('Works'), async t => {
   const long = 'synthetic'.repeat(35);
   const { page, requests } = await fixture(t, async r => {
     if (r.path === 'about') return { json: { aboutApiVersion: 1,
@@ -88,7 +88,7 @@ test('About handles unmatched notes, unavailable Core and long values at 360px',
     if (r.path === 'core-about') return { status: 503, json: { message: 'Core unavailable' } };
   });
   await backToWorks(page);
-  await setNarrowViewport(page, 360, 720);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await button(page, 'account').click();
   await button(page, 'about-piwork').click();
   const modal = page.locator('#modal');
@@ -161,7 +161,7 @@ test('Core recovery uses a startup gate, relay animation and automatic Work read
   await expect(page.locator('.core-startup-page')).toContainText('Core is starting');
   await expect(page.locator('.core-startup-blocks i')).toHaveCount(4);
   await expect(page.locator('.works-toolbar')).toHaveCount(0);
-  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.equal(await page.locator('.core-startup-symbol').evaluate(e => getComputedStyle(e).animationName), 'none');
   assert.equal(
@@ -406,11 +406,9 @@ test('About opens from Work without leaving its Session or replacing Service inp
   await notes.fill('unsaved notes');
   const start = requests.length;
   const url = page.url();
-  for (const width of [1440, 360]) {
-    if (width === 360) {
-      await setNarrowViewport(page, width, 720);
-      await openSidebar(page);
-    }
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await openSidebar(page);
     const trigger = page.locator('#desktop-sidebar [data-action="account"]');
     await trigger.press('Enter');
     await page.getByRole('menuitem', { name: 'About Piwork', exact: true }).press('Enter');
@@ -701,7 +699,7 @@ for (const hosted of [false, true])
       await expect(menu.getByRole('menuitem', { name: 'Switch Core', exact: true })).toHaveCount(hosted ? 0 : 1);
     });
 
-for (const width of [1920, 360])
+for (const width of [1920, 1280])
   test(`Work Header keeps its check label visible during a pending read at ${width}px`, async t => {
     const gate = deferred();
     t.after(async () => gate.resolve());

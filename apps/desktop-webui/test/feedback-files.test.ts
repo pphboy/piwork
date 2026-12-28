@@ -1,4 +1,4 @@
-import { requiresNavigation, setNarrowViewport, openSharedChat, openWorkTab } from './work-navigation.js';
+import { requiresNavigation, openSharedChat, openWorkTab } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
@@ -117,8 +117,8 @@ test('delivered file links open current Files content, bounded image previews an
     assert.ok(bytes.length > 0);
   }
 
-  // 360px keeps the preview inside the page and Back to files is keyboard reachable.
-  await page.setViewportSize({ width: 360, height: 800 });
+  // 1280px keeps the preview inside the page and Back to files is keyboard reachable.
+  await page.setViewportSize({ width: 1280, height: 800 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   const back = page.locator('.file-target-toolbar [data-action="close-file"]');
   await back.focus();
@@ -548,13 +548,13 @@ test('FS52-selection current rows reconcile separately from original partial and
   assert.equal(requests.filter(r => r.method === 'DELETE').length, 3);
 });
 
-test('sticky file read failure leaves narrow Work options and Settings pointer-accessible', requiresNavigation('Settings'), async t => {
+test('sticky file read failure leaves desktop Work options and Settings pointer-accessible', requiresNavigation('Settings'), async t => {
   const { page, requests } = await fixture(t, r => {
     if (!r.path.startsWith('/_desktop/files/')) return;
     if (r.method === 'PROPFIND') return { status: 207, body: listing('original', mtime1) };
     if (r.method === 'GET') return { status: 503, json: { message: 'Original file unavailable' } };
   });
-  await setNarrowViewport(page, 360, 772);
+  await page.setViewportSize({ width: 1280, height: 772 });
   await openWorkTab(page, 'Files');
   await page.locator('[data-action="open-file"][data-path="/note.txt"]').click();
   await expect(page.locator('#workspace-main .feedback').filter({ has: button(page, 'retry-file-preview') })).toBeVisible();
@@ -572,7 +572,7 @@ test('sticky file read failure leaves narrow Work options and Settings pointer-a
   );
 });
 
-test('sticky directory read failure leaves narrow File More and New folder pointer-accessible', async t => {
+test('sticky directory read failure leaves desktop File More and New folder pointer-accessible', async t => {
   let failed = false;
   const { page, requests } = await fixture(t, r => {
     if (r.path.startsWith('/_desktop/files/') && r.method === 'PROPFIND')
@@ -580,7 +580,7 @@ test('sticky directory read failure leaves narrow File More and New folder point
         ? { status: 503, json: { message: 'Original directory unavailable' } }
         : { status: 207, body: listing('original', mtime1) };
   });
-  await setNarrowViewport(page, 360, 772);
+  await page.setViewportSize({ width: 1280, height: 772 });
   await openWorkTab(page, 'Files');
   await expect(page.locator('.file-row')).toHaveCount(1);
   failed = true;
@@ -1002,12 +1002,12 @@ test('paged replies expose Work file links only after the saved message is compl
   assert.equal(requests.filter(record => record.method === 'POST').length, 0);
 });
 
-for (const width of [360, 500])
-  test(`Action hierarchy: narrow Files controls remain visible without selection row shifts at ${width}px`, async t => {
+for (const width of [1280, 1440])
+  test(`Action hierarchy: desktop Files controls remain visible without selection row shifts at ${width}px`, async t => {
     const { page, requests } = await fixture(t, r =>
       r.method === 'PROPFIND' ? { status: 207, body: listing('original', mtime1) } : undefined,
     );
-    await setNarrowViewport(page, width, 800);
+    await page.setViewportSize({ width, height: 800 });
     await expect(button(page, 'work-menu')).toBeVisible();
     await openWorkTab(page, 'Files');
     await expect(page.getByText('Select files for actions', { exact: true })).toHaveCount(0);

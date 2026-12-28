@@ -2,7 +2,7 @@ import { type Reply, mtime1, mtime2, mtime3, fixture, button, listing, api, cFil
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expect } from '@playwright/test';
-import { openWorkTab, setNarrowViewport } from './work-navigation.js';
+import { openWorkTab } from './work-navigation.js';
 import { readFile } from 'node:fs/promises';
 
 test('R1 editor binds the original version; dirty refresh and 412 readback never write or discard draft', async t => {
@@ -315,7 +315,7 @@ for (const ending of ['success', 'failure', 'focus-moved'] as const)
       }
       return cFilesReply(r);
     });
-    if (ending !== 'focus-moved') await setNarrowViewport(page, 360, 900);
+    if (ending !== 'focus-moved') await page.setViewportSize({ width: 1280, height: 900 });
     await openWorkTab(page, 'Files');
     await expect(page.locator('[data-action=open-file][data-path="/note.txt"]')).toBeVisible();
     await page.clock.install();

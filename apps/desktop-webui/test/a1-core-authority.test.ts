@@ -54,7 +54,7 @@ for (const mode of ['cli', 'hosted-user', 'hosted-admin'] as const) {
         session, preferences: { coreUrl: null }, status: { health: { available: true }, readiness: { available: true, value: { state: blocked ? 'NOT_READY' : 'READY', ready: !blocked } }, service: { available: true }, files: { available: true } },
         works: { works: [work] }, 'known-operations': { operations: [] },
         'works/work-source': work, 'works/work-source/services': { services: [] }, 'works/work-source/sessions': { sessions: [] },
-        'works/work-source/configuration': { desired: {}, pendingApply: false }, 'works/work-source/packages': { packages: [] },
+        'works/work-source/configuration': { workId: 'work-source', desired: { skills: [], packages: [], agentsMd: '' }, pendingApply: false }, 'works/work-source/packages': { packages: [] },
         'works/work-source/models': { models: [], defaultModel: { modelRef: null, label: 'Fixture', provider: 'fixture', model: 'one' } },
         'core/session': { authenticated: true, user: { id: 'owner', account: 'owner' }, csrfToken: 'fixture' }, 'core/availability': { reachable: true },
         'core/admin/runtime': { runtime: {} }, 'core/admin/models': { models: [] },

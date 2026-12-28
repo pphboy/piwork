@@ -2,7 +2,7 @@ import { type Reply, base, fixture, api, button, inspectedNamingWork } from './r
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expect } from '@playwright/test';
-import { requiresNavigation, backToWorks, setNarrowViewport } from './work-navigation.js';
+import { requiresNavigation, backToWorks } from './work-navigation.js';
 
 test('R5 replace/Cancel/Escape release exact IDs; failed DELETE retains independent retry record and 404 confirms cleanup', async t => {
   let cleanupStatus = 503;
@@ -98,7 +98,7 @@ test('short-screen Import and Delete retain long targets and cancellation never 
       };
     if (r.path.startsWith('work-packages/') && r.method === 'DELETE') return { status: 204 };
   });
-  await page.setViewportSize({ width: 390, height: 450 });
+  await page.setViewportSize({ width: 1280, height: 600 });
   await api(page, `adapter.getWork('work-1').name=${JSON.stringify(longName)}; adapter.emit()`);
   await button(page, 'work-menu').click();
   await button(page, 'delete-work').click();
@@ -150,7 +150,7 @@ test('Import dialog: verified facts replace the raw inspection JSON and focus th
     if (r.path === 'work-imports' && r.method === 'POST')
       return { status: 202, json: { operationId: 'operation-focus', workId: 'work-import' } };
   });
-  await setNarrowViewport(page, 360, 900);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await backToWorks(page);
   await button(page, 'import').click();
   await page

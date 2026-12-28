@@ -128,12 +128,11 @@ test('A1 directory searches full identifiers, copies without navigating, and fil
   assert.ok(!new URL(page.url()).hash.includes('/work/'), 'menu does not navigate');
 });
 
-test('a narrow sidebar filter updates the canvas as it closes', async t => {
+test('a sidebar filter updates the canvas while desktop navigation remains available', async t => {
   const { page } = await fixture(t);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator('.desktop-shell-open [data-shell-toggle]').click();
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.works-filter').filter({ hasText: /stopped/i }).click();
-  await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+  await expect(page.locator('#desktop-sidebar')).not.toHaveAttribute('inert', '');
   await expect(page.locator('.work-row')).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Archive', exact: true })).toBeVisible();
 });

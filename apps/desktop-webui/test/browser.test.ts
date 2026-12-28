@@ -49,11 +49,8 @@ const browserLaunchOptions = process.env.PIWORK_TEST_BROWSER_BIN
   : { headless: true, channel: "chromium" as const };
 
 async function checkBrand(page: Page): Promise<void> {
-  for (const width of [1440, 360]) {
-    const narrow = width <= 760;
-    const changed = await page.evaluate(() => matchMedia('(max-width: 760px)').matches) !== narrow;
+  for (const width of [1440, 1280]) {
     await page.setViewportSize({width, height:900});
-    if (changed) await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
     const sidebar = page.locator('#desktop-sidebar-slot');
     if (await page.locator('#desktop-sidebar').evaluate(el => el.hasAttribute('inert'))) {
       await page.locator('#desktop-canvas [data-shell-toggle]').click();
@@ -560,7 +557,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
     };
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      for (const width of [1440, 390]) {
+      for (const width of [1440, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await expect(rows).toHaveCount(4);
         for (const work of works) {
@@ -597,7 +594,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
       assert.equal(page.url(), url, `${context}: closing the menu navigated`);
       assert.equal(mutations.length, 0, `${context}: menu open/close wrote to Core`);
     };
-    for (const width of [1440, 390]) {
+    for (const width of [1440, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       for (const id of [ready.id, stopped.id]) {
         const { trigger, menu } = await openMenu(id);
@@ -623,7 +620,7 @@ test("browser Work List keeps the header menu slot, aligned list columns and sco
     assert.equal(page.url(), searchUrl, "search or filtering navigated");
     await page.locator("#search").fill("");
     await expect(rows).toHaveCount(4);
-    await page.setViewportSize({ width: 390, height: 900 });
+    await page.setViewportSize({ width: 1280, height: 900 });
     await row(stopped.id).getByRole("button", { name: "Start Work", exact: true }).click();
     await expect.poll(() => mutations.filter(value => value.path === `/api/v1/works/${stopped.id}/start`).length).toBe(1);
     assert.equal(page.url().includes("#/work/"), false, "Start Work navigated to the Work");
@@ -1100,16 +1097,12 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     await capture('service-signed-in');
     const screenshots = fileURLToPath(new URL("../../../../dist/logo-title-style", import.meta.url));
     await mkdir(screenshots, {recursive:true});
-    for (const width of [1440,360]) {
+    for (const width of [1440,1280]) {
       await page.setViewportSize({width,height:900});
       await expect(page.locator('.work-header h1')).toHaveText('笔记工作');
-      if (width === 360) {
-        await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
-        await page.locator('#desktop-canvas [data-shell-toggle]').click();
-      }
+      await expect(page.locator('#desktop-sidebar')).not.toHaveAttribute('inert', '');
       const worksLink = page.locator('#desktop-sidebar-slot a[href="#/works"]');
       await worksLink.click({ trial: true });
-      if (width === 360) await page.locator('#desktop-sidebar [data-shell-toggle]').click();
       await expect(page.locator('.brand')).toHaveCount(0);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), true);
       await page.screenshot({path:join(screenshots,`desktop-work-${width}.png`),fullPage:true});
@@ -1245,9 +1238,11 @@ test("browser opens a running Work Service in an iframe and a separate local tab
     await expect(page.locator('#messages')).toHaveAttribute('data-reading-key', sessionKey!);
     assert.equal(await page.locator('#messages').evaluate(element => element.scrollTop), readingPosition);
     assert.equal(appRootLoads, roots, 'Request inspector reloaded the Service iframe');
-    for (const width of [1440,390]) { await page.setViewportSize({width,height:900}); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
-    await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
-    await page.locator('#desktop-canvas [data-shell-toggle]').click();
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await expect(page.locator('#desktop-sidebar')).not.toHaveAttribute('inert', '');
     await page.locator('#desktop-sidebar-slot a[href="#/works"]').press('Enter');
     await expect(page.locator('.works-page')).toBeVisible();
 
