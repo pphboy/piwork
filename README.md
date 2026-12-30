@@ -66,6 +66,7 @@ Piwork is currently a preview. MicroVM provides a local launcher for Windows and
 
 - [Website and guides](https://pphboy.github.io/piwork/)
 - [Server deployment guide](deploy/docker/README.md)
+- [Piwork CLI privacy policy](PRIVACY.md)
 - [Core releases](https://github.com/pphboy/piwork/releases)
 - [MicroVM GUI releases](https://github.com/pphboy/piwork-microvm/releases)
 

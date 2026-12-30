@@ -66,6 +66,7 @@ Piwork 目前处于预览阶段。MicroVM 提供 Windows 和 Linux 本地启动�
 
 - [官网与指南](https://pphboy.github.io/piwork/zh/)
 - [服务端部署手册](deploy/docker/README.zh-CN.md)
+- [Piwork CLI 隐私政策](PRIVACY.md#简体中文)
 - [Core 发布版本](https://github.com/pphboy/piwork/releases)
 - [MicroVM GUI 发布版本](https://github.com/pphboy/piwork-microvm/releases)
 
