@@ -3,7 +3,7 @@ import type { ActionRecord } from './action-state.js';
 interface ConfigurationReadback {
   readonly identity: string;
   readonly workId?: string;
-  readonly checkedAt?: string;
+  readonly readRevision?: number;
 }
 interface ConfigurationReadFacts extends ConfigurationReadback {
   readonly reading: boolean;
@@ -12,10 +12,10 @@ interface ConfigurationReadFacts extends ConfigurationReadback {
 
 /** Only a confirmed Save's associated configuration GET may own its readback error. */
 export class SettingsSaveReadback {
-  private bindings = new WeakMap<Readonly<ActionRecord>, { identity: string; workId: string; receipt?: string; failed?: boolean }>();
+  private bindings = new WeakMap<Readonly<ActionRecord>, { identity: string; workId: string; receipt?: number; failed?: boolean }>();
   bind(record: Readonly<ActionRecord>, facts: ConfigurationReadback): void {
     if (record.kind !== 'configuration' || !['save-config', 'dirty-config-save'].includes(record.action || '') || !record.result || record.pending || record.blocked || record.resultTone === 'unknown' || record.error || !facts.workId || record.work !== facts.workId) return;
-    this.bindings.set(record, { identity: facts.identity, workId: facts.workId, receipt: facts.checkedAt });
+    this.bindings.set(record, { identity: facts.identity, workId: facts.workId, receipt: facts.readRevision });
   }
   recovered(record: Readonly<ActionRecord>, facts: ConfigurationReadFacts, current: boolean): boolean {
     const binding = this.bindings.get(record);
@@ -23,10 +23,10 @@ export class SettingsSaveReadback {
       && !record.pending && !record.blocked && record.resultTone !== 'unknown' && !record.error && record.refresh === 'failed';
     if (!eligible) return false;
     if (!binding.failed) {
-      binding.receipt = facts.checkedAt;
+      binding.receipt = facts.readRevision;
       binding.failed = true;
     }
-    return !facts.reading && !facts.error && !!facts.checkedAt && facts.checkedAt !== binding.receipt;
+    return !facts.reading && !facts.error && facts.readRevision !== undefined && facts.readRevision > (binding.receipt ?? 0);
   }
 }
 

@@ -97,12 +97,15 @@ test('Work direct edits: exact writes, composition, import, unknown and explicit
   await editor.dispatchEvent('compositionend'); await expect.poll(() => patches().length).toBe(4);
   assert.deepEqual(patches()[3]!.body, { agentsMd: '输入' });
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
+  await expect(page.locator('.md-status [data-save-mode="auto"]')).toBeVisible();
   const chooser = page.waitForEvent('filechooser'); await page.locator('[data-action="import-agents"]').click();
   await (await chooser).setFiles({ name: 'AGENTS.md', mimeType: 'text/markdown', buffer: Buffer.from('imported') });
   await expect(editor).toHaveValue('imported'); await editor.fill('imported edited'); await page.waitForTimeout(900);
+  await expect(page.locator('.md-status [data-save-mode="manual"]')).toBeVisible();
   assert.equal(patches().length, 4, 'import and subsequent edits require explicit save');
   await page.locator('[data-action="save-config"]:visible').click(); await expect.poll(() => patches().length).toBe(5);
   assert.deepEqual(patches()[4]!.body, { agentsMd: 'imported edited' });
+  await expect(page.locator('.md-status [data-save-mode="auto"]')).toBeVisible();
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
   assert.equal(applies().length, 0);
   await expect(page.locator('[data-action="apply-config"]:visible')).toBeEnabled();
@@ -127,7 +130,10 @@ test('Work direct edits: exact writes, composition, import, unknown and explicit
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'saved');
   fail = 'unknown'; await editor.fill('unknown'); await expect.poll(() => patches().length).toBe(9);
   await expect(page.locator('.settings-status')).toHaveAttribute('data-save-state', 'unknown');
-  const before = requests.length; await page.locator('[data-action="refresh-config"]:visible').click();
+  const verify = page.locator('[data-action="refresh-config"]:visible');
+  await expect(verify).toHaveText('Check saved contents');
+  const before = requests.length;
+  await verify.click();
   await expect.poll(() => requests.slice(before).some(r => r.method === 'POST' && r.path.endsWith('/configuration/editor/read'))).toBe(true);
   await page.waitForTimeout(800); assert.equal(patches().length, 9, 'unknown save must not replay');
   await expect(editor).toHaveValue('unknown');

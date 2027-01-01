@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expect, type Page } from '@playwright/test';
 import { fixture, mtime1, api, button } from './recovery-fixture.js';
-import { openWorkTab, setNarrowViewport } from './work-navigation.js';
+import { openWorkTab } from './work-navigation.js';
 
 const openFiles = (page: Page) => openWorkTab(page, 'Files');
 const davRoot = '/_desktop/files/works/work-1/files/';
-const longDirectory = '很长的中文目录名称用于验证局部滚动long-english-directory-name';
+const longDirectory = '很长的中文目录名称用于验证局部滚动long-english-directory-name'.repeat(4);
 const listing = (paths: string[]) => `<d:multistatus xmlns:d="DAV:">${paths.map(path => `<d:response><d:href>${davRoot}${encodeURI(path)}</d:href><d:propstat><d:prop><d:resourcetype>${path.endsWith('/') ? '<d:collection/>' : ''}</d:resourcetype><d:getcontentlength>8</d:getcontentlength><d:getlastmodified>${mtime1}</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`).join('')}</d:multistatus>`;
 
 test('Service splitter keeps grip, tooltip and keyboard resizing', async t => {
@@ -61,13 +61,14 @@ for (const colorScheme of ['light', 'dark'] as const) test(`Files list header an
   await expect(menu.locator('[data-action="file-delete"]')).toHaveAttribute('data-path', '/note.txt');
 });
 
-for (const [width, height] of [[390, 450], [360, 640]] as const) for (const colorScheme of ['light', 'dark'] as const) test(`Files long path ${width}x${height} ${colorScheme}`, async t => {
+for (const [width, height] of [[1280, 720], [1440, 900]] as const) for (const colorScheme of ['light', 'dark'] as const) test(`Files long path ${width}x${height} ${colorScheme}`, async t => {
   const { page, requests } = await fixture(t, r => {
     if (!r.path.startsWith(davRoot)) return;
     if (r.method === 'PROPFIND') return { status: 207, body: listing(r.path === davRoot ? [longDirectory + '/'] : [longDirectory + '/long-很长的文件名称.txt']) };
     if (r.method === 'GET') return { body: 'original content', headers: { 'Last-Modified': mtime1 } };
   });
-  await setNarrowViewport(page, width, height); await page.emulateMedia({ colorScheme });
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ colorScheme });
   await openFiles(page);
   await expect(page.locator('[data-file-select="/"]')).toHaveCount(0);
   await expect(page.locator('[data-action="file-delete"]')).toHaveCount(0);
@@ -93,7 +94,7 @@ test('Files editor return retains the actual list reading offset', async t => {
     if (r.method === 'PROPFIND') return { status: 207, body: listing(names) };
     if (r.method === 'GET') return { body: 'original content', headers: { 'Last-Modified': mtime1 } };
   });
-  await setNarrowViewport(page, 390, 450);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await openFiles(page);
   await expect(page.locator('.file-row')).toHaveCount(80);
   const panel = page.locator('#workspace-main');
@@ -121,7 +122,7 @@ test('Files preview return restores its list but not a different directory', asy
     if (r.method === 'PROPFIND') return { status: 207, body: listing(r.path.startsWith(davRoot + 'sub') ? ['sub/', ...names.map(name => `sub/${name}`)] : [...names, 'sub/']) };
     if (r.method === 'GET') return { body: '%PDF-1.4', headers: { 'Content-Type': 'application/pdf', 'Last-Modified': mtime1 } };
   });
-  await setNarrowViewport(page, 390, 450);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await openFiles(page);
   const panel = page.locator('#workspace-main');
   const target = page.locator('[data-action="open-file"][data-path="/entry-30.pdf"]');
@@ -154,7 +155,7 @@ test('Files partial result overlay does not shift the list', async t => {
       return { status: 204 };
     }
   });
-  await setNarrowViewport(page, 390, 450);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await openFiles(page);
   for (const name of names) await page.locator(`[data-file-select="/${name}"]`).check();
   const top = () => page.locator('.file-table').evaluate(el => el.getBoundingClientRect().top);
@@ -180,7 +181,8 @@ test('partial delete keeps the failed result and does not retry it implicitly', 
     if (r.method === 'PROPFIND') return { status: 207, body: listing(names) };
     if (r.method === 'DELETE') { if (r.path.endsWith('blocked.txt')) return { status: 403 }; names = ['blocked.txt']; return { status: 204 }; }
   });
-  await setNarrowViewport(page, 390, 450); await openFiles(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openFiles(page);
   for (const name of names) await page.locator(`[data-file-select="/${name}"]`).check();
   await button(page,'file-delete').click(); await button(page,'confirm-file-delete').click();
   await expect(page.locator('#modal .transfer-results')).toContainText('/blocked.txt');

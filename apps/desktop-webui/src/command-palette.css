@@ -10,8 +10,8 @@
   flex: none;
   align-items: center;
   gap: var(--space-2);
-  min-height: 52px;
-  padding-inline: 16px;
+  min-height: var(--workspace-header);
+  padding-inline: var(--dialog-inset);
   border-bottom: 1px solid var(--border);
   color: var(--muted);
 }
@@ -118,10 +118,4 @@
   background: var(--surface-subtle);
   color: var(--muted);
   font-size: var(--text-small);
-}
-@media (max-width: 760px) {
-  .global-palette.desktop-dialog-layout { top: 8dvh; }
-  .global-palette-search { min-height: 48px; }
-  .global-palette-search, .global-palette-hints { padding-inline: var(--space-3); }
-  .global-palette .global-palette-option { min-height: 40px; }
 }

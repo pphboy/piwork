@@ -36,6 +36,7 @@ export const DropdownMenuContent = React.forwardRef<React.ElementRef<typeof Menu
   const fullscreen = usePortalContainer();
   const container = owner && (!fullscreen || fullscreen.contains(owner)) ? owner : fullscreen;
   const closeRoot = React.useContext(RootCloseContext);
+  const outsideFocus = React.useRef<Element | null>(null);
   React.useEffect(() => {
     let outside = false;
     const inside = (event: PointerEvent) => {
@@ -46,7 +47,9 @@ export const DropdownMenuContent = React.forwardRef<React.ElementRef<typeof Menu
     const up = (event: PointerEvent) => {
       if (event.button === 0 && outside && inside(event)) event.stopPropagation();
       if (event.button === 0 && outside && !inside(event)) {
-        // A full outside click closes the whole menu, even with a submenu open.
+        // Preserve the user's new focus when a complete outside click closes the menu.
+        const active = document.activeElement;
+        outsideFocus.current = active && active !== document.body && !active.closest('[role="menu"]') ? active : null;
         closeRoot?.();
       }
       outside = false;
@@ -57,6 +60,8 @@ export const DropdownMenuContent = React.forwardRef<React.ElementRef<typeof Menu
   }, [closeRoot]);
   return <Menu.Portal container={container}><Menu.Content ref={node => { content.current = node; if (typeof ref === 'function') ref(node); else if (ref) ref.current = node; }} sideOffset={sideOffset} className={cn(contentClass, className)} onCloseAutoFocus={event => {
     onCloseAutoFocus?.(event);
+    if (outsideFocus.current && document.activeElement === outsideFocus.current) event.preventDefault();
+    outsideFocus.current = null;
     // FocusScope runs close autofocus asynchronously. An earlier instance must
     // not steal focus from a menu reopened before its cleanup timer fires.
     const closing = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;

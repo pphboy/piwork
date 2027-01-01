@@ -55,7 +55,7 @@ test('global commands: keyboard and visible trigger search and dispatch the admi
       works: { works: [work] }, 'known-operations': { operations: [] }, 'works/work-chat': work,
       'works/work-chat/services': { services: [] }, 'works/work-chat/sessions': { sessions: [] },
       'works/work-chat/models': { models: [], defaultModel: { modelRef: null, label: 'Fixture', provider: 'fixture', model: 'one' } },
-      'works/work-chat/configuration': { desired: {}, pendingApply: false }, 'works/work-chat/packages': { packages: [] },
+      'works/work-chat/configuration': { workId: 'work-chat', desired: { skills: [], packages: [], agentsMd: '' }, pendingApply: false }, 'works/work-chat/packages': { packages: [] },
     };
     await route.fulfill({ json: payload[path] ?? {} });
   });
@@ -128,7 +128,7 @@ test('global commands: keyboard and visible trigger search and dispatch the admi
   await page.keyboard.press('Control+k');
   await search.fill('Services');
   await page.getByRole('option', { name: 'Services', exact: true }).click();
-  const guard = page.getByRole('dialog', { name: 'Save your file changes?' });
+  const guard = page.getByRole('alertdialog', { name: 'Save your file changes?' });
   await expect(guard).toBeVisible();
   await guard.getByRole('button', { name: 'Keep editing' }).click();
   await expect(editor).toHaveValue('unsaved note');
@@ -155,10 +155,10 @@ test('global commands: keyboard and visible trigger search and dispatch the admi
   await page.keyboard.press('Enter');
   await expect(page.locator('#modal')).toBeVisible();
   await expect(page.locator('#create-name')).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.reload();
   await expect(page.locator('.works-page')).toBeVisible();
-  await page.locator('#desktop-canvas [data-shell-toggle]').first().tap();
+  await expect(page.locator('#desktop-sidebar')).not.toHaveAttribute('inert', '');
   await expect(trigger).toBeVisible();
   await trigger.tap();
   await expect(search).toBeVisible();

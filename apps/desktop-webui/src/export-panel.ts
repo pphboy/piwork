@@ -1,3 +1,4 @@
+import { alertMarkup } from './ui/index.js';
 import type { ExportFlow, ExportTransfer } from './export-flow.js';
 import type { Snapshot } from './models.js';
 import { exportSnapshotAvailable } from './export-admission.js';
@@ -114,7 +115,7 @@ export function renderExportPanel(model: ExportPanelModel): ExportPanelMarkup {
   const body = [
     `<p class="export-work-name">${esc(model.workName)}</p>`,
     `<p class="export-summary">${pending || `<span role="status">${esc(model.title)}</span>`}</p>`,
-    model.error ? `<p class="export-error" role="status">${esc(model.error)}</p>` : `<p class="export-context">${esc(model.summary)}</p>`,
+    model.error ? alertMarkup('error', esc(model.error), { classes: 'export-error', urgent: false }) : `<p class="export-context">${esc(model.summary)}</p>`,
     `<p class="export-privacy">${esc(t('export.privacy'))}</p>`,
     `<details class="export-details"><summary>${esc(t('common.details'))}</summary>`,
     transferProgress(model),
@@ -150,7 +151,7 @@ export function renderExportRecoveryPanel(input: ExportPanelInput): ExportPanelM
   const body = [
     `<p class="export-work-name">${esc(model.workName)}</p>`,
     `<p class="export-recovery-intro">${esc(t('recovery.previousExportBody'))}</p>`,
-    model.error ? `<p class="export-error" role="status">${esc(model.error)}</p>` : '',
+    model.error ? alertMarkup('error', esc(model.error), { classes: 'export-error', urgent: false }) : '',
     '<section class="export-recovery export-details">',
     lookup,
     snapshotFacts,
@@ -196,7 +197,7 @@ export function renderLogExportPanel(state: LogExportPanelInput | null, format: 
     row(t('logs.archiveExpires'), state.expiresAt && format.time(state.expiresAt));
   const details = archiveFacts || reasons.length ? `<details class="export-details"><summary>${esc(t('logs.archiveDetails'))}</summary>${archiveFacts ? `<dl>${archiveFacts}</dl>` : ''}${reasons.length ? `<ul>${reasons.map(reason => `<li>${esc(reason)}</li>`).join('')}</ul>` : ''}${partial ? `<p>${esc(t('logs.manifest'))}</p>` : ''}</details>` : '';
   const status = `<p class="log-export-result" role="status">${labelMarkup}${esc(label)}${partial ? ` · ${esc(t('logs.gaps', { count: state.warningCount }))}` : ''}</p>`;
-  const body = `${status}${sourceCount}${state.error ? `<p class="export-error">${esc(state.error)}</p>` : ''}<p>${esc(t('logs.body'))}</p>${details}<p class="muted">${esc(t(state.delivered ? 'logs.downloadStarted' : 'logs.footnote'))}</p>`;
+  const body = `${status}${sourceCount}${state.error ? alertMarkup('error', esc(state.error), { classes: 'export-error', urgent: false }) : ''}<p>${esc(t('logs.body'))}</p>${details}<p class="muted">${esc(t(state.delivered ? 'logs.downloadStarted' : 'logs.footnote'))}</p>`;
   const recheck = state.id && phase !== 'expired' && (running || !ready && phase === 'ready' || state.error || phase === 'unknown') ? button(t('quick.checkStatus'), 'check-log-export') : '';
   const retry = !state.id && phase === 'unknown' && state.key ? button(t('logs.retrySame'), 'retry-log-export', '', 'primary') : '';
   const fresh = (ready || ['failed', 'interrupted', 'expired'].includes(phase)) ? button(t('logs.exportAgain'), 'export-logs-again', '', ready ? 'quiet' : 'primary') : '';

@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { expect } from '@playwright/test';
-import { requiresNavigation, setNarrowViewport, openWorkTab, backToWorks } from './work-navigation.js';
+import { requiresNavigation, openWorkTab, backToWorks } from './work-navigation.js';
 import { mtime1, mtime2, fixture, api, button, fileDrag, dropListing, listing } from './recovery-fixture.js';
 
 test('Files drop uploads to the displayed directory without moving rows or changing chat draft', async t => {
@@ -211,7 +211,7 @@ test('Files drop shows existing upload progress while keeping selected files', a
 });
 
 for (const language of ['en', 'zh-CN'] as const)
-  test(`Files drop long path and localized overlay at 360px (${language})`, async t => {
+  test(`Files drop long path and localized overlay at 1280px (${language})`, async t => {
     const name = '客户资料季度交付需要完整显示的目录名称';
     const basePath = '/_desktop/files/works/work-1/files/';
     const listing = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>${basePath}${encodeURIComponent(name)}/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`;
@@ -219,7 +219,7 @@ for (const language of ['en', 'zh-CN'] as const)
       if (r.method === 'PROPFIND' && r.path.startsWith(basePath))
         return { status: 207, body: r.path === basePath ? listing : dropListing('/folder', false) };
     });
-    await setNarrowViewport(page, 360, 900);
+    await page.setViewportSize({ width: 1280, height: 900 });
     if (language === 'zh-CN')
       await page.evaluate(async () =>
         (await import(new URL('/desktop/browser/locale.js', location.href).href)).chooseLocale('zh-CN'),

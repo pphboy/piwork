@@ -1,4 +1,4 @@
-import { setNarrowViewport, backToWorks } from './work-navigation.js';
+import { backToWorks } from './work-navigation.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { expect } from '@playwright/test';
@@ -99,7 +99,7 @@ test('a rejected Stop stays in its confirmation body and does not replay on clos
       return { status: 409, json: { message: 'Stop could not be accepted' } };
     }
   });
-  await page.setViewportSize({ width: 360, height: 400 });
+  await page.setViewportSize({ width: 1280, height: 400 });
   await button(page, 'work-menu').click();
   await button(page, 'stop-work').click();
   const dialog = page.locator('#modal');
@@ -118,7 +118,7 @@ test('a rejected Stop stays in its confirmation body and does not replay on clos
   assert.equal(requests.filter(r => r.path === 'works/work-1/stop' && r.method === 'POST').length, 1);
 });
 
-for (const width of [360, 1440])
+for (const width of [1280, 1440])
   test(`DWUI-OPREC-004 task recovery remains usable at ${width}px with reduced motion and long values`, async t => {
     const id = `op-${'long-id-'.repeat(26)}`;
     const { page, requests } = await fixture(t, r => {
@@ -134,8 +134,7 @@ for (const width of [360, 1440])
           },
         };
     });
-    if (width === 360) await setNarrowViewport(page, width, 900);
-    else await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await api(
       page,
@@ -417,7 +416,7 @@ test('Create Work geometry stays stable while pending and long rejection stays r
       return { status: 400, json: { code: 'INVALID_REQUEST', message: 'A long rejected creation message '.repeat(30) } };
     }
   });
-  await setNarrowViewport(page, 360, 800);
+  await page.setViewportSize({ width: 1280, height: 800 });
   await backToWorks(page);
   await button(page, 'new-work').first().click();
   await page.locator('#create-name').fill('Long work name '.repeat(7));
@@ -453,7 +452,7 @@ test('Create Work geometry stays stable while pending and long rejection stays r
 
 for (const [width, locale, reducedMotion] of [
   [1440, 'en', 'no-preference'],
-  [360, 'zh-CN', 'reduce'],
+  [1280, 'zh-CN', 'reduce'],
 ] as const)
   test(`Create Work pending keeps buttons fixed at ${width}px ${locale} ${reducedMotion}`, async t => {
     const gate = deferred();
@@ -464,8 +463,7 @@ for (const [width, locale, reducedMotion] of [
         return { status: 400, json: { code: 'INVALID_REQUEST' } };
       }
     });
-    if (width === 360) await setNarrowViewport(page, width, 900);
-    else await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion });
     await page.evaluate(`import('/desktop/browser/locale.js').then(m => m.chooseLocale('${locale}'))`);
     await backToWorks(page);
@@ -530,7 +528,7 @@ test('Advanced Create Work keeps feedback and controls reachable when the result
 
 test('DWUI-OPREC-002 New Work has no manual original-ID recovery entry', async t => {
   const { page, requests } = await fixture(t, () => undefined);
-  await setNarrowViewport(page, 360, 900);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await backToWorks(page);
   await button(page, 'new-work').click();
   await expect(page.locator('#operation-query,.original-task-lookup')).toHaveCount(0);
@@ -576,7 +574,7 @@ test('DWUI-016 create validation retains field and execution failure offers Retr
   assert.equal(await button(page, 'start-work').count(), 0);
 });
 
-test('V14 Works home keeps compact rows and ordered controls at desktop and mobile widths', async t => {
+test('V14 Works home keeps compact rows and ordered controls at both desktop widths', async t => {
   const works = [
     { id: 'work-1', name: 'Recovery Work', description: 'An existing Work', observedState: 'ready', desiredState: 'running' },
     {
@@ -590,7 +588,7 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
   const { page, requests } = await fixture(t, r => (r.path === 'works' ? { json: { works } } : undefined));
   await backToWorks(page);
   await expect(page.locator('.work-row')).toHaveCount(2);
-  for (const width of [1440, 360]) {
+  for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const content = await page.locator('.works-page').boundingBox();
     const row = await page.locator('.work-row').first().boundingBox();
@@ -602,21 +600,19 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
     await expect(button(page, 'new-work')).toBeVisible();
     await expect(button(page, 'account')).toBeVisible();
     await expect(page.locator('[data-action=filter-works][data-filter=all]')).toHaveAttribute('aria-pressed', 'true');
-    if (width === 1440) {
-      const toolbar = await page.locator('.works-toolbar').boundingBox();
-      const heading = await page.locator('.works-toolbar .directory-heading').boundingBox();
-      const search = await page.locator('#search').boundingBox();
-      assert(toolbar && heading && search);
-      assert.ok(row.y > toolbar.y && heading.x < search.x, 'directory controls precede the rows');
-      const rowColumns = await page
-        .locator('.work-row')
-        .evaluateAll(rows => rows.map(item => Array.from(item.children, child => Math.round(child.getBoundingClientRect().x))));
-      assert.equal(rowColumns.length, 2);
-      assert.ok(
-        rowColumns[0]!.every((x, index) => Math.abs(x - rowColumns[1]![index]!) <= 4),
-        'row columns remain aligned',
-      );
-    }
+    const toolbar = await page.locator('.works-toolbar').boundingBox();
+    const heading = await page.locator('.works-toolbar .directory-heading').boundingBox();
+    const search = await page.locator('#search').boundingBox();
+    assert(toolbar && heading && search);
+    assert.ok(row.y > toolbar.y && heading.x < search.x, 'directory controls precede the rows');
+    const rowColumns = await page
+      .locator('.work-row')
+      .evaluateAll(rows => rows.map(item => Array.from(item.children, child => Math.round(child.getBoundingClientRect().x))));
+    assert.equal(rowColumns.length, 2);
+    assert.ok(
+      rowColumns[0]!.every((x, index) => Math.abs(x - rowColumns[1]![index]!) <= 4),
+      'row columns remain aligned',
+    );
     const directory = process.env.PIWORK_TEST_SCREENSHOT_DIR;
     if (directory) {
       await mkdir(directory, { recursive: true });
@@ -635,7 +631,7 @@ test('V14 Works home keeps compact rows and ordered controls at desktop and mobi
   await expect(page.locator('.work-row')).toHaveCount(2);
   await page.locator('.work-name[data-action="open-work"][data-id="work-1"]').click();
   await expect(page.locator('.work-header')).toBeVisible();
-  for (const width of [1440, 360]) {
+  for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const header = await page.locator('.work-header').boundingBox();
     assert(header);

@@ -709,13 +709,46 @@ function stripCssComments(source) {
 // Compound role names, custom hit areas and layout rules remain reviewable.
 const sharedState = /(?:^|[\s>+~])(?:(?:button|a)?\.(?:button|btn|ui-button)|(?:input|select|textarea)?\.ui-field|\.field\s+(?:input|select|textarea)|:is\(\s*\.(?:btn|button)\s*,\s*\.(?:button|btn)\s*\))(?:\.(?:primary|secondary|danger|ghost|quiet))?(?::(?:disabled|active|hover|focus-visible)|:not\(:disabled\)|\[aria-(?:disabled|selected|pressed|busy)=["']?true["']?\])*$/;
 const appearance = /^(?:background(?:-color)?|color|border-(?:color|radius)|outline(?:-color)?|opacity|box-shadow)$/;
-const sharedToken = /^--(?:accent(?:-hover|-ink|-soft)?|button-primary(?:-hover)?|control-(?:hover|active|disabled|border|radius)|text-(?:body|small|section|title))$/;
+// Derive the protected names from the palette so new roles are covered automatically.
+let sharedTokens;
+function isSharedToken(name) {
+  if (!name.startsWith('--')) return false;
+  if (!sharedTokens) {
+    const sheet = readFileSync(join(root, 'apps/ui-shared/tokens.css'), 'utf8');
+    sharedTokens = new Set(['--button-primary', '--button-primary-hover']);
+    for (const match of stripCssComments(sheet).matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:/g)) {
+      sharedTokens.add(match[1]);
+    }
+  }
+  return sharedTokens.has(name);
+}
+
+// Keep relative Markdown sizes, layout dimensions, masks and icon geometry independent.
+function literalAppearance(body) {
+  return body.split(';').some(declaration => {
+    const match = /^\s*([\w-]+)\s*:\s*([\s\S]*)$/.exec(declaration);
+    if (!match) return false;
+    const [, property, value] = match;
+    if (/^font(?:-size)?$/i.test(property)) return /(?:^|[\s,(])\d*\.?\d+px\b/i.test(value.split('/')[0]);
+    if (!/^(?:color|background(?:-color)?|border(?:-[\w-]+)?|outline(?:-color)?|box-shadow|fill|stroke|--[\w-]+)$/i.test(property)) return false;
+    const paint = value.replace(/url\([^)]*\)/gi, '');
+    return /#[\da-f]{3,4}\b|#[\da-f]{6}(?:[\da-f]{2})?\b|\b(?:rgb|hsl)a?\(|^(?:white|black)\b/i.test(paint);
+  });
+}
 
 /** 扫描一段 CSS：已退出的浮动反馈选择器与分对话框遮罩外观覆盖。 */
 export function scanStylePatterns(source, options = {}) {
   const file = options.file || '<style>';
   const cleaned = stripCssComments(source);
   const findings = [];
+  if (file.startsWith('apps/desktop-webui/')) {
+    for (const match of cleaned.matchAll(/@media\b[^{]*?\(\s*max-width\s*:\s*(\d+)px\s*\)/gi)) {
+      if (Number(match[1]) <= 960) findings.push({
+        file, line: lineAt(cleaned, match.index), text: match[0],
+        message: 'Desktop 只维护桌面布局。面板内部请按实际可用空间排版。',
+      });
+    }
+  }
   const rulePattern = /([^{}]+)\{([^{}]*)\}/g;
   for (const match of cleaned.matchAll(rulePattern)) {
     const selectorText = match[1];
@@ -726,6 +759,9 @@ export function scanStylePatterns(source, options = {}) {
     const selectors = splitSelectorList(selectorText);
     const names = declarationNames(body);
     const pageStyle = file.startsWith('apps/desktop-webui/public/');
+    const desktopStyle = pageStyle || file.startsWith('apps/desktop-webui/src/');
+    const roleOverride = desktopStyle && names.some(isSharedToken);
+    const literal = desktopStyle && literalAppearance(body);
     const instantOnly = names.length > 0 && names.every((name) => INSTANT_OPEN_PROPERTY.test(name));
     for (const selector of selectors) {
       if (/(?:^|[\s>+~,(])\.toast(?![\w-])/.test(selector)) {
@@ -738,8 +774,15 @@ export function scanStylePatterns(source, options = {}) {
       const stateful = /:(?:disabled|active|hover|focus-visible)|\[aria-(?:disabled|selected|pressed|busy)=/.test(selector);
       const overridesRole = sharedState.test(selector) && names.some(name =>
         appearance.test(name) || (stateful && (name === 'font-size' || name === 'border')));
-      if (pageStyle && (overridesRole || names.some(name => sharedToken.test(name)))) {
+      if (desktopStyle && !file.endsWith('/src/theme.css') &&
+          /\.(?:desktop-dialog-(?:surface|backdrop)|pw-alert)(?![\w-])$/.test(selector) &&
+          names.some(key => appearance.test(key) || key === 'border')) {
+        findings.push({ file, line, text: selector, message: '共享 Alert 和 Dialog 的外观只能由共享层定义' });
+      }
+      if ((pageStyle && overridesRole) || roleOverride) {
         findings.push({ file, line, text: selector, message: '页面重设了共享控件外观，请使用共享角色或修改对应令牌' });
+      } else if (literal) {
+        findings.push({ file, line, text: selector, message: '页面字号与颜色请使用 ui-shared/tokens.css 已有角色' });
       }
       if (!selector.includes('::backdrop')) continue;
       if (selector === BACKDROP_SHARED_SELECTOR || BACKDROP_EDGE_SELECTORS.includes(selector)) continue;
@@ -762,6 +805,29 @@ export function scanMarkupPatterns(source, options = {}) {
   for (const match of source.matchAll(/\bhref\s*=\s*["']\/admin(?:[/?#][^"']*)?["']/g)) {
     findings.push({ file, line: lineAt(source, match.index), text: match[0], message: '旧管理页面地址已退出，请使用当前设置链接' });
   }
+  if (file.startsWith('apps/desktop-webui/')) {
+    // Restrict application calls only. ActionState.confirm(record, ...) is a domain method.
+    const tokens = scanSourceTokens(source);
+    for (const [index, token] of tokens.entries()) {
+      if (token.kind !== 'word' || tokens[index + 1]?.value !== '(') continue;
+      if (token.value === 'showModal' && file !== 'apps/desktop-webui/src/native-dialog.ts') {
+        push(token.start, token.value, '模态框统一从 native-dialog.ts 或共享 React Dialog 打开');
+      }
+      if (!['alert', 'confirm', 'prompt'].includes(token.value)) continue;
+      const member = tokens[index - 1]?.value === '.';
+      if (member && !['window', 'globalThis', 'self'].includes(tokens[index - 2]?.value)) continue;
+      if (!member && tokens[index + 3]?.value === ':') continue;
+      push(token.start, token.value, '浏览器通知与确认框已退出，请使用共享 Alert 或 AlertDialog');
+    }
+    for (const match of source.matchAll(/\brole\s*=\s*["']alert["']|\bsetAttribute\s*\(\s*['"]role['"]\s*,\s*['"]alert['"]/g)) {
+      push(match.index, match[0], '提示统一由 alertMarkup 渲染并分配读屏角色');
+    }
+    for (const match of source.matchAll(/<dialog\b[^>]*>/g)) {
+      if (!/\b(?:desktop-dialog-surface|anchored-overlay|language-picker)\b/.test(match[0])) {
+        push(match.index, '<dialog>', '模态框使用共享 desktop-dialog-surface，锚定菜单保留自己的布局');
+      }
+    }
+  }
   const attributePattern = /\b(class|className|id)\s*=\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)/g;
   for (const match of source.matchAll(attributePattern)) {
     const value = quotedValue(match);
@@ -771,6 +837,9 @@ export function scanMarkupPatterns(source, options = {}) {
       push(match.index, text, TOAST_MESSAGE);
     }
     if (classes.includes('notice-host')) push(match.index, text, NOTICE_HOST_MESSAGE);
+    if (file.startsWith('apps/desktop-webui/') && classes.some(name => ['feedback', 'owned-feedback', 'pw-alert', 'field-error'].includes(name))) {
+      push(match.index, text, '请使用 alertMarkup 构造提示，避免复制提示结构');
+    }
   }
   const classListPattern = /\.classList\.(?:add|toggle|replace)\s*\(([^)]*)\)/g;
   for (const match of source.matchAll(classListPattern)) {

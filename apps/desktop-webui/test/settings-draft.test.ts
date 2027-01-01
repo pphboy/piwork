@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const {
   createSettingsDraft, applySettingsRead, editSettingsFile, settingsDraftDirty, settingsFileDirty,
-  settingsSkillDirty, buildSettingsPatch, buildSettingsAutoSavePatch, settingsPatchEmpty, confirmSettingsPatch, settingsPatchMatchesRead, settingsPatchTargetsWithdrawn, settingsPatchBudgetProblem, settingsListedFiles, settingsLoadedText, rebaseSettingsDraft,
+  settingsSkillDirty, buildSettingsPatch, buildSettingsAutoSavePatch, settingsPatchEmpty, confirmSettingsPatch, settingsPatchMatchesDesired, settingsPatchMatchesRead, settingsPatchTargetsWithdrawn, settingsPatchBudgetProblem, settingsListedFiles, settingsLoadedText, rebaseSettingsDraft,
 } = await import(new URL('../browser/settings-draft.js', import.meta.url).href);
 
 const baseline = {
@@ -108,6 +108,25 @@ test('removed Skill files are not submitted as edits', () => {
   const patch = buildSettingsPatch(draft, baseline);
   assert.deepEqual(patch.removeSkills, ['code-review']);
   assert.equal(patch.skillFiles, undefined);
+});
+
+test('PATCH receipts must confirm all submitted fields, including explicit empty and disabled values', () => {
+  const patch = {
+    agentsMd: '',
+    addSkills: ['new'],
+    removeSkills: ['old'],
+    packageFlags: [{ name: 'tools', enabled: false }],
+    skillFiles: [{ skillName: 'code-review', path: 'SKILL.md', text: '# Submitted' }],
+  };
+  const desired = { skills: ['new', 'code-review'], packages: patch.packageFlags, agentsMd: '' };
+  assert.equal(settingsPatchMatchesDesired(patch, desired), true);
+  assert.equal(settingsPatchMatchesDesired(patch, { ...desired, agentsMd: '# Agent' }), false);
+  assert.equal(settingsPatchMatchesDesired(patch, { ...desired, skills: ['code-review'] }), false);
+  assert.equal(settingsPatchMatchesDesired(patch, { ...desired, skills: ['code-review', 'new', 'old'] }), false);
+  assert.equal(settingsPatchMatchesDesired(patch, { ...desired, skills: ['new'] }), false);
+  assert.equal(settingsPatchMatchesDesired(patch, { ...desired, packages: baseline.packages }), false);
+  assert.equal(settingsPatchMatchesDesired(patch, { ...desired, packages: [] }), false);
+  assert.equal(settingsPatchMatchesDesired({ addSkills: ['new'] }, { ...desired, agentsMd: 'unrelated edit' }), true);
 });
 
 test('unknown file save requires original bytes, not matching Skill names', () => {

@@ -4,7 +4,7 @@ const { ActionState, renderActionStates } = await import(new URL('../browser/act
 const { SettingsSaveReadback, configurationReadAllowsApply, settingsStatus, settingsApplyFailureResolved } = await import(new URL('../browser/settings-read-feedback.js', import.meta.url).href);
 
 const intent = { key: 'save', kind: 'configuration', action: 'save-config', work: 'one', label: 'Save', target: 'one' };
-const receipt = { identity: 'identity-one', workId: 'one', reading: false, checkedAt: 'old' };
+const receipt = { identity: 'identity-one', workId: 'one', reading: false, readRevision: 2 };
 
 async function failedSave(t: { after(fn: () => void): void }, action = intent.action) {
   const actions = new ActionState();
@@ -22,8 +22,8 @@ async function failedSave(t: { after(fn: () => void): void }, action = intent.ac
 for (const action of ['save-config', 'dirty-config-save']) {
   test(`confirmed ${action} requires a new successful GET for the same Work and identity`, async t => {
     const { actions, record, tracker } = await failedSave(t, action);
-    const fresh = { ...receipt, checkedAt: 'new' };
-    for (const candidate of [receipt, { ...fresh, checkedAt: undefined }, { ...fresh, reading: true }, { ...fresh, error: '503' },
+    const fresh = { ...receipt, readRevision: 3 };
+    for (const candidate of [receipt, { ...fresh, readRevision: 1 }, { ...fresh, readRevision: undefined }, { ...fresh, reading: true }, { ...fresh, error: '503' },
       { ...fresh, workId: 'two' }, { ...fresh, identity: 'identity-two' }]) {
       assert.equal(tracker.recovered(record, candidate, actions.current(record)), false);
       assert.equal(record.refresh, 'failed');
@@ -43,7 +43,7 @@ for (const action of ['save-config', 'dirty-config-save']) {
 
 test('Save readback cannot adopt unknown writes or replacement actions', async t => {
   const { actions, record, tracker } = await failedSave(t);
-  const fresh = { ...receipt, checkedAt: 'new' };
+  const fresh = { ...receipt, readRevision: 3 };
   const replacement = actions.begin(intent);
   assert.ok(replacement);
   assert.equal(actions.current(record), false);

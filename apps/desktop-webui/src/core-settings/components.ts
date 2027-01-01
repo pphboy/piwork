@@ -1,4 +1,4 @@
-import { fieldClass } from '../ui/index.js';
+import { alertMarkup, fieldClass } from '../ui/index.js';
 import { ICON_SIZE, sharedIcon } from './feedback-primitives.js';
 import {t, currentLocale} from './locale.js';
 
@@ -57,10 +57,16 @@ export const NavLink = (text: string, path: string, cls = "text-link") =>
 export const StatusLabel = (text: string, tone = "neutral") =>
   `<span class="status-label ${tone}"><span class="status-dot"></span>${esc(text)}</span>`;
 export const Feedback = (message: string, tone = "info", actions = "") =>
-  `<div class="feedback ${tone}" role="${tone === "error" ? "alert" : "status"}">${icon(tone === "success" ? "check" : tone === "error" || tone === "warning" ? "warning" : "shield", ICON_SIZE.inline)}<div>${esc(message)}${actions ? `<div class="feedback-actions">${actions}</div>` : ""}</div></div>`;
+  alertMarkup(tone, esc(message) + (actions ? `<div class="feedback-actions">${actions}</div>` : ''), {
+    classes: 'feedback', icon: icon(tone === 'success' ? 'check' : tone === 'info' ? 'info' : 'warning', ICON_SIZE.inline),
+  });
 /** Persistent object recovery; unlike transient results it remains after dismissal. */
 export const OwnedFeedback = (message: string, tone = 'warning', actions = '') =>
-  `<div class="owned-feedback ${tone}" role="status"><span>${esc(message)}</span>${actions ? `<div class="feedback-actions">${actions}</div>` : ''}</div>`;
+  alertMarkup(tone, `<span data-owned-message>${esc(message)}</span>` +
+    (actions ? `<div class="feedback-actions">${actions}</div>` : ''), {
+      classes: 'owned-feedback',
+      icon: icon(tone === 'success' ? 'check' : tone === 'info' ? 'info' : 'warning', ICON_SIZE.inline),
+    });
 export const PageHeader = (
   title: string,
   description: string,
@@ -83,7 +89,7 @@ export const Field = (
   help = "",
   error = "",
 ) =>
-  `<div class="field"><label for="${id}">${label}</label><div class="field-body">${control}${help ? `<p class="help" id="${id}-help">${help}</p>` : ""}<p class="field-error" id="${id}-error" ${error ? "" : "hidden"}>${esc(error)}</p></div></div>`;
+  `<div class="field"><label for="${id}">${label}</label><div class="field-body">${control}${help ? `<p class="help" id="${id}-help">${help}</p>` : ""}<div id="${id}-error" ${error ? "" : "hidden"}>${error ? alertMarkup('error', esc(error), { classes: 'field-alert' }) : ''}</div></div></div>`;
 export const Input = (id: string, value = "", attrs = "") =>
   `<input class="${fieldClass}" id="${id}" name="${id}" value="${esc(value)}" ${attrs}>`;
 export const DataTable = (head: string[], rows: string[], empty: string) =>

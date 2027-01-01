@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { chromium, expect } from '@playwright/test';
 
-test('language picker owns its child layer, reanchors explicitly and retains standalone mode', async () => {
+test('language picker owns its child layer, reanchors explicitly and retains standalone mode', async t => {
   const server = createServer(async (request, response) => {
     if (request.url !== '/') {
       const name = request.url.slice(1);
@@ -32,6 +32,7 @@ test('language picker owns its child layer, reanchors explicitly and retains sta
       window.ready=true;</script>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
   const browser = await chromium.launch(process.env.PIWORK_TEST_BROWSER_BIN
     ? { headless: true, executablePath: process.env.PIWORK_TEST_BROWSER_BIN }
     : { headless: true, channel: 'chromium' });
@@ -77,6 +78,5 @@ test('language picker owns its child layer, reanchors explicitly and retains sta
     await expect(page.locator('.language-picker')).toHaveCount(0);
   } finally {
     await browser.close();
-    await new Promise(resolve => server.close(resolve));
   }
 });

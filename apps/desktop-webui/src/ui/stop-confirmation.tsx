@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './primitives/dialog.js';
+import { Confirmation, ConfirmationCancel, ConfirmationAction, ConfirmationDescription, DialogHeader, ConfirmationTitle } from './primitives/dialog.js';
 import { Button } from './primitives/button.js';
 
 export interface StopConfirmationProps {
@@ -13,13 +13,11 @@ export function mountStopConfirmation(container: Element) {
   const root = createRoot(container);
   return {
     render(props: StopConfirmationProps) {
-      flushSync(() => root.render(<Dialog open onOpenChange={open => { if (!open) props.onClose(); }}>
-        <DialogContent container={container} id="modal" aria-modal="true" onPointerDownOutside={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}>
-          <DialogHeader><DialogTitle>{props.title}</DialogTitle></DialogHeader>
-          <div className="desktop-dialog-body"><DialogDescription>{props.body}</DialogDescription><p>{props.preserved}</p><div className="impact-box">{props.impact}</div>{props.exportAfter && <p>{props.exportAfter}</p>}</div>
-          <div className="desktop-dialog-footer"><Button variant="outline" className="button" data-action="close-modal" onClick={props.onClose}>{props.cancel}</Button><Button variant="destructive" className="button danger-solid" data-action="confirm-stop" data-id={props.workId} data-export-stop={props.exportStop ? 'true' : undefined} onClick={event => props.onConfirm(event.currentTarget)}>{props.confirm}</Button></div>
-        </DialogContent>
-      </Dialog>));
+      flushSync(() => root.render(<Confirmation container={container} onCancel={props.onClose}>
+          <DialogHeader><ConfirmationTitle className="desktop-dialog-title">{props.title}</ConfirmationTitle></DialogHeader>
+          <div className="desktop-dialog-body"><ConfirmationDescription>{props.body}</ConfirmationDescription><p>{props.preserved}</p><div className="impact-box">{props.impact}</div>{props.exportAfter && <p>{props.exportAfter}</p>}</div>
+          <div className="desktop-dialog-footer"><ConfirmationCancel asChild><Button variant="outline" className="button" data-action="close-modal">{props.cancel}</Button></ConfirmationCancel><ConfirmationAction asChild><Button variant="destructive" className="button danger-solid" data-action="confirm-stop" data-id={props.workId} data-export-stop={props.exportStop ? 'true' : undefined} onClick={event => { event.preventDefault(); props.onConfirm(event.currentTarget); }}>{props.confirm}</Button></ConfirmationAction></div>
+      </Confirmation>));
     },
     dispose() { root.unmount(); },
   };

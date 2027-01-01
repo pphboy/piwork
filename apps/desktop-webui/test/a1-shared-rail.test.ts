@@ -185,7 +185,10 @@ test('Agent requests replace the Chat rail, yield to a Work menu, and return to 
   await expect(rail.locator('.request-result')).toBeVisible();
   await workMenu.click();
   await page.locator('[role=menu] [data-action="stop-work"]').click();
-  const confirmation = page.getByRole('dialog').filter({ has: page.locator('[data-action="confirm-stop"]') });
+  const confirmation = page.getByRole('alertdialog').filter({ has: page.locator('[data-action="confirm-stop"]') });
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation.locator('[data-action="close-modal"]')).toBeFocused();
+  await page.mouse.click(2, 2);
   await expect(confirmation).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(confirmation).toHaveCount(0);
@@ -239,9 +242,9 @@ test('shared sidebar swaps the Work logo without reloading its Service', async t
   const expand = page.locator('#desktop-canvas [data-shell-toggle]');
   const commands = head.locator('[data-global-commands]');
   const account = head.getByRole('button', { name: 'owner account menu' });
-  for (const width of [1440, 360]) {
+  for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    if (width === 360) {
+    if (await expand.isVisible()) {
       await expect(sidebar).toHaveAttribute('inert', '');
       await expect(logo).toBeVisible();
       await expand.click();
@@ -268,13 +271,13 @@ test('shared sidebar swaps the Work logo without reloading its Service', async t
     await expect(page.getByRole('combobox', { name: 'Search commands', exact: true })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(commands).toBeFocused();
-    if (width === 360) {
+    if (width === 1280) {
       await page.keyboard.press('Shift+Tab');
       await expect(account).toBeFocused();
       await page.keyboard.press('Shift+Tab');
       await expect(brand).toBeFocused();
-      await page.keyboard.press('Escape');
-    } else await collapse.click();
+    }
+    await collapse.click();
     await expect(expand).toBeFocused();
     await expect(sidebar).toHaveAttribute('inert', '');
     await expect(brand).toBeHidden();
@@ -341,14 +344,10 @@ test('Files shares the Chat controls and retains its editor through rail changes
   await expect(page.locator('.floating-agent')).toHaveCount(0);
 });
 
-test('narrow Files Chat Escape restores its control and preserves the draft', requiresNavigation('Files'), async t => {
-  const { page } = await fixture(t, 390);
+test('Compact canvas Files Chat Escape restores its control and preserves the draft', requiresNavigation('Files'), async t => {
+  const { page } = await fixture(t, 1080);
   await page.locator('.work-row').filter({ hasText: 'Notebook' }).locator('.work-name').click();
-  await page.locator('#desktop-canvas [data-shell-toggle]').click();
-  await page.locator('#desktop-sidebar [data-action="tab-Files"]').click();
-  if (await page.locator('#desktop-sidebar [data-shell-toggle]').isVisible()) {
-    await page.locator('#desktop-sidebar [data-shell-toggle]').click();
-  }
+  await openWorkTab(page, 'Files');
   await page.locator('[data-action="open-file"]').first().click();
   const editor = page.locator('#file-editor');
   await editor.fill('narrow draft');
@@ -450,8 +449,8 @@ test('Run details share the Service rail and restore the exact conversation cont
   assert.deepEqual(writes.filter(path => path !== 'service-entries'), []);
 });
 
-test('360px Files and focused Chat exit Run details before the parent layout', requiresNavigation('Files', 'Chat'), async t => {
-  const { page, writes } = await fixture(t, 360);
+test('Compact desktop Files and focused Chat exit Run details before the parent layout', requiresNavigation('Files', 'Chat'), async t => {
+  const { page, writes } = await fixture(t, 1080);
   await page.locator('.work-row .work-name').filter({ hasText: 'Notebook' }).click();
   await openWorkTab(page, 'Files');
   await page.locator('[data-action="open-file"][data-path="/notes"]').click();
@@ -465,7 +464,7 @@ test('360px Files and focused Chat exit Run details before the parent layout', r
   const rail = page.locator('#workspace-chat #run-inspector');
   await rail.getByText('Technical details', { exact: true }).click();
   await expect(rail.getByText(runId, { exact: true })).toBeVisible();
-  assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [360, 360]);
+  assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]), [1080, 1080]);
   const [panelBox, headerBox] = await Promise.all([rail.boundingBox(), page.locator('.work-header').boundingBox()]);
   assert.ok(panelBox && headerBox && panelBox.y >= headerBox.y + headerBox.height - 1);
   await rail.getByRole('button', { name: 'Close Run details' }).click();
@@ -504,8 +503,8 @@ test('main Chat remains the primary area after dismissing Run details', requires
   await expect(page.locator('.work-layout')).toHaveClass(/chat-main/);
 });
 
-test('narrow information rail can be closed without navigating away', async t => {
-  const { page } = await fixture(t, 390);
+test('Desktop information rail can be closed without navigating away', async t => {
+  const { page } = await fixture(t, 1080);
   await page.locator('.work-row').filter({ hasText: 'Notebook' }).locator('[data-action="work-menu"]').click();
   await page.locator('[role=menu] [data-action="work-info"]').click();
   await expect(page.locator('.work-inspector')).toBeVisible();

@@ -18,7 +18,7 @@
 }
 .work-layout .agent-panel .composer {
   border-color: var(--control-border);
-  border-radius: var(--radius);
+  border-radius: var(--dialog-radius);
   background: var(--surface);
   box-shadow: none;
 }

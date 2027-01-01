@@ -1,3 +1,4 @@
+import { alertMarkup } from './ui/index.js';
 import { pendingDots } from './pending.js';
 import { t, LocalizedMessage } from './locale.js';
 /** In-memory request coordination; never a queue or a remote task cancellation API. */
@@ -29,7 +30,7 @@ export class ActionState {
         const record = { ...intent, token: ++this.sequence, generation: this.generation,
             started: this.now(), pending: true, phase: intent.label, refresh: '' };
         if (intent.owner?.isConnected) {
-            record.ownerDialog = intent.owner.closest('dialog, [role="dialog"]') ?? undefined;
+            record.ownerDialog = intent.owner.closest('dialog, [role="dialog"], [role="alertdialog"]') ?? undefined;
             record.ownerDialogChoice = record.ownerDialog?.dataset.modalChoice;
         }
         this.records.set(record.key, record);
@@ -249,7 +250,7 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
         // The shell can reuse the native dialog node for a different choice.
         const sameDialog = (dialog) => !record.ownerDialog ||
             dialog === record.ownerDialog && dialog.dataset.modalChoice === record.ownerDialogChoice;
-        const owner = shown(candidate ?? null) && sameDialog(candidate.closest('dialog, [role="dialog"]')) ? candidate : null;
+        const owner = shown(candidate ?? null) && sameDialog(candidate.closest('dialog, [role="dialog"], [role="alertdialog"]')) ? candidate : null;
         if (!record.pending && !record.error && !record.blocked && record.refresh !== 'failed' && record.resultTone !== 'error' && record.resultTone !== 'unknown')
             continue;
         // A shared container or dialog is not proof that a slot belongs to this
@@ -314,7 +315,7 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
             continue;
         const anchor = owner;
         const anchored = anchor?.closest('.desktop-dialog-body, .desktop-dialog-footer, .dialog-body, .dialog-footer, .modal-body, .modal-footer, .work-card, .work-row, .main-panel, .agent-panel, .service-controls, .composer, .auth-card, .file-detail, .settings-content, main') ?? null;
-        const dialog = anchor?.closest('dialog, [role="dialog"]');
+        const dialog = anchor?.closest('dialog, [role="dialog"], [role="alertdialog"]');
         const dialogBody = (surface) => surface.querySelector('[data-action-status-slot]') ?? surface.querySelector('.desktop-dialog-body, .modal-body, .dialog-body');
         const dialogSlot = dialog && (dialog.classList.contains('modal-create') || anchored?.matches('.desktop-dialog-footer, .modal-footer, .dialog-footer')) ? dialogBody(dialog) : null;
         const body = originalDialog && dialogBody(originalDialog);
@@ -343,12 +344,23 @@ export function renderActionStates(root, actions, view, intentFor, visibleRecord
         }
         const message = actions.message(visible);
         // Update the text node in place so phase/elapsed-time messages do not restart dots.
-        if (node.firstChild?.nodeType === 3) {
-            if (node.firstChild.nodeValue !== message)
-                node.firstChild.nodeValue = message;
+        const tone = record.error || record.refresh === 'failed' ? 'warning' : '';
+        if (tone && node.dataset.tone !== tone) {
+            node.innerHTML = alertMarkup(tone, '<span data-recovery-message></span>');
+            delete node.dataset.actionDetails;
+        }
+        else if (!tone && node.dataset.tone) {
+            node.replaceChildren();
+            delete node.dataset.actionDetails;
+        }
+        node.dataset.tone = tone;
+        const content = tone ? node.querySelector?.('[data-recovery-message]') ?? node : node;
+        if (content.firstChild?.nodeType === 3) {
+            if (content.firstChild.nodeValue !== message)
+                content.firstChild.nodeValue = message;
         }
         else
-            node.textContent = message;
+            content.textContent = message;
         const busy = record.pending || record.refresh === 'refreshing';
         const dots = node.querySelector?.('.pending-dots');
         if (busy && !dots) {

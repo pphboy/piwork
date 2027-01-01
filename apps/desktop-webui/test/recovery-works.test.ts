@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdir } from 'node:fs/promises';
 import { expect } from '@playwright/test';
-import { requiresNavigation, setNarrowViewport, backToWorks, openSharedChat } from './work-navigation.js';
+import { requiresNavigation, backToWorks, openSharedChat } from './work-navigation.js';
 import {
   fixture,
   button,
@@ -16,17 +16,16 @@ import {
   focusFixture,
 } from './recovery-fixture.js';
 
-for (const width of [1440, 360])
+for (const width of [1440, 1280])
   for (const locale of ['en', 'zh-CN']) {
     test(`New Work compact defaults and optional drafts ${width} ${locale}`, async t => {
-      const selectedPackage = width === 360 && locale === 'zh-CN' ? 'long-package-name-'.repeat(12) : 'new-pkg';
+      const selectedPackage = width === 1280 && locale === 'zh-CN' ? 'long-package-name-'.repeat(12) : 'new-pkg';
       const { page, requests } = await fixture(t, r => {
         if (r.path === 'works' && r.method === 'POST')
           return { status: 202, json: { operationId: 'compact-create', workId: 'created-work' } };
         if (r.path === 'packages') return { json: { packages: [{ name: 'pkg' }, { name: selectedPackage }] } };
       });
-      if (width === 360) await setNarrowViewport(page, width, 640);
-      else await page.setViewportSize({ width, height: 900 });
+      await page.setViewportSize({ width, height: width === 1280 ? 640 : 900 });
       if (process.env.PIWORK_TEST_SCREENSHOT_DIR) await mkdir(process.env.PIWORK_TEST_SCREENSHOT_DIR, { recursive: true });
       await page.evaluate(async language => {
         const localeURL = '/desktop/browser/locale.js';
@@ -60,7 +59,7 @@ for (const width of [1440, 360])
         const token = (key: string) => style.getPropertyValue(key).trim();
         return {
           actual: [style.height, style.paddingBlockStart, style.paddingInlineStart],
-          shared: [token('--field-height'), token('--space-1'), token('--space-2')],
+          shared: [token('--field-height'), token('--space-1'), token('--field-inset')],
         };
       });
       assert.deepEqual(field.actual, field.shared);
@@ -140,7 +139,7 @@ test('Work default shows the captured ID after directory rename without changing
   await expect(page.locator('#response-settings-trigger')).toContainText('Friendly new (' + oldId + ')');
   await expect(page.locator('#response-settings-trigger')).toHaveAttribute('data-ui-tip', new RegExp(oldId));
   await expect(page.locator('#response-settings-trigger')).not.toHaveAttribute('title');
-  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await openResponseSettings(page, 'model');
   await expect(page.locator('#response-settings-trigger')).toContainText(oldId);
   await expect(page.locator('#modal [data-option-value=""]')).toContainText(oldId);
@@ -172,7 +171,7 @@ test('Work naming: creation conflict is local to Name, keeps advanced drafts and
       );
       await backToWorks(page);
       await button(page, 'new-work').click();
-      await page.setViewportSize({ width: 360, height: 780 });
+      await page.setViewportSize({ width: 1280, height: 780 });
       const name = '<img src=x onerror="alert(1)">';
       await page.locator('#create-name').fill(name);
       await button(page, 'toggle-create-advanced').click();
@@ -319,7 +318,7 @@ test('production Stop dialog keeps pointer drags and releases background on canc
     await button(page, 'stop-work').click();
   };
   await open();
-  const dialog = page.getByRole('dialog', { name: /Stop.*Recovery Work/i });
+  const dialog = page.getByRole('alertdialog', { name: /Stop.*Recovery Work/i });
   await expect(dialog).toBeVisible();
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await page.mouse.click(2, 2);

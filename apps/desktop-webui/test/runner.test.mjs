@@ -58,5 +58,5 @@ test('a missing Work blocks its branches once while independent Core settings st
   }, message => errors.push(message));
   assert.equal(result, false);
   assert.equal(errors.length, 1);
-  assert.deepEqual(calls, ['Work', selectTests('browser', ['a1-core-defaults', 'a1-model-dialog-browser', 'onboarding'])]);
+  assert.deepEqual(calls, ['Work', selectTests('browser', ['a1-core-defaults', 'a1-model-dialog-browser', 'onboarding', 'skill-tree-focus'])]);
 });

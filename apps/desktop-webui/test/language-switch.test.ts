@@ -394,10 +394,10 @@ test('本地存储读写抛错时页面仍可加载并切换语言', async () =>
   }
 });
 
-test('360px 窄屏下语言触发器可键盘到达、菜单可用且无横向溢出', async () => {
+test('桌面语言触发器可键盘到达、菜单可用且无横向溢出', async () => {
   const app = await startApp('signed-out');
   const browser = await chromium.launch(launchOptions);
-  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 360, height: 900 } });
+  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   try {
     await page.goto(`${app.base}/`);
@@ -413,7 +413,7 @@ test('360px 窄屏下语言触发器可键盘到达、菜单可用且无横向�
 
     const trigger = page.locator('[data-action="language"]').first();
     const box = await trigger.boundingBox();
-    assert.ok(box && box.x >= 0 && box.x + box.width <= 360, '触发器不得溢出 360px 视口');
+    assert.ok(box && box.x >= 0 && box.x + box.width <= 1280, '触发器不得溢出桌面视口');
     await page.keyboard.press('Enter');
     await page.locator('.language-picker').waitFor();
     await expect(page.locator('.language-picker [data-locale="zh-CN"]')).toBeVisible();
@@ -603,8 +603,8 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
     assert.ok(before.ancestorCount > 1, 'Service iframe 必须挂在 Work 工作区内');
 
     // System appearance changes on the live page must not replace the Service
-    // document or either draft, at desktop and narrow widths.
-    for (const width of [1440, 360]) {
+    // document or either draft, at both desktop widths.
+    for (const width of [1440, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: 'light' });
       const light = await composer.evaluate(element => getComputedStyle(element).color);
@@ -630,7 +630,7 @@ test('Work 页切换语言保留 Service iframe 文档、祖先节点、Chat 草
     // Escape returns to a live control, and neither draft nor iframe is replaced.
     await page.locator('[data-action=work-menu]').click();
     await page.locator('[role=menu] [data-action=stop-work]').click();
-    const stopDialog = page.getByRole('dialog', { name: /Stop.*Alpha Work/i });
+    const stopDialog = page.getByRole('alertdialog', { name: /Stop.*Alpha Work/i });
     await expect(stopDialog).toBeVisible();
     await expect(stopDialog.locator('[data-action=close-modal]')).toBeFocused();
     await expect(stopDialog).toHaveAttribute('aria-modal', 'true');

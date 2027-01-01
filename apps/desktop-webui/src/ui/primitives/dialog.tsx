@@ -1,4 +1,5 @@
 import * as React from 'react';
+import * as AlertPrimitive from '@radix-ui/react-alert-dialog';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cn } from '../cn.js';
 
@@ -34,7 +35,7 @@ function ModalOverlay({ className }: { className?: string }) {
 }
 
 export const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { container?: Element | DocumentFragment | null }>(function DialogContent({ className, children, container, ...props }, ref) {
-  const positioned = 'fixed left-1/2 top-1/2 z-[1003] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2';
+  const positioned = 'fixed left-1/2 top-1/2 z-[1003] w-[min(var(--dialog-width),calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2';
   return <DialogPrimitive.Portal container={container}><ModalOverlay className="desktop-dialog-backdrop" /><DialogPrimitive.Content ref={ref} className={cn(positioned, 'desktop-dialog-surface desktop-dialog-layout', className)} {...props}>{children}</DialogPrimitive.Content></DialogPrimitive.Portal>;
 });
 
@@ -51,3 +52,18 @@ export const SheetDescription = DialogPrimitive.Description;
 export const SheetContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, SheetContentProps>(function SheetContent({ side = 'right', className, children, ...props }, ref) {
   return <DialogPrimitive.Portal><ModalOverlay /><DialogPrimitive.Content ref={ref} className={cn('fixed z-[1003] overflow-auto border border-border bg-surface p-5 text-ink shadow-xl', sides[side], className)} {...props}>{children}</DialogPrimitive.Content></DialogPrimitive.Portal>;
 });
+
+/** Keep focus on Cancel when the destructive dialog opens. No runtime style injection. */
+export function Confirmation({ container, onCancel, children }: React.PropsWithChildren<{ container: Element; onCancel: () => void }>) {
+  return <AlertPrimitive.Root open onOpenChange={open => { if (!open) onCancel(); }}>
+    <AlertPrimitive.Portal container={container}>
+      <ModalOverlay className="desktop-dialog-backdrop" />
+      <AlertPrimitive.Content id="modal" aria-modal="true" className="desktop-dialog-surface desktop-dialog-layout desktop-confirmation"
+        onCloseAutoFocus={event => event.preventDefault()}>{children}</AlertPrimitive.Content>
+    </AlertPrimitive.Portal>
+  </AlertPrimitive.Root>;
+}
+export const ConfirmationTitle = AlertPrimitive.Title;
+export const ConfirmationDescription = AlertPrimitive.Description;
+export const ConfirmationCancel = AlertPrimitive.Cancel;
+export const ConfirmationAction = AlertPrimitive.Action;

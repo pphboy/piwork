@@ -32,13 +32,13 @@ test('A1 shares the production shell across hosts and releases actual canvas spa
     ? { executablePath: process.env.PIWORK_TEST_BROWSER_BIN } : { channel: 'chromium' });
   t.after(() => browser.close());
   const fixtures = [
-    { mode: 'hosted', locale: 'zh-CN', colorScheme: 'dark', width: 1440, height: 900, touch: false },
-    { mode: 'cli', locale: 'en', colorScheme: 'light', width: 1440, height: 900, touch: false },
-    { mode: 'hosted', locale: 'en', colorScheme: 'light', width: 360, height: 844, touch: true },
-    { mode: 'cli', locale: 'zh-CN', colorScheme: 'dark', width: 360, height: 640, touch: true },
+    { mode: 'hosted', locale: 'zh-CN', colorScheme: 'dark', width: 1440, height: 900 },
+    { mode: 'cli', locale: 'en', colorScheme: 'light', width: 1440, height: 900 },
+    { mode: 'hosted', locale: 'en', colorScheme: 'light', width: 1280, height: 844 },
+    { mode: 'cli', locale: 'zh-CN', colorScheme: 'dark', width: 1280, height: 640 },
   ] as const;
-  for (const { mode, locale, colorScheme, width, height, touch } of fixtures) {
-    const page = await browser.newPage({ viewport: { width, height }, colorScheme, hasTouch: touch, reducedMotion: 'reduce' });
+  for (const { mode, locale, colorScheme, width, height } of fixtures) {
+    const page = await browser.newPage({ viewport: { width, height }, colorScheme, reducedMotion: 'reduce' });
     try {
       await page.addInitScript(lang => localStorage.setItem('piwork.ui-locale', lang), locale);
       const requests: string[] = [];
@@ -74,11 +74,6 @@ test('A1 shares the production shell across hosts and releases actual canvas spa
       const expand = page.locator('#desktop-canvas [data-shell-toggle]');
       const collapse = head.locator('[data-shell-toggle]');
       const search = head.locator('[data-global-commands]');
-      if (touch) {
-        await expect(expand).toBeVisible();
-        await expand.tap();
-        await expect(collapse).toBeFocused();
-      }
       const open = await measure();
       assert.equal(open.sidebar, 232);
       assert.equal(open.document, width);
@@ -103,14 +98,11 @@ test('A1 shares the production shell across hosts and releases actual canvas spa
       await expect(brand).toBeFocused();
       await expect(brand).toHaveCSS('outline-style', 'solid');
       await expect(brand).toHaveCSS('outline-width', '2px');
-      if (touch) await page.keyboard.press('Escape');
-      else {
-        await page.keyboard.press('Tab');
-        await expect(search).toBeFocused();
-        await page.keyboard.press('Tab');
-        await expect(collapse).toBeFocused();
-        await page.keyboard.press('Enter');
-      }
+      await page.keyboard.press('Tab');
+      await expect(search).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(collapse).toBeFocused();
+      await page.keyboard.press('Enter');
       await expect(expand).toBeFocused();
       await expect(sidebar).toHaveAttribute('inert', '');
       await expect(collapsedBrand).toBeHidden();
@@ -118,7 +110,7 @@ test('A1 shares the production shell across hosts and releases actual canvas spa
       const compact = await measure();
       assert.equal(compact.canvas, width);
       assert.equal(compact.document, width);
-      if (!touch) assert.ok(compact.canvas > open.canvas, JSON.stringify({ open, compact }));
+      assert.ok(compact.canvas > open.canvas, JSON.stringify({ open, compact }));
       await page.keyboard.press('Tab');
       await expect(page.locator('#desktop-canvas .desktop-shell-open [data-global-commands]')).toBeFocused();
       await page.keyboard.press('Shift+Tab');

@@ -12,7 +12,6 @@ import {
   chatModels,
   openFullscreenOptions,
   base,
-  browser,
 } from './recovery-fixture.js';
 import assert from 'node:assert/strict';
 
@@ -331,9 +330,13 @@ test('UX revision Focus icons use their toolbar roles and Escape closes exactly 
   await page.keyboard.press('Escape');
   await expect(page.locator('#app')).toHaveAttribute('data-layout', 'service-chat');
   await expect(button(page, 'focus-chat')).toBeFocused();
-  await page.setViewportSize({ width: 360, height: 800 });
-  await expect(button(page, 'exit-service-focus')).toBeFocused();
+  await page.setViewportSize({ width: 1080, height: 800 });
+  await expect(button(page, 'focus-chat')).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'workspace');
+  await expect(button(page, 'service-focus')).toBeFocused();
+  await button(page, 'service-focus').click();
+  await button(page, 'focus-toggle-chat').click();
   await expect(page.locator('#app')).toHaveAttribute('data-layout', 'service-only');
   await expect(page.locator('#composer')).toBeHidden();
   await page.keyboard.press('Escape');
@@ -498,7 +501,7 @@ test('UX revision standalone Service Focus never reads Chat settings or creates 
   await expect(page.locator('.work-header')).toBeVisible();
 });
 
-test('UX Focus changes preserve Service document, Chat node, draft and expanded Activity at 360px', requiresNavigation('Services'), async t => {
+test('UX Focus changes preserve Service document, Chat node, draft and expanded Activity on a compact desktop', requiresNavigation('Services'), async t => {
   const { page } = await fixture(t, r => {
     if (r.path.endsWith('/services'))
       return {
@@ -537,7 +540,7 @@ test('UX Focus changes preserve Service document, Chat node, draft and expanded 
   await button(page, 'focus-toggle-chat').click();
   await expect(page.locator('#composer')).toHaveValue('unsaved draft');
   assert.equal(await page.locator('.activity').evaluate((node: HTMLDetailsElement) => node.open), true);
-  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 1080, height: 800 });
   await expect(button(page, 'exit-service-focus')).toBeVisible();
   assert.equal(await page.evaluate(() => document.querySelector('iframe') === (window as any).originalFrame), true);
   assert.equal(await page.evaluate(() => document.querySelector('#composer') === (window as any).originalComposer), true);
@@ -554,7 +557,11 @@ test('UX Focus changes preserve Service document, Chat node, draft and expanded 
   });
   await openFullscreenOptions(page);
   await button(page, 'service-fullscreen').click();
-  await expect(page.locator('.agent-panel')).toContainText('Focus remains available');
+  const notice = page.locator('.fullscreen-error:visible');
+  await expect(notice).toContainText('Focus remains available');
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(button(page, 'exit-service-focus')).toBeInViewport({ ratio: 1 });
+  assert.equal(await page.evaluate(() => document.querySelector('iframe') === (window as any).originalFrame), true);
   await button(page, 'exit-service-focus').click();
   await expect(button(page, 'service-focus')).toBeVisible();
 });
@@ -599,22 +606,19 @@ test('UX full screen is independent from Focus and browser exit keeps the origin
   await expect(button(page, 'service-focus')).toBeVisible();
 });
 
-test('Focused Chat stays visible during the narrow breakpoint before resize reconciliation', async t => {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  t.after(() => page.close());
-  // The confirmed layout exists before the resize listener can add narrow-chat.
-  // Use the real stylesheet without the app listener to observe that exact interval.
-  await page.setContent(
-    '<main class="service-focused" data-layout="service-chat"><div class="work-layout service-workspace"><section class="main-panel"></section><aside class="agent-side"><button id="focus-return">Focus chat</button></aside></div></main>',
-  );
-  await page.addStyleTag({ url: base + '/style.css' });
-  const anchor = page.locator('#focus-return');
+test('Focused Chat keeps keyboard focus across desktop resizes until the user hides it', async t => {
+  const { page } = await fixture(t, focusFixture);
+  await button(page, 'service-focus').click();
+  const anchor = button(page, 'focus-chat');
   await anchor.focus();
   await expect(anchor).toBeFocused();
-  await page.setViewportSize({ width: 360, height: 900 });
-  await expect(page.locator('.agent-side')).toHaveCSS('display', 'block');
-  await expect(anchor).toBeFocused();
-  await expect(page.locator('.work-layout')).not.toHaveClass(/narrow-chat/);
-  await page.locator('main').evaluate(node => (node.dataset.layout = 'service-only'));
-  await expect(page.locator('.agent-side')).toHaveCSS('display', 'none');
+  for (const width of [1440, 1080, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator('#workspace-chat')).toBeVisible();
+    await expect(anchor).toBeFocused();
+    await expect(page.locator('#app')).toHaveAttribute('data-layout', 'service-chat');
+  }
+  await button(page, 'focus-toggle-chat').click();
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'service-only');
+  await expect(page.locator('#workspace-chat')).toBeHidden();
 });

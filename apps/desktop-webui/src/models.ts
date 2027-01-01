@@ -159,6 +159,8 @@ export interface Configuration {
 export interface Work {
   resourceLoading?: Record<string, boolean>;
   resourceChecked?: Record<string, string>;
+  /** Only completed configuration GETs advance the readback revision. */
+  configurationReadRevision?: number;
   id: string;
   network: string;
   name: string;

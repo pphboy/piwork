@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const groups = {
-  settings: ['a1-core-defaults', 'a1-model-dialog-browser', 'a1-work-autosave', 'onboarding', 'feedback-settings', 'recovery-settings'],
+  settings: ['a1-core-defaults', 'a1-model-dialog-browser', 'a1-work-autosave', 'onboarding', 'feedback-settings', 'recovery-settings', 'skill-tree-focus'],
   navigation: ['work-entry', 'a1-command-integration', 'a1-core-authority', 'a1-directory', 'a1-shared-rail', 'a1-shell', 'a1-work-canvas', 'feedback-navigation', 'final-acceptance', 'recovery-workspace'],
   controls: ['v6-controls', 'operations-v6', 'pending-dots', 'feedback-controls', 'shared-inspector-geometry'],
   works: ['works-chrome', 'work-read-alert', 'feedback-lifecycle', 'feedback-operations', 'feedback-works', 'recovery-works'],
@@ -57,7 +57,7 @@ const mixed = {
     'recovery-workspace', 'recovery-services'],
   Services: ['a1-shared-rail', 'browser', 'feedback-navigation', 'feedback-controls', 'feedback-operations', 'feedback-files',
     'feedback-chat', 'recovery-workspace'],
-  Settings: ['feedback-navigation', 'feedback-controls', 'feedback-operations', 'final-acceptance',
+  Settings: ['feedback-navigation', 'feedback-controls', 'feedback-operations', 'final-acceptance', 'skill-tree-focus',
     'recovery-services', 'work-read-alert'],
   Chat: ['a1-shared-rail', 'feedback-shell', 'feedback-files', 'feedback-services', 'recovery-works', 'recovery-services', 'recovery-requests'],
   Works: ['a1-command-integration', 'a1-work-canvas', 'a1-work-autosave', 'a1-directory', 'browser', 'work-read-alert',

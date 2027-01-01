@@ -39,9 +39,9 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
           return native;
         };
         const standard = await sameRole('native-size', 'react-size', 'primary');
-        assert.equal(standard.h, 28);
+        assert.equal(standard.h, 34);
         const inline = await sameRole('native-inline', 'react-inline', 'inline');
-        assert.deepEqual([inline.h, inline.font], [24, '12px']);
+        assert.deepEqual([inline.h, inline.font], [24, '13px']);
         const icon = await sameRole('native-icon-compact', 'react-icon-compact', 'icon 32');
         assert.deepEqual([icon.w, icon.h], [32, 32]);
         const hit = await sameRole('native-icon-hit', 'react-icon-hit', 'icon hit area');
@@ -99,7 +99,7 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         await page.mouse.up();
         const roles = ['primary', 'secondary', 'quiet-text', 'danger-text', 'danger-solid', 'native-link'];
         const labels = await Promise.all(roles.map(id => page.getByTestId(`role-${id}`).boundingBox()));
-        assert.ok(labels.every(bound => bound?.height === 28), 'text and icon labels share default density');
+        assert.ok(labels.every(bound => bound?.height === 34), 'text and icon labels share default density');
         for (const [index, role] of roles.entries()) {
           const control = page.getByTestId(`role-${role}`);
           const background = () => control.evaluate(node => getComputedStyle(node).backgroundColor);
@@ -126,12 +126,13 @@ test('Desktop v6 common controls and production React dialog in Chromium', async
         await page.mouse.up();
         assert.equal((await styles('#busy')).cursor, 'progress'); assert.notEqual((await styles('#disabled')).cursor, 'progress');
         assert.ok((await styles('#icon')).height >= 40, 'existing icon hit area remains intact');
-        const long = await styles('#long'); assert.ok(long.height > 28 && long.scroll <= long.width);
+        const long = await styles('#long');
+        assert.ok(long.height > 34 && long.scroll <= long.width);
         const typography = await page.evaluate(() => Object.fromEntries(['h1', '#input', '#primary'].map(selector => {
           const style = getComputedStyle(document.querySelector(selector)!);
           return [selector, [style.fontSize, style.fontWeight]];
         })));
-        assert.deepEqual(typography, { h1: ['15px', '400'], '#input': ['13px', '400'], '#primary': ['13px', '400'] });
+        assert.deepEqual(typography, { h1: ['18px', '400'], '#input': ['14px', '400'], '#primary': ['14px', '400'] });
         assert.equal(await page.locator('.page-heading h1').evaluate(el => getComputedStyle(el).fontWeight), '600');
         assert.equal(await page.locator('#ui-strong').evaluate(el => getComputedStyle(el).fontWeight), '400');
         assert.equal(await page.locator('.chat-markdown strong').evaluate(el => getComputedStyle(el).fontWeight), '700');

@@ -94,8 +94,8 @@ test('chat toggle hint remains anchored after hiding chat and menus suppress hin
   assert.equal(await menu.evaluate(button => getComputedStyle(button, '::after').visibility), 'hidden');
 });
 
-test('second Service survives returning to Works and narrow Work chrome is one row', requiresNavigation('Works'), async t => {
-  const { page, requests, startedServices } = await fixture(t, 360);
+test('second Service survives returning to Works and desktop Work chrome stays on one row', requiresNavigation('Works'), async t => {
+  const { page, requests, startedServices } = await fixture(t, 1440);
   const row = page.locator('.work-row').filter({ hasText: 'Notebook' }).locator('.work-name');
   await row.click();
   const application = page.frameLocator('iframe[data-service-key]');
@@ -106,22 +106,20 @@ test('second Service survives returning to Works and narrow Work chrome is one r
   await expect(page.locator('.work-layout .service-toolbar')).toHaveCount(0);
   const header = await page.locator('.work-header').boundingBox();
   assert.ok(header && header.height >= 40 && header.height <= 48, `single row header height ${header?.height}`);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1440);
   const logo = page.locator('.work-header .work-brand-logo');
   const brand = page.locator('.desktop-sidebar-head').getByRole('link', { name: 'Piwork — Back to Works', exact: true });
-  await expect(logo).toBeVisible();
-  const size = await logo.boundingBox();
+  await expect(logo).toBeHidden();
   const recent = page.locator('.works-recent-item').filter({ hasText: 'Notebook' });
   for (const [back, opener] of [
     [brand.locator('img'), recent],
     [page.locator('#desktop-sidebar-slot').getByRole('link', { name: 'Workspaces', exact: true }), row],
   ] as const) {
-    await page.locator('#desktop-canvas [data-shell-toggle]').click();
     await expect(logo).toBeHidden();
     await expect(brand).toBeVisible();
     await back.click();
     await expect(page.locator('.works-page')).toBeVisible();
-    await expect(page.locator('#desktop-sidebar')).toHaveAttribute('inert', '');
+    await expect(page.locator('#desktop-sidebar')).not.toHaveAttribute('inert', '');
     const before = startedServices.length;
     await opener.click();
     await expect(application.getByRole('heading', { name: 'Notes application' })).toBeVisible().catch(async (error: unknown) => {
@@ -130,5 +128,4 @@ test('second Service survives returning to Works and narrow Work chrome is one r
     assert.ok(startedServices.slice(before).every(service => service === 'notes'), 'reopen must not start a document for the first Service');
   }
   assert.ok(!requests.some(path => path.endsWith('/start')), 'viewing Work never implicitly starts it');
-  assert.deepEqual({ width: size?.width, height: size?.height }, { width: 28, height: 28 }, 'Work title logo at 360px');
 });

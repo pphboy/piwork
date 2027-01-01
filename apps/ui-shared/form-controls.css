@@ -10,7 +10,7 @@
     justify-content: center;
     gap: var(--space-2);
     min-height: var(--control-height);
-    padding: var(--space-1) 10px;
+    padding: var(--space-1) var(--field-inset);
     border: 1px solid var(--border);
     border-radius: var(--control-radius);
     background-color: var(--button-fill);
@@ -118,7 +118,7 @@
   .field :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]) { width: 100%; }
   :is(.ui-field, .field :where(input, select, textarea):not(:where([type="checkbox"], [type="radio"]))) {
     min-height: var(--field-height);
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-1) var(--field-inset);
     border: 1px solid var(--control-border);
     border-radius: var(--radius);
     background: var(--surface);
@@ -169,7 +169,7 @@
   box-shadow: none;
   color: white;
   font-family: var(--font, inherit);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 400;
   line-height: 1.35;
   white-space: normal;

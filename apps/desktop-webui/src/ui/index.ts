@@ -8,3 +8,4 @@ export * from './primitives/dialog.js';
 export * from './primitives/dropdown.js';
 export * from './primitives/controls.js';
 export * from './primitives/tooltip.js';
+export { alertMarkup } from './primitives/alert.js';
